@@ -56,6 +56,9 @@ class ChunkInfo(TypedDict):
     text: NotRequired[str]
     # The collection's reader base URL, when the search layer resolved one.
     source_url: NotRequired[str]
+    # The document's best-matched-chunk heading, so every chunk of one document
+    # carries one label; previews stay chunk-specific (#109).
+    heading: NotRequired[str]
     # Document-level git provenance (v2 files collections + --git-provenance
     # only); absent means the field is not part of the output at all.
     git: NotRequired[Dict[str, Any]]
@@ -101,6 +104,26 @@ def _heading_from_chunk(chunk: Any) -> str | None:
     return None
 
 
+def _best_chunk_heading(chunks: Any) -> str | None:
+    """The heading of a document's best-scoring matched chunk, if any."""
+    if not isinstance(chunks, list):
+        return None
+    best: Any = None
+    best_score = float("-inf")
+    for chunk in chunks:
+        if not isinstance(chunk, dict):
+            continue
+        score = chunk.get("score")
+        value = (
+            float(score)
+            if isinstance(score, (int, float)) and not isinstance(score, bool)
+            else float("-inf")
+        )
+        if best is None or value > best_score:
+            best, best_score = chunk, value
+    return _heading_from_chunk(best)
+
+
 def _chunk_heading(chunk_info: ChunkInfo) -> str | None:
     """The deepest non-empty heading the matched chunk recorded, if any."""
     return _heading_from_chunk(chunk_info["chunk"])
@@ -120,7 +143,7 @@ def _identity(chunk_info: ChunkInfo) -> ResultIdentity:
     """The one identity projection the card, the list and the payload share."""
     return result_identity(
         document_id=chunk_info["doc_id"],
-        heading=_chunk_heading(chunk_info),
+        heading=chunk_info.get("heading") or _chunk_heading(chunk_info),
         text=chunk_info.get("text"),
         url=chunk_info.get("url"),
         path=chunk_info.get("path"),
@@ -136,11 +159,10 @@ def _doc_identity(doc: Dict[str, Any], source_url: Any) -> ResultIdentity:
     document's best matched chunk when it carried one.
     """
     chunks = doc.get("matchedChunks") or doc.get("matched_chunks") or []
-    first = chunks[0] if isinstance(chunks, list) and chunks else None
     doc_url = doc.get("url")
     return result_identity(
         document_id=doc.get("id"),
-        heading=_heading_from_chunk(first),
+        heading=_best_chunk_heading(chunks),
         text=doc.get("text"),
         url=doc_url,
         path=_source_path(doc.get("path"), doc_url),
@@ -348,6 +370,10 @@ def format_search_results(
             git = doc.get("git")
             if not isinstance(git, dict):
                 git = {}
+            # One label per document: every chunk of it is named by the heading
+            # of the document's best-scoring chunk (#109). Previews stay
+            # chunk-specific.
+            doc_heading = _best_chunk_heading(matched_chunks)
 
             for i, chunk in enumerate(matched_chunks):
                 all_chunks.append(
@@ -360,6 +386,7 @@ def format_search_results(
                         url=doc_url if isinstance(doc_url, str) else "",
                         text=doc_text if isinstance(doc_text, str) else "",
                         source_url=source_url if isinstance(source_url, str) else "",
+                        heading=doc_heading or "",
                         git=git,
                     )
                 )

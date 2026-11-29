@@ -67,13 +67,17 @@ Rules the shape encodes — each one exists because the old flat payload got it 
   naming hint only; the payload's `path` stays the locator-derived field.
 - **A relative document URL is resolved only against a real base.** The reader's
   projected base URL (`baseUrl`, else `graphqlUrl`, else `host`, via
-  `core.source_metadata`) must be http(s); then the url is joined onto it.
-  Otherwise the url is emitted unchanged — visibly relative, never a fabricated
-  absolute link. Absolute URLs and local paths pass through intact.
+  `core.source_metadata`) must be http(s); then the url is joined onto it —
+  including a root-relative reference such as `/browse/ABC-1`. A malformed base
+  is not a base, and URL parsing never raises on one. Otherwise the url is
+  emitted unchanged — visibly relative, never a fabricated absolute link.
+  Absolute URLs, `file://` urls and local paths pass through intact.
 - **Untrusted names never reach the terminal raw.** Labels and previews come from
   indexed content: ANSI/control characters are stripped in the projection, and
-  every value that enters a Rich *markup* string is escaped. Card rows render
-  through a literal `Text` sink, so escaping there would print backslashes.
+  every value that enters a Rich *markup* string is escaped. Percent-decoding
+  happens *before* the final control strip, so a `%1b` in a url cannot smuggle an
+  escape sequence past it. Card rows render through a literal `Text` sink, so
+  escaping there would print backslashes.
 - **The `--simple-output` alias and `--json` emit the same payload.** New fields
   are additive only; existing keys keep their names, types and meaning, so a
   consumer that predates #109 keeps working unchanged.
