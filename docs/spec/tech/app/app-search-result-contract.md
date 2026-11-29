@@ -1,7 +1,7 @@
 ---
 type: tech
-updated: 2026-11-26
-applies: ["src/indexed/mcp/**", src/indexed/protocols/results.py]
+updated: 2026-11-29
+applies: ["src/indexed/mcp/**", src/indexed/protocols/results.py, src/indexed/core/result_identity.py, src/indexed/cli/knowledge/commands/search_render.py]
 ---
 
 # Search result contract (`indexed.search/1`)
@@ -51,3 +51,29 @@ provenance shape.
 ```
 
 Rules the shape encodes — each one exists because the old flat payload got it wrong:
+
+- **Every document states its identity in human terms, auditable.** `document_label`
+  is the best available name — the best hit's deepest heading, else the first
+  non-empty line of the document text (Markdown heading/emphasis markers
+  stripped), else the `path`/`url` basename, else `id` — and `label_source`
+  records which input won (`title`/`heading`/`text`/`path`/`id`). A raw
+  `source_id` is a store key: it names nothing and opens nothing. Both keys are
+  additive; `id` is never removed or renamed.
+- **One projection, both surfaces.** `indexed.core.result_identity` (framework
+  neutral — no Rich, typer or fastmcp) is the only place that decides a label, a
+  preview or URL resolution. The MCP builder (`indexed.mcp.formatting`) and the
+  CLI renderer (`search_render`) both import it, so the human card and the
+  machine payload cannot drift into lookalike rules. A document's raw `path` is a
+  naming hint only; the payload's `path` stays the locator-derived field.
+- **A relative document URL is resolved only against a real base.** The reader's
+  projected base URL (`baseUrl`, else `graphqlUrl`, else `host`, via
+  `core.source_metadata`) must be http(s); then the url is joined onto it.
+  Otherwise the url is emitted unchanged — visibly relative, never a fabricated
+  absolute link. Absolute URLs and local paths pass through intact.
+- **Untrusted names never reach the terminal raw.** Labels and previews come from
+  indexed content: ANSI/control characters are stripped in the projection, and
+  every value that enters a Rich *markup* string is escaped. Card rows render
+  through a literal `Text` sink, so escaping there would print backslashes.
+- **The `--simple-output` alias and `--json` emit the same payload.** New fields
+  are additive only; existing keys keep their names, types and meaning, so a
+  consumer that predates #109 keeps working unchanged.

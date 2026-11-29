@@ -97,7 +97,18 @@ class DocumentResult(TypedDict):
 
     url: NotRequired[str]
     """Where a human/agent opens the whole document. Omitted when unknown or
-    when it only restates ``path`` (``file://<path>``)."""
+    when it only restates ``path`` (``file://<path>``). A relative document url
+    is resolved against the collection's reader base when the reader records a
+    valid http(s) one; otherwise it stays exactly as the source stated it."""
+
+    document_label: NotRequired[str]
+    """A human name for the document (#109): the best hit's heading, else the
+    first line of the document text, else the ``path``/``url`` basename, else
+    ``id``. Additive — consumers that read ``id`` are unaffected."""
+
+    label_source: NotRequired[str]
+    """Where ``document_label`` came from: ``title``, ``heading``, ``text``,
+    ``path`` or ``id`` — so the choice is auditable, never a guess."""
 
     git: NotRequired[Dict[str, Any]]
     """Optional last-commit provenance for a current indexed file."""

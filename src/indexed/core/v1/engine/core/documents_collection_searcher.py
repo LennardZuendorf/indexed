@@ -10,6 +10,10 @@ except ImportError:
         return json.loads(data)
 
 
+from typing import Any
+
+from indexed.core.source_metadata import source_metadata
+
 # Upper bound on how many FAISS neighbours a doc-grouped search will fetch.
 # The over-fetch (see `search()`) is what prevents a single many-chunk
 # document from starving other matching documents out of the top-k (bug A5).
@@ -17,7 +21,7 @@ except ImportError:
 # at the supported scale (<100k chunks) — this just bounds the worst case.
 _OVERFETCH_CEILING = 10_000
 
-#: Sentinel for "not looked up yet" (a real source type is always a string).
+#: Sentinel for "not looked up yet" (a reader block is always a dict).
 _UNSET = object()
 
 
@@ -28,7 +32,7 @@ class DocumentCollectionSearcher:
         self.persister = persister
         self._index_document_mapping = None
         self._document_cache = {}
-        self._source_type = _UNSET
+        self._manifest: Any = _UNSET
 
     def _get_mapping(self):
         """Lazy-load and cache the index-document mapping."""
@@ -72,6 +76,7 @@ class DocumentCollectionSearcher:
         )
 
         source_type = self._get_source_type()
+        source_url = self._get_source_url()
 
         return {
             "collectionName": self.collection_name,
@@ -84,31 +89,45 @@ class DocumentCollectionSearcher:
             # true per-hit source discriminator there is (issue #108/#109).
             # Absent rather than guessed when the manifest can't be read.
             **({"sourceType": source_type} if source_type else {}),
+            # The reader's base URL through the shared allowlist, so a relative
+            # document URL is resolved the same way on every surface (#109).
+            **({"sourceUrl": source_url} if source_url else {}),
             "results": results,
         }
 
-    def _get_source_type(self):
-        """Reader type from the collection manifest, or None.
+    def _get_manifest(self):
+        """The collection manifest, or ``{}`` when it can't be read.
 
         Cached like ``_get_mapping``: one extra small read per searcher
-        instance, not per query. A collection whose manifest is missing or
-        unreadable simply reports no source type.
+        instance, not per query. Absence is the honest answer.
         """
-        if self._source_type is _UNSET:
-            source_type = None
+        if self._manifest is _UNSET:
+            manifest = {}
             try:
-                manifest = _json_loads(
+                raw = _json_loads(
                     self.persister.read_text_file(
                         f"{self.collection_name}/manifest.json"
                     )
                 )
-                reader = manifest.get("reader") or {}
-                candidate = reader.get("type")
-                source_type = candidate if isinstance(candidate, str) else None
+                if isinstance(raw, dict):
+                    manifest = raw
             except Exception:  # noqa: BLE001 - absence is the honest answer
-                source_type = None
-            self._source_type = source_type
-        return self._source_type
+                manifest = {}
+            self._manifest = manifest
+        return self._manifest
+
+    def _get_source_type(self):
+        """Reader type from the collection manifest, or None."""
+        reader = self._get_manifest().get("reader") or {}
+        candidate = reader.get("type") if isinstance(reader, dict) else None
+        return candidate if isinstance(candidate, str) else None
+
+    def _get_source_url(self):
+        """Reader base URL from the collection manifest, or None."""
+        reader = self._get_manifest().get("reader")
+        if not isinstance(reader, dict):
+            return None
+        return source_metadata(reader)["source_url"]
 
     def __build_results(
         self,

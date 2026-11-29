@@ -30,6 +30,8 @@
       "source_type": "outline",
       "id": "page-42",
       "url": "https://outline.example/page-42",
+      "document_label": "Cross-engine relevance",
+      "label_source": "heading",
       "score_kind": "cosine",
       "hits": [
         {
@@ -51,6 +53,8 @@
       "source_type": "localFiles",
       "id": "src/indexed/utils/relevance.py",
       "path": "/repo/src/indexed/utils/relevance.py",
+      "document_label": "relevance.py",
+      "label_source": "path",
       "score_kind": "l2_squared",
       "hits": [
         {
@@ -80,6 +84,8 @@
       "source_type": "localFiles",
       "id": "docs/search.md",
       "path": "/repo/docs/search.md",
+      "document_label": "Output shape",
+      "label_source": "heading",
       "score_kind": "l2_squared",
       "hits": [
         {

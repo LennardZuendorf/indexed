@@ -605,8 +605,14 @@ def search(
     elif compact:
         format_search_results_compact(query, results, limit=display_limit)
     else:
+        # Raw document ids are store keys, not names: they only ride along when
+        # the caller asked for verbose output (#109).
         format_search_results(
-            query, results, limit=display_limit, show_content=not no_content
+            query,
+            results,
+            limit=display_limit,
+            show_content=not no_content,
+            verbose=verbose or is_verbose_mode(),
         )
 
 

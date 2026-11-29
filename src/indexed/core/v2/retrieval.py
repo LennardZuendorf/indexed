@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Optional
 
 from loguru import logger
 
+from indexed.core.source_metadata import source_metadata
 from indexed.core.v2._common import (
     collections_base,
     discover_v2_collections,
@@ -560,6 +561,10 @@ def _search_one(
         # The reader type is the only true per-hit source discriminator there
         # is (issue #108/#109); absent when the manifest does not carry one.
         **({"sourceType": manifest.reader.type} if manifest.reader.type else {}),
+        # The reader's base URL, already projected through the shared allowlist:
+        # a relative document URL is resolved against it for every surface
+        # (#109). Absent when the reader records no http(s) base.
+        **({"sourceUrl": source} if (source := _reader_source_url(manifest)) else {}),
         "results": results,
     }
     if git_filter is not None:
@@ -569,6 +574,19 @@ def _search_one(
     if git_rerank_status is not None:
         out["gitRerank"] = git_rerank_status
     return out
+
+
+def _reader_source_url(manifest: Any) -> Optional[str]:
+    """The collection's reader base URL, through the one shared allowlist.
+
+    Reusing ``source_metadata`` keeps "which reader key is the URL" in one place
+    (``baseUrl`` → ``graphqlUrl`` → ``host``) — the same projection `index
+    inspect` shows (#108/#109).
+    """
+    try:
+        return source_metadata(manifest.reader.model_dump())["source_url"]
+    except Exception:  # noqa: BLE001 - a display hint must never fail a search
+        return None
 
 
 def _filter_not_applied(name: str, ref: str, reason: str) -> Dict[str, Any]:
