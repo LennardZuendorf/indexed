@@ -8,6 +8,7 @@ escaping (foundation/6c bug E2) and per-collection failure surfacing
 """
 
 from typing import Any, Dict, List, NotRequired, TypedDict
+from urllib.parse import unquote, urlparse
 
 # Raw Panel needed — free-text excerpt content doesn't fit card components
 from rich.panel import Panel
@@ -26,12 +27,20 @@ from ...utils.components import (
     print_warning,
 )
 from ...utils.components.theme import get_detail_card_width
+from indexed.core.result_identity import (
+    ResultIdentity,
+    is_local_location,
+    preview,
+    result_identity,
+    strip_control,
+)
 from indexed.utils.git_meta import (
     filter_skip_message,
     line_blame_skip_message,
     provenance_skip_message,
     rerank_skip_message,
 )
+from indexed.utils.provenance import strip_context_prefix
 from indexed.utils.relevance import HIGHER_IS_BETTER, unified_relevance
 
 
@@ -41,9 +50,128 @@ class ChunkInfo(TypedDict):
     path: str
     chunk: Dict[str, Any]
     chunk_index: int
+    # The document's own url (may be relative) and its full text when the search
+    # carried it — both feed the shared identity projection (#109).
+    url: NotRequired[str]
+    text: NotRequired[str]
+    # The collection's reader base URL, when the search layer resolved one.
+    source_url: NotRequired[str]
     # Document-level git provenance (v2 files collections + --git-provenance
     # only); absent means the field is not part of the output at all.
     git: NotRequired[Dict[str, Any]]
+
+
+def _source_path(raw_path: Any, url: Any) -> str:
+    """The location to show for a document: a ``file://`` url beats its store path.
+
+    v1 stores ``path`` as the on-disk document JSON (``<collection>/documents/
+    <id>.json``) while ``url`` is the real ``file://`` source — showing the store
+    path as a location would name a file the user cannot open.
+    """
+    if isinstance(url, str) and url.startswith("file://"):
+        parsed = urlparse(url)
+        if parsed.path:
+            return unquote(parsed.path)
+    if isinstance(raw_path, str) and raw_path:
+        return raw_path
+    return url if isinstance(url, str) else ""
+
+
+def _chunk_content(chunk_info: ChunkInfo) -> Dict[str, Any]:
+    """A matched chunk's ``content`` block as a dict (never anything else)."""
+    content = chunk_info["chunk"].get("content")
+    return content if isinstance(content, dict) else {}
+
+
+def _heading_from_chunk(chunk: Any) -> str | None:
+    """The deepest non-empty heading a chunk recorded, if any.
+
+    Mirrors ``utils.provenance.build_locator``: a converter can emit blanks
+    (``headings: [""]`` is real output), so an empty heading is no heading.
+    """
+    if not isinstance(chunk, dict):
+        return None
+    content = chunk.get("content")
+    if not isinstance(content, dict):
+        return None
+    metadata = content.get("metadata")
+    if not isinstance(metadata, dict):
+        return None
+    values = metadata.get("headings")
+    if not isinstance(values, list):
+        return None
+    for value in reversed(values):
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _chunk_heading(chunk_info: ChunkInfo) -> str | None:
+    """The deepest non-empty heading the matched chunk recorded, if any."""
+    return _heading_from_chunk(chunk_info["chunk"])
+
+
+def _chunk_text(chunk_info: ChunkInfo) -> str | None:
+    """The matched chunk's text with its code context prefix removed."""
+    content = _chunk_content(chunk_info)
+    raw = content.get("indexedData")
+    if not isinstance(raw, str):
+        return None
+    metadata = content.get("metadata")
+    return strip_context_prefix(raw, metadata if isinstance(metadata, dict) else {})
+
+
+def _identity(chunk_info: ChunkInfo) -> ResultIdentity:
+    """The one identity projection the card, the list and the payload share."""
+    return result_identity(
+        document_id=chunk_info["doc_id"],
+        heading=_chunk_heading(chunk_info),
+        text=chunk_info.get("text"),
+        url=chunk_info.get("url"),
+        path=chunk_info.get("path"),
+        base_url=chunk_info.get("source_url"),
+    )
+
+
+def _doc_identity(doc: Dict[str, Any], source_url: Any) -> ResultIdentity:
+    """The identity of a document listed without a matched-chunk card.
+
+    The list-only views (``--compact``, ``--no-content``) still have to name a
+    hit; they use the same projection as the card, taking the heading from the
+    document's best matched chunk when it carried one.
+    """
+    chunks = doc.get("matchedChunks") or doc.get("matched_chunks") or []
+    first = chunks[0] if isinstance(chunks, list) and chunks else None
+    doc_url = doc.get("url")
+    return result_identity(
+        document_id=doc.get("id"),
+        heading=_heading_from_chunk(first),
+        text=doc.get("text"),
+        url=doc_url,
+        path=_source_path(doc.get("path"), doc_url),
+        base_url=source_url,
+    )
+
+
+def _doc_label(doc: Dict[str, Any], source_url: Any) -> str:
+    """The name a document row prints — the label, else the raw id (never blank)."""
+    identity = _doc_identity(doc, source_url)
+    return identity.label or str(doc.get("id", "Unknown"))
+
+
+def _location_row(identity: ResultIdentity) -> tuple[str, str] | None:
+    """``("Path", …)`` or ``("URL", …)`` — never an invented absolute link.
+
+    A local location (a ``file://`` url, an absolute/Windows path) collapses to
+    the path row; a web address keeps its url, and a relative url the projection
+    could not resolve keeps its value and says so.
+    """
+    url, path = identity.url, identity.path
+    if url and not is_local_location(url):
+        return ("URL", url if identity.resolved else f"{url} (relative)")
+    if path or url:
+        return ("Path", path or url or "")
+    return None
 
 
 def _git_label(git: Dict[str, Any]) -> str:
@@ -158,17 +286,20 @@ def format_search_results(
     results: Dict[str, Any],
     limit: int = 5,
     show_content: bool = True,
+    verbose: bool = False,
 ) -> None:
     """Display search results with single top result and compact list of others.
 
     Shows the single most relevant chunk with full content excerpt in a card,
-    then lists the next 4 matches in a compact format showing collection/doc/chunk.
+    then lists the next 4 matches in a compact format showing collection/label/chunk.
 
     Args:
         query: The search query
         results: Dictionary with collection names as keys and result data as values
         limit: Maximum number of total results to show (unused, kept for compatibility)
         show_content: Whether to show content previews
+        verbose: Also print the raw document id (an opaque store identity, not
+            a name) — the human label is the default identity row (#109)
     """
     console.print()
 
@@ -209,7 +340,13 @@ def format_search_results(
 
         for doc in documents:
             doc_id = doc.get("id", "Unknown")
-            path = doc.get("path") or doc.get("url", "")
+            # Identity inputs (#109): the document's own url (which may be
+            # relative) plus the collection reader's base URL, so the renderer
+            # can resolve it exactly as the machine payload does.
+            doc_url = doc.get("url")
+            doc_text = doc.get("text")
+            source_url = collection_results.get("sourceUrl")
+            path = _source_path(doc.get("path"), doc_url)
             matched_chunks = doc.get("matchedChunks", []) or doc.get(
                 "matched_chunks", []
             )
@@ -225,6 +362,9 @@ def format_search_results(
                         path=path,
                         chunk=chunk,
                         chunk_index=i + 1,  # 1-indexed for display
+                        url=doc_url if isinstance(doc_url, str) else "",
+                        text=doc_text if isinstance(doc_text, str) else "",
+                        source_url=source_url if isinstance(source_url, str) else "",
                         git=git,
                     )
                 )
@@ -296,6 +436,7 @@ def format_search_results(
         top,
         show_relevance=any_v2,
         score_kind_by_collection=score_kind_by_collection,
+        verbose=verbose,
     )
 
     # Show next 4 results in compact format, excluding whichever chunk got
@@ -336,6 +477,7 @@ def _show_top_result_split_cards(
     chunk_info: ChunkInfo,
     show_relevance: bool = False,
     score_kind_by_collection: Dict[str, str] | None = None,
+    verbose: bool = False,
 ) -> None:
     """Show the top result chunk in two cards: Meta and Excerpt."""
 
@@ -343,11 +485,22 @@ def _show_top_result_split_cards(
     doc_id = chunk_info["doc_id"]
     chunk = chunk_info["chunk"]
     chunk_index = chunk_info["chunk_index"]
+    identity = _identity(chunk_info)
 
     # --- METADATA CARD ---
+    # Values enter `create_detail_card` as plain strings and are rendered through
+    # a `rich.text.Text` sink, which is literal by construction — escaping here
+    # would print the backslashes (docs/spec/lessons.md, 2026-09-03). Safety comes
+    # from the projection, which strips ANSI/control characters (#109).
     meta_rows = []
     meta_rows.append(("Collection", collection))
-    meta_rows.append(("Document", doc_id))
+    # Identity is a NAME first (#109): the raw document id names nothing and is
+    # an opaque store key, so it only rides along when verbose.
+    if identity.label:
+        meta_rows.append(("Title", identity.label))
+    location = _location_row(identity)
+    if location is not None:
+        meta_rows.append(location)
 
     score = chunk.get("score")
     score_str = (
@@ -372,10 +525,13 @@ def _show_top_result_split_cards(
 
     meta_rows.append(("Chunk", str(chunk_index)))
 
-    # Only include match id if available
+    # Only in verbose: the raw ids are store identities, not names — the default
+    # card's identity rows are Title/URL/Path (#109).
     chunk_id = chunk.get("id")
-    if chunk_id:
-        meta_rows.append(("Match ID", chunk_id))
+    if verbose:
+        meta_rows.append(("Document", identity.document_id or doc_id))
+        if chunk_id:
+            meta_rows.append(("Match ID", chunk_id))
 
     # Additive: absent unless git provenance was requested and git answered.
     git = chunk_info.get("git")
@@ -402,8 +558,15 @@ def _show_top_result_split_cards(
     if isinstance(chunk_content_obj, dict):
         chunk_content = chunk_content_obj.get("indexedData", "")
     else:
-        chunk_content = str(chunk_content_obj)
-    excerpt = chunk_content.strip() if chunk_content else ""
+        chunk_content = chunk_content_obj
+    # Indexed content is untrusted: strip terminal control characters before it
+    # reaches the terminal (line breaks are legitimate here; the markup `escape`
+    # below covers Rich syntax).
+    excerpt = (
+        strip_control(str(chunk_content), keep_newlines=True).strip()
+        if chunk_content
+        else ""
+    )
     max_length = 1500
     display_excerpt = (
         excerpt if len(excerpt) <= max_length else excerpt[:max_length] + "..."
@@ -431,11 +594,11 @@ def _show_compact_match(
     show_relevance: bool = False,
     score_kind_by_collection: Dict[str, str] | None = None,
 ) -> None:
-    """Show a compact single-line match."""
+    """Show a compact match: one identity line plus one excerpt-preview line."""
     collection = chunk_info["collection"]
-    doc_id = chunk_info["doc_id"]
     chunk = chunk_info["chunk"]
     chunk_index = chunk_info["chunk_index"]
+    identity = _identity(chunk_info)
     score = chunk.get("score", "N/A")
     if isinstance(score, float):
         chunk_score = f"{score:.4f}"
@@ -455,15 +618,28 @@ def _show_compact_match(
         rel = unified_relevance(float(score), score_kind or "")
         rel_suffix = f" / rel {rel:.4f}"
 
-    # Format: collection / document / part / match_id
-    # collection/doc_id/chunk_score are user/content-derived (collection name,
-    # document path or URL, indexed data) — escape before entering this markup
-    # string; the surrounding style tags are ours (foundation/6c bug E2).
+    # An opaque id names nothing (#109): the line carries the human label —
+    # collection / label / chunk / score. Every value here is content-derived
+    # and this is a markup-parsed `console.print`, so each one is escaped.
+    label = identity.label or str(chunk_info["doc_id"])
     console.print(
         f"  • [{get_accent_style()}]{escape(collection)}[/{get_accent_style()}] / "
-        f"{escape(str(doc_id))} / "
+        f"{escape(label)} / "
         f"[{get_dim_style()}]Chunk {chunk_index}[/{get_dim_style()}] / "
         f"[{get_dim_style()}]{escape(chunk_score)}[/{get_dim_style()}]{rel_suffix}"
+    )
+
+    # A second, indented line with a one-line excerpt preview: the label says
+    # which document, this says whether it is worth opening. A chunk that
+    # carried no text says so instead of printing a blank line.
+    excerpt = preview(_chunk_text(chunk_info))
+    if excerpt is None:
+        excerpt = "(no matched text)"
+    # `soft_wrap` keeps it ONE line: a narrow terminal crops the tail instead of
+    # folding a second line into the list.
+    console.print(
+        f"     [{get_dim_style()}]{escape(excerpt)}[/{get_dim_style()}]",
+        soft_wrap=True,
     )
 
 
@@ -491,8 +667,8 @@ def _show_all_results_compact(results: Dict[str, Any], limit: int) -> None:
 
         # List results
         for i, doc in enumerate(documents[:limit], 1):
-            doc_id = doc.get("id", "Unknown")
-            console.print(f"  {i}. {escape(str(doc_id))}")
+            doc_id = _doc_label(doc, collection_results.get("sourceUrl"))
+            console.print(f"  {i}. {escape(doc_id)}")
 
         console.print()
 
@@ -571,7 +747,7 @@ def format_search_results_compact(
 
         # List results
         for i, doc in enumerate(documents[:limit], 1):
-            doc_id = doc.get("id", "Unknown")
+            doc_id = _doc_label(doc, collection_results.get("sourceUrl"))
             score = doc.get("score")
 
             if score is not None:
@@ -580,10 +756,10 @@ def format_search_results_compact(
                     score_text = f"{score_text} ({score_kind})"
                 score_str = f" [{score_text}]"
                 console.print(
-                    f"  {i}. {escape(str(doc_id))}[{get_dim_style()}]{score_str}[/{get_dim_style()}]"
+                    f"  {i}. {escape(doc_id)}[{get_dim_style()}]{score_str}[/{get_dim_style()}]"
                 )
             else:
-                console.print(f"  {i}. {escape(str(doc_id))}")
+                console.print(f"  {i}. {escape(doc_id)}")
 
         console.print()
 

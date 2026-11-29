@@ -20,6 +20,9 @@ Captured from a real run, not authored by hand: two files (`cache.py` and
 indexed index search "how is the cache keyed and invalidated" -c docs-demo --json
 ```
 
+(`document_label` and `label_source` were added by issue #109; their values are
+what the builder derives from the same captured hits.)
+
 ```json
 {
   "schema": "indexed.search/1",
@@ -46,6 +49,8 @@ indexed index search "how is the cache keyed and invalidated" -c docs-demo --jso
       "source_type": "localFiles",
       "id": "caching.md",
       "path": "/var/lib/srv/hermes/profiles/prism/cache/scratch/docs-demo/caching.md",
+      "document_label": "Invalidation",
+      "label_source": "heading",
       "score_kind": "l2_squared",
       "hits": [
         {
@@ -86,6 +91,8 @@ indexed index search "how is the cache keyed and invalidated" -c docs-demo --jso
       "source_type": "localFiles",
       "id": "cache.py",
       "path": "/var/lib/srv/hermes/profiles/prism/cache/scratch/docs-demo/cache.py",
+      "document_label": "cache.py",
+      "label_source": "path",
       "score_kind": "l2_squared",
       "hits": [
         {
@@ -143,9 +150,10 @@ indexed index search "how is the cache keyed and invalidated" -c docs-demo --jso
 ```
 
 Read that payload once and the rest of this page is a field list: document facts
-(`collection`, `source_type`, `id`, `path`/`url`, `score_kind`) stated once per
-document, hits carrying `relevance`, `score`, `locator`, `text`, and the three
-opt-in extras — document `git`, hit `git` and `freshness[]` — documented below.
+(`collection`, `source_type`, `id`, `path`/`url`, `document_label`/`label_source`,
+`score_kind`) stated once per document, hits carrying `relevance`, `score`,
+`locator`, `text`, and the three opt-in extras — document `git`, hit `git` and
+`freshness[]` — documented below.
 The example above is a plain files search: git provenance, line blame, the git
 re-rank and freshness are all off by default, so none of them appears in it.
 
@@ -198,7 +206,9 @@ still fails.
 | `source_type` | string, optional | The collection's reader type: `localFiles`, `jira`/`jiraCloud`, `confluence`/`confluenceCloud`, `outline` or `github`. A collection is fed by one reader, so this is stated once. Omitted when the collection's manifest does not record it. |
 | `id` | string | The document's identity inside its collection (a file name, a page id). |
 | `path` | string, optional | Absolute source path. Present when the hit locators supply exactly one distinct path; that path is hoisted here and removed from the locators. With multiple distinct paths, document `path` is omitted and each located hit retains its own `locator.path`. |
-| `url` | string, optional | Where a human or agent opens the whole document. Omitted when unknown, and dropped when it only restates `path` as `file://<path>`. |
+| `url` | string, optional | Where a human or agent opens the whole document. A **relative** document url is resolved against the collection reader's base URL when that reader records a valid http(s) one (`baseUrl`, else `graphqlUrl`, else `host` — the same reader projection `index inspect` shows); otherwise it is emitted exactly as the source stated it, so a consumer can tell it is relative instead of receiving a fabricated absolute link. Omitted when unknown, and dropped when it only restates `path` as `file://<path>`. |
+| `document_label` | string, optional | A human name for the document (#109): the best hit's deepest heading, else the first non-empty line of the document text (Markdown heading/emphasis markers stripped), else the `path`/`url` basename, else `id`. Always present unless the document has no name *and* no id. Additive: `id` stays the store identity. |
+| `label_source` | string, optional | Which input produced `document_label`: `title`, `heading`, `text`, `path` or `id`. Present exactly when `document_label` is, so the name is auditable rather than a guess. |
 | `score_kind` | string | What `score` means for this document: `l2_squared` (v1 collections), `cosine` (v2 collections), `rerank` (v2 with `[core.v2.rerank]` enabled) or `git-rerank` (v2 files collection whose git-signal re-rank actually scored candidates). `git-rerank` is reported **on top of** the base kind: it says the raw score is a blended one, not a different engine. `rerank` wins when both apply — the git pass then only decides which candidates reach the cross-encoder. See [What `score_kind` changes about `relevance`](#what-score_kind-changes-about-relevance). |
 | `git` | object, optional | Last commit touching this file, present only when `git_provenance` was requested and git answered for the indexed snapshot. See [Document `git` block](#document-git-block). |
 | `hits` | object[] | The matched chunks of this document, best relevance first. |
@@ -415,6 +425,32 @@ was configured to: that is opt-in, off by default, and limited to `localFiles` c
 see [Keeping an MCP server fresh](../../README.md#keeping-an-mcp-server-fresh). What the
 payload carries is unchanged either way: no answer-faithfulness or answer-quality score —
 `relevance`, `score`, provenance and freshness are the whole of it.
+
+## The human CLI view (same identity, same rules)
+
+`indexed search` without `--json` names a hit exactly as the payload does — the
+label and the url are projected by the same shared module
+(`indexed.core.result_identity`), so the two surfaces cannot drift:
+
+- **Top Result Meta** rows: `Collection`, `Title` (= `document_label`),
+  `URL` or `Path` (= `url`/`path`; a relative url that could not be resolved is
+  shown as-is with a `(relative)` marker), `Score`, optional `Relevance`,
+  `Chunk`, and the opt-in git rows. `Document` (the raw `id`) and `Match ID` are
+  **opt-in only** — printed when the command runs verbose, never as the default
+  identity.
+- **Other Search Query Matches** lines: `collection / label / Chunk n / score`,
+  followed by one indented preview line — the matched chunk's text collapsed to
+  a single line of at most 120 characters, `...`-marked when cut, and
+  `(no matched text)` when the chunk carried none. The preview never wraps
+  (a narrow terminal crops it).
+- **The list-only views follow the same rule.** `--compact` and `--no-content`
+  print `label` (falling back to `id`) instead of the raw document id, taking the
+  heading from the document's best matched chunk when it carried one.
+
+Labels and previews are document content: ANSI escapes and control characters
+are stripped before display, and any value rendered through Rich markup is
+escaped. Card values go through a literal `Text` sink, which is why they are
+not `escape()`d a second time.
 
 ## Failures
 
