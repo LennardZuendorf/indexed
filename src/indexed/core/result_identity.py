@@ -212,6 +212,26 @@ def is_local_location(value: Any) -> bool:
     return _is_local_location(strip_control(raw))
 
 
+def display_path(path: Any, url: Any = None) -> Optional[str]:
+    """The local source file for a hit: a ``file://`` url beats its store path.
+
+    v1 stores each document's ``path`` as the on-disk document JSON
+    (``<collection>/documents/<id>.json``) while ``url`` is the real
+    ``file://`` source; a v2 ``path`` is already the source path. Prefer the
+    file url whenever the source stated one, so a display label or location
+    never names the store.
+    """
+    raw_url = _text(url)
+    if raw_url:
+        cleaned = strip_control(raw_url)
+        if cleaned.startswith("file://"):
+            parsed = urlparse(cleaned)
+            if parsed.path:
+                return strip_control(unquote(parsed.path)) or None
+    raw_path = _text(path)
+    return strip_control(raw_path) if raw_path else None
+
+
 def _resolve_url(url: Any, base: Optional[str]) -> tuple[Optional[str], bool]:
     """``(url, resolved)`` — resolve a relative url against a real http(s) base."""
     raw = _text(url)
@@ -313,6 +333,7 @@ __all__ = [
     "PREVIEW_MAX",
     "LabelSource",
     "ResultIdentity",
+    "display_path",
     "is_local_location",
     "preview",
     "result_identity",

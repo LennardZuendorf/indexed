@@ -8,7 +8,6 @@ escaping (foundation/6c bug E2) and per-collection failure surfacing
 """
 
 from typing import Any, Dict, List, NotRequired, TypedDict
-from urllib.parse import unquote, urlparse
 
 # Raw Panel needed — free-text excerpt content doesn't fit card components
 from rich.panel import Panel
@@ -29,6 +28,7 @@ from ...utils.components import (
 from ...utils.components.theme import get_detail_card_width
 from indexed.core.result_identity import (
     ResultIdentity,
+    display_path,
     is_local_location,
     preview,
     result_identity,
@@ -66,15 +66,10 @@ def _source_path(raw_path: Any, url: Any) -> str:
 
     v1 stores ``path`` as the on-disk document JSON (``<collection>/documents/
     <id>.json``) while ``url`` is the real ``file://`` source — showing the store
-    path as a location would name a file the user cannot open.
+    path as a location would name a file the user cannot open. The rule lives in
+    the shared projection so the MCP payload cannot drift from the CLI.
     """
-    if isinstance(url, str) and url.startswith("file://"):
-        parsed = urlparse(url)
-        if parsed.path:
-            return unquote(parsed.path)
-    if isinstance(raw_path, str) and raw_path:
-        return raw_path
-    return url if isinstance(url, str) else ""
+    return display_path(raw_path, url) or ""
 
 
 def _chunk_content(chunk_info: ChunkInfo) -> Dict[str, Any]:

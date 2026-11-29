@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
-from indexed.core.result_identity import result_identity
+from indexed.core.result_identity import display_path, result_identity
 from indexed.protocols.results import SEARCH_SCHEMA, Hit, SourceState, SourceStatus
 from indexed.utils.git_meta import (
     filter_skip_message,
@@ -446,7 +446,7 @@ def _finalize_document(doc: Dict[str, Any]) -> Dict[str, Any]:
         heading=_best_heading(hits),
         text=doc.pop("_identity_text", None),
         url=doc.get("url") or None,
-        path=doc_path or (raw_path if isinstance(raw_path, str) else None),
+        path=doc_path or display_path(raw_path, doc.get("url")),
         base_url=doc.pop("_identity_base", None),
     )
 

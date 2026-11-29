@@ -15,6 +15,7 @@ import pytest
 from indexed.core.result_identity import (
     LABEL_MAX,
     PREVIEW_MAX,
+    display_path,
     preview,
     result_identity,
     strip_control,
@@ -230,3 +231,29 @@ class TestPreview:
 
     def test_truncate_leaves_short_text_alone(self) -> None:
         assert truncate("short", 10) == "short"
+
+
+class TestDisplayPath:
+    """A stored ``path`` is not always a location; a ``file://`` url is."""
+
+    def test_a_file_url_wins_over_the_v1_store_path(self) -> None:
+        assert (
+            display_path(
+                "docs-demo/documents/caching.md.json",
+                "file:///repo/docs/caching.md",
+            )
+            == "/repo/docs/caching.md"
+        )
+
+    def test_percent_escapes_in_a_file_url_are_decoded(self) -> None:
+        assert (
+            display_path("unused", "file:///repo/docs/with%20space.md")
+            == "/repo/docs/with space.md"
+        )
+
+    def test_the_path_is_used_when_there_is_no_file_url(self) -> None:
+        assert display_path("/repo/docs/search.md", "page-42") == "/repo/docs/search.md"
+
+    def test_neither_input_is_none(self) -> None:
+        assert display_path(None, None) is None
+        assert display_path("", "") is None
