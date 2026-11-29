@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
+from indexed.core.result_identity import display_path, result_identity
 from indexed.protocols.results import SEARCH_SCHEMA, Hit, SourceState, SourceStatus
 from indexed.utils.git_meta import (
     filter_skip_message,
@@ -157,6 +158,9 @@ def build_search_payload(
         # collection built before the field existed) — never guessed.
         source_type = collection_data.get("sourceType")
         score_kind = raw_score_kind or V1_SCORE_KIND
+        # The reader's base URL, already projected by the engine (#109): a
+        # relative document url is resolved against it, exactly as the CLI does.
+        source_url = collection_data.get("sourceUrl")
 
         for doc in collection_data.get("results", []) or []:
             doc_id = str(doc.get("id", ""))
@@ -180,6 +184,14 @@ def build_search_payload(
                     entry["git"] = git
                 entry["score_kind"] = score_kind
                 entry["hits"] = []
+                # Identity inputs for `_finalize_document` (#109): the collection's
+                # reader base and the document's own text (v1 `include_full_text`
+                # only). Both are internal until the label is derived.
+                entry["_identity_base"] = source_url
+                doc_text = doc.get("text")
+                entry["_identity_text"] = doc_text if isinstance(doc_text, str) else ""
+                raw_path = doc.get("path")
+                entry["_identity_path"] = raw_path if isinstance(raw_path, str) else ""
                 documents[key] = entry  # type: ignore[assignment]
 
             for chunk_data in doc.get("matchedChunks", []) or []:
@@ -384,6 +396,26 @@ def _indexes_nothing(data: Any, documents: Optional[int]) -> bool:
     return documents == 0
 
 
+def _best_heading(hits: List[Hit]) -> Optional[str]:
+    """The deepest non-empty heading of the document's best hit, if any.
+
+    The best hit is the one a reader opens first, so its heading path is the
+    most useful name for the document; a hit with no headings contributes none.
+    """
+    if not hits:
+        return None
+    locator = hits[0].get("locator") or {}
+    if locator.get("kind") != "headings":
+        return None
+    headings = locator.get("headings")
+    if not isinstance(headings, list):
+        return None
+    for value in reversed(headings):
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
 def _finalize_document(doc: Dict[str, Any]) -> Dict[str, Any]:
     """Hoist the repeated per-hit path/url onto the document, then reorder keys.
 
@@ -403,15 +435,34 @@ def _finalize_document(doc: Dict[str, Any]) -> Dict[str, Any]:
         for hit in hits:
             hit["locator"].pop("path", None)
 
+    # One identity projection for every surface (#109): the label names the
+    # document, `label_source` says where that name came from, and a relative
+    # url is resolved only when the collection's reader gave a real base.
+    # The raw document path is a naming hint only — `path` in the output stays
+    # the LOCATOR-derived one the contract documents.
+    raw_path = doc.pop("_identity_path", "")
+    identity = result_identity(
+        document_id=doc["id"],
+        heading=_best_heading(hits),
+        text=doc.pop("_identity_text", None),
+        url=doc.get("url") or None,
+        path=doc_path or display_path(raw_path, doc.get("url")),
+        base_url=doc.pop("_identity_base", None),
+    )
+
     out: Dict[str, Any] = {"collection": doc["collection"]}
     if doc.get("source_type"):
         out["source_type"] = doc["source_type"]
     out["id"] = doc["id"]
     if doc_path:
         out["path"] = doc_path
-    doc_url = doc.get("url")
+    doc_url = identity.url
     if doc_url and doc_url != (f"file://{doc_path}" if doc_path else None):
         out["url"] = doc_url
+    if identity.label is not None:
+        out["document_label"] = identity.label
+    if identity.label_source is not None:
+        out["label_source"] = identity.label_source
     # Provenance is a fact about the file, stated once beside the url; absent
     # unless --git-provenance got an answer for the indexed snapshot.
     if doc.get("git"):

@@ -769,3 +769,117 @@ def test_no_freshness_key_when_the_advisory_was_not_requested() -> None:
     raw = {"c1": {"collectionName": "c1", "scoreKind": "cosine", "results": []}}
 
     assert "freshness" not in build_search_payload(raw, "q")
+
+
+# --- result identity (#109 slice 1) ------------------------------------------
+#
+# Every document now states *who it is* in human terms: `document_label` plus the
+# `label_source` that makes the choice auditable. The fields are additive — the
+# existing keys keep their names, types and order — and a relative `url` is only
+# resolved when the collection's reader gives a real http(s) base.
+
+
+def _identity_doc(
+    doc_id: str,
+    *,
+    url: str | None = None,
+    path: str | None = None,
+    text: str = "some matched text",
+    headings: tuple[str, ...] | None = None,
+) -> dict:
+    content: dict = {"indexedData": text}
+    if headings is not None:
+        content["metadata"] = {"headings": list(headings)}
+    doc: dict = {
+        "id": doc_id,
+        "matchedChunks": [{"chunkNumber": 1, "score": 0.9, "content": content}],
+    }
+    if url is not None:
+        doc["url"] = url
+    if path is not None:
+        doc["path"] = path
+    return doc
+
+
+def test_document_label_prefers_the_matched_heading() -> None:
+    raw = {
+        "notes-v2": {
+            "scoreKind": "cosine",
+            "sourceType": "outline",
+            "results": [
+                _identity_doc(
+                    "page-42",
+                    url="https://outline.example/page-42",
+                    headings=("Rerank", "Cross-engine relevance"),
+                )
+            ],
+        }
+    }
+
+    document = build_search_payload(raw, "q")["documents"][0]
+
+    assert document["document_label"] == "Cross-engine relevance"
+    assert document["label_source"] == "heading"
+    # Additive only: the existing identity keys are untouched.
+    assert document["id"] == "page-42"
+    assert document["url"] == "https://outline.example/page-42"
+
+
+def test_document_label_falls_back_to_the_path_basename() -> None:
+    raw = {
+        "src": {
+            "results": [
+                _identity_doc(
+                    "src/indexed/utils/relevance.py",
+                    path="/repo/src/indexed/utils/relevance.py",
+                )
+            ]
+        }
+    }
+
+    document = build_search_payload(raw, "q")["documents"][0]
+
+    assert document["document_label"] == "relevance.py"
+    assert document["label_source"] == "path"
+
+
+def test_document_label_falls_back_to_the_document_id() -> None:
+    raw = {"src": {"results": [_identity_doc("page-42")]}}
+
+    document = build_search_payload(raw, "q")["documents"][0]
+
+    assert document["document_label"] == "page-42"
+    assert document["label_source"] == "id"
+
+
+def test_relative_document_url_resolves_against_the_collection_source_url() -> None:
+    raw = {
+        "jira": {
+            "sourceUrl": "https://example.atlassian.net",
+            "results": [_identity_doc("ABC-1", url="browse/ABC-1")],
+        }
+    }
+
+    document = build_search_payload(raw, "q")["documents"][0]
+
+    assert document["url"] == "https://example.atlassian.net/browse/ABC-1"
+
+
+def test_relative_document_url_without_a_base_stays_relative() -> None:
+    raw = {"src": {"results": [_identity_doc("page-42", url="page-42")]}}
+
+    document = build_search_payload(raw, "q")["documents"][0]
+
+    assert document["url"] == "page-42"
+
+
+def test_document_label_is_stripped_of_control_characters() -> None:
+    raw = {
+        "src": {
+            "results": [_identity_doc("d", headings=("Re\x1b[31mlease\x07 notes",))]
+        }
+    }
+
+    document = build_search_payload(raw, "q")["documents"][0]
+
+    assert document["document_label"] == "Release notes"

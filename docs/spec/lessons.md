@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # Lessons Learned
@@ -2667,3 +2667,18 @@ same change and pin the old name's absence in a test. Render a row only from a f
 manifest actually recorded — a `not recorded` placeholder beside a recorded URL contradicts
 itself, which is the defect class this was meant to fix.
 **Tags:** cli, rendering, honesty
+
+### A capped preview is not a one-line preview, and a store path is not a location (2026-11-29)
+**Pattern:** `_show_compact_match`'s new preview was capped at 120 characters and still
+rendered as two lines — Rich folds a printed string at console width, so the cap bounded
+the content, not the layout. `console.print(markup, soft_wrap=True)` is what keeps it one
+line (a narrow terminal then crops). Separately, the identity label derived from the raw
+v1 document `path` printed `cache.py.json`: v1's `path` is the on-disk document JSON
+(`<collection>/documents/<id>.json`), while `url` is the real `file://` source. The CLI's
+`path` fallback had never been displayed before, so nothing had caught it.
+**Rule:** assert the rendered line count for anything specified as "one line", not just the
+string's length — and prefer `soft_wrap=True` over shortening the content. Before showing
+a stored path, check which layer produced it: `documentPath`/`path` is a store locator in
+v1 and a source path in v2, so a display path must be derived from the source `file://`
+url (or the locator module), never from whatever field happens to be named `path`.
+**Tags:** cli, rendering, identity
