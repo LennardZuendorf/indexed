@@ -157,19 +157,40 @@ def _first_text_line(value: Any) -> Optional[str]:
     return None
 
 
+def _urlparse(value: str) -> Optional[Any]:
+    """``urlparse`` that turns malformed input into ``None`` instead of raising.
+
+    Python raises ``ValueError`` for an unmatched IPv6 bracket
+    (``https://[broken``), and a display projection must never be able to fail
+    a search — the "nothing raises" promise in the module docstring includes
+    hostile or corrupted URLs.
+    """
+    try:
+        return urlparse(value)
+    except ValueError:
+        return None
+
+
 def _basename(value: Any) -> Optional[str]:
-    """The last path segment of a path or url, or ``None``."""
+    """The last path segment of a path or url, or ``None``.
+
+    For an http(s)/``file`` url the segment comes from the parsed *path*: a
+    query or fragment is not part of the name. Decoding happens before the
+    final control strip, so a ``%1b`` that decodes to ESC is removed rather
+    than smuggled to a terminal.
+    """
     raw = _text(value)
     if raw is None:
         return None
     cleaned = strip_control(raw)
-    parsed = urlparse(cleaned)
-    if parsed.scheme == "file":
-        cleaned = unquote(parsed.path) or cleaned
+    parsed = _urlparse(cleaned)
+    if parsed is not None and parsed.scheme in ("file", "http", "https"):
+        decoded = strip_control(unquote(parsed.path)) or cleaned
+        cleaned = decoded
     cleaned = cleaned.rstrip("/\\")
     if not cleaned:
         return None
-    return cleaned.replace("\\", "/").rsplit("/", 1)[-1] or None
+    return strip_control(cleaned.replace("\\", "/").rsplit("/", 1)[-1]) or None
 
 
 def _valid_http_base(value: Any) -> Optional[str]:
@@ -178,8 +199,8 @@ def _valid_http_base(value: Any) -> Optional[str]:
     if raw is None:
         return None
     cleaned = strip_control(raw)
-    parsed = urlparse(cleaned)
-    if parsed.scheme in ("http", "https") and parsed.netloc:
+    parsed = _urlparse(cleaned)
+    if parsed is not None and parsed.scheme in ("http", "https") and parsed.netloc:
         return cleaned
     return None
 
@@ -225,31 +246,54 @@ def display_path(path: Any, url: Any = None) -> Optional[str]:
     if raw_url:
         cleaned = strip_control(raw_url)
         if cleaned.startswith("file://"):
-            parsed = urlparse(cleaned)
-            if parsed.path:
+            parsed = _urlparse(cleaned)
+            if parsed is not None and parsed.path:
                 return strip_control(unquote(parsed.path)) or None
     raw_path = _text(path)
     return strip_control(raw_path) if raw_path else None
 
 
+def _urljoin(base: str, ref: str) -> Optional[str]:
+    """``urljoin`` bounded to a real http(s) result; ``None`` when it is not."""
+    try:
+        joined = urljoin(base, ref)
+    except ValueError:
+        return None
+    parsed = _urlparse(joined)
+    if parsed is not None and parsed.scheme in ("http", "https") and parsed.netloc:
+        return joined
+    return None
+
+
 def _resolve_url(url: Any, base: Optional[str]) -> tuple[Optional[str], bool]:
-    """``(url, resolved)`` — resolve a relative url against a real http(s) base."""
+    """``(url, resolved)`` — resolve a relative url against a real http(s) base.
+
+    A root-relative reference (``/browse/ABC-1``) is resolved against the web
+    base's origin; with no web base a leading ``/`` is a local absolute path and
+    stays as-is. ``file://``, Windows-drive and UNC paths are local, never web.
+    """
     raw = _text(url)
     if raw is None:
         return None, False
     cleaned = strip_control(raw)
     if not cleaned:
         return None, False
-    if _is_local_location(cleaned):
-        # A local path: absolute on its own, so nothing to resolve.
+    if (
+        cleaned.startswith("file://")
+        or _WINDOWS_DRIVE.match(cleaned)
+        or cleaned.startswith("\\\\")
+    ):
         return cleaned, True
-    if urlparse(cleaned).scheme:
-        # Any absolute URL — http(s), file://, or an opaque scheme.
+    parsed = _urlparse(cleaned)
+    if parsed is not None and parsed.scheme:
+        # Any absolute URL — http(s) or an opaque scheme.
+        return cleaned, True
+    if cleaned.startswith("/") and base is None:
+        # No web base to join onto: a leading "/" is a local absolute path.
         return cleaned, True
     if base is not None:
-        joined = urljoin(base, cleaned)
-        parsed = urlparse(joined)
-        if parsed.scheme in ("http", "https") and parsed.netloc:
+        joined = _urljoin(base, cleaned)
+        if joined is not None:
             return joined, True
     return cleaned, False
 

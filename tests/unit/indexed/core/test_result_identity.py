@@ -257,3 +257,64 @@ class TestDisplayPath:
     def test_neither_input_is_none(self) -> None:
         assert display_path(None, None) is None
         assert display_path("", "") is None
+
+
+class TestMalformedAndEncodedUrls:
+    """Untrusted names must not raise, and decoding must not smuggle controls."""
+
+    def test_a_malformed_base_is_rejected_without_raising(self) -> None:
+        ident = result_identity(
+            document_id="page-1", url="page-1", base_url="https://[broken"
+        )
+
+        assert (ident.url, ident.resolved) == ("page-1", False)
+
+    def test_a_malformed_document_url_does_not_raise(self) -> None:
+        ident = result_identity(document_id="d", url="https://[broken")
+
+        assert (ident.url, ident.resolved) == ("https://[broken", False)
+
+    def test_a_malformed_reader_base_does_not_raise(self) -> None:
+        ident = result_identity(
+            document_id="d",
+            url="browse/X",
+            reader={"type": "jira", "baseUrl": "https://[broken"},
+        )
+
+        assert ident.url == "browse/X"
+        assert ident.resolved is False
+
+    def test_http_basename_ignores_query_and_fragment(self) -> None:
+        ident = result_identity(
+            document_id="d",
+            url="https://docs.example/manual.pdf?download=1#page=3",
+        )
+
+        assert ident.label == "manual.pdf"
+
+    def test_control_characters_decoded_from_a_url_do_not_reach_the_label(
+        self,
+    ) -> None:
+        ident = result_identity(document_id="d", url="file:///x/a%1b%07b.md")
+
+        assert ident.label is not None
+        assert "\x1b" not in ident.label
+        assert "\x07" not in ident.label
+        assert ident.label.endswith(".md")
+
+    def test_a_root_relative_url_resolves_against_the_web_base(self) -> None:
+        ident = result_identity(
+            document_id="ABC-1",
+            url="/browse/ABC-1",
+            base_url="https://example.atlassian.net",
+        )
+
+        assert (ident.url, ident.resolved) == (
+            "https://example.atlassian.net/browse/ABC-1",
+            True,
+        )
+
+    def test_a_root_relative_url_without_a_web_base_stays_a_local_path(self) -> None:
+        ident = result_identity(document_id="d", url="/repo/docs/x.md")
+
+        assert (ident.url, ident.resolved) == ("/repo/docs/x.md", True)

@@ -831,6 +831,7 @@ def test_document_label_falls_back_to_the_path_basename() -> None:
             "results": [
                 _identity_doc(
                     "src/indexed/utils/relevance.py",
+                    url="file:///repo/src/indexed/utils/relevance.py",
                     path="/repo/src/indexed/utils/relevance.py",
                 )
             ]
@@ -883,3 +884,37 @@ def test_document_label_is_stripped_of_control_characters() -> None:
     document = build_search_payload(raw, "q")["documents"][0]
 
     assert document["document_label"] == "Release notes"
+
+
+def test_document_label_ignores_the_v1_store_path_when_no_locator_path_is_hoisted() -> (
+    None
+):
+    raw = {
+        "jira": {
+            "results": [
+                {
+                    "id": "42",
+                    "url": "https://wiki.example/pages/42",
+                    "path": "jira/documents/42.json",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 1,
+                            "score": 0.9,
+                            "content": {"indexedData": "first chunk"},
+                        },
+                        {
+                            "chunkNumber": 2,
+                            "score": 0.8,
+                            "content": {"indexedData": "second chunk"},
+                        },
+                    ],
+                }
+            ]
+        }
+    }
+
+    document = build_search_payload(raw, "q")["documents"][0]
+
+    assert document["document_label"] == "42"
+    assert document["url"] == "https://wiki.example/pages/42"
+    assert "path" not in document

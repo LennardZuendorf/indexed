@@ -2682,3 +2682,18 @@ a stored path, check which layer produced it: `documentPath`/`path` is a store l
 v1 and a source path in v2, so a display path must be derived from the source `file://`
 url (or the locator module), never from whatever field happens to be named `path`.
 **Tags:** cli, rendering, identity
+
+### A display projection is total: URL parsing must not raise, and decode before stripping (2026-11-29)
+**Pattern:** `result_identity` documents "nothing raises", yet an unmatched IPv6 bracket in an
+untrusted url (`https://[broken`) made `urlparse` raise `ValueError` and took the whole payload
+down. Two neighbours shipped with it: the basename was taken from the raw string, so
+`manual.pdf?download=1` named the document; and percent-decoding ran *after* the control strip,
+so `%1b` in a `file://` url decoded to ESC after the strip and reached the label. Root-relative
+references (`/browse/ABC-1`) were also classified as local paths before the web base was
+considered, so a real Jira link stayed unresolved.
+**Rule:** a display projection is total — wrap every `urlparse`/`urljoin` on untrusted display
+text and treat a parse failure as "no value", not as an error. Decode percent-escapes *before*
+the last control-character strip. Take a web basename from the parsed path, not the raw string.
+And resolve a leading `/` against a web base when one exists; only treat it as a local absolute
+path when there is none.
+**Tags:** cli, rendering, url, honesty

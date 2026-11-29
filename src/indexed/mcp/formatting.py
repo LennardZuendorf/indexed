@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
-from indexed.core.result_identity import display_path, result_identity
+from indexed.core.result_identity import result_identity
 from indexed.protocols.results import SEARCH_SCHEMA, Hit, SourceState, SourceStatus
 from indexed.utils.git_meta import (
     filter_skip_message,
@@ -190,8 +190,6 @@ def build_search_payload(
                 entry["_identity_base"] = source_url
                 doc_text = doc.get("text")
                 entry["_identity_text"] = doc_text if isinstance(doc_text, str) else ""
-                raw_path = doc.get("path")
-                entry["_identity_path"] = raw_path if isinstance(raw_path, str) else ""
                 documents[key] = entry  # type: ignore[assignment]
 
             for chunk_data in doc.get("matchedChunks", []) or []:
@@ -438,15 +436,15 @@ def _finalize_document(doc: Dict[str, Any]) -> Dict[str, Any]:
     # One identity projection for every surface (#109): the label names the
     # document, `label_source` says where that name came from, and a relative
     # url is resolved only when the collection's reader gave a real base.
-    # The raw document path is a naming hint only — `path` in the output stays
-    # the LOCATOR-derived one the contract documents.
-    raw_path = doc.pop("_identity_path", "")
+    # The stored document `path` is a naming hint only for the locator-derived
+    # field; v1's raw `path` names the on-disk JSON, so it never becomes a label.
+    doc.pop("_identity_path", None)
     identity = result_identity(
         document_id=doc["id"],
         heading=_best_heading(hits),
         text=doc.pop("_identity_text", None),
         url=doc.get("url") or None,
-        path=doc_path or display_path(raw_path, doc.get("url")),
+        path=doc_path,
         base_url=doc.pop("_identity_base", None),
     )
 

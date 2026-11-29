@@ -375,3 +375,55 @@ class TestListOnlyViews:
         assert "Invalidation" in text
         assert "0.5000" in text
         assert _DOC_UUID not in text
+
+
+def test_one_document_keeps_one_label_across_its_matched_chunks(
+    record_console,
+) -> None:
+    top = {
+        "id": "page-top",
+        "url": "https://outline.example/page-top",
+        "matchedChunks": [
+            {
+                "chunkNumber": 1,
+                "score": 0.99,
+                "content": {
+                    "indexedData": "top hit",
+                    "metadata": {"headings": ["Top hit"]},
+                },
+            }
+        ],
+    }
+    other = {
+        "id": "page-1",
+        "url": "https://outline.example/page-1",
+        "matchedChunks": [
+            {
+                "chunkNumber": 1,
+                "score": 0.90,
+                "content": {
+                    "indexedData": "best chunk",
+                    "metadata": {"headings": ["Overview"]},
+                },
+            },
+            {
+                "chunkNumber": 2,
+                "score": 0.80,
+                "content": {
+                    "indexedData": "second chunk",
+                    "metadata": {"headings": ["Details"]},
+                },
+            },
+        ],
+    }
+    results = {
+        "notes": {"scoreKind": "cosine", "results": [top, other]},
+    }
+
+    search_render.format_search_results("query", results=results, limit=5)
+
+    output = record_console.export_text()
+    section = output[output.index("Other Search Query Matches") :]
+    # The same document must not be named by two different chunk headings.
+    assert "Overview" in section
+    assert "Details" not in section
