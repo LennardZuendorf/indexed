@@ -24,7 +24,9 @@ from indexed.eval.mixed_scope import (
 M2 = Path(__file__).resolve().parents[4] / "eval" / "m2"
 
 
-def _observation(variant: str, *, hit: bool, rr: float, ms: float, leaked: bool = False):
+def _observation(
+    variant: str, *, hit: bool, rr: float, ms: float, leaked: bool = False
+):
     return {
         "variant": variant,
         "source": "code",
@@ -63,9 +65,7 @@ def test_pooled_rows_aggregate_hit_rate_mrr_and_latency() -> None:
 
 def test_pooled_rows_leave_an_unanswered_variant_empty_not_zero() -> None:
     """No scored case is `None`, not 0.0 — zero would read as a measured miss."""
-    unscored = dict(
-        _observation("dense", hit=False, rr=0.0, ms=5.0), scored=False
-    )
+    unscored = dict(_observation("dense", hit=False, rr=0.0, ms=5.0), scored=False)
 
     rows = _pooled_rows([unscored], ["dense"])
 
@@ -116,8 +116,6 @@ def test_fixture_reader_reads_recorded_issues_and_declares_github() -> None:
 
 
 def test_best_relevance_is_the_document_maximum_and_zero_when_unscored() -> None:
-    assert (
-        _best_relevance({"hits": [{"relevance": 0.2}, {"relevance": 0.7}]}) == 0.7
-    )
+    assert _best_relevance({"hits": [{"relevance": 0.2}, {"relevance": 0.7}]}) == 0.7
     assert _best_relevance({"hits": []}) == 0.0
     assert _best_relevance({}) == 0.0
