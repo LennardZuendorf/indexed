@@ -8,9 +8,12 @@ from loguru import logger
 
 from indexed.core.engine import (
     SourceConfig,
+    expand as svc_expand,
     search as svc_search,
     status as svc_status,
 )
+from indexed.core.errors import InvalidReferenceError
+from indexed.protocols.reference import decode_reference
 
 from indexed.config.errors import IndexedError
 
@@ -83,6 +86,31 @@ def _run_search(
         return mcp_error_envelope(e)
     except Exception as e:  # noqa: BLE001 - MCP boundary must never leak a raw error
         logger.exception("Unexpected error while executing MCP search")
+        return mcp_error_envelope(MCPError(f"Internal error: {e}"))
+
+
+def _run_expand(
+    reference: str,
+    before: int,
+    after: int,
+    max_chunks: Optional[int],
+    max_chars: Optional[int],
+    collections_path: str,
+) -> Dict[str, Any]:
+    """Execute an expand and return the payload or a graceful error envelope."""
+    try:
+        return svc_expand(
+            reference,
+            before=before,
+            after=after,
+            max_chunks=max_chunks,
+            max_chars=max_chars,
+            collections_path=collections_path,
+        )
+    except IndexedError as e:
+        return mcp_error_envelope(e)
+    except Exception as e:  # noqa: BLE001 - MCP boundary must never leak a raw error
+        logger.exception("Unexpected error while executing MCP expand")
         return mcp_error_envelope(MCPError(f"Internal error: {e}"))
 
 
@@ -303,4 +331,62 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             git_line_blame=git_line_blame,
             git_rerank=git_rerank,
             include_freshness=include_freshness,
+        )
+
+    @mcp.tool
+    async def expand(
+        reference: str,
+        before: int = 1,
+        after: int = 1,
+        max_chunks: Optional[int] = None,
+        max_chars: Optional[int] = None,
+        ctx: Optional[Context] = None,
+    ) -> Dict[str, Any]:
+        """Expand a search hit's `ref` into the match plus bounded context.
+
+        Every hit returned by `search`/`search_collection` carries `ref`, an
+        opaque token for that exact chunk. Pass it here to read the anchored
+        chunk and its immediate neighbours. The answer is hard-capped by chunk
+        count and character count; `limits` states the caps in force and
+        `truncated` says whether they cut anything. Each chunk's `role` is
+        `match` for the anchored chunk and `before`/`after` for added context,
+        so context is never mistaken for the evidence itself.
+
+        A reference that no longer describes the collection — deleted, renamed,
+        re-chunked, or changed at that offset — returns a `StaleReferenceError`
+        envelope instead of substituting whatever chunk sits there now. The
+        collection must be in this client's request scope.
+
+        Parameters:
+            reference (str): The `ref` token from a search hit.
+            before (int): Chunks of context before the match (0-5).
+            after (int): Chunks of context after the match (0-5).
+            max_chunks (Optional[int]): Hard cap on returned chunks (1-25).
+            max_chars (Optional[int]): Hard cap on returned characters
+                (1-50000).
+            ctx (Optional[Context]): FastMCP Context carrying the request scope.
+
+        Returns:
+            dict: The documented `indexed.expand/1` payload.
+        """
+        try:
+            ref = decode_reference(reference)
+        except ValueError as exc:
+            return mcp_error_envelope(InvalidReferenceError(reference, str(exc)))
+
+        try:
+            scope = await resolve_request_scope(ctx)
+            require_in_scope(scope, ref.collection)
+            collections_path = str(scope.collections_path)
+        except IndexedError as e:
+            return mcp_error_envelope(e)
+
+        return await asyncio.to_thread(
+            _run_expand,
+            reference,
+            before,
+            after,
+            max_chunks,
+            max_chars,
+            collections_path,
         )

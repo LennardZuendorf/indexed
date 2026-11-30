@@ -193,6 +193,43 @@ class CollectionRecoveryError(CoreError):
         )
 
 
+class InvalidReferenceError(CoreError):
+    """The caller's reference token is not a valid ``indexed.ref/1`` token."""
+
+    def __init__(self, reference: object, detail: str) -> None:
+        self.reference = reference
+        self.detail = detail
+        super().__init__(
+            f"expand: {reference!r} is not a valid result reference ({detail})"
+        )
+
+
+class StaleReferenceError(CoreError):
+    """A reference no longer describes the collection it was issued against."""
+
+    def __init__(
+        self,
+        *,
+        reason: str,
+        collection: str,
+        reference: str,
+        document_id: str,
+        chunk: int,
+        detail: str = "",
+    ) -> None:
+        self.reason = reason
+        self.collection = collection
+        self.reference = reference
+        self.document_id = document_id
+        self.chunk = chunk
+        explanation = f"{reason}{': ' + detail if detail else ''}"
+        super().__init__(
+            f"expand: reference {reference} is stale for collection "
+            f"'{collection}' ({explanation}); re-run the search and use a fresh "
+            "reference"
+        )
+
+
 class UnknownVectorStoreError(CoreError):
     """A v2 collection records a vector store this installation can't load.
 
@@ -218,7 +255,9 @@ __all__ = [
     "CoreError",
     "CoreV2Error",
     "EngineMismatchError",
+    "InvalidReferenceError",
     "ModelAcquisitionError",
+    "StaleReferenceError",
     "UnknownEngineVersionError",
     "UnknownVectorStoreError",
 ]

@@ -28,12 +28,16 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from loguru import logger
 
 from indexed.config.errors import ConfigurationError
+from indexed.core.expand import build_expand_payload
 from indexed.core.errors import (
     CollectionRecoveryError,
     EngineMismatchError,
+    InvalidReferenceError,
+    StaleReferenceError,
     UnknownEngineVersionError,
 )
 from indexed.core.versioning import EngineVersion, detect_engine_version
+from indexed.protocols.reference import decode_reference
 from indexed.utils import freshness
 
 # Shared types/classes re-exported unchanged from v1 (no routing) — resolved
@@ -59,6 +63,7 @@ _ROUTED = frozenset(
         "search",
         "status",
         "inspect",
+        "expand",
     }
 )
 
@@ -885,6 +890,106 @@ def search(
     if include_freshness:
         _attach_freshness(merged, collections_path)
     return merged
+
+
+def expand(
+    reference: str,
+    *,
+    before: int = 1,
+    after: int = 1,
+    max_chunks: Optional[int] = None,
+    max_chars: Optional[int] = None,
+    collections_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Expand one result reference into a bounded window of its document.
+
+    The reference is resolved against exactly one collection, whose on-disk
+    engine version decides where its chunks are read from. Any way the
+    reference can no longer name the text it was issued for is a
+    :class:`~indexed.core.errors.StaleReferenceError` — this never substitutes
+    whatever chunk sits at the old offset now.
+    """
+    try:
+        ref = decode_reference(reference)
+    except ValueError as exc:
+        raise InvalidReferenceError(reference, str(exc)) from exc
+
+    base = _collections_base(collections_path)
+    collection_dir = base / ref.collection
+    manifest_path = collection_dir / "manifest.json"
+
+    preserved = _preserved(base, [ref.collection])
+    if preserved:
+        from indexed.core.recovery import QUARANTINE_DIRNAME
+
+        raise StaleReferenceError(
+            reason="collection-missing",
+            collection=ref.collection,
+            reference=reference,
+            document_id=ref.document_id,
+            chunk=ref.chunk,
+            detail=(
+                "its data is preserved under "
+                f"'{base / QUARANTINE_DIRNAME / ref.collection}'"
+            ),
+        )
+    if not collection_dir.is_dir() or not manifest_path.is_file():
+        raise StaleReferenceError(
+            reason="collection-missing",
+            collection=ref.collection,
+            reference=reference,
+            document_id=ref.document_id,
+            chunk=ref.chunk,
+        )
+
+    try:
+        version = detect_engine_version(collection_dir)
+    except UnknownEngineVersionError as exc:
+        raise StaleReferenceError(
+            reason="collection-unusable",
+            collection=ref.collection,
+            reference=reference,
+            document_id=ref.document_id,
+            chunk=ref.chunk,
+            detail=str(exc),
+        ) from exc
+    except ValueError as exc:
+        reason = (
+            "collection-missing"
+            if not manifest_path.is_file()
+            else "collection-unusable"
+        )
+        raise StaleReferenceError(
+            reason=reason,
+            collection=ref.collection,
+            reference=reference,
+            document_id=ref.document_id,
+            chunk=ref.chunk,
+            detail=str(exc),
+        ) from exc
+
+    window = _engine_impl(version).expand_document(
+        ref.collection, ref.document_id, collections_path=str(base)
+    )
+    if window is None:
+        raise StaleReferenceError(
+            reason="document-missing",
+            collection=ref.collection,
+            reference=reference,
+            document_id=ref.document_id,
+            chunk=ref.chunk,
+            detail=f"document {ref.document_id!r} is not in the collection",
+        )
+
+    return build_expand_payload(
+        window,
+        reference=reference,
+        ref=ref,
+        before=before,
+        after=after,
+        max_chunks=max_chunks,
+        max_chars=max_chars,
+    )
 
 
 def status(

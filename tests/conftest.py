@@ -797,6 +797,16 @@ def seed_v1_collection(
     return collection_dir
 
 
+@pytest.fixture(name="seed_v1_collection")
+def _seed_v1_collection_fixture():
+    """Expose the helper below as a fixture, named as the tests request it.
+
+    The same name stays importable as a plain function for tests that build a
+    collection themselves; pytest only registers the marked wrapper.
+    """
+    return seed_v1_collection
+
+
 @pytest.fixture
 def stub_sentence_embedder(monkeypatch: pytest.MonkeyPatch):
     """Replace the query embedder the indexer factory loads, without a model.
