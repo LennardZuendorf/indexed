@@ -247,8 +247,16 @@ MCP tool, `--git-provenance` on the CLI) or enabled by
 | `score` | float | The raw engine score, rounded to 4 decimals. Only comparable **within one `score_kind`**. |
 | `locator` | object | Where the hit sits. See below. |
 | `text` | string | The matched chunk's text. Only an exact leading `# <metadata.file_path>\n` prefix is removed when that metadata path is present; other text stays unchanged. `kind: "document"` means position unknown: the text may still be a body fragment, not a title or whole-document chunk. |
+| `chunk` | int, optional | The chunk's 0-based position in its document. Present when the engine recorded one; display only — persist `ref`, not this number. |
+| `ref` | string, optional | An opaque `indexed.ref/1` token naming this exact chunk (collection + document + position + a digest of the stored text). Store it and pass it to `expand` to read the match with bounded neighbours. The format and the stale-reference contract are in [Expand a hit into context](expand-output.md). Present whenever `chunk` is. |
 | `url` | string, optional | Where this hit opens, **only when that is narrower than its document** — a GitHub issue comment hit points at the comment, not the issue. Omitted otherwise; use the document's `url`/`path`. |
 | `git` | object, optional | Line-level blame for this hit's own span, present only when line blame was requested and the chunk records a span. See [Hit `git` block](#hit-git-block). |
+
+Each hit also carries `chunk` and `ref` when the engine recorded a chunk
+number. `ref` is the storable handle for that chunk: hand it to
+`indexed index expand` or the MCP `expand` tool to read the match plus bounded
+context. The reference format, the caps and the stale-refusal contract are
+documented once in [Expand a hit into context](expand-output.md).
 
 ### What `score_kind` changes about `relevance`
 

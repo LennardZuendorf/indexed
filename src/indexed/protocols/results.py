@@ -29,6 +29,9 @@ from typing import Any, Dict, List, Literal, NotRequired, TypedDict
 #: Schema id emitted in every payload; consumers branch on this.
 SEARCH_SCHEMA = "indexed.search/1"
 
+#: Schema id of the bounded-context payload emitted by ``expand``.
+EXPAND_SCHEMA = "indexed.expand/1"
+
 #: How precisely a hit's position is known.
 #: ``line_span`` > ``page`` > ``headings`` > ``document`` in precision order.
 LocatorKind = Literal["line_span", "page", "headings", "document"]
@@ -68,6 +71,13 @@ class Hit(TypedDict):
 
     locator: Locator
     text: str
+    chunk: NotRequired[int]
+    """This chunk's 0-based position in the document; additive."""
+
+    ref: NotRequired[str]
+    """An opaque ``indexed.ref/1`` token naming this exact chunk; store it and
+    pass it to ``expand``."""
+
     url: NotRequired[str]
     """Where this hit opens, when that is narrower than the document's ``url``.
 
@@ -167,6 +177,75 @@ class SourceState(TypedDict):
     """Why the source is not ``ok``, naming the source and the remedy."""
 
 
+class ExpandReference(TypedDict):
+    """The decoded fields a hit's ``ref`` token names."""
+
+    collection: str
+    document_id: str
+    chunk: int
+    digest: str
+
+
+class ExpandDocument(TypedDict):
+    """The document a window belongs to, named as ``indexed.search/1`` names it."""
+
+    collection: str
+    source_type: NotRequired[str]
+    id: str
+    path: NotRequired[str]
+    url: NotRequired[str]
+    document_label: NotRequired[str]
+    label_source: NotRequired[str]
+    chunk_count: int
+
+
+class ExpandAnchor(TypedDict):
+    chunk: int
+    digest: str
+    returned: bool
+
+
+class ExpandWindow(TypedDict):
+    first_chunk: int
+    last_chunk: int
+    returned_chunks: int
+    requested_before: int
+    requested_after: int
+    chunks_omitted: int
+
+
+class ExpandLimits(TypedDict):
+    max_chunks: int
+    max_chars: int
+
+
+class ExpandTruncated(TypedDict):
+    chunks: bool
+    chars: bool
+
+
+class ExpandChunk(TypedDict):
+    """One returned chunk; ``role`` separates the match from added context."""
+
+    chunk: int
+    role: Literal["before", "match", "after"]
+    locator: Locator
+    text: str
+
+
+class ExpandPayload(TypedDict):
+    """The whole ``indexed.expand/1`` machine payload, for both surfaces."""
+
+    schema: str
+    reference: ExpandReference
+    document: ExpandDocument
+    anchor: ExpandAnchor
+    window: ExpandWindow
+    limits: ExpandLimits
+    truncated: ExpandTruncated
+    chunks: List[ExpandChunk]
+
+
 class SearchPayload(TypedDict):
     """The whole machine payload, for both surfaces."""
 
@@ -196,10 +275,13 @@ class SearchPayload(TypedDict):
 
 
 __all__ = [
+    "EXPAND_SCHEMA",
     "SEARCH_SCHEMA",
     "CollectionError",
     "Counts",
     "DocumentResult",
+    "ExpandChunk",
+    "ExpandPayload",
     "Hit",
     "Locator",
     "LocatorKind",

@@ -159,7 +159,10 @@ def test_document_level_facts_are_stated_once_not_per_hit() -> None:
     assert doc["id"] == "d1"
     assert doc["source_type"] == "localFiles"
     for hit in doc["hits"]:
-        assert set(hit) == {"relevance", "score", "locator", "text"}
+        # Document-level facts stay on the document; a hit carries only its own
+        # score, locator and text, plus the optional chunk handle (#219).
+        assert {"relevance", "score", "locator", "text"} <= set(hit)
+        assert set(hit) <= {"relevance", "score", "locator", "text", "chunk", "ref"}
 
 
 def test_documents_are_ordered_by_their_best_hit() -> None:

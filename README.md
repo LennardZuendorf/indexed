@@ -94,6 +94,11 @@ which is why `counts.hits` says 2:
 ```
 
 Full field list: [`docs/reference/search-output.md`](docs/reference/search-output.md).
+Every hit in that payload also carries `ref`, an opaque token for that exact
+chunk. `indexed index expand "<ref>" --before 1 --after 1` (or the MCP `expand`
+tool) returns the match plus a bounded window of neighbours, and refuses a
+reference whose chunk no longer holds the text it was issued for — see
+[`docs/reference/expand-output.md`](docs/reference/expand-output.md).
 
 ## Why Indexed?
 
@@ -612,6 +617,7 @@ vs. planned.
 ## Documentation
 
 - [Search result reference](docs/reference/search-output.md) — the `indexed.search/1` payload that `--json` and the MCP tools return, field by field
+- [Expand a hit into context](docs/reference/expand-output.md) — the `indexed.ref/1` token you store, the bounded `indexed.expand/1` window, and the stale-reference contract
 - [Full Documentation](https://indexed.sh/docs) — CLI reference, configuration, and guides
 - [Blog & Guides](https://indexed.sh/blog) — tutorials and use cases
 - [Issue Tracker](https://github.com/LennardZuendorf/indexed/issues) — report bugs or request features

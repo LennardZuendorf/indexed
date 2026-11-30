@@ -89,6 +89,11 @@ def register_commands(app: typer.Typer) -> None:
         help="Search one or all Collections",
     )(knowledge.search.search)
     app.command(
+        "index expand",
+        rich_help_panel=KNOWLEDGE_PANEL,
+        help="Expand a Search Result Reference into Context",
+    )(knowledge.expand.expand)
+    app.command(
         "index inspect", rich_help_panel=KNOWLEDGE_PANEL, help="Inspect Collections"
     )(knowledge.inspect.inspect_collections)
     app.command(
@@ -113,6 +118,7 @@ def register_commands(app: typer.Typer) -> None:
     # Short aliases (hidden — not shown in help)
     app.add_typer(knowledge.create.app, name="create", hidden=True)
     app.command("search", hidden=True)(knowledge.search.search)
+    app.command("expand", hidden=True)(knowledge.expand.expand)
     app.command("inspect", hidden=True)(knowledge.inspect.inspect_collections)
     app.command("update", hidden=True)(knowledge.update.update)
     app.command("watch", hidden=True)(knowledge.watch.watch)

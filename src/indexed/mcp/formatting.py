@@ -30,6 +30,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
 from indexed.core.result_identity import result_identity
+from indexed.protocols.reference import ResultReference, chunk_digest, encode_reference
 from indexed.protocols.results import SEARCH_SCHEMA, Hit, SourceState, SourceStatus
 from indexed.utils.git_meta import (
     filter_skip_message,
@@ -205,6 +206,19 @@ def build_search_payload(
                     "locator": locator,
                     "text": strip_context_prefix(text, metadata),
                 }
+                # The reference names this exact stored chunk: hash the RAW
+                # text (before the display-only prefix strip) that expand reads.
+                chunk_number = chunk_data.get("chunkNumber")
+                if isinstance(chunk_number, int) and not isinstance(chunk_number, bool):
+                    hit["chunk"] = chunk_number
+                    hit["ref"] = encode_reference(
+                        ResultReference(
+                            collection_name,
+                            doc_id,
+                            chunk_number,
+                            chunk_digest(text),
+                        )
+                    )
                 # A comment has its own address under the issue: state it on the
                 # hit, because "the issue" would send a reader to the wrong place
                 # (#340 R1). Only when it says more than the document already does.

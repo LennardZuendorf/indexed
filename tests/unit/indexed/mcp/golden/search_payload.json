@@ -44,7 +44,9 @@
               "Cross-engine relevance"
             ]
           },
-          "text": "Reranking replaces the cosine score with a cross-encoder logit."
+          "text": "Reranking replaces the cosine score with a cross-encoder logit.",
+          "chunk": 3,
+          "ref": "iref1.eyJjIjoibm90ZXMtdjIiLCJkIjoicGFnZS00MiIsImgiOiI5MThhNDMyNTZjMGExMzMwIiwibiI6MywidiI6MX0"
         }
       ]
     },
@@ -65,7 +67,9 @@
             "start_line": 21,
             "end_line": 39
           },
-          "text": "def unified_relevance(raw_score, score_kind):\n    return 1.0\n"
+          "text": "def unified_relevance(raw_score, score_kind):\n    return 1.0\n",
+          "chunk": 2,
+          "ref": "iref1.eyJjIjoiaW5kZXhlZC1zcmMiLCJkIjoic3JjL2luZGV4ZWQvdXRpbHMvcmVsZXZhbmNlLnB5IiwiaCI6IjNiYTRjNzQ4OTk0NzcxN2IiLCJuIjoyLCJ2IjoxfQ"
         },
         {
           "relevance": 0.625,
@@ -75,7 +79,9 @@
             "start_line": 18,
             "end_line": 19
           },
-          "text": "HIGHER_IS_BETTER = frozenset({\"cosine\", \"rerank\"})"
+          "text": "HIGHER_IS_BETTER = frozenset({\"cosine\", \"rerank\"})",
+          "chunk": 1,
+          "ref": "iref1.eyJjIjoiaW5kZXhlZC1zcmMiLCJkIjoic3JjL2luZGV4ZWQvdXRpbHMvcmVsZXZhbmNlLnB5IiwiaCI6IjZkMWIxZThlNDRiMTU5MjUiLCJuIjoxLCJ2IjoxfQ"
         }
       ]
     },
@@ -98,7 +104,9 @@
               "Output shape"
             ]
           },
-          "text": "## Output shape\n\nAgents get one payload, documents grouped."
+          "text": "## Output shape\n\nAgents get one payload, documents grouped.",
+          "chunk": 2,
+          "ref": "iref1.eyJjIjoiaW5kZXhlZC1zcmMiLCJkIjoiZG9jcy9zZWFyY2gubWQiLCJoIjoiMmJjOWZiMGMwOGIzY2NmYiIsIm4iOjIsInYiOjF9"
         }
       ]
     }

@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-11-23
+updated: 2026-11-30
 ---
 
 # Plan
@@ -23,6 +23,7 @@ Root roadmap: whole-feature gates only, no unit-level backlog, no long-horizon w
 | Feature | Spec |
 |---|---|
 | collection-registry | [product](features/collection-registry/product.md), [plan](features/collection-registry/plan.md) |
+| expand-context | [product](features/expand-context/product.md), [plan](features/expand-context/plan.md) |
 | file-watcher | [product](features/file-watcher/product.md), [plan](features/file-watcher/plan.md) |
 | github-connector | [product](features/github-connector/product.md), [plan](features/github-connector/plan.md) |
 | lsp-tier0 | [product](features/lsp-tier0/product.md), [plan](features/lsp-tier0/plan.md) |
