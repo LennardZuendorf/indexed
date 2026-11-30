@@ -1310,3 +1310,158 @@ def test_refresh_pr_guard_prints_the_pushed_commit_and_a_usable_command(
     # The body is reproduced, because the runner's copy dies with the runner.
     assert "Re-measures `main` and stores the numbers this run produced." in text
     assert GRAPHQL_REFUSAL in text
+
+
+# --- retrieval gate: a configuration change is a same-code A/B ---------------
+#
+# When the configuration IS the diff, the base revision measured the previous
+# default and the head measures the proposed one, so comparing the two
+# revisions measures two eras, not the switch. The gate's experiment for that
+# case is the head's code measured twice: once under the captured base
+# configuration, once under the configuration this diff proposes.
+
+
+def configuration_change_reports() -> tuple[dict, dict, dict]:
+    """The head's code twice, plus the base revision it replaces.
+
+    The base revision has no ``ranking`` switch at all (dense only, so its
+    recorded ``score_kind`` is ``cosine``). The head adds the switch and
+    defaults it to ``hybrid``; the third report is that same head revision with
+    the switch set to the previous default.
+    """
+    base = eval_report(0.86, 0.86, revision="0ld0000")
+    head = eval_report(0.96, 0.96, revision="new1111")
+    head["config"].update(ranking="hybrid", score_kind="hybrid")
+    previous = eval_report(0.86, 0.86, revision="new1111")
+    previous["config"].update(ranking="dense", score_kind="cosine")
+    return base, head, previous
+
+
+def run_config_ab(tmp_path: Path, base: dict, head: dict, previous: dict, *extra: str):
+    """Run the comparator with the second head measurement the gate requires."""
+    base_path = tmp_path / "base.json"
+    head_path = tmp_path / "head.json"
+    previous_path = tmp_path / "head-base-config.json"
+    for path, doc in ((base_path, base), (head_path, head), (previous_path, previous)):
+        path.write_text(json.dumps(doc))
+    return run_files(
+        base_path, head_path, "--head-base-config", str(previous_path), *extra
+    )
+
+
+def test_a_configuration_change_is_judged_by_a_same_code_ab(tmp_path: Path):
+    """The delta between two configurations of ONE revision is the verdict."""
+    base, head, previous = configuration_change_reports()
+    out = tmp_path / "ab.json"
+    proc = run_config_ab(tmp_path, base, head, previous, "--out", str(out))
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "gate verdict: PASS" in proc.stdout
+    # The switch's own delta is reported, not skipped: +0.10 hit-rate for free.
+    assert "+0.1000" in proc.stdout
+    assert "'dense' -> 'hybrid'" in proc.stdout
+    assert "same code under both configurations" in proc.stdout
+    result = json.loads(out.read_text())
+    assert result["comparison"] == "configurations"
+    # What the A/B moved: the switch, and the score kind it produced.
+    assert result["config_changes"] == {
+        "ranking": ["dense", "hybrid"],
+        "score_kind": ["cosine", "hybrid"],
+    }
+
+
+def test_a_configuration_change_without_the_second_measurement_is_refused(
+    tmp_path: Path,
+):
+    """The guard: a configuration change with no same-code half has no verdict."""
+    base, head, _ = configuration_change_reports()
+    proc = run(tmp_path, base, head)
+
+    assert_invalid(proc)
+    assert "second head measurement" in proc.stdout
+    assert "--head-base-config" in proc.stdout
+    # It names what moved, not just "drift".
+    assert "ranking" in proc.stdout
+
+
+def test_identical_configurations_still_compare_revisions(tmp_path: Path):
+    """The ordinary path is untouched: same configuration, different revisions."""
+    out = tmp_path / "ab.json"
+    proc = run(
+        tmp_path,
+        eval_report(0.82, 0.69, revision="a" * 7),
+        eval_report(0.77, 0.65, revision="b" * 7),
+        "--out",
+        str(out),
+    )
+
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "hit_rate is -0.0500 metric points" in proc.stdout
+    assert "gate verdict: FAIL" in proc.stdout
+    result = json.loads(out.read_text())
+    assert result["comparison"] == "revisions"
+    assert result["config_changes"] == {}
+
+
+def test_a_configuration_ab_measured_on_another_revision_is_refused(tmp_path: Path):
+    """Same code is the whole experiment: an older revision is not a comparison."""
+    base, head, previous = configuration_change_reports()
+    previous["environment"]["indexed_git_rev"] = base["environment"]["indexed_git_rev"]
+    proc = run_config_ab(tmp_path, base, head, previous)
+
+    assert_invalid(proc)
+    assert "same code under both configurations" in proc.stdout
+
+
+def test_a_configuration_ab_may_move_only_the_configuration_the_diff_moves(
+    tmp_path: Path,
+):
+    """A second measurement that also moves another knob measures something else."""
+    base, head, previous = configuration_change_reports()
+    previous["config"]["embedding_batch_size"] = 64
+    proc = run_config_ab(tmp_path, base, head, previous)
+
+    assert_invalid(proc)
+    assert "embedding_batch_size" in proc.stdout
+
+
+def test_a_configuration_ab_must_reproduce_the_captured_base_configuration(
+    tmp_path: Path,
+):
+    """Naming the switch is not enough: the value has to be the previous one."""
+    base, head, previous = configuration_change_reports()
+    previous["config"]["score_kind"] = "distance"
+    proc = run_config_ab(tmp_path, base, head, previous)
+
+    assert_invalid(proc)
+    assert "score_kind" in proc.stdout
+
+
+def test_a_configuration_ab_that_reproduces_the_head_configuration_is_refused(
+    tmp_path: Path,
+):
+    """Two identical measurements are not an A/B, whatever the labels say."""
+    base, head, _ = configuration_change_reports()
+    proc = run_config_ab(tmp_path, base, head, copy.deepcopy(head))
+
+    assert_invalid(proc)
+    assert "reproduces the head configuration" in proc.stdout
+
+
+def test_config_diff_decides_whether_the_second_measurement_is_needed(tmp_path: Path):
+    """Cheap detection, so an ordinary PR never pays for the extra measurement."""
+    base, head, _ = configuration_change_reports()
+    base_path = tmp_path / "base.json"
+    head_path = tmp_path / "head.json"
+    base_path.write_text(json.dumps(base))
+    head_path.write_text(json.dumps(head))
+
+    changed = run_files(base_path, head_path, "--diff-config")
+    assert changed.returncode == 0, changed.stdout + changed.stderr
+    assert changed.stdout.strip() == "true"
+    assert "ranking" in changed.stderr
+
+    head_path.write_text(json.dumps(copy.deepcopy(base)))
+    same = run_files(base_path, head_path, "--diff-config")
+    assert same.returncode == 0, same.stdout + same.stderr
+    assert same.stdout.strip() == "false"

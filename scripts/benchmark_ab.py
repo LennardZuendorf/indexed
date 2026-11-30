@@ -23,6 +23,16 @@ Two failure modes are kept apart on purpose:
   comparison measures the harness rather than the diff. That is a bug to fix,
   not a verdict to record, so it exits with its own code and message.
 
+A retrieval configuration change is the one case where the two sides of the A/B
+are not two revisions. If the diff changes the configuration, comparing the base
+revision with the head measures two eras, not the switch, so the run must supply
+a third report: the **head's own code** measured under the captured base
+configuration (``--head-base-config``). The verdict is then the head's code
+under the base configuration against the head's code under the proposed one —
+same binary, same corpus, same machine, only the switch moved. Without that
+third measurement a configuration change is refused, naming what is missing.
+See docs/spec/tech/retrieval-eval-gate/retrieval-eval-comparator.md.
+
 The benchmark lane is refused too when a result file cannot say what it
 measured: every benchmark must report at least :data:`MIN_ROUNDS` repeats, and
 both files must carry the job-stamped fixture-set identity (``--stamp-corpus``,
@@ -140,6 +150,11 @@ class Result:
     shape: str = BENCHMARK_SHAPE
     stat: str = "min"
     unit: str = "pct"
+    #: What the two sides are: two revisions, or one revision under two
+    #: configurations. Named so the verdict cannot hide which experiment ran.
+    comparison: str = "revisions"
+    #: ``key -> [before, after]`` for the configuration this diff moved.
+    config_changes: dict[str, list[Any]] = field(default_factory=dict)
 
     @property
     def gating_rows(self) -> list[Row]:
@@ -269,33 +284,45 @@ def adopt_host_machine(doc: dict, host: str) -> str | None:
 
 
 def _check_same_machine(
-    base_doc: dict, head_doc: dict, host: str | None = None
+    base_doc: dict,
+    head_doc: dict,
+    host: str | None = None,
+    *,
+    also: dict | None = None,
 ) -> None:
-    """Refuse to turn a machine mismatch into a verdict: that is a harness bug."""
-    was, now = fingerprint(base_doc), fingerprint(head_doc)
+    """Refuse to turn a machine mismatch into a verdict: that is a harness bug.
+
+    ``also`` is the second head measurement of a configuration A/B. It ran in
+    the same job, so it has to name the same runner and interpreter as the
+    other two; a third machine is the same harness bug as a second one.
+    """
+    sides = [("head", head_doc)]
+    if also is not None:
+        sides.append(("base-configuration measurement", also))
+    was = fingerprint(base_doc)
     if host:
-        for side, doc, seen in (
-            ("captured base", base_doc, was),
-            ("head", head_doc, now),
-        ):
-            if _machine(doc) and seen != host:
+        for side, doc in [("captured base", base_doc), *sides]:
+            if _machine(doc) and fingerprint(doc) != host:
                 raise MeasurementInvalid(
-                    f"the {side} report records {seen}, but this job runs on "
+                    f"the {side} report records {fingerprint(doc)}, but this job runs on "
                     f"{host}. Same-job measurement invalid — one side was "
                     "measured somewhere else, so the ratio is not a verdict."
                 )
-    if was != now:
-        raise MeasurementInvalid(
-            f"the captured base was measured on {was}, the head on {now}. "
-            "Same-job measurement invalid — this is a harness bug, not a verdict."
-        )
-    base_py, head_py = interpreter(base_doc), interpreter(head_doc)
-    if base_py != head_py:
-        raise MeasurementInvalid(
-            f"the captured base was measured with Python {base_py}, the head with "
-            f"Python {head_py}. Same-job measurement invalid — numbers from "
-            "different interpreters are not comparable."
-        )
+    base_py = interpreter(base_doc)
+    for side, doc in sides:
+        now = fingerprint(doc)
+        if now != was:
+            raise MeasurementInvalid(
+                f"the captured base was measured on {was}, the {side} on {now}. "
+                "Same-job measurement invalid — this is a harness bug, not a verdict."
+            )
+        side_py = interpreter(doc)
+        if side_py != base_py:
+            raise MeasurementInvalid(
+                f"the captured base was measured with Python {base_py}, the {side} "
+                f"with Python {side_py}. Same-job measurement invalid — numbers from "
+                "different interpreters are not comparable."
+            )
 
 
 def object_value(value: object, label: str) -> dict:
@@ -539,9 +566,12 @@ def _harness_identity(report: dict, *, required: bool) -> tuple | None:
 def _check_same_experiment(base_doc: dict, head_doc: dict) -> None:
     """Refuse to compare two different experiments: only the diff may differ.
 
-    A corpus, case-set or retrieval-configuration change is a different
-    measurement, not a better or worse one. Calling it a regression (or a pass)
-    would be the same class of lie as comparing two machines.
+    A corpus or case-set change is a different measurement, not a better or
+    worse one. Calling it a regression (or a pass) would be the same class of
+    lie as comparing two machines. The retrieval configuration is deliberately
+    *not* checked here: it selects the comparison instead
+    (:func:`configuration_changes`), because a configuration change is judged
+    by the same code under both configurations.
     """
     base_corpus = (base_doc.get("corpus") or {}).get("tree_sha256")
     head_corpus = (head_doc.get("corpus") or {}).get("tree_sha256")
@@ -579,22 +609,95 @@ def _check_same_experiment(base_doc: dict, head_doc: dict) -> None:
         raise MeasurementInvalid("query identities or immutable judgments differ.")
     if not base_doc["queries"] or not head_doc["queries"]:
         raise MeasurementInvalid("evaluation reports must contain query evidence.")
+
+
+def configuration_changes(base_doc: dict, head_doc: dict) -> dict[str, list[Any]]:
+    """The effective settings two reports disagree on, as ``key -> [before, after]``.
+
+    This is the selector for the comparison itself: an empty mapping means the
+    diff did not touch the experiment, so two revisions are comparable; anything
+    else means the configuration *is* the diff and only a same-code A/B can
+    judge it.
+    """
     base_config, head_config = _eval_config(base_doc), _eval_config(head_doc)
-    changed = sorted(
-        key
-        for key in set(base_config) | set(head_config)
+    return {
+        key: [base_config.get(key), head_config.get(key)]
+        for key in sorted(set(base_config) | set(head_config))
         if base_config.get(key) != head_config.get(key)
+    }
+
+
+def describe_configuration(changes: dict[str, list[Any]]) -> str:
+    """``key 'before' -> 'after'`` pairs, for a message that names what moved."""
+    return ", ".join(
+        f"{key} {before!r} -> {after!r}" for key, (before, after) in changes.items()
     )
-    if changed:
-        pairs = ", ".join(
-            f"{key} {base_config.get(key)!r} -> {head_config.get(key)!r}"
-            for key in changed
-        )
+
+
+def _revision(report: dict) -> str:
+    """The revision a report says it measured; a configuration A/B needs it."""
+    return text_value(
+        (report.get("environment") or {}).get("indexed_git_rev"),
+        "environment.indexed_git_rev",
+    )
+
+
+def _check_configuration_ab(
+    base_doc: dict,
+    previous_doc: dict,
+    head_doc: dict,
+    changed: dict[str, list[Any]],
+) -> dict[str, list[Any]]:
+    """Require the second head measurement to be the same code, one switch apart.
+
+    Three things have to hold, and each is a refusal rather than a verdict:
+
+    * it is the **head's** revision — measuring an older revision under the
+      previous configuration is the comparison this gate exists to prevent;
+    * the two head runs move exactly the configuration the diff moves — no
+      extra knob, so the delta is the switch and nothing else;
+    * wherever the captured base names a changed setting, the second head run
+      holds the base's value, so "the previous configuration" is the previous
+      configuration and not a third one.
+    """
+    head_revision, previous_revision = _revision(head_doc), _revision(previous_doc)
+    if previous_revision != head_revision:
         raise MeasurementInvalid(
-            f"the retrieval configuration differs ({pairs}). Same-job measurement "
-            "invalid — a configuration change is a different experiment, not a "
-            "verdict on this diff."
+            f"the second head measurement was taken at {previous_revision!r}, the "
+            f"head at {head_revision!r}. A configuration change is judged on the same "
+            "code under both configurations, never across revisions — measuring "
+            "another revision under the previous configuration is the comparison "
+            "this gate exists to prevent."
         )
+    moved = configuration_changes(previous_doc, head_doc)
+    if not moved:
+        raise MeasurementInvalid(
+            "the second head measurement reproduces the head configuration "
+            f"({describe_configuration(changed)}), so the two head runs compare "
+            "nothing. Same-job measurement invalid — a configuration A/B needs both "
+            "configurations measured."
+        )
+    if set(moved) != set(changed):
+        raise MeasurementInvalid(
+            f"the two head measurements differ in {describe_configuration(moved)}, "
+            f"but the captured base and the head differ in "
+            f"{describe_configuration(changed)}. Same-job measurement invalid — only "
+            "the configuration this diff changes may move between them."
+        )
+    base_config = _eval_config(base_doc)
+    previous_config = _eval_config(previous_doc)
+    wrong = {
+        key: [base_config[key], previous_config.get(key)]
+        for key in moved
+        if key in base_config and base_config[key] != previous_config.get(key)
+    }
+    if wrong:
+        raise MeasurementInvalid(
+            "the second head measurement does not reproduce the captured base "
+            f"configuration ({describe_configuration(wrong)}). Same-job measurement "
+            "invalid — the A/B must hold the previous configuration, not a third one."
+        )
+    return moved
 
 
 def _metric(report: dict, name: str) -> float | None:
@@ -657,8 +760,15 @@ def compare(
     host: str | None = None,
     expected_benchmarks: Iterable[str] | None = None,
     require_common_harness: bool = False,
+    head_base_config: dict | None = None,
 ) -> Result:
-    """Pair two measurements from one job into rows, or say why there is no verdict."""
+    """Pair two measurements from one job into rows, or say why there is no verdict.
+
+    ``head_base_config`` is the head's code measured under the captured base
+    configuration. It is only consulted when the two sides disagree on the
+    retrieval configuration, because that is the one case where comparing the
+    base revision with the head measures the wrong thing.
+    """
     base_shape, head_shape = shape(base_doc), shape(head_doc)
     if base_shape != head_shape:
         raise MeasurementInvalid(
@@ -666,13 +776,23 @@ def compare(
             "file. Same-job measurement invalid — the two sides measured "
             "different things."
         )
+    if head_base_config is not None and shape(head_base_config) != EVAL_SHAPE:
+        raise MeasurementInvalid(
+            "the second head measurement is not an indexed eval report, so it "
+            "cannot be the same code under another configuration."
+        )
     if base_shape == EVAL_SHAPE:
         from indexed.eval.report_validation import report_problems
 
-        problems = report_problems(base_doc, "base") + report_problems(head_doc, "head")
+        sides = [("base", base_doc), ("head", head_doc)]
+        if head_base_config is not None:
+            sides.append(("head-base-config", head_base_config))
+        problems = [
+            problem for label, doc in sides for problem in report_problems(doc, label)
+        ]
         if problems:
             raise MeasurementInvalid("; ".join(problems))
-        for doc in (base_doc, head_doc):
+        for label, doc in sides:
             if doc["config"]["rerank"]:
                 text_value(doc["config"].get("reranker_model"), "config.reranker_model")
         for cache_name in ("embedding_model_cache", "reranker_model_cache"):
@@ -683,34 +803,55 @@ def compare(
                     required=cache_name == "embedding_model_cache"
                     or doc["config"]["rerank"],
                 )
-                for doc in (base_doc, head_doc)
+                for _, doc in sides
             ]
-            if identities[0] != identities[1]:
+            if len(set(identities)) != 1:
                 raise MeasurementInvalid(f"{cache_name} model identity differs.")
         identities = [
-            _harness_identity(doc, required=require_common_harness)
-            for doc in (base_doc, head_doc)
+            _harness_identity(doc, required=require_common_harness) for _, doc in sides
         ]
-        if identities[0] != identities[1]:
+        if len(set(identities)) != 1:
             raise MeasurementInvalid("common evaluator harness identity differs.")
-        for label, doc in (("base", base_doc), ("head", head_doc)):
+        for label, doc in sides:
             if doc["metrics"]["errors"]:
                 raise MeasurementInvalid(
                     f"{label} report contains errored cases; gate denominators are incomplete."
                 )
     _gate_numbers(base_doc)
     _gate_numbers(head_doc)
-    _check_same_machine(base_doc, head_doc, host)
+    if head_base_config is not None:
+        _gate_numbers(head_base_config)
+    _check_same_machine(base_doc, head_doc, host, also=head_base_config)
 
     if base_shape == EVAL_SHAPE:
         _check_same_experiment(base_doc, head_doc)
-        result = Result(
-            shape=EVAL_SHAPE,
-            unit="points",
-            stat="metric",
-            rows=_eval_rows(base_doc, head_doc, metrics),
-            cases=_case_movement(base_doc, head_doc),
-        )
+        changed = configuration_changes(base_doc, head_doc)
+        result = Result(shape=EVAL_SHAPE, unit="points", stat="metric")
+        if changed:
+            if head_base_config is None:
+                raise MeasurementInvalid(
+                    f"the retrieval configuration differs "
+                    f"({describe_configuration(changed)}), so the base revision and "
+                    "the head are two different experiments. A configuration change "
+                    "is judged against the same code under both configurations, never "
+                    "across revisions: this run needs a second head measurement under "
+                    "the captured base configuration (--head-base-config), and none "
+                    "was supplied. Same-job measurement invalid — no verdict on this diff."
+                )
+            result.config_changes = _check_configuration_ab(
+                base_doc, head_base_config, head_doc, changed
+            )
+            result.comparison = "configurations"
+            before_doc, after_doc = head_base_config, head_doc
+        else:
+            if head_base_config is not None:
+                result.warnings.append(
+                    "the two sides share a retrieval configuration, so the second "
+                    "head measurement was not used; two revisions were compared."
+                )
+            before_doc, after_doc = base_doc, head_doc
+        result.rows = _eval_rows(before_doc, after_doc, metrics)
+        result.cases = _case_movement(before_doc, after_doc)
         if not result.gating_rows:
             raise MeasurementInvalid(
                 "the two reports share no gating metric, so the A/B measured "
@@ -788,6 +929,17 @@ def summary_markdown(
         "Both sides measured in this job on this runner, back to back, so the "
         "machine cancels out of the ratio.",
         "",
+    ]
+    if result.comparison == "configurations":
+        lines += [
+            "**This diff changes the retrieval configuration**, so the comparison is the "
+            "same code under both configurations — the merge result measured once under "
+            "the captured base configuration and once under this diff's "
+            f"({describe_configuration(result.config_changes)}). Comparing the base "
+            "revision would have measured two eras, not this switch.",
+            "",
+        ]
+    lines += [
         "| Side | Revision | Fingerprint |",
         "|---|---|---|",
         f"| captured base | `{base_label}` | `{fingerprint(base_doc) if base_doc else '?'}` |",
@@ -795,11 +947,16 @@ def summary_markdown(
         "",
     ]
     if result.shape == EVAL_SHAPE:
+        first, second = (
+            ("Same code, base configuration", "Same code, this diff's configuration")
+            if result.comparison == "configurations"
+            else ("Captured base", "Merge result")
+        )
         lines += [
             f"Comparing hit-rate@k and MRR with an absolute tolerance of "
             f"{tolerance:g} metric points; the distractor-leak count is reported.",
             "",
-            "| Metric | Captured base | Merge result | Delta | Verdict |",
+            f"| Metric | {first} | {second} | Delta | Verdict |",
             "|---|---|---|---|---|",
         ]
         for row in result.rows:
@@ -874,6 +1031,8 @@ def result_json(
         "verdict": "fail" if result.regressions else "pass",
         "tolerance": tolerance,
         "unit": result.unit,
+        "comparison": result.comparison,
+        "config_changes": result.config_changes,
         "base": _side(base_doc, base_label),
         "head": _side(head_doc, head_label),
         "metrics": [
@@ -891,6 +1050,37 @@ def result_json(
         "warnings": result.warnings,
         "invalid_reasons": [],
     }
+
+
+def diff_config(base_path: str, head_path: str) -> int:
+    """Print ``true`` or ``false``: did these two reports change the experiment?
+
+    The job asks before it measures the head a second time, so an ordinary PR
+    pays nothing for a case it does not hit. An unusable report is exit 2, never
+    a quiet ``false``.
+    """
+    try:
+        documents = []
+        for label, path in (("captured base", base_path), ("head", head_path)):
+            doc = json.loads(Path(path).read_text())
+            object_value(doc, "report")
+            if shape(doc) != EVAL_SHAPE:
+                raise MeasurementInvalid(
+                    f"the {label} file is not an indexed eval report, so it has no "
+                    "retrieval configuration to compare."
+                )
+            documents.append(doc)
+        changed = configuration_changes(*documents)
+    except (OSError, ValueError, OverflowError, MeasurementInvalid) as exc:
+        print(f"::error title=Configuration diff invalid::{exc}")
+        return INVALID_EXIT
+    if changed:
+        print(
+            f"retrieval configuration changes: {describe_configuration(changed)}",
+            file=sys.stderr,
+        )
+    print("true" if changed else "false")
+    return PASS_EXIT
 
 
 def spread(paths: list[str]) -> int:
@@ -1043,6 +1233,22 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--head-base-config",
+        metavar="REPORT",
+        help=(
+            "the head's own code measured under the captured base configuration; "
+            "required to judge a diff whose retrieval configuration changed"
+        ),
+    )
+    parser.add_argument(
+        "--diff-config",
+        action="store_true",
+        help=(
+            "print true or false for --base and --head: do they disagree on the "
+            "retrieval configuration? The job uses this to skip the extra measurement."
+        ),
+    )
+    parser.add_argument(
         "--corpus-root",
         help="fixture set the benchmarks read (default tests/benchmarks/fixtures)",
     )
@@ -1058,10 +1264,14 @@ def main(argv: list[str] | None = None) -> int:
         )
     if args.spread:
         return spread(args.spread)
+    if args.diff_config:
+        if not args.base or not args.head:
+            parser.error("--diff-config needs --base and --head")
+        return diff_config(args.base, args.head)
     if not args.base or not args.head:
         parser.error("--base and --head are required unless --spread is given")
 
-    base_doc = head_doc = None
+    base_doc = head_doc = head_base_config = None
     adopted: list[str] = []
     try:
         if args.tolerance is not None and (
@@ -1070,7 +1280,11 @@ def main(argv: list[str] | None = None) -> int:
             raise MeasurementInvalid("tolerance must be finite and nonnegative.")
         base_doc = json.loads(Path(args.base).read_text())
         head_doc = json.loads(Path(args.head).read_text())
-        for doc in (base_doc, head_doc):
+        documents = [base_doc, head_doc]
+        if args.head_base_config:
+            head_base_config = json.loads(Path(args.head_base_config).read_text())
+            documents.append(head_base_config)
+        for doc in documents:
             object_value(doc, "report")
             if shape(doc) == EVAL_SHAPE:
                 from indexed.eval.report_validation import report_problems
@@ -1089,6 +1303,7 @@ def main(argv: list[str] | None = None) -> int:
             host=args.host_fingerprint,
             expected_benchmarks=args.expected_benchmark,
             require_common_harness=args.require_common_harness,
+            head_base_config=head_base_config,
         )
         tolerance = args.tolerance
         if tolerance is None:
@@ -1106,6 +1321,8 @@ def main(argv: list[str] | None = None) -> int:
                         if args.tolerance is not None and math.isfinite(args.tolerance)
                         else None,
                         "unit": None,
+                        "comparison": None,
+                        "config_changes": {},
                         "base": {"label": args.base_label},
                         "head": {"label": args.head_label},
                         "metrics": [],
@@ -1122,6 +1339,13 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"base: {args.base}")
     print(f"head: {args.head}")
+    if args.head_base_config:
+        print(f"head under the captured base configuration: {args.head_base_config}")
+    if result.comparison == "configurations":
+        print(
+            "comparison: same code under both configurations "
+            f"({describe_configuration(result.config_changes)})"
+        )
     if args.host_fingerprint:
         print(f"job CPU fingerprint: {args.host_fingerprint}")
     print(f"base CPU fingerprint: {fingerprint(base_doc)}")
