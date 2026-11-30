@@ -405,7 +405,11 @@ def test_replay_config_rebuilds_the_recorded_configuration_by_name() -> None:
         "input_context_policy": "eval-corpus-relative-v1",
     }
 
-    assert replay_config(recorded) == RunConfig(embedding_batch_size=64)
+    # The recorded report predates the ``ranking`` knob; its ``score_kind``
+    # names the rank order the gate must replay against this code (#205).
+    assert replay_config(recorded) == RunConfig(
+        embedding_batch_size=64, ranking="dense"
+    )
 
 
 def test_replay_config_skips_the_absent_reranker_the_report_records() -> None:

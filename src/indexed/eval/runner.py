@@ -110,7 +110,13 @@ class RunConfig:
 #: field name -> (recorded key, {recorded value: this revision's value}). The
 #: diff that introduces such a knob fills in its own entry, so the gate can
 #: replay the configuration it replaces instead of guessing it.
-REPLAY_FROM_RECORDED: dict[str, tuple[str, dict[str, Any]]] = {}
+REPLAY_FROM_RECORDED: dict[str, tuple[str, dict[str, Any]]] = {
+    # ``ranking`` arrived with the hybrid default (#205), so a report written
+    # before it exists names the previous rank order only through the
+    # ``score_kind`` it produced. That is what the gate replays against this
+    # code when the configuration is the diff.
+    "ranking": ("score_kind", {"cosine": "dense", "hybrid": "hybrid"}),
+}
 
 
 def replay_config(recorded: Mapping[str, Any]) -> RunConfig:
