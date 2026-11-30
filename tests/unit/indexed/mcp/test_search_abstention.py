@@ -206,6 +206,44 @@ def test_failed_collection_stays_a_failure_and_is_not_an_abstention() -> None:
     ]
 
 
+def test_abstention_does_not_mask_a_partial_failure() -> None:
+    """An abstention and a dead source at once: both must reach the consumer.
+
+    The floor answers "no evidence" for the healthy collections; it must not
+    swallow the collection that could not answer at all. A consumer seeing
+    ``documents: 0`` has to learn *why* — below the bar, or never searched.
+    """
+    partially_failed = {
+        **RAW_WEAK,
+        "code": {"error": "No FAISS index found at 'code/indexes/indexer.faiss'"},
+    }
+
+    outcome = apply_relevance_floor(partially_failed, 0.6)
+
+    assert outcome.abstained is True
+    payload = build_search_payload(
+        outcome.results,
+        QUERY,
+        sources=[
+            {"collection": "wiki", "status": "ok"},
+            {"collection": "code", "status": "ok"},
+        ],
+        min_relevance=0.6,
+        abstained=outcome.abstained,
+    )
+
+    assert payload["counts"] == {"documents": 0, "hits": 0}
+    assert payload["abstained"] is True
+    # The dead source is still named — abstention is not a substitute for it.
+    assert [source["status"] for source in payload["sources"]] == ["ok", "failed"]
+    assert payload["collection_errors"] == [
+        {
+            "collection": "code",
+            "error": "No FAISS index found at 'code/indexes/indexer.faiss'",
+        }
+    ]
+
+
 def test_no_floor_leaves_the_payload_shape_alone() -> None:
     """Absent floor => no marker keys; the eval harness and older callers see
     exactly the pre-#397 payload."""
