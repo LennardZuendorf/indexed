@@ -157,6 +157,7 @@ class TestSearchToolFunction:
         mock_config.max_docs = 10
         mock_config.max_chunks = 5
         mock_config.score_threshold = 0.7
+        mock_config.min_relevance = 0.0
         mock_config.include_full_text = False
         mock_config.include_all_chunks = False
         mock_config.include_matched_chunks = True
@@ -262,6 +263,7 @@ class TestSearchCollectionToolFunction:
         mock_config.max_docs = 10
         mock_config.max_chunks = 5
         mock_config.score_threshold = 0.7
+        mock_config.min_relevance = 0.0
         mock_config.include_full_text = False
         mock_config.include_all_chunks = False
         mock_config.include_matched_chunks = True

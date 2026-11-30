@@ -21,7 +21,7 @@ from indexed.cli.errors import MCPError, mcp_error_envelope
 from indexed.cli.search_sources import declare_sources, scope_of
 from .collection_errors import unresolvable_collection_error
 from .config import resolve_config as _resolve_config
-from .formatting import build_search_payload
+from .formatting import apply_relevance_floor, build_search_payload
 from .scope import require_in_scope, resolve_request_scope
 
 # Derived once from the SourceConfig Literal so the set stays in sync with the model.
@@ -81,7 +81,15 @@ def _run_search(
             collections_path=collections_path,
             **git_kwargs,
         )
-        return build_search_payload(raw_results, query, sources=sources)
+        floor = search_cfg.min_relevance
+        floor_outcome = apply_relevance_floor(raw_results, floor)
+        return build_search_payload(
+            floor_outcome.results,
+            query,
+            sources=sources,
+            min_relevance=floor if floor else None,
+            abstained=floor_outcome.abstained,
+        )
     except IndexedError as e:
         return mcp_error_envelope(e)
     except Exception as e:  # noqa: BLE001 - MCP boundary must never leak a raw error

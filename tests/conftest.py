@@ -257,6 +257,27 @@ def local_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.fixture
+def no_relevance_floor(monkeypatch: pytest.MonkeyPatch):
+    """Run a test with the #397 abstention floor disabled.
+
+    The floor is a product policy (#397): a hit below `[core.v1.search]
+    min_relevance` (default 0.60, unified relevance) is dropped so an
+    unanswerable query abstains. That policy is exercised end to end by
+    `tests/unit/indexed/mcp/test_search_abstention.py`.
+
+    Tests that pin *storage, watching, connector or scope plumbing* on tiny
+    synthetic corpora opt out here, because their subject is not relevance and
+    the nearest-neighbour answer they assert about is exactly the evidence the
+    floor is designed to suppress. Requesting this fixture is a deliberate,
+    visible exemption — never a global default.
+    """
+    monkeypatch.setenv("INDEXED__CORE__V1__SEARCH__MIN_RELEVANCE", "0")
+    reload_config()
+    yield
+    reload_config()
+
+
+@pytest.fixture
 def files_corpus(tmp_path: Path) -> Path:
     """A small real files corpus with a known "needle" document.
 

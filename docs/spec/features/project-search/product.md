@@ -3,7 +3,7 @@ type: feature-product
 feature: project-search
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-11-26
+updated: 2026-11-30
 ---
 
 # Feature: Project Search — Product
@@ -65,6 +65,17 @@ one broken source does not blank the query.
 - **R6 — The contract is additive.** `sources` is a new key on the existing
   `indexed.search/1` shape; `collections`, `collection_errors`, `counts` and
   `documents` keep their meaning, so an existing consumer is unaffected.
+- **R7 — Zero-match abstains.** A query no document in the scope answers returns
+  no evidence *at the shipped defaults*, without pretending the corpus is empty
+  and without inventing an error: `documents: []`, `counts.hits: 0`, every healthy
+  source still `ok`, `collection_errors: []`, exit 0 (issue #397). The payload
+  states the floor it applied (`min_relevance`) and whether candidates were
+  rejected by it (`abstained`), so "nothing cleared the bar", "nothing matched"
+  and "a source failed" are three different readings. The floor is a relevance
+  floor in unified relevance — one number for every engine — and its default is
+  the M2 golden set's frozen abstention floor, so the published ranking numbers
+  describe the configuration users actually run. `0` disables it; the CLI's
+  `--min-relevance` and the `[core.v1.search] min_relevance` key move it.
 
 ## Non-goals
 
@@ -89,3 +100,7 @@ known answer each — a GitHub issue, a Markdown wiki page and a source file.
    error, and zero hits from it are not reported as "no match".
 4. The payload stays under its byte budget and no hit text exceeds the chunker's
    bound.
+5. An unanswerable query against the healthy scope returns `documents: []`,
+   `counts.hits: 0`, `abstained: true`, no `collection_errors` and exit 0, on CLI
+   and MCP alike; an answered query keeps its results; disabling the floor
+   (`--min-relevance 0`) brings the nearest documents back.

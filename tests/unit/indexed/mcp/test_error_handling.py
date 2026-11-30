@@ -278,6 +278,7 @@ class TestSourceTypeWhitelisting:
         removing the fabricated fallback must not break the legitimate path.
         """
         mock_resolve_config.return_value = MagicMock()
+        mock_resolve_config.return_value.min_relevance = 0.0
         mock_status_item = MagicMock()
         mock_status_item.name = "my_collection"
         mock_status_item.indexers = ["real_indexer"]

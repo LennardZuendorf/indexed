@@ -39,6 +39,12 @@ from tests.conftest import model_available
 
 runner = CliRunner()
 
+# #397: this net pins the watcher contract on tiny synthetic corpora, where a
+# planted needle's relevance depends on the temp path embedded in the chunk.
+# The abstention floor is exercised in
+# tests/unit/indexed/mcp/test_search_abstention.py.
+pytestmark = pytest.mark.usefixtures("no_relevance_floor")
+
 _REQUIRE_LIVE_MODEL = os.environ.get("INDEXED_REQUIRE_LIVE_MODEL") == "1"
 
 # Checked at import, not inside the fixture: the session-scoped autouse
