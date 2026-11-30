@@ -1,12 +1,28 @@
 ---
 type: lessons
 scope: project
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## Held-out retrieval evaluation (2026-11-30)
+
+- **An abstention floor is a policy only after it is measured against both
+  sides of the judgment.** On the 24-document M2 corpus, MiniLM scored an
+  unrelated SAML question at 0.49 while a correct code answer scored 0.51 —
+  no cosine floor separates those. The floor was raised to 0.60 and the report
+  now states the recall it costs (three dense code answers) instead of
+  presenting abstention as a free property of the model. Freeze the floor
+  before comparing variants, then publish its cost with its protection.
+- **An unanswerable probe must not name the absent thing where a document
+  denies it.** "Which PostgreSQL version…" ranked the ADR that says "there is
+  no Postgres" as a top hit under reranking: the negative case measured lexical
+  overlap, not absence. Keep denial sentences out of the corpus, or the probe
+  tests the retriever's ability to read negation, which a dense or cross-encoder
+  ranker does not have.
 
 ## Model-acquisition failure surface (issue #210, 2026-10-19)
 
