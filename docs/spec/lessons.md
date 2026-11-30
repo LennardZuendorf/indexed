@@ -44,6 +44,25 @@ Accumulated mistakes and earned defaults. Read at session start.
   its 0.864-vs-0.955 gap came from the abstention floor, not from ordering. A
   benchmark that reports only pooled MRR would have produced the wrong fix
   (a better ranker) for the wrong problem (calibration).
+- **A floor the evaluator applies is not a floor the product applies.** The M2
+  harness post-filtered every payload by its frozen 0.60 floor and published
+  "zero unanswerable leaks"; the shipped search applied no floor, so the same
+  command returned all nine documents for a question nothing answered — and the
+  published table described a configuration nobody ran. Rule: when a gate,
+  threshold or filter lives in the evaluation layer, either ship the identical
+  thing in the product path or label the number as harness-only. Pin the
+  equality in a test (product default vs frozen golden constant), because two
+  copies of one constant drift at the first re-measurement.
+- **An absolute relevance floor is a policy, not a classifier — measure the band
+  before shipping one.** On the 27-case golden set the answerable and
+  unanswerable best-relevance ranges overlap (0.5639 vs 0.5938 with hybrid), so
+  any value that leaks nothing also abstains on a real answer. Say which side
+  the default picks and report the cost. Also measure the *input*: v1 files
+  chunks embed the absolute source path, so for a short document relevance
+  moves with the temp-directory length (0.91 short path, 0.58 long path for the
+  same planted needle). A threshold calibrated on long documents then abstains
+  on literal matches in short ones — check the engine's chunk text, not just the
+  score, before blaming the model.
 
 ## Model-acquisition failure surface (issue #210, 2026-10-19)
 

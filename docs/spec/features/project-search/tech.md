@@ -3,7 +3,7 @@ type: feature-tech
 feature: project-search
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-11-26
+updated: 2026-11-30
 ---
 
 # Feature: Project Search — Tech
@@ -82,6 +82,60 @@ Every non-`ok` status also produces a `collection_errors` entry with the same
 wording, so consumers that predate `sources` and both renderers (`index search`
 human text, `--json`) keep naming the failure. `SEARCH_SCHEMA` stays
 `indexed.search/1`: new key, no changed key, no changed meaning.
+
+## Abstention: one relevance floor over two engines
+
+R3 keeps "empty" from reading as "no match"; R7 (issue #397) keeps "no match"
+from reading as "an answer". The engine's own threshold cannot do it: v1 keeps
+`score <= threshold` on a squared-L2 distance, v2 keeps `score >= threshold` on
+a cosine, and `core.v2.search.score_threshold` is never read by the search path.
+One configured number would mean two different things in a mixed scope.
+
+So the floor lives where the engines converge: `indexed.utils.relevance`
+already maps both units into unified relevance (l2_squared → `1 - s/2`, cosine
+and hybrid as-is), and `apply_relevance_floor(raw_results, min_relevance)` prunes
+every hit below it **before** the payload builder and the human renderers run —
+one implementation, so `index search` and `index search --json` cannot disagree.
+It runs before `build_search_payload`, so `counts`, `sources[].hits` and the
+reference tokens are all computed on what survives.
+
+- `[core.v1.search] min_relevance` (default `0.6`, range 0–1, `0` disables)
+  carries it. `0.60` is `eval/m2/cases.json`'s `abstention_floor`, frozen before
+  the M2 four-variant benchmark ran: the published MRR/hit@5 numbers were
+  measured *with* that floor, so shipping it makes the published configuration
+  the running one. `tests/unit/indexed/mcp/test_search_abstention.py` pins the
+  equality, so a golden-set move cannot silently leave the product default
+  behind.
+- **What the number is, measured.** With the floor off, the 27-case golden set's
+  best unified relevance is 0.5639–1.0828 for the 22 answerable cases and
+  0.2753–0.5938 for the 5 unanswerable ones (hybrid). The two ranges **overlap**
+  (0.5938 > 0.5639), so no single absolute floor is a classifier: `0.60` is the
+  lowest value that leaks no unanswerable case, and it pays for that by
+  abstaining on one answerable case (`code-fail-on-empty`, 0.5639) — which is
+  exactly the 21/22 = 0.9545 MRR the M2 report publishes. It is a pre-registered
+  policy, not a fitted separator, and the cost is visible here rather than
+  hidden.
+- **Its known limit.** v1 files collections embed the absolute source path in
+  the chunk text, so on a very short document a literal query can score just
+  under the floor (measured: 0.5846 for a planted needle under a 60-character
+  temp path, 0.9135 under a short one). The floor therefore suppresses a real
+  match on tiny documents. Tests that pin storage/watch/connector plumbing on
+  synthetic corpora opt out explicitly (`tests/conftest.py::no_relevance_floor`)
+  instead of silently asserting the nearest-neighbour answer, and the embedding
+  side of the problem is tracked separately from this policy.
+- The payload says what happened. When a floor is configured,
+  `build_search_payload(..., min_relevance=..., abstained=...)` adds
+  `min_relevance` and `abstained` after `documents`. `abstained: true` means
+  candidates existed and none cleared the floor; `abstained: false` with
+  `documents: []` means nothing matched at all. A failed collection stays
+  `failed` in `sources` with a `collection_errors` entry — an error is never
+  re-labelled as an abstention. Both keys are absent when no floor is
+  configured, so the eval harness and any direct builder caller keep the
+  pre-#397 shape byte for byte.
+- CLI `--min-relevance` overrides the configured value for one search; MCP reads
+  the config key (no per-call parameter). The CLI prints one line naming the
+  floor when it abstains, because an empty list with no explanation is the
+  silence this change removes.
 
 ## CLI and MCP
 

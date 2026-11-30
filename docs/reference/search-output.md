@@ -8,6 +8,9 @@ contain a non-JSON Rich error panel. On exit 0, parse JSON and read `schema`;
 MCP results have no process exit code, so read `schema` directly.
 
 - `schema: "indexed.search/1"` → the success shape below.
+- `schema` **and** `abstained: true` → nothing in the scope cleared the
+  relevance floor. A healthy non-answer: `documents: []`, `counts.hits: 0`, every
+  healthy source still `ok`, exit 0. See [Abstention](#abstention--nothing-cleared-the-floor).
 - no `schema`, an `error` string instead → the request failed. A failed request
   never reads as "nothing matched".
 
@@ -169,6 +172,8 @@ re-rank and freshness are all off by default, so none of them appears in it.
 | `collection_errors` | object[] | Always present, `[]` when every request was carried out as asked. Each entry is `{"collection": "<name>", "error": "<message>"}` and means **something was not done as asked** — which is not the same as "this collection failed". Read `collections` to tell the two states apart: a collection that **failed** is absent from `collections` and contributes no documents; a collection whose requested Git option was **skipped** is in `collections` with its documents present, just unfiltered/unranked (see [Requests that were not carried out](#requests-that-were-not-carried-out)). Entries are per request-not-applied, so one collection can have more than one. CLI collections with readable status but no indexers also appear here when other collections are searched. The CLI resolves `collections` through status, so a collection with an unreadable manifest is omitted from both arrays. MCP `search` enumerates every collection directory, so a collection it cannot search is reported here; `search_collection` checks status first and returns a top-level error for a present but unusable named collection (see Failures). |
 | `sources` | object[] | One entry per collection the request meant to search — the `indexed.toml` selection's scope, or the single name given to `--collection` — in that order. It is always present and always a superset of `collections`. Each entry is `{collection, source_type?, status, documents?, hits?, error?}` — `hits` only on `ok`, `error` on every non-`ok` entry, naming the source and the remedy and mirrored into `collection_errors`. `status` is `ok`, `empty`, `missing`, `unusable` or `failed`, and the verdict does not depend on a workspace selection: an undeclared collection whose opened index holds no vectors is `empty` too. This is how "three sources were meant to answer, one did not" becomes visible; before it, a dead source was indistinguishable from a corpus that never had it. See [`sources[]`](#sources-did-every-source-answer). |
 | `documents` | object[] | Matched documents, best first. A document's position reflects its **best** hit; full-precision ties keep discovery order. Ranking happens before output scores are rounded. |
+| `min_relevance` | number, optional | The relevance floor this search applied, in unified relevance (`relevance`, 0–1). Present **only when a floor was configured**; omitted when it is disabled (`0`), which restores the pre-#397 shape. Default `0.6` from `[core.v1.search] min_relevance`; `--min-relevance` overrides it per call. See [Abstention](#abstention--nothing-cleared-the-floor). |
+| `abstained` | bool, optional | Present exactly with `min_relevance`. `true` means candidates were retrieved but none cleared the floor — a healthy "nothing here answers this". `false` with `documents: []` means nothing matched at all, and a source that failed is still a `failed` source in `collection_errors`. |
 | `freshness` | object[], optional | One verdict per successfully searched collection, present **only** when freshness was requested (`include_freshness` / `--freshness`). Omitted — not `[]` — otherwise. See [`freshness[]`](#freshness). |
 
 ### `sources[]` — did every source answer?
@@ -493,7 +498,10 @@ Exit 0 alone does not mean success. An empty CLI store returns
 JSON and branch on `schema`; an error body has no success schema. In a success
 payload, inspect `collection_errors` for requests that were not carried out and
 `collections` to see what was searched. Empty `documents` with non-empty
-`collections` means nothing matched in those collections. Empty `collections`
+`collections` means nothing matched in those collections — and `abstained: true`
+says *why*: candidates were retrieved and none cleared the relevance floor, as
+opposed to `abstained: false` (or no marker, when the floor is disabled), which
+means the search found nothing at all. Empty `collections`
 means no collection was searched; inspect `collection_errors` to distinguish an
 empty store from all searches failing. A collection that appears in **both**
 arrays was searched — the entry says a requested option was not applied to it, so

@@ -32,4 +32,30 @@ measures dense, dense+rerank, hybrid and hybrid+rerank on the same frozen set.
 inside the 0.60 top-10 share ceiling. `[core.v2.ranking] mode` is the one switch
 that restores the cosine order; reranking stays opt-in and buys nothing here.
 
+**Decision (#397 — zero-match).** The benchmark's abstention floor (`0.60`
+unified relevance, frozen in `eval/m2/cases.json` before any variant ran) was
+applied by the harness *after* the payload was built; the product applied no
+floor at all, so at the shipped defaults an unanswerable query returned the
+nearest `max_docs` documents as if they answered. The acceptance run at
+`cd81243d` over a three-source scope found exactly that (best relevance 0.18 for
+the negative probe against 0.635–0.812 for the answered one). `0.60` is now the
+product default (`[core.v1.search] min_relevance`), applied where both engines
+converge — in unified relevance, before the payload — and the payload states it:
+`abstained: true` means candidates existed and none cleared the floor, which is
+distinct from "nothing matched" and from a `failed` source. The floor being the
+frozen constant means the published ranking table describes the configuration
+users run.
+
+Measured with the floor off over the 27-case golden set (hybrid), the band is
+**not separable**: answerable best relevance runs 0.5639–1.0828, unanswerable
+0.2753–0.5938, so 0.60 is the lowest zero-leak value and it abstains on one
+answerable case (0.5639) — the 21/22 = 0.9545 MRR the report publishes. That
+overlap is the honest reading of the policy: it trades one weak answer for no
+false answers. Its visible limit is short v1 files documents, whose embedded
+chunk text carries the absolute source path (a planted needle scores 0.58 under
+a 60-character path, 0.91 under a short one).
+
+Design in [project-search/tech.md](../../features/project-search/tech.md);
+`docs/reference/search-output.md` documents the abstained payload.
+
 Issues: [#204 evaluation](https://github.com/LennardZuendorf/indexed/issues/204) · [#205 hybrid search](https://github.com/LennardZuendorf/indexed/issues/205) · [#219 expansion](https://github.com/LennardZuendorf/indexed/issues/219) · [#108 inspect](https://github.com/LennardZuendorf/indexed/issues/108) · [#109 search output](https://github.com/LennardZuendorf/indexed/issues/109) · [#125 error integrity](https://github.com/LennardZuendorf/indexed/issues/125) · [#356 discussion coverage](https://github.com/LennardZuendorf/indexed/issues/356).
