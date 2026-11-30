@@ -244,7 +244,14 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
         if not configs:
             # Every selected source is gone or unusable: answering from the
             # whole store would silently widen the scope. The payload says so.
-            return build_search_payload({}, query, sources=declarations)
+            # The floor is still reported, so `min_relevance` is present on
+            # every payload a configured floor produces — not just searched ones.
+            return build_search_payload(
+                {},
+                query,
+                sources=declarations,
+                min_relevance=search_cfg.min_relevance or None,
+            )
 
         return await asyncio.to_thread(
             _run_search,

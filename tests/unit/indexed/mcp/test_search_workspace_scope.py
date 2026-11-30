@@ -233,3 +233,39 @@ def test_mcp_search_never_widens_to_the_store_when_every_selection_is_dead() -> 
     assert payload["counts"] == {"documents": 0, "hits": 0}
     assert [source["status"] for source in payload["sources"]] == ["missing"]
     assert "not in the store" in payload["sources"][0]["error"]
+
+
+def test_a_dead_selection_still_reports_the_configured_floor() -> None:
+    """The marker is part of the contract even when nothing could be searched.
+
+    ``min_relevance`` is documented as present whenever a floor is configured,
+    so a consumer may read it unconditionally; the fully dead selection is a
+    payload-producing path and must not be the exception.
+    """
+    selection = _selection(
+        unresolved=(
+            UnresolvedEntry(
+                entry="wiki",
+                name="wiki",
+                reason="Collection 'wiki' is not in the store.",
+                position=0,
+            ),
+        ),
+    )
+    config = _config()
+    config.min_relevance = 0.6
+
+    with (
+        patch.object(tools_module, "_resolve_config", return_value=config),
+        patch.object(
+            tools_module,
+            "resolve_request_scope",
+            _scope_stub(selection),
+        ),
+        patch.object(tools_module, "svc_status", return_value=[_status("unrelated")]),
+    ):
+        payload = _call_search()
+
+    assert payload["counts"] == {"documents": 0, "hits": 0}
+    assert payload["min_relevance"] == 0.6
+    assert payload["abstained"] is False
