@@ -30,6 +30,7 @@ from indexed.config.errors import IndexedError
 from indexed.core.errors import CoreV2Error
 from indexed.core.source_metadata import source_metadata
 from indexed.core.v2._common import collections_base, discover_v2_collections
+from indexed.core.v2.services.expand_service import expand_document
 
 # ── exception boundary ────────────────────────────────────────────────────
 
@@ -299,4 +300,5 @@ __all__ = [
     "search",
     "status",
     "update",
+    "expand_document",
 ]

@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # Lessons Learned
@@ -2697,3 +2697,16 @@ the last control-character strip. Take a web basename from the parsed path, not 
 And resolve a leading `/` against a web base when one exists; only treat it as a local absolute
 path when there is none.
 **Tags:** cli, rendering, url, honesty
+
+### A stored reference proves freshness by content, not by position (2026-11-30)
+**Pattern:** a search hit could be addressed by `(collection, document, chunkNumber)`, and
+`chunkNumber` is what both engines record. That triple is not stable: re-chunking a file
+shifts every later offset, so the same number silently names different text after
+`index update`. Returning that text would be the recurring "silently wrong" failure in a
+new place.
+**Rule:** when a caller can store a pointer into a mutable store, put a digest of the exact
+content in the pointer and verify it on read. Treat position as a locator, never as
+identity; a mismatch is a named refusal (`chunk-changed`), not a best-effort answer. Hash
+the same string on both sides — the raw stored chunk, before display-only normalisation —
+or the check fails for a cosmetic reason.
+**Tags:** api, honesty, references

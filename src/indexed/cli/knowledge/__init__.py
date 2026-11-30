@@ -6,7 +6,17 @@ and performing semantic search operations.
 
 from .cli import app
 
-__all__ = ["app", "create", "search", "inspect", "update", "remove", "migrate", "watch"]
+__all__ = [
+    "app",
+    "create",
+    "search",
+    "inspect",
+    "update",
+    "remove",
+    "migrate",
+    "watch",
+    "expand",
+]
 
 
 # Lazy loading to avoid importing heavy dependencies during CLI startup
@@ -39,6 +49,10 @@ def __getattr__(name: str):
         from .commands import watch
 
         return watch
+    elif name == "expand":
+        from .commands import expand
+
+        return expand
     elif name == "commands":
         from . import commands
 

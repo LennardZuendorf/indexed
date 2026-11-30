@@ -9,6 +9,7 @@ from .models import (
 from .collection_service import create, update, clear, collection_exists
 from .search_service import search, SearchService
 from .inspect_service import status, inspect, InspectService
+from .expand_service import expand_document
 
 __all__ = [
     # Models
@@ -28,4 +29,6 @@ __all__ = [
     "status",
     "inspect",
     "InspectService",
+    # Expand operations
+    "expand_document",
 ]

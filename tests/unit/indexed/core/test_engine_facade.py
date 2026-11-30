@@ -30,14 +30,16 @@ def test_facade_all_matches_v1_exports() -> None:
     import indexed.core.engine as facade
     import indexed.core.v1.engine as v1
 
-    assert set(facade.__all__) == set(v1._EXPORTS)
+    # ``expand`` is facade-only: both engines implement ``expand_document``
+    # behind the facade, but the v1 engine surface itself does not route it.
+    assert set(facade.__all__) == set(v1._EXPORTS) | {"expand"}
 
 
 def test_facade_dir_matches_v1_exports() -> None:
     import indexed.core.engine as facade
     import indexed.core.v1.engine as v1
 
-    assert set(dir(facade)) == set(v1._EXPORTS)
+    assert set(dir(facade)) == set(v1._EXPORTS) | {"expand"}
 
 
 def test_shared_types_are_reexported_from_v1() -> None:
@@ -66,6 +68,7 @@ def test_routed_callables_exist() -> None:
         "search",
         "status",
         "inspect",
+        "expand",
     ):
         assert callable(getattr(facade, name))
 
