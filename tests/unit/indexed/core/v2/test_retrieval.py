@@ -216,12 +216,14 @@ def test_score_threshold_filters_below_cutoff(tmp_path: Path) -> None:
             configs=[_cfg("c1")],
             collections_path=str(cols),
             score_threshold=0.5,
+            ranking="dense",
         )
         drop = retrieval.search(
             "penguin",
             configs=[_cfg("c1")],
             collections_path=str(cols),
             score_threshold=1.5,
+            ranking="dense",
         )
 
     assert keep["c1"]["results"]
@@ -1334,7 +1336,10 @@ def test_git_rerank_off_does_no_git_work_and_leaves_output_unchanged(
 
     with mock_embedding(embed_dim=8):
         before = retrieval.search(
-            "penguin", configs=[_cfg("c1")], collections_path=str(cols)
+            "penguin",
+            configs=[_cfg("c1")],
+            collections_path=str(cols),
+            ranking="dense",
         )
 
     def _no_git(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
@@ -1345,7 +1350,10 @@ def test_git_rerank_off_does_no_git_work_and_leaves_output_unchanged(
 
     with mock_embedding(embed_dim=8):
         after = retrieval.search(
-            "penguin", configs=[_cfg("c1")], collections_path=str(cols)
+            "penguin",
+            configs=[_cfg("c1")],
+            collections_path=str(cols),
+            ranking="dense",
         )
 
     # Byte-for-byte identical, and no new key on the result.
@@ -1367,6 +1375,7 @@ def test_git_rerank_skip_is_reported_and_keeps_the_cosine_kind(tmp_path: Path) -
             configs=[_cfg("c1")],
             collections_path=str(cols),
             git_rerank=retrieval.GitRerankOptions(),
+            ranking="dense",
         )
 
     assert res["c1"]["gitRerank"] == {

@@ -102,7 +102,9 @@ def test_unanswerable_cases_never_return_a_top_hit(scope, golden) -> None:
 def _observations(missing: tuple[str, str] | None = None) -> list[dict]:
     """One scored observation per (variant, source, case), minus one pair to drop."""
     rows: list[dict] = []
-    for variant in ("dense", "dense+rerank"):
+    from indexed.eval.mixed import VARIANTS
+
+    for variant in VARIANTS:
         for source in ("issues", "wiki", "code"):
             if (variant, source) == missing:
                 continue
@@ -128,7 +130,7 @@ def test_report_writer_emits_one_row_per_variant_and_source() -> None:
 
     rows = build_matrix(_observations())
 
-    assert len(rows) == len(VARIANTS) * 3 == 6
+    assert len(rows) == len(VARIANTS) * 3
     assert [(row["variant"], row["source"]) for row in rows] == [
         (variant, source)
         for variant in VARIANTS

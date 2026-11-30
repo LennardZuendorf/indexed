@@ -17,6 +17,7 @@ from indexed.config.errors import ConfigValidationError
 if TYPE_CHECKING:
     from indexed.core.v2.config_models import (
         CoreV2EmbeddingConfig,
+        CoreV2RankingConfig,
         CoreV2RerankConfig,
         CoreV2SearchConfig,
     )
@@ -104,6 +105,22 @@ def resolve_rerank_config() -> "CoreV2RerankConfig":
         return CoreV2RerankConfig()
 
 
+def resolve_ranking_config() -> "CoreV2RankingConfig":
+    """The bound ``[core.v2.ranking]`` config, or its default (``hybrid``)."""
+    from indexed.core.v2.config_models import CoreV2RankingConfig
+
+    try:
+        from indexed.config import get_config
+
+        return get_config().bind().get(CoreV2RankingConfig)
+    except ConfigValidationError as exc:
+        if exc.path == "core.v2.ranking":
+            raise
+        return CoreV2RankingConfig()
+    except Exception:
+        return CoreV2RankingConfig()
+
+
 def is_v2_collection(collection_dir: Path) -> bool:
     """True when ``collection_dir`` holds a readable v2 manifest (``version:"2"``)."""
     manifest_path = collection_dir / "manifest.json"
@@ -145,6 +162,7 @@ __all__ = [
     "discover_v2_collections",
     "is_v2_collection",
     "resolve_embedding_config",
+    "resolve_ranking_config",
     "resolve_rerank_config",
     "resolve_search_config",
 ]
