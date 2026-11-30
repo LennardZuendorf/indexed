@@ -9,7 +9,9 @@ class PartialMatrixError(ValueError):
     """A variant/source pair has no measurement; a hole is not a result."""
 
 
-def build_matrix(rows: list[dict], *, variants: list[str], sources: list[str]) -> list[dict]:
+def build_matrix(
+    rows: list[dict], *, variants: list[str], sources: list[str]
+) -> list[dict]:
     """Return one row per (variant, source), in declared order.
 
     The matrix is refused unless every pair is present exactly once. Publishing
