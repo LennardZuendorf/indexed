@@ -30,6 +30,10 @@ except ImportError:
 # Core accepts optional progress callbacks for CLI/UI visibility into long-running operations.
 from indexed.utils.performance import log_execution_duration
 
+# Chunk text carries a leading source path (payload keeps it); the embedder
+# must not — see ``embedding_text`` for why (#397 follow-up).
+from indexed.utils.provenance import embedding_text
+
 # Import the typed contracts from the protocols leaf directly — NOT from
 # core.v1.engine.services.models — so engine/core no longer imports upward from
 # engine/services (foundation/7; breaks the cycle behind the old lazy imports).
@@ -336,8 +340,11 @@ class DocumentCollectionCreator:
             for chunk_number in range(0, len(converted_document["chunks"])):
                 last_index_item_id += 1
 
+                chunk = converted_document["chunks"][chunk_number]
+                # Embed CONTENT, not location: the stored chunk keeps its
+                # leading path (consumers need it), the vector must not.
                 items_to_index.append(
-                    converted_document["chunks"][chunk_number]["indexedData"]
+                    embedding_text(chunk["indexedData"], chunk.get("metadata") or {})
                 )
                 index_item_ids.append(last_index_item_id)
 

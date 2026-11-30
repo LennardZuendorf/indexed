@@ -98,6 +98,30 @@ def strip_context_prefix(text: str, metadata: Dict[str, Any]) -> str:
     return text
 
 
+def embedding_text(text: str, metadata: Dict[str, Any]) -> str:
+    """Return the chunk text an embedder should see: content, not location.
+
+    The v1 parsers prefix a chunk with its source path — plaintext as
+    ``<path>\\n``, the code chunker as ``# <path>\\n`` — and the converters keep
+    that prefixed string as the chunk's ``indexedData``. Embedding it makes a
+    short document's vector describe *where the file lives*: the same content
+    scored 0.9135 under a 26-char path and 0.5846 under an 80-char one, so
+    relevance moved with directory depth and the abstention floor dropped
+    literal matches (#397 follow-up).
+
+    Only the leading path line is removed; the stored payload is untouched, so
+    ``locator``/``text``/``path`` still say where the hit sits. Chunks with no
+    path (a file's relative-path chunk, heading-only Docling chunks) are
+    returned unchanged.
+    """
+    path = metadata.get("file_path")
+    if isinstance(path, str) and path:
+        for prefix in (f"# {path}\n", f"{path}\n"):
+            if text.startswith(prefix):
+                return text[len(prefix) :]
+    return text
+
+
 def _path_from_url(url: str) -> str:
     """``file:///a/b.py`` -> ``/a/b.py``; anything else is left alone."""
     if url.startswith("file://"):
@@ -105,4 +129,4 @@ def _path_from_url(url: str) -> str:
     return ""
 
 
-__all__ = ["build_locator", "chunk_parts", "strip_context_prefix"]
+__all__ = ["build_locator", "chunk_parts", "embedding_text", "strip_context_prefix"]

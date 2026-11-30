@@ -37,10 +37,9 @@ pytestmark = [
         not model_available(),
         reason="Embedding model not cached (requires all-MiniLM-L6-v2)",
     ),
-    # #397: this net pins per-client scope resolution on synthetic corpora; the
-    # abstention floor is exercised in
-    # tests/unit/indexed/mcp/test_search_abstention.py.
-    pytest.mark.usefixtures("no_relevance_floor"),
+    # #397 follow-up: no abstention-floor exemption here any more — v1 embeds
+    # chunk content, so a literal match clears the shipped floor at any
+    # directory depth (tests/system/test_path_independent_relevance.py).
 ]
 
 runner = CliRunner()
