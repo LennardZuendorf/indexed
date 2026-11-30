@@ -58,6 +58,9 @@ jobs:
     env:
       BASE_REPORT: eval-ab-base.json
       HEAD_REPORT: eval-ab-head.json
+      # The head's own code measured under the captured base configuration. It
+      # exists only when the two sides disagree on the retrieval configuration.
+      HEAD_BASE_CONFIG_REPORT: eval-ab-head-base-config.json
       AB_RESULT: eval-ab.json
       # Absolute metric points; the derivation lives next to the constant in
       # scripts/benchmark_ab.py (measured base/head boundary + margin).
@@ -255,12 +258,40 @@ jobs:
         measure "$BASE_DIR" "$AB_BASE_SHA" "$GITHUB_WORKSPACE/$BASE_REPORT"
         measure "$MERGE_DIR" "$MERGE_SHA" "$GITHUB_WORKSPACE/$HEAD_REPORT"
         [[ -s "$BASE_REPORT" && -s "$HEAD_REPORT" ]]
+        # A configuration change is judged against the same code under both
+        # configurations, never across revisions (docs/spec/tech/retrieval-eval-gate).
+        # When the two sides disagree on the retrieval configuration, measure the
+        # merge result a SECOND time under the captured base configuration — same
+        # binary, same corpus, same machine, only the switch moved. An ordinary PR
+        # answers "false" here and pays nothing.
+        CONFIG_DIFF=$(uv run --no-sync python scripts/benchmark_ab.py \
+          --base "$GITHUB_WORKSPACE/$BASE_REPORT" \
+          --head "$GITHUB_WORKSPACE/$HEAD_REPORT" --diff-config)
+        echo "retrieval configuration differs: $CONFIG_DIFF"
+        BASE_LABEL="merge first parent @ $AB_BASE_SHA"
+        HEAD_LABEL="captured PR merge result @ $MERGE_SHA"
+        if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          BASE_LABEL="captured dispatch revision @ $BASE_SHA"
+          HEAD_LABEL="captured dispatch revision @ $MERGE_SHA"
+        fi
+        if [[ "$CONFIG_DIFF" == "true" ]]; then
+          (
+            cd "$MERGE_DIR"
+            unset PYTHONPATH
+            UV_PROJECT_ENVIRONMENT="$MERGE_DIR/.venv" GIT_COMMIT="$MERGE_SHA" python -m uv run --no-sync python "$LAUNCHER" \
+              --root "$MERGE_DIR" --out "$GITHUB_WORKSPACE/$HEAD_BASE_CONFIG_REPORT" \
+              --harness-revision "$MERGE_SHA" --engine-revision "$MERGE_SHA" \
+              --config-from "$GITHUB_WORKSPACE/$BASE_REPORT"
+          )
+          [[ -s "$HEAD_BASE_CONFIG_REPORT" ]]
+          BASE_LABEL="merge result @ $MERGE_SHA under the captured base configuration"
+          HEAD_LABEL="merge result @ $MERGE_SHA under this diff's configuration"
+        fi
         {
-          echo "BASE_LABEL=merge first parent @ $AB_BASE_SHA"
-          echo "HEAD_LABEL=captured PR merge result @ $MERGE_SHA"
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            echo "BASE_LABEL=captured dispatch revision @ $BASE_SHA"
-            echo "HEAD_LABEL=captured dispatch revision @ $MERGE_SHA"
+          echo "BASE_LABEL=$BASE_LABEL"
+          echo "HEAD_LABEL=$HEAD_LABEL"
+          if [[ "$CONFIG_DIFF" == "true" ]]; then
+            echo "HEAD_BASE_CONFIG_PATH=$GITHUB_WORKSPACE/$HEAD_BASE_CONFIG_REPORT"
           fi
         } >> "$GITHUB_ENV"
         echo "$HEAD_REPORT" > "$RUNNER_TEMP/head-reports.txt"
@@ -284,9 +315,17 @@ jobs:
       run: |
         HOST_FP=$(uv run --no-sync python scripts/benchmark_ab.py --show-host-fingerprint)
         echo "job CPU fingerprint: ${HOST_FP}"
+        # Only a diff that changes the retrieval configuration produces this
+        # second head measurement; without it the comparator judges the two
+        # revisions as it always has.
+        CONFIG_AB=()
+        if [[ -n "${HEAD_BASE_CONFIG_PATH:-}" && -s "${HEAD_BASE_CONFIG_PATH}" ]]; then
+          CONFIG_AB+=(--head-base-config "${HEAD_BASE_CONFIG_PATH}")
+        fi
         uv run --no-sync python scripts/benchmark_ab.py \
           --base "${BASE_REPORT}" \
           --head "${HEAD_REPORT}" \
+          "${CONFIG_AB[@]}" \
           --tolerance "${AB_TOLERANCE}" \
           --require-common-harness \
           --host-fingerprint "${HOST_FP}" \

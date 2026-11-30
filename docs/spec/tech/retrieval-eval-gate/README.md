@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-11-22
+updated: 2026-11-30
 ---
 
 # Retrieval Evaluation Gate

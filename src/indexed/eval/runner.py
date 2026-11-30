@@ -25,10 +25,10 @@ import shutil
 import sys
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, fields as dataclass_fields
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 from indexed.eval.adapter import (
     hits_from_engine_result,
@@ -98,6 +98,37 @@ class RunConfig:
             "max_docs": self.max_docs,
             "rerank": self.rerank,
         }
+
+
+#: How a recorded previous configuration maps onto a knob this revision added:
+#: field name -> (recorded key, {recorded value: this revision's value}). The
+#: diff that introduces such a knob fills in its own entry, so the gate can
+#: replay the configuration it replaces instead of guessing it.
+REPLAY_FROM_RECORDED: dict[str, tuple[str, dict[str, Any]]] = {}
+
+
+def replay_config(recorded: Mapping[str, Any]) -> RunConfig:
+    """Rebuild the configuration a report recorded, through *this* revision's code.
+
+    A configuration change is judged by measuring the head's code under both
+    configurations, never across revisions (docs/spec/tech/retrieval-eval-gate).
+    The second measurement therefore has to reproduce the previous
+    configuration through the head's own schema: every recorded setting that is
+    still a knob here is taken by name, and the rest are consequences the run
+    records for itself. A recorded key this revision no longer has is not a
+    knob any more, so the caller compares what came out instead of assuming.
+    """
+    known = {field.name for field in dataclass_fields(RunConfig)}
+    values: dict[str, Any] = {
+        key: value
+        for key, value in recorded.items()
+        if key in known and value is not None
+    }
+    for field_name, (recorded_key, mapping) in REPLAY_FROM_RECORDED.items():
+        if field_name in known and field_name not in values:
+            if recorded.get(recorded_key) in mapping:
+                values[field_name] = mapping[recorded[recorded_key]]
+    return RunConfig(**values)
 
 
 def _files_connector_factory(corpus_dir: Path):

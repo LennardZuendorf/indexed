@@ -246,3 +246,33 @@ def test_retrieval_cache_pin_survives_home_isolation(tmp_path):
         env=env,
         check=True,
     )
+
+
+def test_retrieval_gate_judges_a_configuration_change_on_the_same_code():
+    """A configuration change runs the merge result twice; ordinary PRs pay nothing.
+
+    The second measurement must be the *head's* code (the merge result, in the
+    merge worktree, at the merge SHA) under the *captured base* configuration —
+    measuring an older revision under the new configuration is the comparison
+    the gate exists to prevent.
+    """
+    steps = _workflow("python-eval.yml")["jobs"]["retrieval-baseline"]["steps"]
+    measure = next(
+        step
+        for step in steps
+        if step.get("name") == "Measure captured base and merge result in this job"
+    )
+    run = measure["run"]
+
+    assert "--diff-config" in run
+    assert 'if [[ "$CONFIG_DIFF" == "true" ]]' in run
+    second = run.split('if [[ "$CONFIG_DIFF" == "true" ]]', 1)[1].split(
+        "\n        fi", 1
+    )[0]
+    assert 'cd "$MERGE_DIR"' in second
+    assert '--engine-revision "$MERGE_SHA"' in second
+    assert '--config-from "$GITHUB_WORKSPACE/$BASE_REPORT"' in second
+
+    gate = next(step for step in steps if step.get("id") == "gate")
+    assert "--head-base-config" in gate["run"]
+    assert "HEAD_BASE_CONFIG_PATH" in gate["run"]

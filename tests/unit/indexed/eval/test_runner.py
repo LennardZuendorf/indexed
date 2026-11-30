@@ -383,3 +383,60 @@ def test_cpu_brand_falls_back_to_the_platform_string(
     monkeypatch.setattr(Path, "read_text", read_text)
 
     assert _cpu_brand() == (platform.processor() or "?")
+
+
+def test_replay_config_rebuilds_the_recorded_configuration_by_name() -> None:
+    """The same-code half of a configuration A/B needs the previous knobs only.
+
+    ``score_kind`` and ``input_context_policy`` are recorded consequences, not
+    knobs: replaying a report must not invent a field for them.
+    """
+    from indexed.eval.runner import RunConfig, replay_config
+
+    recorded = {
+        "collection": "eval-corpus",
+        "engine": "2",
+        "top_k": 5,
+        "max_docs": 10,
+        "rerank": False,
+        "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+        "embedding_batch_size": 64,
+        "score_kind": "cosine",
+        "input_context_policy": "eval-corpus-relative-v1",
+    }
+
+    assert replay_config(recorded) == RunConfig(embedding_batch_size=64)
+
+
+def test_replay_config_skips_the_absent_reranker_the_report_records() -> None:
+    """An inactive reranker is recorded as null; replaying it is not a null model."""
+    from indexed.eval.runner import DEFAULT_RERANKER, replay_config
+
+    config = replay_config(
+        {"rerank": False, "reranker_model": None, "reranker_top_n": None}
+    )
+
+    assert config.rerank is False
+    assert config.reranker_model == DEFAULT_RERANKER
+
+
+def test_replay_config_maps_a_recorded_consequence_onto_a_new_knob(monkeypatch) -> None:
+    """A knob added by a diff declares how the previous configuration reaches it."""
+    from indexed.eval import runner
+
+    monkeypatch.setattr(
+        runner, "REPLAY_FROM_RECORDED", {"rerank": ("score_kind", {"hybrid": True})}
+    )
+
+    assert runner.replay_config({"score_kind": "hybrid"}).rerank is True
+    assert runner.replay_config({"score_kind": "cosine"}).rerank is False
+
+
+def test_replay_config_does_not_invent_a_knob_this_revision_lost() -> None:
+    """A recorded setting that is no longer a field cannot be silently defaulted."""
+    from indexed.eval.runner import replay_config
+
+    config = replay_config({"top_k": 3, "max_docs": 10, "retired_knob": True})
+
+    assert config.top_k == 3
+    assert not hasattr(config, "retired_knob")

@@ -10,6 +10,15 @@ Accumulated mistakes and earned defaults. Read at session start.
 
 ## Held-out retrieval evaluation (2026-11-30)
 
+- **A gate that refuses because the change is the experiment needs the missing
+  experiment, not a lower bar.** `Retrieval Baseline` was right to refuse a
+  retrieval-configuration difference — comparing two revisions then measures
+  two eras — but being right left a benchmarked default flip unmergeable. The
+  fix is the measurement the gate lacked (the head's code under *both*
+  configurations, same job, same machine), never turning the refusal into a
+  warning. When a check blocks the only way to ship its own subject, add the
+  comparison it is missing and keep the refusal for every case that still lacks
+  it — including a "previous configuration" that the new code cannot express.
 - **An abstention floor is a policy only after it is measured against both
   sides of the judgment.** On the 24-document M2 corpus, MiniLM scored an
   unrelated SAML question at 0.49 while a correct code answer scored 0.51 —

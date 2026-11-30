@@ -80,8 +80,14 @@ function renderReport({ ab, runUrl, headSha, outcomes = {}, errors = [] }) {
     if (ab.invalid_reasons.length > 10) lines.push(`- ${ab.invalid_reasons.length - 10} more reasons omitted (truncated). See [Report artifacts](${runUrl}#artifacts).`);
   }
   if (ok && ab.verdict !== 'invalid') {
-    lines.push('', `Gating metrics: hit-rate@k and MRR within ${format(ab.tolerance)} metric points of the merge base. Leaks are report-only.`);
-    lines.push('', '| Metric | Merge base | Head | Delta | Verdict |', '| --- | ---: | ---: | ---: | --- |');
+    // A configuration change is judged on the same code under both
+    // configurations, so "merge base" would name the wrong experiment.
+    const configAb = ab.comparison === 'configurations';
+    if (configAb) {
+      lines.push('', '**This diff changes the retrieval configuration.** The two sides are the same code under two configurations — the switch is the delta, not two revisions.');
+    }
+    lines.push('', `Gating metrics: hit-rate@k and MRR within ${format(ab.tolerance)} metric points of ${configAb ? 'the same code under the previous configuration' : 'the merge base'}. Leaks are report-only.`);
+    lines.push('', `| Metric | ${configAb ? 'Same code, previous configuration' : 'Merge base'} | ${configAb ? "Same code, this diff's configuration" : 'Head'} | Delta | Verdict |`, '| --- | ---: | ---: | ---: | --- |');
     for (const row of ab.metrics) {
       const label = metricLabels[row.name] || escape(row.name);
       const integer = row.name === 'unanswerable_distractor_leaks';

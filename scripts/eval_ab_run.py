@@ -45,7 +45,12 @@ def side_provenance(root: Path) -> dict[str, Any]:
     }
 
 
-def measure(root: Path, harness_revision: str, engine_revision: str) -> dict[str, Any]:
+def measure(
+    root: Path,
+    harness_revision: str,
+    engine_revision: str,
+    config: Any = None,
+) -> dict[str, Any]:
     """Use the existing factory injection API, including on pre-policy runners."""
     provenance = side_provenance(root)
     if provenance["engine_revision"] != engine_revision:
@@ -66,6 +71,7 @@ def measure(root: Path, harness_revision: str, engine_revision: str) -> dict[str
         corpus_dir=root / "eval/corpus",
         corpus_manifest=root / "eval/corpus.json",
         connector_factory=factory,
+        config=config,
     )
     report["config"]["input_context_policy"] = helper.POLICY
     report["environment"]["converter_inputs"] = factory.evidence()
@@ -132,14 +138,49 @@ def write_report(path: Path, report: dict[str, Any]) -> None:
         Path(temporary).unlink(missing_ok=True)
 
 
+def unreproduced(recorded: dict[str, Any], produced: dict[str, Any]) -> dict[str, Any]:
+    """Recorded settings this revision's own report does not reproduce.
+
+    Replaying the previous configuration through the head's code is only an A/B
+    if the replay really landed there. Keys the head records with another value
+    are the evidence that it did not, and are named rather than averaged over.
+    """
+    return {key: value for key, value in recorded.items() if produced.get(key) != value}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--harness-revision", required=True)
     parser.add_argument("--engine-revision", required=True)
+    parser.add_argument(
+        "--config-from",
+        type=Path,
+        help=(
+            "measure this revision's code under the retrieval configuration "
+            "recorded in this report; the same-code half of a configuration A/B"
+        ),
+    )
     args = parser.parse_args()
-    report = measure(args.root.resolve(), args.harness_revision, args.engine_revision)
+    config = None
+    recorded = None
+    if args.config_from:
+        from indexed.eval.runner import replay_config
+
+        recorded = json.loads(args.config_from.read_text())["config"]
+        config = replay_config(recorded)
+    report = measure(
+        args.root.resolve(), args.harness_revision, args.engine_revision, config
+    )
+    if recorded is not None:
+        missed = unreproduced(recorded, report["config"])
+        if missed:
+            raise ValueError(
+                "this revision cannot reproduce the recorded retrieval "
+                f"configuration ({', '.join(sorted(missed))}); a configuration A/B "
+                "needs the previous configuration expressible in the measured code"
+            )
     write_report(args.out, report)
 
 

@@ -363,3 +363,26 @@ def test_launcher_output_rejects_directory_and_cleans_failed_temporary(
         "directory",
         "report.json",
     ]
+
+
+def test_launcher_names_a_configuration_replay_that_did_not_land(tmp_path):
+    """The replay must prove it landed in the previous configuration.
+
+    A head that cannot express the recorded configuration would otherwise
+    produce a second measurement that silently equals the first, and the gate
+    would judge nothing. The launcher names every recorded key it did not
+    reproduce instead.
+    """
+    root = Path(__file__).resolve().parents[4]
+    spec = importlib.util.spec_from_file_location(
+        "common_eval", root / "scripts/eval_ab_run.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    recorded = {"ranking": "dense", "score_kind": "cosine", "top_k": 5}
+    produced = {"ranking": "hybrid", "score_kind": "cosine", "top_k": 5}
+
+    assert module.unreproduced(recorded, produced) == {"ranking": "dense"}
+    assert module.unreproduced(recorded, recorded) == {}
