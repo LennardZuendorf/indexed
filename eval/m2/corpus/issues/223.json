@@ -1,0 +1,31 @@
+{
+  "number": 223,
+  "title": "Rate limit budget is per worker, not per process",
+  "state": "closed",
+  "html_url": "https://github.com/acme/orbit/issues/223",
+  "user": {
+    "login": "priya"
+  },
+  "labels": [
+    {
+      "name": "bug"
+    },
+    {
+      "name": "reliability"
+    }
+  ],
+  "created_at": "2026-05-20T10:10:00Z",
+  "updated_at": "2026-05-26T08:44:00Z",
+  "body": "With eight embed workers we still send eight times the allowed request rate: each worker constructs its own `RetryBudget`, so the budget never sees the other workers' attempts. The budget has to be process-wide and thread-safe.",
+  "comments": [
+    {
+      "id": 901223,
+      "html_url": "https://github.com/acme/orbit/issues/223#issuecomment-801223",
+      "user": {
+        "login": "dana"
+      },
+      "created_at": "2026-05-26T08:44:00Z",
+      "body": "`RetryBudget` is now created once per process in `orbit.retry` and shared through a lock. A worker that arrives after the budget is spent waits for the reset window instead of retrying into it. Verified with eight workers and a 10 req/min test server."
+    }
+  ]
+}

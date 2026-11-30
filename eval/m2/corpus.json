@@ -1,0 +1,242 @@
+{
+  "schema": "indexed.eval.mixed-corpus.v1",
+  "corpus_id": "m2-mixed-project",
+  "description": "Held-out M2 corpus: eight recorded GitHub issue fixtures, eight Markdown wiki pages and eight source files from one fictional project (acme/orbit). Fixtures are committed files; no test calls the GitHub API.",
+  "recorded_at": "2026-11-30T07:28:58Z",
+  "fixture_revision": "m2-1",
+  "tree_sha256": "f9c4ef5c61c27abe540cdf1c88fada6ce284be755804650da0486d1352db4a1b",
+  "files": [
+    {
+      "path": "code/orbit/cli.py",
+      "source_type": "code",
+      "source": "orbit source: orbit/cli.py",
+      "doc_id": "code/orbit/cli.py",
+      "sha256": "184ec23f50bac7e62fdce540cdd37d3ea5688924579f8d105562cf5a12e2888f",
+      "bytes": 792,
+      "source_kind": "authored-source-code"
+    },
+    {
+      "path": "code/orbit/config.py",
+      "source_type": "code",
+      "source": "orbit source: orbit/config.py",
+      "doc_id": "code/orbit/config.py",
+      "sha256": "beb824f92eeb80b661fc28a6a629c8a25554b7c8eb8bb031e315a6693bea3adb",
+      "bytes": 1224,
+      "source_kind": "authored-source-code"
+    },
+    {
+      "path": "code/orbit/connectors/github.py",
+      "source_type": "code",
+      "source": "orbit source: orbit/connectors/github.py",
+      "doc_id": "code/orbit/connectors/github.py",
+      "sha256": "5c466333d97b35ca466d7f972a6f0310ec6f8072377c39e1855445682465e7a8",
+      "bytes": 1779,
+      "source_kind": "authored-source-code"
+    },
+    {
+      "path": "code/orbit/eval/metrics.py",
+      "source_type": "code",
+      "source": "orbit source: orbit/eval/metrics.py",
+      "doc_id": "code/orbit/eval/metrics.py",
+      "sha256": "dddb26206a5e9d2e7e6b59824cc64b2c14c01469c8954fbb2c3f0786b2ab62cf",
+      "bytes": 814,
+      "source_kind": "authored-source-code"
+    },
+    {
+      "path": "code/orbit/eval/report.py",
+      "source_type": "code",
+      "source": "orbit source: orbit/eval/report.py",
+      "doc_id": "code/orbit/eval/report.py",
+      "sha256": "0c689b8000d35bb5dd56993f93b700c324cb3fd6c2d16c8df2bc927ca551e672",
+      "bytes": 1374,
+      "source_kind": "authored-source-code"
+    },
+    {
+      "path": "code/orbit/manifest.py",
+      "source_type": "code",
+      "source": "orbit source: orbit/manifest.py",
+      "doc_id": "code/orbit/manifest.py",
+      "sha256": "fb92b2c78e9a38882db5538d907bc0d7a4d6cd3fe30785c768112dced9d2aa2c",
+      "bytes": 1486,
+      "source_kind": "authored-source-code"
+    },
+    {
+      "path": "code/orbit/retry.py",
+      "source_type": "code",
+      "source": "orbit source: orbit/retry.py",
+      "doc_id": "code/orbit/retry.py",
+      "sha256": "a44e04d7b55da3e00e8399ca7f966c8aa73fd2d985e418950ac086c8a37482df",
+      "bytes": 1549,
+      "source_kind": "authored-source-code"
+    },
+    {
+      "path": "code/orbit/search.py",
+      "source_type": "code",
+      "source": "orbit source: orbit/search.py",
+      "doc_id": "code/orbit/search.py",
+      "sha256": "b794d096bd650a21d7b6e1d243fce636d55941ffa3e9e139753b2c0e1d8bba9c",
+      "bytes": 1535,
+      "source_kind": "authored-source-code"
+    },
+    {
+      "path": "issues/142.json",
+      "source_type": "issues",
+      "source": "https://github.com/acme/orbit/issues/142",
+      "doc_id": "acme/orbit#142",
+      "sha256": "13bda8f8773deada5d09f3f572267c5c07ca903ed84cdf838e66b68d79e8c6a1",
+      "bytes": 1548,
+      "captured_at": "2026-11-30T00:00:00Z",
+      "source_kind": "recorded-github-issue-fixture",
+      "sanitization": "Authored sanitized fixture in the GitHub REST issue+comments shape; acme/orbit is fictional, no live API was called."
+    },
+    {
+      "path": "issues/178.json",
+      "source_type": "issues",
+      "source": "https://github.com/acme/orbit/issues/178",
+      "doc_id": "acme/orbit#178",
+      "sha256": "e6158e34ede404e462fc0cc89d891e5c8349193707622e72da1c9f75a167ef5c",
+      "bytes": 1016,
+      "captured_at": "2026-11-30T00:00:00Z",
+      "source_kind": "recorded-github-issue-fixture",
+      "sanitization": "Authored sanitized fixture in the GitHub REST issue+comments shape; acme/orbit is fictional, no live API was called."
+    },
+    {
+      "path": "issues/190.json",
+      "source_type": "issues",
+      "source": "https://github.com/acme/orbit/issues/190",
+      "doc_id": "acme/orbit#190",
+      "sha256": "a394e7f44b5e2fd4f097af65579bca25484407d82ad6020da199f77dbeb983a7",
+      "bytes": 1137,
+      "captured_at": "2026-11-30T00:00:00Z",
+      "source_kind": "recorded-github-issue-fixture",
+      "sanitization": "Authored sanitized fixture in the GitHub REST issue+comments shape; acme/orbit is fictional, no live API was called."
+    },
+    {
+      "path": "issues/201.json",
+      "source_type": "issues",
+      "source": "https://github.com/acme/orbit/issues/201",
+      "doc_id": "acme/orbit#201",
+      "sha256": "0e88fc106ef2410920d8fb6fbf6989ec01e69b7d2a415d39e1d71973f714fc25",
+      "bytes": 1103,
+      "captured_at": "2026-11-30T00:00:00Z",
+      "source_kind": "recorded-github-issue-fixture",
+      "sanitization": "Authored sanitized fixture in the GitHub REST issue+comments shape; acme/orbit is fictional, no live API was called."
+    },
+    {
+      "path": "issues/214.json",
+      "source_type": "issues",
+      "source": "https://github.com/acme/orbit/issues/214",
+      "doc_id": "acme/orbit#214",
+      "sha256": "2f467010773cd903aa58715641dee02c5dc13b83e5ccdb0e41f527bd8d5e5f3e",
+      "bytes": 1085,
+      "captured_at": "2026-11-30T00:00:00Z",
+      "source_kind": "recorded-github-issue-fixture",
+      "sanitization": "Authored sanitized fixture in the GitHub REST issue+comments shape; acme/orbit is fictional, no live API was called."
+    },
+    {
+      "path": "issues/223.json",
+      "source_type": "issues",
+      "source": "https://github.com/acme/orbit/issues/223",
+      "doc_id": "acme/orbit#223",
+      "sha256": "18dd393b301f656745b21a4a53ea24d64aa19f96dc061570a19bf9233963182b",
+      "bytes": 1109,
+      "captured_at": "2026-11-30T00:00:00Z",
+      "source_kind": "recorded-github-issue-fixture",
+      "sanitization": "Authored sanitized fixture in the GitHub REST issue+comments shape; acme/orbit is fictional, no live API was called."
+    },
+    {
+      "path": "issues/236.json",
+      "source_type": "issues",
+      "source": "https://github.com/acme/orbit/issues/236",
+      "doc_id": "acme/orbit#236",
+      "sha256": "b4f5fb348a97ebc16fec388ae303df9d34d21e06806413680f1a9ee329fea5bb",
+      "bytes": 1160,
+      "captured_at": "2026-11-30T00:00:00Z",
+      "source_kind": "recorded-github-issue-fixture",
+      "sanitization": "Authored sanitized fixture in the GitHub REST issue+comments shape; acme/orbit is fictional, no live API was called."
+    },
+    {
+      "path": "issues/241.json",
+      "source_type": "issues",
+      "source": "https://github.com/acme/orbit/issues/241",
+      "doc_id": "acme/orbit#241",
+      "sha256": "58a70e1ca861cc413c2400125cf52b4826883e41cad3ccf6d7b01b3450bdb81f",
+      "bytes": 1144,
+      "captured_at": "2026-11-30T00:00:00Z",
+      "source_kind": "recorded-github-issue-fixture",
+      "sanitization": "Authored sanitized fixture in the GitHub REST issue+comments shape; acme/orbit is fictional, no live API was called."
+    },
+    {
+      "path": "wiki/architecture/search-pipeline.md",
+      "source_type": "wiki",
+      "source": "orbit wiki: architecture/search-pipeline.md",
+      "doc_id": "wiki/architecture/search-pipeline.md",
+      "sha256": "f3d3680ae9ebbaf073d7cc219023a0904349ad61ace82d4b593c6fde07419bb9",
+      "bytes": 1178,
+      "source_kind": "authored-markdown-wiki"
+    },
+    {
+      "path": "wiki/concepts/manifest-format.md",
+      "source_type": "wiki",
+      "source": "orbit wiki: concepts/manifest-format.md",
+      "doc_id": "wiki/concepts/manifest-format.md",
+      "sha256": "0a4b3dd2021724f5c32219e3242967795fccb654135799434a286ee8dbe0c733",
+      "bytes": 857,
+      "source_kind": "authored-markdown-wiki"
+    },
+    {
+      "path": "wiki/concepts/ranking.md",
+      "source_type": "wiki",
+      "source": "orbit wiki: concepts/ranking.md",
+      "doc_id": "wiki/concepts/ranking.md",
+      "sha256": "a90e916a58201411d80ec4b422ef050d604ef4ba435d7107c16367c2ae52cbf7",
+      "bytes": 976,
+      "source_kind": "authored-markdown-wiki"
+    },
+    {
+      "path": "wiki/decisions/adr-007-local-first.md",
+      "source_type": "wiki",
+      "source": "orbit wiki: decisions/adr-007-local-first.md",
+      "doc_id": "wiki/decisions/adr-007-local-first.md",
+      "sha256": "99df3f415aa8da43030012b3360d86e9251db689a650890cd31e6f1604520da0",
+      "bytes": 748,
+      "source_kind": "authored-markdown-wiki"
+    },
+    {
+      "path": "wiki/guides/install.md",
+      "source_type": "wiki",
+      "source": "orbit wiki: guides/install.md",
+      "doc_id": "wiki/guides/install.md",
+      "sha256": "0b5f01f54b60ee0a2cdac846221a8e6734b4c6380db340a8cf8eb5c0175f1809",
+      "bytes": 772,
+      "source_kind": "authored-markdown-wiki"
+    },
+    {
+      "path": "wiki/guides/troubleshooting.md",
+      "source_type": "wiki",
+      "source": "orbit wiki: guides/troubleshooting.md",
+      "doc_id": "wiki/guides/troubleshooting.md",
+      "sha256": "3cf5d7380abb420962ef4875b31be9ea80091a69da98ca5ff4f16a61456d11a3",
+      "bytes": 873,
+      "source_kind": "authored-markdown-wiki"
+    },
+    {
+      "path": "wiki/runbooks/reindex-a-collection.md",
+      "source_type": "wiki",
+      "source": "orbit wiki: runbooks/reindex-a-collection.md",
+      "doc_id": "wiki/runbooks/reindex-a-collection.md",
+      "sha256": "51404f5e3b5326828fc67b6a388106945ef4b20ba8447a6308bd6f7da7c84fc7",
+      "bytes": 892,
+      "source_kind": "authored-markdown-wiki"
+    },
+    {
+      "path": "wiki/runbooks/rotate-api-token.md",
+      "source_type": "wiki",
+      "source": "orbit wiki: runbooks/rotate-api-token.md",
+      "doc_id": "wiki/runbooks/rotate-api-token.md",
+      "sha256": "6d8398e1c5e82e1d520d86a658095cc321f316bded3701cc9cc606c69db4b671",
+      "bytes": 742,
+      "source_kind": "authored-markdown-wiki"
+    }
+  ]
+}

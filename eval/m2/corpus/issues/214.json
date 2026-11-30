@@ -1,0 +1,31 @@
+{
+  "number": 214,
+  "title": "Manifest load fails on Windows paths",
+  "state": "closed",
+  "html_url": "https://github.com/acme/orbit/issues/214",
+  "user": {
+    "login": "lena"
+  },
+  "labels": [
+    {
+      "name": "bug"
+    },
+    {
+      "name": "windows"
+    }
+  ],
+  "created_at": "2026-05-07T07:35:00Z",
+  "updated_at": "2026-05-11T15:20:00Z",
+  "body": "A collection built on Windows writes `wiki\\\\notes.md\\\\` into the manifest and then refuses to load it on the next start with `ManifestError: path is not POSIX`. Backslashes must be normalized when the manifest is written, not only when it is read.",
+  "comments": [
+    {
+      "id": 901214,
+      "html_url": "https://github.com/acme/orbit/issues/214#issuecomment-901214",
+      "user": {
+        "login": "kai"
+      },
+      "created_at": "2026-05-11T15:20:00Z",
+      "body": "`Manifest.load` normalizes separators through `PurePosixPath` and rejects absolute paths and `..` segments with a typed `ManifestError` naming the offending field. The writer stores POSIX relative paths on every platform."
+    }
+  ]
+}

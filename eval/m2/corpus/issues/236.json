@@ -1,0 +1,31 @@
+{
+  "number": 236,
+  "title": "Search results should name the source document",
+  "state": "closed",
+  "html_url": "https://github.com/acme/orbit/issues/236",
+  "user": {
+    "login": "marco"
+  },
+  "labels": [
+    {
+      "name": "feature"
+    },
+    {
+      "name": "search"
+    }
+  ],
+  "created_at": "2026-06-03T13:12:00Z",
+  "updated_at": "2026-06-12T18:02:00Z",
+  "body": "The JSON payload exposes only opaque document ids, so an agent cannot tell an issue from a wiki page without a second lookup. Each document should carry a human `document_label` and a `label_source` saying whether the label came from a title, a heading, the first text line, the path or the id.",
+  "comments": [
+    {
+      "id": 901236,
+      "html_url": "https://github.com/acme/orbit/issues/236#issuecomment-901236",
+      "user": {
+        "login": "kai"
+      },
+      "created_at": "2026-06-12T18:02:00Z",
+      "body": "The projection lives in `result_identity.py` and both the CLI renderer and the MCP payload import it, so the two surfaces cannot drift. `label_source` is one of title, heading, text, path or id; the field is additive and `id` is unchanged."
+    }
+  ]
+}

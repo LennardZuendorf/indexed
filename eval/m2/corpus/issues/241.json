@@ -1,0 +1,31 @@
+{
+  "number": 241,
+  "title": "Embedding download ignores HTTPS_PROXY",
+  "state": "open",
+  "html_url": "https://github.com/acme/orbit/issues/241",
+  "user": {
+    "login": "lena"
+  },
+  "labels": [
+    {
+      "name": "bug"
+    },
+    {
+      "name": "install"
+    }
+  ],
+  "created_at": "2026-06-18T09:00:00Z",
+  "updated_at": "2026-06-21T11:25:00Z",
+  "body": "On a machine that can only reach the internet through a corporate proxy, `orbit init` fails to download the embedding model even though `HTTPS_PROXY` and `NO_PROXY` are exported. The downloader appears to start with a scrubbed environment.",
+  "comments": [
+    {
+      "id": 901241,
+      "html_url": "https://github.com/acme/orbit/issues/241#issuecomment-901241",
+      "user": {
+        "login": "dana"
+      },
+      "created_at": "2026-06-21T11:25:00Z",
+      "body": "The installer was rebuilding `os.environ` from an allow-list that omitted the proxy variables. `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` are now forwarded to the download subprocess; a failed download still raises one `ModelAcquisitionError` naming the cache and the proxy variables it saw."
+    }
+  ]
+}

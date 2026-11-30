@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-11-23
+updated: 2026-11-30
 ---
 
 # Merged Project Search (M2)
@@ -19,5 +19,10 @@ A developer can ask one question across GitHub issues, a local Markdown wiki and
 **Acceptance.** Recover the issue, policy page and implementation in the shared workflow, and prove CLI/MCP parity for search and expansion. Test a failed source alongside healthy sources and a query with no matching evidence. Freeze held-out judgments and quality/latency gates before comparison. Publish per-source and combined ranking quality, exact-identifier and semantic results, distractors on unanswerable queries, latency and the winning configuration.
 
 Ranking budgets, fusion policy and the public expansion surface belong to the feature design.
+
+**Baseline.** [M2 mixed-source baseline](../../eval/m2-baseline.md) measures dense and
+dense+rerank on a held-out 27-case golden set over the three source types. Dense+rerank
+is the strongest current baseline (pooled hit@5 0.955, MRR 0.955); #205 has to beat it
+without inheriting its one unanswerable leak.
 
 Issues: [#204 evaluation](https://github.com/LennardZuendorf/indexed/issues/204) · [#205 hybrid search](https://github.com/LennardZuendorf/indexed/issues/205) · [#219 expansion](https://github.com/LennardZuendorf/indexed/issues/219) · [#108 inspect](https://github.com/LennardZuendorf/indexed/issues/108) · [#109 search output](https://github.com/LennardZuendorf/indexed/issues/109) · [#125 error integrity](https://github.com/LennardZuendorf/indexed/issues/125) · [#356 discussion coverage](https://github.com/LennardZuendorf/indexed/issues/356).

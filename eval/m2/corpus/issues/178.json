@@ -1,0 +1,31 @@
+{
+  "number": 178,
+  "title": "Crash when sync.batch_size is missing from config",
+  "state": "closed",
+  "html_url": "https://github.com/acme/orbit/issues/178",
+  "user": {
+    "login": "marco"
+  },
+  "labels": [
+    {
+      "name": "bug"
+    },
+    {
+      "name": "config"
+    }
+  ],
+  "created_at": "2026-03-21T08:00:00Z",
+  "updated_at": "2026-03-23T10:12:00Z",
+  "body": "A minimal `orbit.toml` with only `[sync]` and no `batch_size` key exits with `KeyError: 'sync.batch_size'` during startup. The key should be optional and fall back to the documented default.",
+  "comments": [
+    {
+      "id": 901178,
+      "html_url": "https://github.com/acme/orbit/issues/178#issuecomment-901178",
+      "user": {
+        "login": "kai"
+      },
+      "created_at": "2026-03-23T10:12:00Z",
+      "body": "`load_config` now reads the key with `.get` and applies `DEFAULT_BATCH_SIZE = 64`. The error message for a non-integer value names the key and the accepted range instead of leaking the raw `KeyError`."
+    }
+  ]
+}

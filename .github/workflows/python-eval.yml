@@ -33,6 +33,7 @@ on:
       - 'scripts/benchmark_ab.py'
       - 'scripts/eval_ab_run.py'
       - 'tests/unit/indexed/eval/**'
+      - 'tests/eval/**'
       - 'tests/unit/test_benchmark_ab.py'
       - 'pyproject.toml'
       - 'uv.lock'
@@ -176,6 +177,14 @@ jobs:
             "chunker_type": type(chunker).__name__,
         }, sort_keys=True), flush=True)
         PYCODE
+
+    # The held-out mixed-source assertions run through the product engine and the
+    # model cache pinned above: one project scope, three source types, and the
+    # abstention behaviour any future ranking (#205) has to preserve.
+    - name: Held-out mixed-source assertions
+      id: mixed
+      if: ${{ !cancelled() && steps.model_preflight.outcome == 'success' }}
+      run: uv run --no-sync pytest tests/eval -q
 
     # Both genuine revisions keep their own frozen dependencies and evaluator.
     # One common captured launcher injects only the canonical connector factory.
