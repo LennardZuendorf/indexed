@@ -5,9 +5,7 @@ from __future__ import annotations
 from typing import Sequence
 
 
-def hit_rate(
-    rankings: Sequence[Sequence[str]], relevant: Sequence[Sequence[str]], k: int
-) -> float:
+def hit_rate(rankings: Sequence[Sequence[str]], relevant: Sequence[Sequence[str]], k: int) -> float:
     """Fraction of queries with a relevant document in the first ``k``."""
     if not rankings:
         return 0.0
