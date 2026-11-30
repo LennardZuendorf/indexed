@@ -1,7 +1,7 @@
 ---
 type: tech
-updated: 2026-11-22
-applies: [.github/workflows/python-eval.yml, scripts/eval_ab_run.py, "eval/**", "src/indexed/eval/**"]
+updated: 2026-11-30
+applies: [.github/workflows/python-eval.yml, scripts/eval_ab_run.py, scripts/benchmark_ab.py, "eval/**", "src/indexed/eval/**"]
 ---
 
 # Retrieval Evaluation Gate
@@ -40,3 +40,32 @@ explicit custom factories remain supported. Effective configuration records
 boundary label `normalized-converter-chunks`. It does not claim to capture
 post-engine embedding inputs. Equal digests are checked during same-source
 stability validation; intentional parser/engine changes may change inputs.
+
+## When the configuration is the diff
+
+Comparing the base revision with the head is right when the code changed and
+the retrieval configuration did not. It is wrong by construction when the
+configuration *is* the change: the base revision measured the previous default
+and the head measures the proposed one, so their difference spans two eras
+rather than one switch.
+
+**A configuration change is judged against the same code under both
+configurations, never across revisions.** After the two measurements the job
+asks `scripts/benchmark_ab.py --diff-config`. When the effective configurations
+differ it measures the merge result a **second** time — same worktree, same
+`uv sync --locked` environment, same `GIT_COMMIT`, only the configuration
+moved — passing `--config-from <captured base report>`.
+`scripts/eval_ab_run.py` rebuilds the recorded configuration through the head's
+own schema (`indexed.eval.runner.replay_config`, knobs by name; a diff that
+introduces a knob declares in `REPLAY_FROM_RECORDED` how the recorded previous
+configuration reaches it) and refuses to write the report when the measurement
+did not land in that configuration, so a "previous configuration" that the head
+cannot express is never silently measured as the new one.
+
+The comparator then gates the second head measurement against the head — the
+delta the diff proposes — and records `comparison: "configurations"` plus the
+settings that moved in `eval-ab.json`, the job summary and the PR comment. An
+ordinary PR answers `false` to `--diff-config` and pays nothing for the extra
+measurement. A configuration change without that second head measurement is
+still refused; the message names the missing measurement and the settings that
+moved instead of calling it drift.

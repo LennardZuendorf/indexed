@@ -200,3 +200,15 @@ test('publishes minimal invalid reasons in both summary and comment', async t =>
     assert.doesNotMatch(body, /missing or malformed|Verdict: unavailable/);
   }
 });
+test('names the experiment when the diff changes the retrieval configuration', () => {
+  const input = data();
+  input.ab.comparison = 'configurations';
+  input.ab.config_changes = { ranking: ['dense', 'hybrid'] };
+  const body = renderReport(input);
+  for (const text of [
+    'changes the retrieval configuration',
+    '| Metric | Same code, previous configuration | Same code, this diff\'s configuration | Delta | Verdict |',
+    'within 0.0200 metric points of the same code under the previous configuration',
+  ]) assert.ok(body.includes(text), text);
+  assert.ok(!body.includes('| Metric | Merge base | Head |'));
+});

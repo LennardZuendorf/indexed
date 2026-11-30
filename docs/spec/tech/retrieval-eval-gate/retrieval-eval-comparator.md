@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-11-30
 applies: [.github/workflows/python-eval.yml, scripts/eval_ab_run.py, "eval/**", "src/indexed/eval/**"]
 ---
 
@@ -34,3 +34,28 @@ Both reports and `eval-ab.json` are uploaded. A failed harness blocks
 measurement; the publisher still displays unavailable phases and preserves
 failures. The publisher step alone is advisory. Fork/manual runs retain summary
 and artifacts. Dispatch `variance_repeats` accepts integers 1 through 10.
+
+## A configuration change selects a different comparison
+
+`_check_same_experiment` still refuses a corpus or case-set change, and still
+refuses query identities or immutable judgments that differ. The effective
+retrieval configuration no longer raises there; it **selects** the comparison:
+
+- identical configurations → base revision against head revision, exactly as
+  before (`comparison: "revisions"`);
+- differing configurations → the run must pass `--head-base-config`, the head's
+  own code measured under the captured base configuration, and the gate compares
+  that report against the head (`comparison: "configurations"`);
+- differing configurations with no second head measurement → exit 2, naming the
+  missing measurement and the settings that moved.
+
+The second head measurement is refused unless `environment.indexed_git_rev`
+equals the head's (same code, never an older revision), it moves exactly the
+settings the diff moves (no third configuration, no extra knob), and every
+changed setting the captured base names holds the base's value. Two identical
+head measurements are refused as "reproduces the head configuration": one
+measurement is not an A/B. Cache, harness, machine and interpreter identity are
+checked across all three reports, because all three ran in one job.
+
+`eval-ab.json` carries `comparison` and `config_changes` (`key: [before,
+after]`), so the published verdict cannot hide which experiment produced it.
