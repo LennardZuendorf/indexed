@@ -921,3 +921,57 @@ def test_document_label_ignores_the_v1_store_path_when_no_locator_path_is_hoiste
     assert document["document_label"] == "42"
     assert document["url"] == "https://wiki.example/pages/42"
     assert "path" not in document
+
+
+def test_references_are_admitted_best_first_within_the_payload_ceiling() -> None:
+    """A reference is optional payload; the documented size promise is not.
+
+    A bounded fallback already near the ceiling must still return, and the hits a
+    caller is most likely to follow are the ones that keep their handle.
+    """
+    import json
+
+    from indexed.mcp.formatting import MAX_PAYLOAD_BYTES, _admit_references
+
+    # A payload that is already ~49.4 kB: room for a few references, not all.
+    payload = {"schema": "indexed.search/1", "documents": [{"text": "x" * 49_000}]}
+    hits = [{"relevance": round(0.9 - i / 100, 2)} for i in range(20)]
+    pending = [(hit, f"iref1.{'a' * 32}{i:02d}") for i, hit in enumerate(hits)]
+
+    _admit_references(payload, pending)
+
+    assert len(json.dumps(payload)) <= MAX_PAYLOAD_BYTES
+    admitted = [i for i, hit in enumerate(hits) if "ref" in hit]
+    dropped = [i for i, hit in enumerate(hits) if "ref" not in hit]
+    assert admitted, "at least the best hit must keep its handle"
+    assert dropped, "the fixture must leave something out, or this proves nothing"
+    assert max(admitted) < min(dropped), "admission must be best-first"
+
+
+def test_every_hit_carries_a_reference_when_the_payload_is_small() -> None:
+    import json
+
+    from indexed.mcp.formatting import MAX_PAYLOAD_BYTES
+
+    raw = {
+        "coll": {
+            "sourceType": "localFiles",
+            "results": [
+                {
+                    "id": f"d{i}",
+                    "url": f"file:///d{i}.py",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 1,
+                            "score": 1.0 - i / 100,
+                            "content": {"indexedData": "short text"},
+                        }
+                    ],
+                }
+                for i in range(10)
+            ],
+        }
+    }
+    payload = build_search_payload(raw, "q")
+    assert len(json.dumps(payload)) <= MAX_PAYLOAD_BYTES
+    assert all("ref" in hit for doc in payload["documents"] for hit in doc["hits"])

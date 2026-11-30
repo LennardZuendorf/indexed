@@ -252,6 +252,13 @@ MCP tool, `--git-provenance` on the CLI) or enabled by
 | `url` | string, optional | Where this hit opens, **only when that is narrower than its document** — a GitHub issue comment hit points at the comment, not the issue. Omitted otherwise; use the document's `url`/`path`. |
 | `git` | object, optional | Line-level blame for this hit's own span, present only when line blame was requested and the chunk records a span. See [Hit `git` block](#hit-git-block). |
 
+A reference costs about 33 bytes per hit, and the payload has a documented size
+ceiling. `ref` is therefore **admitted best-first**: hits are given their token
+in rank order until the next one would push the payload past the ceiling, so a
+payload that is already near the limit still returns, and the hits a caller is
+most likely to follow are the ones that keep a handle. A hit without `ref` is
+still a valid result — re-run the search to get one.
+
 Each hit also carries `chunk` and `ref` when the engine recorded a chunk
 number. `ref` is the storable handle for that chunk: hand it to
 `indexed index expand` or the MCP `expand` tool to read the match plus bounded

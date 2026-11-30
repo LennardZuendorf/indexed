@@ -27,6 +27,7 @@ engine returned an error for it — rather than hidden.
 
 from __future__ import annotations
 
+import json
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
 from indexed.core.result_identity import result_identity
@@ -93,6 +94,7 @@ def build_search_payload(
     # Flat ranking list; grouping happens after the sort, so a document's
     # position reflects its BEST hit (v1 `__build_results` semantics).
     ranked: List[Tuple[float, Tuple[str, str], Hit]] = []
+    pending_refs: List[Tuple[Hit, str]] = []
     hits_per_collection: Dict[str, int] = {}
 
     for collection_name, collection_data in raw_results.items():
@@ -211,12 +213,21 @@ def build_search_payload(
                 chunk_number = chunk_data.get("chunkNumber")
                 if isinstance(chunk_number, int) and not isinstance(chunk_number, bool):
                     hit["chunk"] = chunk_number
-                    hit["ref"] = encode_reference(
-                        ResultReference(
-                            collection_name,
-                            doc_id,
-                            chunk_number,
-                            chunk_digest(text),
+                    # Deferred: a reference is ~33 bytes of new payload on every
+                    # hit, and the documented payload ceiling is a promise to the
+                    # caller. Admission happens once the payload is assembled, so
+                    # the ceiling wins and the best-ranked hits keep their handle.
+                    pending_refs.append(
+                        (
+                            hit,
+                            encode_reference(
+                                ResultReference(
+                                    collection_name,
+                                    doc_id,
+                                    chunk_number,
+                                    chunk_digest(text),
+                                )
+                            ),
                         )
                     )
                 # A comment has its own address under the issue: state it on the
@@ -287,7 +298,41 @@ def build_search_payload(
     }
     if answered_freshness:
         payload["freshness"] = answered_freshness
+    _admit_references(payload, pending_refs)
     return payload
+
+
+#: The documented ceiling for one search payload (``docs/reference/search-output.md``).
+MAX_PAYLOAD_BYTES = 50_000
+
+
+def _admit_references(
+    payload: Dict[str, Any], pending: Sequence[Tuple[Hit, str]]
+) -> None:
+    """Add ``ref`` tokens best-first while the payload stays inside the ceiling.
+
+    A reference is the storable handle for a hit, but it is optional payload: the
+    size promise is not. Admitting by rank means the hits a caller is most likely
+    to follow are the ones that keep their handle, and a bounded fallback that is
+    already near the ceiling still returns, rather than being refused or silently
+    widened.
+    """
+    if not pending:
+        return
+    budget = MAX_PAYLOAD_BYTES
+    # Measure with the same serialisation the caller and the tests use, then add
+    # the exact per-reference cost; one final measurement corrects any drift.
+    size = len(json.dumps(payload))
+    admitted: List[Hit] = []
+    for hit, token in pending:
+        cost = len(json.dumps({"ref": token})) - len(json.dumps({}))
+        if size + cost > budget:
+            break
+        hit["ref"] = token
+        admitted.append(hit)
+        size += cost
+    while admitted and len(json.dumps(payload)) > budget:
+        admitted.pop().pop("ref", None)
 
 
 def _build_sources(
