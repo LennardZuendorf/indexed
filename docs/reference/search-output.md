@@ -205,17 +205,24 @@ still fails.
 
 ## Abstention — nothing cleared the floor
 
-A search that finds candidates but none that plausibly answers the query returns
+A search that finds candidates but none that clear the relevance floor returns
 an **abstention**, not the nearest documents. That is a healthy answer, not an
 error: `documents: []`, `counts.hits: 0`, every source that answered still `ok`,
-no `collection_errors`, exit 0. The payload says which floor decided it
-(`min_relevance`) and whether candidates were rejected by it (`abstained`).
+no `collection_errors` when the whole scope is healthy, exit 0. The payload says
+which floor decided it (`min_relevance`) and whether candidates were rejected by
+it (`abstained`).
+
+It is a threshold decision, not a verdict on the corpus: an abstention means
+*no candidate cleared `min_relevance`*. A document that would have answered the
+question can sit just below the floor — the default is calibrated to leak no
+unanswerable case on the published golden set, and it pays for that with exactly
+that kind of weak answer.
 
 Three readings are deliberately different:
 
 | Payload | Meaning |
 |---|---|
-| `abstained: true` | Candidates existed; none cleared `min_relevance`. The corpus answered — with "nothing here answers this". |
+| `abstained: true` | Candidates existed; none cleared `min_relevance`. A threshold decision, not "the corpus is empty": the sources answered, the evidence was too weak. |
 | `abstained: false` + `documents: []` | Nothing matched at all: no candidate reached the engine for this query, or every collection was empty. |
 | A source with `status: failed` / `empty` / `missing` / `unusable` | A source did not answer. It is never re-labelled as an abstention; it keeps its `error` and its `collection_errors` entry. |
 
@@ -280,8 +287,11 @@ between "I looked and found nothing" and `{"error": ...}`.
 so one configured number means one thing across v1 (squared-L2) and v2
 (cosine/hybrid) collections. It defaults to `0.6` from
 `[core.v1.search] min_relevance`; `--min-relevance` overrides it for one call,
-and `0` disables the floor entirely — which restores the pre-abstention shape:
-no `min_relevance`, no `abstained`, and the nearest documents returned again.
+and `0` disables **this** filter — the engine-level `score_threshold` (v1
+squared-L2 / v2 cosine) still applies if it is configured, so disabling the
+floor does not resurrect candidates that filter already removed. With no
+engine-level floor either, `0` restores the pre-abstention shape: no
+`min_relevance`, no `abstained`, and the nearest documents returned again.
 The human CLI view obeys the same floor (it prints one line naming it instead of
 listing the rejected hits), so `index search` and `index search --json` never
 disagree.
