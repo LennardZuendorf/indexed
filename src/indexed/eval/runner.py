@@ -68,6 +68,7 @@ class RunConfig:
     top_k: int = 5
     max_docs: int = 10
     rerank: bool = False
+    ranking: str = "hybrid"
     embedding_model: str = DEFAULT_MODEL
     embedding_batch_size: int = 32
     score_threshold: float = 0.0
@@ -89,6 +90,10 @@ class RunConfig:
             )
         if self.engine not in {"1", "2"}:
             raise ValueError(f"engine must be '1' or '2', got {self.engine!r}")
+        if self.ranking not in {"dense", "hybrid"}:
+            raise ValueError(
+                f"ranking must be 'dense' or 'hybrid', got {self.ranking!r}"
+            )
 
     def as_dict(self) -> Dict[str, Any]:
         return {
@@ -97,6 +102,7 @@ class RunConfig:
             "top_k": self.top_k,
             "max_docs": self.max_docs,
             "rerank": self.rerank,
+            "ranking": self.ranking,
         }
 
 
@@ -272,6 +278,9 @@ def _search_one(
         include_matched_chunks=True,
         collections_path=str(collections_path),
         rerank=config.rerank,
+        # Pinned like rerank: the eval measures one declared rank order, never
+        # whatever the ambient default happens to be that day (#205).
+        ranking=config.ranking,
         score_threshold=(
             config.score_threshold
             if config.engine == "2" or config.score_threshold > 0

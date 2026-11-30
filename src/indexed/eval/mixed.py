@@ -21,7 +21,26 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Sequence
 
 SOURCE_TYPES = ("issues", "wiki", "code")
-VARIANTS = ("dense", "dense+rerank")
+VARIANTS = ("dense", "dense+rerank", "hybrid", "hybrid+rerank")
+
+#: The variants that existed when ``docs/spec/eval/m2-baseline.md`` was frozen —
+#: the number #205 has to beat. Kept as a named slice so the baseline stays
+#: reproducible with the harness it was measured on.
+BASELINE_VARIANTS = VARIANTS[:2]
+
+#: (ranking mode, rerank) each variant asks the engine for.
+VARIANT_RANKING = {
+    "dense": ("dense", False),
+    "dense+rerank": ("dense", True),
+    "hybrid": ("hybrid", False),
+    "hybrid+rerank": ("hybrid", True),
+}
+
+#: How much of a case's cross-source top-10 one source type may own on average.
+#: Three sources share an even 0.33; two times the even share is the point at
+#: which the "one cross-source order" claim stops being true.
+SOURCE_SHARE_CEILING = 0.60
+
 COLLECTIONS = {"issues": "m2-issues", "wiki": "m2-wiki", "code": "m2-code"}
 SOURCE_OF_COLLECTION = {value: key for key, value in COLLECTIONS.items()}
 
@@ -35,6 +54,10 @@ class MixedDataError(ValueError):
 
 class PartialMatrixError(ValueError):
     """A (variant, source) cell has no measurement; a hole is not a result."""
+
+
+class SourceBiasError(MixedDataError):
+    """A variant's top-10 is owned by one source type; fusion has not merged."""
 
 
 @dataclass(frozen=True)
@@ -302,3 +325,120 @@ def build_matrix(
                 }
             )
     return rows
+
+
+def case_observation(
+    case: GoldenCase,
+    payload: Dict[str, Any],
+    *,
+    variant: str,
+    k: int,
+    elapsed_ms: float,
+) -> Dict[str, Any]:
+    """One case's scored evidence: the ranked keys the payload actually produced.
+
+    Lives next to the matrix arithmetic (not in the runner) so a test can score a
+    single variant with exactly the rules the report used.
+    """
+    ranked = [
+        document_key(document["collection"], document["id"])
+        for document in payload["documents"]
+    ]
+    rank = next(
+        (
+            position
+            for position, key in enumerate(ranked, start=1)
+            if key in case.relevant
+        ),
+        None,
+    )
+    answerable = case.answerable
+    return {
+        "case_id": case.id,
+        "variant": variant,
+        "source": case.source,
+        "query": case.query,
+        "relevant": case.relevant,
+        "distractors": case.distractors,
+        "ranked_docs": ranked,
+        "first_relevant_rank": rank,
+        "scored": answerable,
+        "hit": bool(answerable and rank is not None and rank <= k),
+        "reciprocal_rank": 0.0 if rank is None else round(1.0 / rank, 6),
+        "leaked": bool(not answerable and ranked),
+        "abstained": bool(payload.get("abstained")),
+        "elapsed_ms": round(elapsed_ms, 3),
+        "sources_ok": all(
+            source.get("status") == "ok" for source in payload.get("sources", [])
+        ),
+    }
+
+
+def attribution_shares(
+    observations: Iterable[Dict[str, Any]],
+    *,
+    top: int = 10,
+    variants: Sequence[str] = VARIANTS,
+    sources: Sequence[str] = SOURCE_TYPES,
+) -> List[Dict[str, Any]]:
+    """Mean per-source share of each case's cross-source top-``top`` list.
+
+    The share is measured on the UNFILTERED three-source list a user sees, not
+    on a case's attribution slice: the question is whether one source type owns
+    the order the product returns. One row per (variant, source).
+    """
+    grouped: Dict[tuple[str, str], List[float]] = {}
+    for observation in observations:
+        variant = str(observation.get("variant"))
+        if variant not in variants:
+            continue
+        window = [
+            SOURCE_OF_COLLECTION.get(str(name), str(name))
+            for name in observation.get("top_sources", [])[:top]
+        ]
+        for source in sources:
+            grouped.setdefault((variant, source), []).append(
+                (window.count(source) / len(window)) if window else 0.0
+            )
+
+    missing = [
+        f"{variant}/{source}"
+        for variant in variants
+        for source in sources
+        if not grouped.get((variant, source))
+    ]
+    if missing:
+        raise PartialMatrixError(f"missing attribution rows: {', '.join(missing)}")
+
+    rows: List[Dict[str, Any]] = []
+    for variant in variants:
+        for source in sources:
+            shares = grouped[(variant, source)]
+            rows.append(
+                {
+                    "variant": variant,
+                    "source": source,
+                    "cases": len(shares),
+                    "top10_share": round(sum(shares) / len(shares), 4),
+                    "max_case_share": round(max(shares), 4),
+                }
+            )
+    return rows
+
+
+def assert_source_shares_within_ceiling(
+    shares: Iterable[Dict[str, Any]], *, ceiling: float = SOURCE_SHARE_CEILING
+) -> None:
+    """Refuse a report in which one source owns more than ``ceiling`` of the top-10.
+
+    A fusion that buries code under issue text has not merged anything, so this
+    is a gate on publishing the matrix, not a footnote next to it.
+    """
+    over = [row for row in shares if float(row.get("top10_share") or 0.0) > ceiling]
+    if over:
+        detail = ", ".join(
+            f"{row['variant']}/{row['source']}={row['top10_share']:.3f}" for row in over
+        )
+        raise SourceBiasError(
+            f"top-10 source share above the {ceiling:.2f} ceiling: {detail}"
+        )
