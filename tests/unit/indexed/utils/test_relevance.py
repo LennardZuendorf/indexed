@@ -8,7 +8,12 @@ from indexed.utils.relevance import HIGHER_IS_BETTER, unified_relevance
 
 
 def test_higher_is_better_contains_cosine_and_rerank() -> None:
-    assert HIGHER_IS_BETTER == frozenset({"cosine", "rerank", "git-rerank"})
+    assert HIGHER_IS_BETTER == frozenset({"cosine", "rerank", "git-rerank", "hybrid"})
+
+
+def test_hybrid_score_passes_through_unchanged() -> None:
+    """#205: the fused relevance stays on the cosine scale, so it is its own relevance."""
+    assert unified_relevance(0.75, "hybrid") == 0.75
 
 
 def test_cosine_score_passes_through_unchanged() -> None:

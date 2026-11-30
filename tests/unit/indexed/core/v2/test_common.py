@@ -124,6 +124,28 @@ class TestResolverValidationFailsLoud:
         finally:
             self._restore(original)
 
+    def test_resolve_ranking_config_binds_the_switch_and_defaults_to_hybrid(
+        self,
+    ) -> None:
+        """``[core.v2.ranking] mode`` is a real switch, not a default in disguise.
+
+        The first cut of #205 shipped the model and the resolver but never
+        registered the spec, so the key was silently ignored and every search
+        ran hybrid. This pins the binding: the default is ``hybrid``, and an
+        explicit ``dense`` in the operator's config reaches the engine.
+        """
+        from indexed.core.v2 import _common
+        from indexed.core.v2.config_models import CoreV2RankingConfig
+
+        assert _common.resolve_ranking_config() == CoreV2RankingConfig()
+        assert CoreV2RankingConfig().mode == "hybrid"
+
+        original = self._write_and_reload('[core.v2.ranking]\nmode = "dense"\n')
+        try:
+            assert _common.resolve_ranking_config().mode == "dense"
+        finally:
+            self._restore(original)
+
     def test_resolve_search_config_still_defaults_when_unregistered(self) -> None:
         """No register_app_config() call → Provider.get() raises KeyError →
         must still degrade to the default (unchanged prior behavior)."""

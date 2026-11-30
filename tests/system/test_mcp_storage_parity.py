@@ -359,11 +359,12 @@ def test_cli_and_mcp_agree_over_mixed_v1_v2_store(
         )
     assert payload["search"]["counts"]["hits"] == cli_search["counts"]["hits"]
     # Mixed set → the cross-engine relevance path ran, tagging each hit with the
-    # REAL score kind (v1 has no scoreKind, so it reports l2_squared).
+    # REAL score kind: v1 has no scoreKind (so it reports l2_squared) and v2
+    # reports the fused rank order it actually used (hybrid is the default).
     kinds = {
         (doc["collection"], doc["score_kind"]) for doc in payload["search"]["documents"]
     }
-    assert kinds == {(V1, "l2_squared"), (V2, "cosine")}
+    assert kinds == {(V1, "l2_squared"), (V2, "hybrid")}
 
     # 3. The MCP per-collection tool routes by manifest, so the v1 collection is
     #    searchable through the server even with the default engine at "1"/"2".

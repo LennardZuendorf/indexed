@@ -1,0 +1,85 @@
+---
+type: tech
+updated: 2026-11-30
+applies: "src/indexed/core/v2/retrieval.py, src/indexed/core/v2/lexical.py"
+---
+
+# Cross-source search ranking (#205)
+
+How one search turns per-collection candidates into **one** rank order that means
+the same thing for a GitHub issue, a wiki page and a source file — and why the
+default is what it is.
+
+## The switch
+
+```toml
+[core.v2.ranking]
+mode = "hybrid"   # default; "dense" restores the pre-#205 cosine order
+```
+
+- Resolved once per search by `resolve_ranking_config()` (`core/v2/_common.py`),
+  next to `[core.v2.rerank]` and `[core.v2.search]`.
+- `engine.search(..., ranking="dense" | "hybrid")` overrides it for one call —
+  the same shape as the existing `rerank` override, and the only way the eval
+  harness pins a variant. There is no new CLI flag: the product switch is the
+  config key, and `indexed-eval` records the mode it measured in its report.
+- v1 collections have no fused order. A v1 collection answering a `hybrid`
+  request carries `ranking: {"mode": "hybrid", "applied": false, "reason":
+  "v1-engine"}` and is cosine-ordered, exactly as a skipped git filter is
+  reported rather than silently ignored.
+
+## One path, three signals
+
+`_prepare()` gathers each collection's dense candidates (retrieval, threshold,
+git filter, git re-rank) without grouping them. `_fuse_candidates()`
+(`core/v2/retrieval.py`, arithmetic in `core/v2/lexical.py`) then fuses the whole
+scope:
+
+| Signal | What it contributes | Why |
+|---|---|---|
+| cosine | the base relevance, in absolute units | the only signal a fixed floor can judge; bounded by the model, not by the query |
+| `LEXICAL_TIE_BREAK · rrf_share` | bounded re-order from a pooled BM25 list | rewards agreement between two independent retrievers without letting a rank score impersonate a similarity |
+| `IDENTIFIER_BONUS` (verbatim quoted identifier) | lifts a chunk that contains a token the user quoted | the one lexical signal that is evidence about the *question*, not a statistical side effect |
+
+No step looks at a source type. The BM25 index is built over **every chunk of
+every collection in the scope**, so the two ranked lists are global and the
+fusion is one cross-source order; per-source treatment is what #205 exists to
+rule out.
+
+That also means a caller must ask for the scope **once**. The CLI used to loop
+one `svc_search` call per collection (for its per-collection progress line) and
+merge the results afterwards — three separate fusions, which is not one order and
+which made the CLI disagree with the MCP server on near ties. It now issues a
+single search over all selected collections with one progress phase
+(`build_search_scope_label`), and the two surfaces are byte-identical on the same
+scope: same documents, same order, same scores, same citations.
+
+Ties are broken canonically (by collection then node id) in both retrievers and
+in the fused list, so equal scores cannot order differently in two processes.
+
+Reported as `scoreKind: "hybrid"`; `unified_relevance` passes it through because
+the fused score stays on the cosine scale.
+
+## Bounds, not knobs
+
+Both constants are published with the measurement that bounds them
+([M2 ranking report](../eval/m2-ranking.md)): `LEXICAL_TIE_BREAK = 0.02` is the
+largest round value that leaves the closest negative probe under the 0.60 floor
+(0.03 already leaks), and `IDENTIFIER_BONUS = 0.15` is the smallest value with a
+margin wider than that probe's. Changing either without re-running
+`scripts/measure_m2_ranking.py` moves the default on vibes, which is the failure
+mode the report exists to prevent.
+
+## Costs and limits
+
+- BM25 is rebuilt per process from the scope's chunk texts (cheap at hundreds of
+  chunks; the first thing to persist when a collection grows large).
+- Lexical-only candidates are not admitted when a `changed_since` git filter is
+  active: BM25 never saw that filter and must not smuggle an unchanged file back
+  into a "changed only" answer.
+- Hybrid refuses to fuse across collections built with different embedding models
+  or score kinds (`ranking.applied=false`, reason `mixed-embedding-models`):
+  two cosine spaces do not share a scale, so the "one order" would be a fiction.
+- Reranking still applies on top when `[core.v2.rerank] enabled=true`; the
+  benchmark measured that combination at the same MRR for thirteen times the
+  latency plus one leak, so it stays opt-in.

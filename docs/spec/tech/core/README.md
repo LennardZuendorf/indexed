@@ -23,4 +23,5 @@ Engine components, embedding, FAISS, persistence, git awareness, freshness, perf
 - [Search-Time Git Awareness (v2, issues #60/#144/#146): Provenance never outlives its snapshot](core-search-time-git-awareness-provenance-never-outlives-its.md)
 - [Index Freshness (files collections, #146 slice 1)](core-index-freshness.md)
 - [Persistence Strategy](core-persistence-strategy.md)
+- [Cross-source search ranking (#205)](core-search-ranking.md)
 - [Performance](core-performance.md)

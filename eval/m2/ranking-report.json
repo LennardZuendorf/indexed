@@ -1,0 +1,5176 @@
+{
+  "schema": "indexed.eval.m2-report.v1",
+  "generated_at": "2026-11-30T11:23:32+00:00",
+  "corpus": {
+    "corpus_id": "m2-mixed-project",
+    "tree_sha256": "f9c4ef5c61c27abe540cdf1c88fada6ce284be755804650da0486d1352db4a1b",
+    "files": 24
+  },
+  "case_set": {
+    "path": "eval/m2/cases.json",
+    "sha256": "52d66001855d10bba22348caa484395fb8cf0335983dfa9a0d3b487f88f79f88",
+    "cases": 27,
+    "answerable": 22,
+    "unanswerable": 5,
+    "exact_identifier": 9
+  },
+  "policy": {
+    "k": 5,
+    "abstention_floor": 0.6,
+    "max_docs": 10,
+    "source_share_ceiling": 0.6,
+    "variants": {
+      "dense": "engine 2, cosine, rerank off",
+      "dense+rerank": "engine 2, cosine candidates, cross-encoder rescore",
+      "hybrid": "engine 2, cosine + BM25 fused (one cross-source order)",
+      "hybrid+rerank": "engine 2, fused candidates, cross-encoder rescore"
+    }
+  },
+  "environment": {
+    "python": "3.13.5",
+    "platform": "Linux-6.12.111+deb13-cloud-arm64-aarch64-with-glibc2.41",
+    "machine": {
+      "cpu": {
+        "brand_raw": "?",
+        "arch": "aarch64",
+        "count": 4
+      },
+      "system": "Linux"
+    },
+    "indexed_version": "0.0.11.post34+gbccd5ab65",
+    "indexed_git_rev": "bccd5ab65cc89eb166690fecf014bbed786cc5fa",
+    "indexed_worktree_dirty": true,
+    "indexed_source_sha256": "06c560f7f0d253c299a99cbfe4afe6f0910491b3d4e8d3f5577461b2cd2300d4",
+    "numerical_dependencies": {
+      "numpy": "2.4.0",
+      "torch": "2.13.0",
+      "transformers": "5.20.2",
+      "sentence-transformers": "6.3.0",
+      "llama-index-core": "0.14.26"
+    }
+  },
+  "matrix": [
+    {
+      "variant": "dense",
+      "source": "issues",
+      "cases": 8,
+      "answerable": 8,
+      "hit_rate": 1.0,
+      "mrr": 1.0,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 163.591,
+      "latency_p95_ms": 255.57
+    },
+    {
+      "variant": "dense",
+      "source": "wiki",
+      "cases": 10,
+      "answerable": 7,
+      "hit_rate": 1.0,
+      "mrr": 1.0,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 161.523,
+      "latency_p95_ms": 191.272
+    },
+    {
+      "variant": "dense",
+      "source": "code",
+      "cases": 9,
+      "answerable": 7,
+      "hit_rate": 0.5714285714285714,
+      "mrr": 0.5714285714285714,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 159.709,
+      "latency_p95_ms": 227.461
+    },
+    {
+      "variant": "dense+rerank",
+      "source": "issues",
+      "cases": 8,
+      "answerable": 8,
+      "hit_rate": 1.0,
+      "mrr": 1.0,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 2208.16,
+      "latency_p95_ms": 2400.924
+    },
+    {
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "cases": 10,
+      "answerable": 7,
+      "hit_rate": 1.0,
+      "mrr": 1.0,
+      "unanswerable_leaks": 1,
+      "latency_p50_ms": 2248.705,
+      "latency_p95_ms": 2336.633
+    },
+    {
+      "variant": "dense+rerank",
+      "source": "code",
+      "cases": 9,
+      "answerable": 7,
+      "hit_rate": 0.8571428571428571,
+      "mrr": 0.8571428571428571,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 2342.111,
+      "latency_p95_ms": 3062.983
+    },
+    {
+      "variant": "hybrid",
+      "source": "issues",
+      "cases": 8,
+      "answerable": 8,
+      "hit_rate": 1.0,
+      "mrr": 1.0,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 160.614,
+      "latency_p95_ms": 174.731
+    },
+    {
+      "variant": "hybrid",
+      "source": "wiki",
+      "cases": 10,
+      "answerable": 7,
+      "hit_rate": 1.0,
+      "mrr": 1.0,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 160.282,
+      "latency_p95_ms": 425.255
+    },
+    {
+      "variant": "hybrid",
+      "source": "code",
+      "cases": 9,
+      "answerable": 7,
+      "hit_rate": 0.8571428571428571,
+      "mrr": 0.8571428571428571,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 161.719,
+      "latency_p95_ms": 272.475
+    },
+    {
+      "variant": "hybrid+rerank",
+      "source": "issues",
+      "cases": 8,
+      "answerable": 8,
+      "hit_rate": 1.0,
+      "mrr": 1.0,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 2069.61,
+      "latency_p95_ms": 2192.61
+    },
+    {
+      "variant": "hybrid+rerank",
+      "source": "wiki",
+      "cases": 10,
+      "answerable": 7,
+      "hit_rate": 1.0,
+      "mrr": 1.0,
+      "unanswerable_leaks": 1,
+      "latency_p50_ms": 2010.348,
+      "latency_p95_ms": 2224.093
+    },
+    {
+      "variant": "hybrid+rerank",
+      "source": "code",
+      "cases": 9,
+      "answerable": 7,
+      "hit_rate": 0.8571428571428571,
+      "mrr": 0.8571428571428571,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 2064.778,
+      "latency_p95_ms": 2877.147
+    }
+  ],
+  "pooled": [
+    {
+      "variant": "dense",
+      "cases": 27,
+      "answerable": 22,
+      "hit_rate": 0.8636363636363636,
+      "mrr": 0.8636363636363636,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 163.345,
+      "latency_p95_ms": 248.517
+    },
+    {
+      "variant": "dense+rerank",
+      "cases": 27,
+      "answerable": 22,
+      "hit_rate": 0.9545454545454546,
+      "mrr": 0.9545454545454546,
+      "unanswerable_leaks": 1,
+      "latency_p50_ms": 2255.146,
+      "latency_p95_ms": 2985.868
+    },
+    {
+      "variant": "hybrid",
+      "cases": 27,
+      "answerable": 22,
+      "hit_rate": 0.9545454545454546,
+      "mrr": 0.9545454545454546,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 160.614,
+      "latency_p95_ms": 272.475
+    },
+    {
+      "variant": "hybrid+rerank",
+      "cases": 27,
+      "answerable": 22,
+      "hit_rate": 0.9545454545454546,
+      "mrr": 0.9545454545454546,
+      "unanswerable_leaks": 1,
+      "latency_p50_ms": 2064.778,
+      "latency_p95_ms": 2224.093
+    }
+  ],
+  "attribution": [
+    {
+      "variant": "dense",
+      "source": "issues",
+      "cases": 27,
+      "top10_share": 0.2889,
+      "max_case_share": 0.4
+    },
+    {
+      "variant": "dense",
+      "source": "wiki",
+      "cases": 27,
+      "top10_share": 0.3556,
+      "max_case_share": 0.6
+    },
+    {
+      "variant": "dense",
+      "source": "code",
+      "cases": 27,
+      "top10_share": 0.3556,
+      "max_case_share": 0.8
+    },
+    {
+      "variant": "dense+rerank",
+      "source": "issues",
+      "cases": 27,
+      "top10_share": 0.2741,
+      "max_case_share": 0.5
+    },
+    {
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "cases": 27,
+      "top10_share": 0.3889,
+      "max_case_share": 0.6
+    },
+    {
+      "variant": "dense+rerank",
+      "source": "code",
+      "cases": 27,
+      "top10_share": 0.337,
+      "max_case_share": 0.7
+    },
+    {
+      "variant": "hybrid",
+      "source": "issues",
+      "cases": 27,
+      "top10_share": 0.2963,
+      "max_case_share": 0.4
+    },
+    {
+      "variant": "hybrid",
+      "source": "wiki",
+      "cases": 27,
+      "top10_share": 0.3593,
+      "max_case_share": 0.6
+    },
+    {
+      "variant": "hybrid",
+      "source": "code",
+      "cases": 27,
+      "top10_share": 0.3444,
+      "max_case_share": 0.8
+    },
+    {
+      "variant": "hybrid+rerank",
+      "source": "issues",
+      "cases": 27,
+      "top10_share": 0.2889,
+      "max_case_share": 0.5
+    },
+    {
+      "variant": "hybrid+rerank",
+      "source": "wiki",
+      "cases": 27,
+      "top10_share": 0.4074,
+      "max_case_share": 0.6
+    },
+    {
+      "variant": "hybrid+rerank",
+      "source": "code",
+      "cases": 27,
+      "top10_share": 0.3037,
+      "max_case_share": 0.7
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "issue-142-stale-reindex",
+      "variant": "dense",
+      "source": "issues",
+      "query": "Search keeps returning stale documents after a reindex until the server restarts",
+      "relevant": [
+        "acme/orbit#142"
+      ],
+      "distractors": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#142"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 255.57,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-178-batch-size",
+      "variant": "dense",
+      "source": "issues",
+      "query": "`sync.batch_size` missing from the config crashes startup",
+      "relevant": [
+        "acme/orbit#178"
+      ],
+      "distractors": [
+        "code/orbit/config.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#178"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 180.296,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki"
+      ]
+    },
+    {
+      "case_id": "issue-190-fail-on-empty",
+      "variant": "dense",
+      "source": "issues",
+      "query": "Add `--fail-on-empty` so an empty search fails the documentation CI job",
+      "relevant": [
+        "acme/orbit#190"
+      ],
+      "distractors": [
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#190"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 163.591,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki"
+      ]
+    },
+    {
+      "case_id": "issue-201-retry-storm",
+      "variant": "dense",
+      "source": "issues",
+      "query": "Registry responds 429 and every worker retries at once, so the rate limit never clears",
+      "relevant": [
+        "acme/orbit#201"
+      ],
+      "distractors": [
+        "code/orbit/retry.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#201"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 248.517,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki"
+      ]
+    },
+    {
+      "case_id": "issue-214-windows-paths",
+      "variant": "dense",
+      "source": "issues",
+      "query": "Manifest fails to load on Windows because stored paths use backslashes",
+      "relevant": [
+        "acme/orbit#214"
+      ],
+      "distractors": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#214"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 160.278,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-223-shared-budget",
+      "variant": "dense",
+      "source": "issues",
+      "query": "The rate limit budget is created per worker instead of once per process",
+      "relevant": [
+        "acme/orbit#223"
+      ],
+      "distractors": [
+        "code/orbit/retry.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#223"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 159.583,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-236-source-label",
+      "variant": "dense",
+      "source": "issues",
+      "query": "Search payload should expose a human `document_label` and the `label_source` it came from",
+      "relevant": [
+        "acme/orbit#236"
+      ],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#236"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 186.053,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-241-proxy",
+      "variant": "dense",
+      "source": "issues",
+      "query": "Embedding model download ignores `HTTPS_PROXY` behind the corporate proxy",
+      "relevant": [
+        "acme/orbit#241"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#241"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 153.029,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "wiki-rotate-token",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "How often must the registry API token be rotated, and which command performs the rotation?",
+      "relevant": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 165.252,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-reindex-runbook",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "How do I rebuild only the wiki collection and verify the document count afterwards?",
+      "relevant": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 155.65,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-manifest-schema",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "Which fields does manifest.json store, and which path format does it require?",
+      "relevant": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "distractors": [
+        "acme/orbit#214"
+      ],
+      "ranked_docs": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 161.523,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-ranking-metrics",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "How are hit rate at k and mean reciprocal rank defined for ranking experiments?",
+      "relevant": [
+        "wiki/concepts/ranking.md"
+      ],
+      "distractors": [
+        "code/orbit/eval/metrics.py"
+      ],
+      "ranked_docs": [
+        "wiki/concepts/ranking.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 159.41,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-install-uv",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "How do I install Orbit with uv and initialize a local workspace?",
+      "relevant": [
+        "wiki/guides/install.md"
+      ],
+      "distractors": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "ranked_docs": [
+        "wiki/guides/install.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 168.887,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-troubleshooting-429",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "What should I check when the registry keeps answering with HTTP 429 during sync?",
+      "relevant": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "distractors": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "ranked_docs": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 152.461,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "wiki-adr-local-first",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "Why does Orbit avoid a hosted backend and keep metadata in SQLite with a local FAISS index?",
+      "relevant": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "ranked_docs": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 161.248,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-search-documents",
+      "variant": "dense",
+      "source": "code",
+      "query": "Where is the function that searches several collections and returns the merged top documents?",
+      "relevant": [
+        "code/orbit/search.py"
+      ],
+      "distractors": [
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [
+        "code/orbit/search.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 219.064,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-rrf-fuse",
+      "variant": "dense",
+      "source": "code",
+      "query": "`_rrf_fuse` reciprocal rank fusion implementation",
+      "relevant": [
+        "code/orbit/search.py"
+      ],
+      "distractors": [
+        "code/orbit/eval/report.py"
+      ],
+      "ranked_docs": [
+        "code/orbit/search.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 227.461,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-default-batch-size",
+      "variant": "dense",
+      "source": "code",
+      "query": "What value is `DEFAULT_BATCH_SIZE` set to when `sync.batch_size` is absent?",
+      "relevant": [
+        "code/orbit/config.py"
+      ],
+      "distractors": [
+        "acme/orbit#178"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": true,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 156.447,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "code-manifest-error",
+      "variant": "dense",
+      "source": "code",
+      "query": "`ManifestError` raised when a stored document path is not POSIX",
+      "relevant": [
+        "code/orbit/manifest.py"
+      ],
+      "distractors": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "ranked_docs": [
+        "code/orbit/manifest.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 167.956,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-retry-budget",
+      "variant": "dense",
+      "source": "code",
+      "query": "`RetryBudget` class that shares the attempt count across one process",
+      "relevant": [
+        "code/orbit/retry.py"
+      ],
+      "distractors": [
+        "acme/orbit#223"
+      ],
+      "ranked_docs": [
+        "code/orbit/retry.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 164.747,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki"
+      ]
+    },
+    {
+      "case_id": "code-fail-on-empty",
+      "variant": "dense",
+      "source": "code",
+      "query": "How does the CLI return a non-zero exit for a completed search with no matches?",
+      "relevant": [
+        "code/orbit/cli.py"
+      ],
+      "distractors": [
+        "acme/orbit#190"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": true,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 155.303,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki"
+      ]
+    },
+    {
+      "case_id": "code-hit-rate",
+      "variant": "dense",
+      "source": "code",
+      "query": "`hit_rate` helper used by the evaluation report",
+      "relevant": [
+        "code/orbit/eval/metrics.py"
+      ],
+      "distractors": [
+        "wiki/concepts/ranking.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": true,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 154.561,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-saml",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "How do I configure SAML single sign-on for Orbit?",
+      "relevant": [],
+      "distractors": [
+        "wiki/guides/install.md",
+        "code/orbit/config.py"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 163.345,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-postgres",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "Which PostgreSQL version does the metadata store require?",
+      "relevant": [],
+      "distractors": [
+        "wiki/concepts/manifest-format.md",
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 191.272,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki"
+      ]
+    },
+    {
+      "case_id": "unans-kubernetes",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "Deploy Orbit to Kubernetes with the official Helm chart",
+      "relevant": [],
+      "distractors": [
+        "wiki/guides/install.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 183.521,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-s3-cache",
+      "variant": "dense",
+      "source": "code",
+      "query": "Which S3 bucket stores the embedding cache in production?",
+      "relevant": [],
+      "distractors": [
+        "wiki/decisions/adr-007-local-first.md",
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 159.709,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-prometheus",
+      "variant": "dense",
+      "source": "code",
+      "query": "How do I enable Prometheus metrics scraping for Orbit?",
+      "relevant": [],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md",
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 153.01,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-142-stale-reindex",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "Search keeps returning stale documents after a reindex until the server restarts",
+      "relevant": [
+        "acme/orbit#142"
+      ],
+      "distractors": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#142"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2400.924,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "issue-178-batch-size",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "`sync.batch_size` missing from the config crashes startup",
+      "relevant": [
+        "acme/orbit#178"
+      ],
+      "distractors": [
+        "code/orbit/config.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#178"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2299.364,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-190-fail-on-empty",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "Add `--fail-on-empty` so an empty search fails the documentation CI job",
+      "relevant": [
+        "acme/orbit#190"
+      ],
+      "distractors": [
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#190"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2208.16,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "issue-201-retry-storm",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "Registry responds 429 and every worker retries at once, so the rate limit never clears",
+      "relevant": [
+        "acme/orbit#201"
+      ],
+      "distractors": [
+        "code/orbit/retry.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#201"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2171.225,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-214-windows-paths",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "Manifest fails to load on Windows because stored paths use backslashes",
+      "relevant": [
+        "acme/orbit#214"
+      ],
+      "distractors": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#214"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2149.267,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-223-shared-budget",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "The rate limit budget is created per worker instead of once per process",
+      "relevant": [
+        "acme/orbit#223"
+      ],
+      "distractors": [
+        "code/orbit/retry.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#223"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2153.724,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-236-source-label",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "Search payload should expose a human `document_label` and the `label_source` it came from",
+      "relevant": [
+        "acme/orbit#236"
+      ],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#236"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2231.799,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "issue-241-proxy",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "Embedding model download ignores `HTTPS_PROXY` behind the corporate proxy",
+      "relevant": [
+        "acme/orbit#241"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#241"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2251.657,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-rotate-token",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "How often must the registry API token be rotated, and which command performs the rotation?",
+      "relevant": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2124.671,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-reindex-runbook",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "How do I rebuild only the wiki collection and verify the document count afterwards?",
+      "relevant": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2200.813,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-manifest-schema",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "Which fields does manifest.json store, and which path format does it require?",
+      "relevant": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "distractors": [
+        "acme/orbit#214"
+      ],
+      "ranked_docs": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2248.705,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-ranking-metrics",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "How are hit rate at k and mean reciprocal rank defined for ranking experiments?",
+      "relevant": [
+        "wiki/concepts/ranking.md"
+      ],
+      "distractors": [
+        "code/orbit/eval/metrics.py"
+      ],
+      "ranked_docs": [
+        "wiki/concepts/ranking.md",
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2336.633,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-install-uv",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "How do I install Orbit with uv and initialize a local workspace?",
+      "relevant": [
+        "wiki/guides/install.md"
+      ],
+      "distractors": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "ranked_docs": [
+        "wiki/guides/install.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2240.762,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-troubleshooting-429",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "What should I check when the registry keeps answering with HTTP 429 during sync?",
+      "relevant": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "distractors": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "ranked_docs": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2284.79,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki"
+      ]
+    },
+    {
+      "case_id": "wiki-adr-local-first",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "Why does Orbit avoid a hosted backend and keep metadata in SQLite with a local FAISS index?",
+      "relevant": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "ranked_docs": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2291.518,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-search-documents",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "Where is the function that searches several collections and returns the merged top documents?",
+      "relevant": [
+        "code/orbit/search.py"
+      ],
+      "distractors": [
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [
+        "code/orbit/search.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 3062.983,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-rrf-fuse",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "`_rrf_fuse` reciprocal rank fusion implementation",
+      "relevant": [
+        "code/orbit/search.py"
+      ],
+      "distractors": [
+        "code/orbit/eval/report.py"
+      ],
+      "ranked_docs": [
+        "code/orbit/search.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2985.868,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-default-batch-size",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "What value is `DEFAULT_BATCH_SIZE` set to when `sync.batch_size` is absent?",
+      "relevant": [
+        "code/orbit/config.py"
+      ],
+      "distractors": [
+        "acme/orbit#178"
+      ],
+      "ranked_docs": [
+        "code/orbit/config.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2388.989,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-manifest-error",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "`ManifestError` raised when a stored document path is not POSIX",
+      "relevant": [
+        "code/orbit/manifest.py"
+      ],
+      "distractors": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "ranked_docs": [
+        "code/orbit/manifest.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2273.151,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "code-retry-budget",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "`RetryBudget` class that shares the attempt count across one process",
+      "relevant": [
+        "code/orbit/retry.py"
+      ],
+      "distractors": [
+        "acme/orbit#223"
+      ],
+      "ranked_docs": [
+        "code/orbit/retry.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2195.429,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "code-fail-on-empty",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "How does the CLI return a non-zero exit for a completed search with no matches?",
+      "relevant": [
+        "code/orbit/cli.py"
+      ],
+      "distractors": [
+        "acme/orbit#190"
+      ],
+      "ranked_docs": [
+        "code/orbit/cli.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2326.595,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-hit-rate",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "`hit_rate` helper used by the evaluation report",
+      "relevant": [
+        "code/orbit/eval/metrics.py"
+      ],
+      "distractors": [
+        "wiki/concepts/ranking.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": true,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 2794.635,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-saml",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "How do I configure SAML single sign-on for Orbit?",
+      "relevant": [],
+      "distractors": [
+        "wiki/guides/install.md",
+        "code/orbit/config.py"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 2255.146,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-postgres",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "Which PostgreSQL version does the metadata store require?",
+      "relevant": [],
+      "distractors": [
+        "wiki/concepts/manifest-format.md",
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "ranked_docs": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": true,
+      "abstained": false,
+      "elapsed_ms": 2213.255,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-kubernetes",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "Deploy Orbit to Kubernetes with the official Helm chart",
+      "relevant": [],
+      "distractors": [
+        "wiki/guides/install.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 2321.723,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-s3-cache",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "Which S3 bucket stores the embedding cache in production?",
+      "relevant": [],
+      "distractors": [
+        "wiki/decisions/adr-007-local-first.md",
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 2172.86,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-prometheus",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "How do I enable Prometheus metrics scraping for Orbit?",
+      "relevant": [],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md",
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 2342.111,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-142-stale-reindex",
+      "variant": "hybrid",
+      "source": "issues",
+      "query": "Search keeps returning stale documents after a reindex until the server restarts",
+      "relevant": [
+        "acme/orbit#142"
+      ],
+      "distractors": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#142"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 174.731,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-178-batch-size",
+      "variant": "hybrid",
+      "source": "issues",
+      "query": "`sync.batch_size` missing from the config crashes startup",
+      "relevant": [
+        "acme/orbit#178"
+      ],
+      "distractors": [
+        "code/orbit/config.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#178"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 167.674,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki"
+      ]
+    },
+    {
+      "case_id": "issue-190-fail-on-empty",
+      "variant": "hybrid",
+      "source": "issues",
+      "query": "Add `--fail-on-empty` so an empty search fails the documentation CI job",
+      "relevant": [
+        "acme/orbit#190"
+      ],
+      "distractors": [
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#190"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 167.315,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki"
+      ]
+    },
+    {
+      "case_id": "issue-201-retry-storm",
+      "variant": "hybrid",
+      "source": "issues",
+      "query": "Registry responds 429 and every worker retries at once, so the rate limit never clears",
+      "relevant": [
+        "acme/orbit#201"
+      ],
+      "distractors": [
+        "code/orbit/retry.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#201"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 160.614,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki"
+      ]
+    },
+    {
+      "case_id": "issue-214-windows-paths",
+      "variant": "hybrid",
+      "source": "issues",
+      "query": "Manifest fails to load on Windows because stored paths use backslashes",
+      "relevant": [
+        "acme/orbit#214"
+      ],
+      "distractors": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#214"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 157.993,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-223-shared-budget",
+      "variant": "hybrid",
+      "source": "issues",
+      "query": "The rate limit budget is created per worker instead of once per process",
+      "relevant": [
+        "acme/orbit#223"
+      ],
+      "distractors": [
+        "code/orbit/retry.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#223"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 164.564,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-236-source-label",
+      "variant": "hybrid",
+      "source": "issues",
+      "query": "Search payload should expose a human `document_label` and the `label_source` it came from",
+      "relevant": [
+        "acme/orbit#236"
+      ],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#236"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 156.153,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-241-proxy",
+      "variant": "hybrid",
+      "source": "issues",
+      "query": "Embedding model download ignores `HTTPS_PROXY` behind the corporate proxy",
+      "relevant": [
+        "acme/orbit#241"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#241"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 158.799,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "wiki-rotate-token",
+      "variant": "hybrid",
+      "source": "wiki",
+      "query": "How often must the registry API token be rotated, and which command performs the rotation?",
+      "relevant": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 183.726,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-reindex-runbook",
+      "variant": "hybrid",
+      "source": "wiki",
+      "query": "How do I rebuild only the wiki collection and verify the document count afterwards?",
+      "relevant": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 158.735,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-manifest-schema",
+      "variant": "hybrid",
+      "source": "wiki",
+      "query": "Which fields does manifest.json store, and which path format does it require?",
+      "relevant": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "distractors": [
+        "acme/orbit#214"
+      ],
+      "ranked_docs": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 162.059,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-ranking-metrics",
+      "variant": "hybrid",
+      "source": "wiki",
+      "query": "How are hit rate at k and mean reciprocal rank defined for ranking experiments?",
+      "relevant": [
+        "wiki/concepts/ranking.md"
+      ],
+      "distractors": [
+        "code/orbit/eval/metrics.py"
+      ],
+      "ranked_docs": [
+        "wiki/concepts/ranking.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 160.302,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-install-uv",
+      "variant": "hybrid",
+      "source": "wiki",
+      "query": "How do I install Orbit with uv and initialize a local workspace?",
+      "relevant": [
+        "wiki/guides/install.md"
+      ],
+      "distractors": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "ranked_docs": [
+        "wiki/guides/install.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 159.248,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-troubleshooting-429",
+      "variant": "hybrid",
+      "source": "wiki",
+      "query": "What should I check when the registry keeps answering with HTTP 429 during sync?",
+      "relevant": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "distractors": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "ranked_docs": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 158.133,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "wiki-adr-local-first",
+      "variant": "hybrid",
+      "source": "wiki",
+      "query": "Why does Orbit avoid a hosted backend and keep metadata in SQLite with a local FAISS index?",
+      "relevant": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "ranked_docs": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 161.695,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-search-documents",
+      "variant": "hybrid",
+      "source": "code",
+      "query": "Where is the function that searches several collections and returns the merged top documents?",
+      "relevant": [
+        "code/orbit/search.py"
+      ],
+      "distractors": [
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [
+        "code/orbit/search.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 156.3,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-rrf-fuse",
+      "variant": "hybrid",
+      "source": "code",
+      "query": "`_rrf_fuse` reciprocal rank fusion implementation",
+      "relevant": [
+        "code/orbit/search.py"
+      ],
+      "distractors": [
+        "code/orbit/eval/report.py"
+      ],
+      "ranked_docs": [
+        "code/orbit/search.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 155.284,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-default-batch-size",
+      "variant": "hybrid",
+      "source": "code",
+      "query": "What value is `DEFAULT_BATCH_SIZE` set to when `sync.batch_size` is absent?",
+      "relevant": [
+        "code/orbit/config.py"
+      ],
+      "distractors": [
+        "acme/orbit#178"
+      ],
+      "ranked_docs": [
+        "code/orbit/config.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 161.719,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "code-manifest-error",
+      "variant": "hybrid",
+      "source": "code",
+      "query": "`ManifestError` raised when a stored document path is not POSIX",
+      "relevant": [
+        "code/orbit/manifest.py"
+      ],
+      "distractors": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "ranked_docs": [
+        "code/orbit/manifest.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 156.323,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-retry-budget",
+      "variant": "hybrid",
+      "source": "code",
+      "query": "`RetryBudget` class that shares the attempt count across one process",
+      "relevant": [
+        "code/orbit/retry.py"
+      ],
+      "distractors": [
+        "acme/orbit#223"
+      ],
+      "ranked_docs": [
+        "code/orbit/retry.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 162.604,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki"
+      ]
+    },
+    {
+      "case_id": "code-fail-on-empty",
+      "variant": "hybrid",
+      "source": "code",
+      "query": "How does the CLI return a non-zero exit for a completed search with no matches?",
+      "relevant": [
+        "code/orbit/cli.py"
+      ],
+      "distractors": [
+        "acme/orbit#190"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": true,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 162.974,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki"
+      ]
+    },
+    {
+      "case_id": "code-hit-rate",
+      "variant": "hybrid",
+      "source": "code",
+      "query": "`hit_rate` helper used by the evaluation report",
+      "relevant": [
+        "code/orbit/eval/metrics.py"
+      ],
+      "distractors": [
+        "wiki/concepts/ranking.md"
+      ],
+      "ranked_docs": [
+        "code/orbit/eval/metrics.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 153.794,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-saml",
+      "variant": "hybrid",
+      "source": "wiki",
+      "query": "How do I configure SAML single sign-on for Orbit?",
+      "relevant": [],
+      "distractors": [
+        "wiki/guides/install.md",
+        "code/orbit/config.py"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 153.381,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-postgres",
+      "variant": "hybrid",
+      "source": "wiki",
+      "query": "Which PostgreSQL version does the metadata store require?",
+      "relevant": [],
+      "distractors": [
+        "wiki/concepts/manifest-format.md",
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 160.282,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-kubernetes",
+      "variant": "hybrid",
+      "source": "wiki",
+      "query": "Deploy Orbit to Kubernetes with the official Helm chart",
+      "relevant": [],
+      "distractors": [
+        "wiki/guides/install.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 425.255,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-s3-cache",
+      "variant": "hybrid",
+      "source": "code",
+      "query": "Which S3 bucket stores the embedding cache in production?",
+      "relevant": [],
+      "distractors": [
+        "wiki/decisions/adr-007-local-first.md",
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 272.475,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-prometheus",
+      "variant": "hybrid",
+      "source": "code",
+      "query": "How do I enable Prometheus metrics scraping for Orbit?",
+      "relevant": [],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md",
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 167.782,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-142-stale-reindex",
+      "variant": "hybrid+rerank",
+      "source": "issues",
+      "query": "Search keeps returning stale documents after a reindex until the server restarts",
+      "relevant": [
+        "acme/orbit#142"
+      ],
+      "distractors": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#142"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2069.61,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "issue-178-batch-size",
+      "variant": "hybrid+rerank",
+      "source": "issues",
+      "query": "`sync.batch_size` missing from the config crashes startup",
+      "relevant": [
+        "acme/orbit#178"
+      ],
+      "distractors": [
+        "code/orbit/config.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#178"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 1999.456,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-190-fail-on-empty",
+      "variant": "hybrid+rerank",
+      "source": "issues",
+      "query": "Add `--fail-on-empty` so an empty search fails the documentation CI job",
+      "relevant": [
+        "acme/orbit#190"
+      ],
+      "distractors": [
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#190"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2192.61,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "issue-201-retry-storm",
+      "variant": "hybrid+rerank",
+      "source": "issues",
+      "query": "Registry responds 429 and every worker retries at once, so the rate limit never clears",
+      "relevant": [
+        "acme/orbit#201"
+      ],
+      "distractors": [
+        "code/orbit/retry.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#201"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2118.282,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "issue-214-windows-paths",
+      "variant": "hybrid+rerank",
+      "source": "issues",
+      "query": "Manifest fails to load on Windows because stored paths use backslashes",
+      "relevant": [
+        "acme/orbit#214"
+      ],
+      "distractors": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#214"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2006.934,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "issue-223-shared-budget",
+      "variant": "hybrid+rerank",
+      "source": "issues",
+      "query": "The rate limit budget is created per worker instead of once per process",
+      "relevant": [
+        "acme/orbit#223"
+      ],
+      "distractors": [
+        "code/orbit/retry.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#223"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 1982.297,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "issue-236-source-label",
+      "variant": "hybrid+rerank",
+      "source": "issues",
+      "query": "Search payload should expose a human `document_label` and the `label_source` it came from",
+      "relevant": [
+        "acme/orbit#236"
+      ],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#236"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2133.096,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "issue-241-proxy",
+      "variant": "hybrid+rerank",
+      "source": "issues",
+      "query": "Embedding model download ignores `HTTPS_PROXY` behind the corporate proxy",
+      "relevant": [
+        "acme/orbit#241"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#241"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2074.445,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-rotate-token",
+      "variant": "hybrid+rerank",
+      "source": "wiki",
+      "query": "How often must the registry API token be rotated, and which command performs the rotation?",
+      "relevant": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2191.309,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-reindex-runbook",
+      "variant": "hybrid+rerank",
+      "source": "wiki",
+      "query": "How do I rebuild only the wiki collection and verify the document count afterwards?",
+      "relevant": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2074.446,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "wiki-manifest-schema",
+      "variant": "hybrid+rerank",
+      "source": "wiki",
+      "query": "Which fields does manifest.json store, and which path format does it require?",
+      "relevant": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "distractors": [
+        "acme/orbit#214"
+      ],
+      "ranked_docs": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 1915.345,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-ranking-metrics",
+      "variant": "hybrid+rerank",
+      "source": "wiki",
+      "query": "How are hit rate at k and mean reciprocal rank defined for ranking experiments?",
+      "relevant": [
+        "wiki/concepts/ranking.md"
+      ],
+      "distractors": [
+        "code/orbit/eval/metrics.py"
+      ],
+      "ranked_docs": [
+        "wiki/concepts/ranking.md",
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2224.093,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-install-uv",
+      "variant": "hybrid+rerank",
+      "source": "wiki",
+      "query": "How do I install Orbit with uv and initialize a local workspace?",
+      "relevant": [
+        "wiki/guides/install.md"
+      ],
+      "distractors": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "ranked_docs": [
+        "wiki/guides/install.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 1923.428,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "wiki-troubleshooting-429",
+      "variant": "hybrid+rerank",
+      "source": "wiki",
+      "query": "What should I check when the registry keeps answering with HTTP 429 during sync?",
+      "relevant": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "distractors": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "ranked_docs": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2009.79,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "wiki-adr-local-first",
+      "variant": "hybrid+rerank",
+      "source": "wiki",
+      "query": "Why does Orbit avoid a hosted backend and keep metadata in SQLite with a local FAISS index?",
+      "relevant": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "ranked_docs": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 1989.293,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-search-documents",
+      "variant": "hybrid+rerank",
+      "source": "code",
+      "query": "Where is the function that searches several collections and returns the merged top documents?",
+      "relevant": [
+        "code/orbit/search.py"
+      ],
+      "distractors": [
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [
+        "code/orbit/search.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2064.778,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-rrf-fuse",
+      "variant": "hybrid+rerank",
+      "source": "code",
+      "query": "`_rrf_fuse` reciprocal rank fusion implementation",
+      "relevant": [
+        "code/orbit/search.py"
+      ],
+      "distractors": [
+        "code/orbit/eval/report.py"
+      ],
+      "ranked_docs": [
+        "code/orbit/search.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 1996.749,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-default-batch-size",
+      "variant": "hybrid+rerank",
+      "source": "code",
+      "query": "What value is `DEFAULT_BATCH_SIZE` set to when `sync.batch_size` is absent?",
+      "relevant": [
+        "code/orbit/config.py"
+      ],
+      "distractors": [
+        "acme/orbit#178"
+      ],
+      "ranked_docs": [
+        "code/orbit/config.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2176.796,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-manifest-error",
+      "variant": "hybrid+rerank",
+      "source": "code",
+      "query": "`ManifestError` raised when a stored document path is not POSIX",
+      "relevant": [
+        "code/orbit/manifest.py"
+      ],
+      "distractors": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "ranked_docs": [
+        "code/orbit/manifest.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 1937.721,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "code-retry-budget",
+      "variant": "hybrid+rerank",
+      "source": "code",
+      "query": "`RetryBudget` class that shares the attempt count across one process",
+      "relevant": [
+        "code/orbit/retry.py"
+      ],
+      "distractors": [
+        "acme/orbit#223"
+      ],
+      "ranked_docs": [
+        "code/orbit/retry.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2147.489,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "code-fail-on-empty",
+      "variant": "hybrid+rerank",
+      "source": "code",
+      "query": "How does the CLI return a non-zero exit for a completed search with no matches?",
+      "relevant": [
+        "code/orbit/cli.py"
+      ],
+      "distractors": [
+        "acme/orbit#190"
+      ],
+      "ranked_docs": [
+        "code/orbit/cli.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2205.301,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "code-hit-rate",
+      "variant": "hybrid+rerank",
+      "source": "code",
+      "query": "`hit_rate` helper used by the evaluation report",
+      "relevant": [
+        "code/orbit/eval/metrics.py"
+      ],
+      "distractors": [
+        "wiki/concepts/ranking.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": true,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 2004.842,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-saml",
+      "variant": "hybrid+rerank",
+      "source": "wiki",
+      "query": "How do I configure SAML single sign-on for Orbit?",
+      "relevant": [],
+      "distractors": [
+        "wiki/guides/install.md",
+        "code/orbit/config.py"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 2015.882,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-postgres",
+      "variant": "hybrid+rerank",
+      "source": "wiki",
+      "query": "Which PostgreSQL version does the metadata store require?",
+      "relevant": [],
+      "distractors": [
+        "wiki/concepts/manifest-format.md",
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "ranked_docs": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": true,
+      "abstained": false,
+      "elapsed_ms": 2123.938,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-kubernetes",
+      "variant": "hybrid+rerank",
+      "source": "wiki",
+      "query": "Deploy Orbit to Kubernetes with the official Helm chart",
+      "relevant": [],
+      "distractors": [
+        "wiki/guides/install.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 2010.348,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    },
+    {
+      "case_id": "unans-s3-cache",
+      "variant": "hybrid+rerank",
+      "source": "code",
+      "query": "Which S3 bucket stores the embedding cache in production?",
+      "relevant": [],
+      "distractors": [
+        "wiki/decisions/adr-007-local-first.md",
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 1953.654,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-issues",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-issues",
+        "m2-code",
+        "m2-wiki",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-issues",
+        "m2-code"
+      ]
+    },
+    {
+      "case_id": "unans-prometheus",
+      "variant": "hybrid+rerank",
+      "source": "code",
+      "query": "How do I enable Prometheus metrics scraping for Orbit?",
+      "relevant": [],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md",
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 2877.147,
+      "sources_ok": true,
+      "top_sources": [
+        "m2-wiki",
+        "m2-code",
+        "m2-wiki",
+        "m2-wiki",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-code",
+        "m2-issues",
+        "m2-code",
+        "m2-code",
+        "m2-wiki",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues",
+        "m2-issues"
+      ]
+    }
+  ]
+}

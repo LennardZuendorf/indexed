@@ -755,6 +755,7 @@ def search(
     *,
     engine: Optional[str] = None,
     rerank: Optional[bool] = None,
+    ranking: Optional[str] = None,
     changed_since: Optional[str] = None,
     git_provenance: Optional[bool] = None,
     git_line_blame: Optional[bool] = None,
@@ -770,6 +771,10 @@ def search(
     raises ``EngineMismatchError`` before any I/O. ``rerank`` overrides
     ``[core.v2.rerank] enabled`` for this call; it is forwarded only when
     routing to the v2 impl — v1 has no rerank concept and no such param.
+    ``ranking`` names the cross-source rank order (``dense``/``hybrid``) for this
+    call, overriding ``[core.v2.ranking] mode``; it is likewise v2-only, and a v1
+    collection answers it with a ``ranking`` block saying the mode was not
+    applied rather than letting cosine-ordered rows read as fused ones.
     ``changed_since``/``git_provenance``/``git_line_blame`` are v2-only for the
     same reason (v1 ignores them entirely, so its behaviour is unchanged).
     ``git_rerank`` is their scoring counterpart — a bool here, converted to the
@@ -787,6 +792,9 @@ def search(
     def _run(version: EngineVersion, cfgs: Optional[List[Any]]) -> Dict[str, Any]:
         rerank_kwargs = (
             {"rerank": rerank} if version == "2" and rerank is not None else {}
+        )
+        ranking_kwargs = (
+            {"ranking": ranking} if version == "2" and ranking is not None else {}
         )
         git_kwargs = (
             {
@@ -809,6 +817,7 @@ def search(
             include_matched_chunks=include_matched_chunks,
             collections_path=collections_path,
             **rerank_kwargs,
+            **ranking_kwargs,
             **git_kwargs,
         )
         if changed_since is not None and version != "2":
@@ -832,6 +841,15 @@ def search(
                     entry.setdefault(
                         "gitRerank",
                         {"applied": False, "reason": "v1-engine"},
+                    )
+        if ranking is not None and version != "2":
+            # A v1 collection has no fused order: its rows are distance-ordered,
+            # so a caller who asked for hybrid must not read them as fused.
+            for entry in out.values():
+                if isinstance(entry, dict) and "error" not in entry:
+                    entry.setdefault(
+                        "ranking",
+                        {"mode": ranking, "applied": False, "reason": "v1-engine"},
                     )
         if version != "2":
             # And for the two annotations: v1 has no git blocks at all, so a

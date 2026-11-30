@@ -7,7 +7,7 @@ This module provides:
 """
 
 import time
-from typing import Optional, Dict
+from typing import Optional, Dict, Sequence
 
 from rich.markup import escape
 from rich.progress import (
@@ -250,3 +250,17 @@ def build_search_phase_label(query: str, collection: str) -> str:
     than being parsed as style tags / dropped).
     """
     return f'Searching "{escape(collection)}" Collection for: "{escape(query)}"'
+
+
+def build_search_scope_label(query: str, collections: Sequence[str]) -> str:
+    """Phase label for one search over several collections.
+
+    A scoped search is ONE engine call (#205): the rank order is fused across
+    every selected collection, so there is one phase, not one per source. The
+    label still names every collection it covers, and escapes both values for
+    the same markup reason ``build_search_phase_label`` does.
+    """
+    if len(collections) == 1:
+        return build_search_phase_label(query, collections[0])
+    names = ", ".join(escape(name) for name in collections)
+    return f'Searching {len(collections)} collections ({names}) for: "{escape(query)}"'

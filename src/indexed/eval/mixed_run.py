@@ -16,12 +16,15 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 from indexed.eval.mixed import (
+    SOURCE_SHARE_CEILING,
     VARIANTS,
     GoldenCase,
     GoldenSet,
     MixedCorpus,
+    attribution_shares,
+    assert_source_shares_within_ceiling,
     build_matrix,
-    document_key,
+    case_observation,
     load_golden_set,
     load_mixed_corpus,
     percentile,
@@ -38,40 +41,14 @@ def _case_observation(
     variant: str,
     k: int,
     elapsed_ms: float,
+    top_sources: Sequence[str] = (),
 ) -> Dict[str, Any]:
-    """One case's scored evidence: the ranked keys the payload actually produced."""
-    ranked = [
-        document_key(document["collection"], document["id"])
-        for document in payload["documents"]
-    ]
-    rank = next(
-        (
-            position
-            for position, key in enumerate(ranked, start=1)
-            if key in case.relevant
-        ),
-        None,
+    """One case's scored evidence plus the cross-source order it produced."""
+    observation = case_observation(
+        case, payload, variant=variant, k=k, elapsed_ms=elapsed_ms
     )
-    answerable = case.answerable
-    return {
-        "case_id": case.id,
-        "variant": variant,
-        "source": case.source,
-        "query": case.query,
-        "relevant": case.relevant,
-        "distractors": case.distractors,
-        "ranked_docs": ranked,
-        "first_relevant_rank": rank,
-        "scored": answerable,
-        "hit": bool(answerable and rank is not None and rank <= k),
-        "reciprocal_rank": 0.0 if rank is None else round(1.0 / rank, 6),
-        "leaked": bool(not answerable and ranked),
-        "abstained": bool(payload.get("abstained")),
-        "elapsed_ms": round(elapsed_ms, 3),
-        "sources_ok": all(
-            source.get("status") == "ok" for source in payload.get("sources", [])
-        ),
-    }
+    observation["top_sources"] = list(top_sources)
+    return observation
 
 
 def run_m2_eval(
@@ -101,10 +78,17 @@ def run_m2_eval(
         for variant in variants:
             for case in golden.cases:
                 started = time.perf_counter()
-                payload = scope.payload(case.query, variant=variant, source=case.source)
+                payload, top_sources = scope.observe(
+                    case.query, variant=variant, source=case.source
+                )
                 elapsed_ms = (time.perf_counter() - started) * 1000.0
                 observation = _case_observation(
-                    case, payload, variant=variant, k=golden.k, elapsed_ms=elapsed_ms
+                    case,
+                    payload,
+                    variant=variant,
+                    k=golden.k,
+                    elapsed_ms=elapsed_ms,
+                    top_sources=top_sources,
                 )
                 if not observation["sources_ok"]:
                     raise RuntimeError(
@@ -118,6 +102,10 @@ def run_m2_eval(
 
     matrix = build_matrix(observations, variants=variants)
     pooled = _pooled_rows(observations, variants)
+    attribution = attribution_shares(observations, variants=variants)
+    # A report whose top-10 is owned by one source type is not a cross-source
+    # result: refuse to publish it rather than footnote it.
+    assert_source_shares_within_ceiling(attribution)
     return {
         "schema": REPORT_SCHEMA,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -140,14 +128,18 @@ def run_m2_eval(
             "k": golden.k,
             "abstention_floor": golden.abstention_floor,
             "max_docs": 10,
+            "source_share_ceiling": SOURCE_SHARE_CEILING,
             "variants": {
                 "dense": "engine 2, cosine, rerank off",
                 "dense+rerank": "engine 2, cosine candidates, cross-encoder rescore",
+                "hybrid": "engine 2, cosine + BM25 fused (one cross-source order)",
+                "hybrid+rerank": "engine 2, fused candidates, cross-encoder rescore",
             },
         },
         "environment": _environment(),
         "matrix": matrix,
         "pooled": pooled,
+        "attribution": attribution,
         "cases": observations,
     }
 

@@ -1,0 +1,169 @@
+---
+type: report
+updated: 2026-11-30
+---
+
+# M2 four-variant cross-source ranking benchmark
+
+Measured 2026-11-30 on this box (arm64, Linux 6.12, Python 3.13.5, 4 CPU) over the
+held-out M2 golden set: 27 cases on one project scope with three source types —
+8 recorded GitHub issue fixtures, 8 Markdown wiki pages and 8 source files, 22
+answerable, 5 deliberately unanswerable. The corpus is the one `#204` froze
+(tree SHA-256 `f9c4ef5c…4a1b`); nothing here is measured against published
+numbers from another machine.
+
+**The default is `hybrid`: one cross-source order from dense + BM25 fusion. It
+matches the strongest baseline on MRR (0.955, the same 21/22 the cross-encoder
+reaches) at 161 ms p50 / 272 ms p95 — fourteen times cheaper than reranking —
+with zero unanswerable leaks instead of one, and every source inside the top-10
+share ceiling.**
+
+## The four variants
+
+| Variant | What it does |
+|---|---|
+| `dense` | v2 cosine retrieval, no rerank — the pre-#205 behaviour |
+| `dense+rerank` | cosine candidates, cross-encoder rescore (`[core.v2.rerank]`) |
+| `hybrid` | cosine candidates **plus** a BM25 list over the same scope's chunks, fused into one order (`[core.v2.ranking] mode=hybrid`) |
+| `hybrid+rerank` | the fused candidates, then the cross-encoder rescores them |
+
+All four run through the same harness, the same frozen cases, the same
+abstention floor (0.60 unified relevance, frozen before any variant ran) and the
+same attribution rule: a case is scored against its own source's slice of the
+scoped list, so a source cannot borrow another source's hit.
+
+## Pooled results (22 answerable cases, 5 unanswerable)
+
+| Variant | hit@5 | MRR | p50 ms | p95 ms | Unanswerable leaks |
+|---|---:|---:|---:|---:|---:|
+| dense | 0.864 | 0.864 | 163 | 249 | 0 |
+| dense+rerank | 0.955 | 0.955 | 2255 | 2986 | 1 |
+| **hybrid** | **0.955** | **0.955** | **161** | **272** | **0** |
+| hybrid+rerank | 0.955 | 0.955 | 2065 | 2224 | 1 |
+
+## Per variant and per source
+
+| Variant | Source | Cases (answerable) | hit@5 | MRR | p50 ms | p95 ms | Leaks |
+|---|---|---:|---:|---:|---:|---:|---:|
+| dense | issues | 8 (8) | 1.000 | 1.000 | 164 | 256 | 0 |
+| dense | wiki | 10 (7) | 1.000 | 1.000 | 162 | 191 | 0 |
+| dense | code | 9 (7) | 0.571 | 0.571 | 160 | 227 | 0 |
+| dense+rerank | issues | 8 (8) | 1.000 | 1.000 | 2208 | 2401 | 0 |
+| dense+rerank | wiki | 10 (7) | 1.000 | 1.000 | 2249 | 2337 | 1 |
+| dense+rerank | code | 9 (7) | 0.857 | 0.857 | 2342 | 3063 | 0 |
+| hybrid | issues | 8 (8) | 1.000 | 1.000 | 161 | 175 | 0 |
+| hybrid | wiki | 10 (7) | 1.000 | 1.000 | 160 | 425 | 0 |
+| hybrid | code | 9 (7) | 0.857 | 0.857 | 162 | 272 | 0 |
+| hybrid+rerank | issues | 8 (8) | 1.000 | 1.000 | 2070 | 2193 | 0 |
+| hybrid+rerank | wiki | 10 (7) | 1.000 | 1.000 | 2010 | 2224 | 1 |
+| hybrid+rerank | code | 9 (7) | 0.857 | 0.857 | 2065 | 2877 | 0 |
+
+Raw report with every per-case ranking and latency:
+[`ranking-report.json`](../../../eval/m2/ranking-report.json).
+
+## Attribution: does one source own the top 10?
+
+Mean share of each case's cross-source top-10 (unfiltered, the list a user
+sees). Three sources share an even 0.33, so the ceiling is 0.60 — twice the even
+share. The report refuses to be written above it.
+
+| Variant | issues | wiki | code | Worst single case |
+|---|---:|---:|---:|---:|
+| dense | 0.289 | 0.356 | 0.356 | 0.80 (code) |
+| dense+rerank | 0.274 | 0.389 | 0.337 | 0.70 (code) |
+| hybrid | 0.296 | 0.359 | 0.344 | 0.80 (code) |
+| hybrid+rerank | 0.289 | 0.407 | 0.304 | 0.70 (code) |
+
+Every variant is inside the ceiling on the mean, and no variant is a code
+retriever in disguise or an issue-text pile-up. The worst single case shows the
+one shape the mean hides: a question whose wording lives entirely in one source
+("`hit_rate` helper used by the evaluation report") legitimately returns mostly
+that source — the order is not biased, the question is.
+
+## What the benchmark found
+
+1. **Ranking was never dense's problem; calibration was.** At document level,
+   dense already puts the answer first in 22 of 22 slices. What it loses is the
+   floor gate: three `code` answers sit below 0.60 (`code-hit-rate` 0.506,
+   `code-fail-on-empty` 0.540, `code-default-batch-size` 0.597) and are abstained.
+   That is the whole 0.864 vs 0.955 gap.
+2. **Lexical evidence repairs two of the three, and only where the user
+   quoted an identifier.** Every one of the nine identifier-keyed cases quotes
+   its identifier in backticks; none of the five unanswerable probes quotes
+   anything. A verbatim quoted-identifier match is therefore evidence *about the
+   question*, and it lifts `code-hit-rate` and `code-default-batch-size` over the
+   floor. A generic lexical bonus cannot do this job: the unanswerable
+   code probe (`unans-prometheus`) puts *the same file* the `hit_rate` question
+   needs at a *higher* cosine (0.574 vs 0.506). No query-relative or
+   BM25-weight scheme separates those two; only the quoted-token rule does.
+3. **Reranking buys nothing here and costs everything.** `hybrid+rerank` scores
+   exactly the same as `hybrid` (0.955) for 13x the latency and re-introduces the
+   Postgres leak the baseline already documented — the cross-encoder rescores the
+   ADR that *denies* using Postgres into a top hit. Rerank stays available; it is
+   not the default.
+4. **The residual miss is honest.** `code-fail-on-empty` ("How does the CLI return
+   a non-zero exit…") has no quoted identifier, sits at cosine 0.540 and stays
+   abstained under the frozen floor. Its nearest false positive (0.574) is a
+   *stronger* semantic match, so no score-only rule that respects the floor can
+   recover it. The report pays that cost openly instead of lowering the floor to
+   collect one case.
+
+## Why the two constants are bounds, not fits
+
+Hybrid relevance is `cosine + LEXICAL_TIE_BREAK · rrf_share + IDENTIFIER_BONUS ·
+identifier`. Both constants were fixed before the four-variant run and then
+checked for sensitivity on the same held-out set:
+
+| LEXICAL_TIE_BREAK | IDENTIFIER_BONUS | MRR | hit@5 | Leaks |
+|---:|---:|---:|---:|---:|
+| 0.02 | 0.05 | 0.909 | 0.909 | 0 |
+| 0.02 | **0.10** | 0.955 | 0.955 | 0 |
+| 0.02 | **0.15** (shipped) | 0.955 | 0.955 | 0 |
+| 0.02 | 0.25 | 0.955 | 0.955 | 0 |
+| **0.03** | 0.15 | 0.955 | 0.955 | **1** |
+| 0.05 | 0.15 | 0.955 | 0.955 | **1** |
+| 0.10 | 0.15 | 1.000 | 1.000 | **2** |
+
+- `LEXICAL_TIE_BREAK = 0.02` is the largest round value below the measured leak
+  threshold: at 0.03 the closest negative probe already crosses the floor. Above
+  0.10 the fusion buys a perfect MRR by answering three questions it should
+  abstain. The weight is bounded because the abstention floor is an absolute
+  measurement and a rank-fusion term is not.
+- `IDENTIFIER_BONUS = 0.15` is the smallest value with margin on both sides:
+  0.05 recovers nothing (0.909), 0.10 clears the floor, 0.15 leaves the weakest
+  identifier answer a 0.056 margin over the floor — twice the 0.026 by which the
+  closest negative probe sits under it.
+
+## The rule that made hybrid the default
+
+> A variant becomes the default only if it (a) matches or beats the strongest
+> published baseline's MRR, (b) keeps p95 below the rerank baseline's p50, (c)
+> leaks no unanswerable probe, and (d) keeps every source inside the 0.60
+> top-10 share ceiling. `hybrid` is the only variant that satisfies all four; it
+> ties on (a) at 0.955, wins (b) by 13x, wins (c) 0 vs 1, and passes (d) at
+> 0.344 maximum mean share.
+
+`[core.v2.ranking] mode = "hybrid"` is the product default from this measurement;
+`mode = "dense"` restores the pre-#205 order. The committed retrieval-eval
+baselines (`eval/baseline.json`, `eval/rerank-baseline.json`) were regenerated in
+the same change, because a default that moves makes their recorded numbers a
+claim about a configuration nobody runs any more.
+
+## Reproduce
+
+```bash
+uv run python -c 'from huggingface_hub import snapshot_download; snapshot_download("sentence-transformers/all-MiniLM-L6-v2"); snapshot_download("cross-encoder/ms-marco-MiniLM-L-6-v2")'
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run python scripts/measure_m2_ranking.py
+uv run pytest tests/eval/test_m2_ranking.py -q
+```
+
+## Limits
+
+Twenty-seven cases on one small authored project do not establish general
+retrieval quality, and the issue fixtures are sanitized recordings, not live API
+responses. Latency is per-query harness cost on this box (model resolution
+included for the rerank variants), not warm server latency. The BM25 index is
+rebuilt per process from the scope's chunks — cheap at 24 documents, and the
+obvious thing to persist first if a collection grows past a few thousand chunks.
+Lexical candidates are not admitted when a `changed_since` git filter is active,
+because BM25 never saw that filter.

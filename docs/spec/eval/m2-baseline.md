@@ -97,4 +97,6 @@ Twenty-seven cases on one small authored project do not establish general
 retrieval quality. The issue fixtures are sanitized recordings in the GitHub
 REST shape of a fictional `acme/orbit` project, not live API responses. Latency
 is per-query harness cost (model resolution included), not warm server latency.
-Hybrid retrieval does not exist yet, so it has no row here by design.
+Hybrid retrieval did not exist when this report was measured; the four-variant
+comparison that chose it — including its row on this same set — is
+[M2 four-variant cross-source ranking benchmark](m2-ranking.md).

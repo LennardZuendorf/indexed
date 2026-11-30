@@ -17,7 +17,10 @@ from ...utils.logging import is_verbose_mode
 from ...utils.simple_output import is_simple_output, print_json
 from ...utils.console import console
 from ...utils.context_managers import NoOpContext
-from ...utils.progress_bar import create_phased_progress, build_search_phase_label
+from ...utils.progress_bar import (
+    build_search_scope_label,
+    create_phased_progress,
+)
 from ...utils.components.theme import (
     get_heading_style,
     get_accent_style,
@@ -551,50 +554,53 @@ def search(
             else:
                 print_info(notice)
 
-    # Search each collection with phased progress. The skipped ones ride along
-    # so every surface reports them, not only --json (#340 R2).
+    # Search the whole selected scope in ONE call (#205). The rank order is
+    # fused ACROSS the collections, so a per-collection loop would fuse three
+    # separate orders and then merge them — the opposite of one cross-source
+    # ordering. Per-collection outcomes still come back keyed by collection,
+    # errors included, so a source that failed is reported, never swallowed.
     results = dict(skipped_results)
-
-    if simple or is_verbose_mode():
-        # Simple output / verbose mode: no progress display
-        for coll_name in collections_to_search:
+    if collections_to_search:
+        scope_configs = [search_configs[name] for name in collections_to_search]
+        if simple or is_verbose_mode():
+            # Simple output / verbose mode: no progress display
             with NoOpContext():
-                result = svc_search(
-                    query,
-                    configs=[search_configs[coll_name]],
-                    max_docs=effective_max_docs,
-                    max_chunks=effective_max_chunks,
-                    score_threshold=score_threshold,
-                    include_matched_chunks=True,
-                    collections_path=collections_path,
-                    **engine_kwargs,
-                    **rerank_kwargs,
-                    **git_kwargs,
+                results.update(
+                    svc_search(
+                        query,
+                        configs=scope_configs,
+                        max_docs=effective_max_docs,
+                        max_chunks=effective_max_chunks,
+                        score_threshold=score_threshold,
+                        include_matched_chunks=True,
+                        collections_path=collections_path,
+                        **engine_kwargs,
+                        **rerank_kwargs,
+                        **git_kwargs,
+                    )
                 )
-                results.update(result)
-    else:
-        # Normal mode: phased progress display (consistent with Create/Update).
-        # No section title: each phase label carries the full collection + query
-        # context, so the plain (non-Rich) path — which ignores the title — keeps
-        # it too. Multi-collection prints its summary headline above; single does
-        # not (see #110/#88).
-        with create_phased_progress() as phased:
-            for coll_name in collections_to_search:
-                phase_label = build_search_phase_label(query, coll_name)
+        else:
+            # Normal mode: one phase for the scope (consistent with Create/Update).
+            # No section title: the phase label carries the collection scope and
+            # the query, so the plain (non-Rich) path — which ignores the title —
+            # keeps it too.
+            with create_phased_progress() as phased:
+                phase_label = build_search_scope_label(query, collections_to_search)
                 phased.start_phase(phase_label)
-                result = svc_search(
-                    query,
-                    configs=[search_configs[coll_name]],
-                    max_docs=effective_max_docs,
-                    max_chunks=effective_max_chunks,
-                    score_threshold=score_threshold,
-                    include_matched_chunks=True,
-                    collections_path=collections_path,
-                    **engine_kwargs,
-                    **rerank_kwargs,
-                    **git_kwargs,
+                results.update(
+                    svc_search(
+                        query,
+                        configs=scope_configs,
+                        max_docs=effective_max_docs,
+                        max_chunks=effective_max_chunks,
+                        score_threshold=score_threshold,
+                        include_matched_chunks=True,
+                        collections_path=collections_path,
+                        **engine_kwargs,
+                        **rerank_kwargs,
+                        **git_kwargs,
+                    )
                 )
-                results.update(result)
                 phased.finish_phase(phase_label)
 
     # Format and display results

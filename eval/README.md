@@ -12,8 +12,8 @@ Public website documentation remains a paired `indexed-web` follow-up to #204.
 | `eval/corpus.json` | Corpus identity, per-file hashes, tree hash, and source provenance. |
 | `eval/sources/` | Authored sanitized GitHub extracts and their capture metadata/hashes. |
 | `eval/cases.json` | 23 judged probes: 19 answerable and four deliberately unanswerable. |
-| `eval/baseline.json` | Measured dense report. |
-| `eval/rerank-baseline.json` | Measured dense-plus-rerank report over identical cases. |
+| `eval/baseline.json` | Measured report at the product's default rank order (`hybrid` since #205). |
+| `eval/rerank-baseline.json` | Measured hybrid-plus-rerank report over identical cases. |
 | `eval/experiment.json` | Report hashes, configuration differences and per-case rank movement between modes. |
 
 Code and documentation bytes come from `git show <source_repo_rev>:<source>`.

@@ -1,6 +1,6 @@
 {
   "schema": "indexed.eval.report.v1",
-  "generated_at": "2026-10-30T21:09:36+00:00",
+  "generated_at": "2026-11-30T11:24:09+00:00",
   "case_set": {
     "path": "eval/cases.json",
     "sha256": "924efe7313ff2deadb6345f8daf49e165d14a799e8d861644c1a572fba1803ef",
@@ -144,35 +144,131 @@
     "top_k": 5,
     "max_docs": 10,
     "rerank": false,
+    "ranking": "hybrid",
     "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
     "embedding_batch_size": 32,
     "score_threshold": 0.0,
     "reranker_model": null,
     "reranker_top_n": null,
-    "score_kind": "cosine"
+    "score_kind": "hybrid",
+    "input_context_policy": "eval-corpus-relative-v1"
   },
   "environment": {
-    "python": "3.13.11",
-    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
-    "indexed_version": "0.0.9.post29+g1ca4946ca",
-    "indexed_git_rev": "1ca4946ca2d6e098bee4b54dbc63ae7611268e1f",
+    "python": "3.13.5",
+    "platform": "Linux-6.12.111+deb13-cloud-arm64-aarch64-with-glibc2.41",
+    "machine": {
+      "cpu": {
+        "brand_raw": "?",
+        "arch": "aarch64",
+        "count": 4
+      },
+      "system": "Linux"
+    },
+    "indexed_version": "0.0.11.post34+gbccd5ab65",
+    "indexed_git_rev": "bccd5ab65cc89eb166690fecf014bbed786cc5fa",
     "indexed_worktree_dirty": true,
-    "indexed_source_sha256": "7349f19c51410574ba8b2a86697d84fb9fefa1121854c31982fbb1edf0a4fc46",
+    "indexed_source_sha256": "06c560f7f0d253c299a99cbfe4afe6f0910491b3d4e8d3f5577461b2cd2300d4",
     "numerical_dependencies": {
       "numpy": "2.4.0",
       "torch": "2.13.0",
       "transformers": "5.20.2",
-      "sentence-transformers": "6.2.0",
-      "llama-index-core": "0.14.25"
+      "sentence-transformers": "6.3.0",
+      "llama-index-core": "0.14.26"
+    },
+    "converter_inputs": {
+      "boundary": "normalized-converter-chunks",
+      "documents": [
+        {
+          "id": "README.md",
+          "chunks": 22,
+          "sha256": "f9de8a472cb0cb0f7b42ced15b2430696a047a60c8b8838c306e41cbe63ebc1f"
+        },
+        {
+          "id": "agents-doc.md",
+          "chunks": 9,
+          "sha256": "e1335f9ecd17e23d7a5c6d8697973e5ec824980e2e02961b7ad3524fcdb7ee86"
+        },
+        {
+          "id": "github-issue-126.md",
+          "chunks": 5,
+          "sha256": "f138cbbef362150c3c592172bf19dffa0182500e56f9e3ce6bd11295847a3c46"
+        },
+        {
+          "id": "github-pr-244.md",
+          "chunks": 6,
+          "sha256": "af7d53b771f11ea4cc1fd6b9d702f4459c36dfab3cb8ec3a3d3be7b80f22c623"
+        },
+        {
+          "id": "lessons.md",
+          "chunks": 135,
+          "sha256": "6fa4f06b85defa8bd2013428d00d1cdfbb5a5f667b43fba53eda4d3f114ff33e"
+        },
+        {
+          "id": "plan.md",
+          "chunks": 72,
+          "sha256": "47403085d9d11e6391c56ce2d33a672818374428856a7e344f25b69a55fce7f9"
+        },
+        {
+          "id": "product.md",
+          "chunks": 26,
+          "sha256": "361db28373281d0d81b617da5ed028058a28006ff166e7280d5b776eaaa45ee8"
+        },
+        {
+          "id": "recovery-code.py",
+          "chunks": 48,
+          "sha256": "af218400e4fb2bc38a8fcdb1e62eb9b6c05ff858a63ccd3b3803f92f450fbc23"
+        },
+        {
+          "id": "tech-app.md",
+          "chunks": 23,
+          "sha256": "e9e6cb7bd102f6186f08b415d2d5ccadc0f1a1d83bdd5c8a9aff62ae1d424e78"
+        },
+        {
+          "id": "tech-config.md",
+          "chunks": 14,
+          "sha256": "28cb6c57b03e85b77c37289e5b81cd03de8b60514ebb909869c6f248396da62c"
+        },
+        {
+          "id": "tech-connectors.md",
+          "chunks": 13,
+          "sha256": "6a752999e8825d37c6d45a7442a975168fb072206d5d186e3394ea7a37d6e11c"
+        },
+        {
+          "id": "tech-core.md",
+          "chunks": 25,
+          "sha256": "04ded8198f9c2e1a912779df3f3d60ba9a9e74e5035418671a9b95151fe9a16a"
+        },
+        {
+          "id": "tech-parsing.md",
+          "chunks": 4,
+          "sha256": "c354e68723862e7ff7dcf21c9eb0c551a8fd10b49d81fa3d290072a579c717b6"
+        },
+        {
+          "id": "tech.md",
+          "chunks": 58,
+          "sha256": "ed1dd8c704e6697350d9f7a157c2e57abf713605d4a5e5c0dc57f36fe5d1d957"
+        },
+        {
+          "id": "v2-config-code.py",
+          "chunks": 6,
+          "sha256": "6ee363532cd14461f7846c88be4f094030214fadb06a2e83ec9771ac1881b836"
+        },
+        {
+          "id": "v2-service-code.py",
+          "chunks": 26,
+          "sha256": "0221ce74ebc7656ad4c37c4ae27169a04ffbc91c6641d8a9456d641ac3b28a7b"
+        }
+      ],
+      "sha256": "21cdbd5954fec578b551c30633ea8ec31147489a2f0b6479096e60757ebabf1c"
     },
     "embedding_model_cache": {
-      "cache_dir": "/tmp/indexed-pr265-hf/hub",
+      "cache_dir": "/home/agent/.cache/huggingface/hub",
       "present": true,
       "weights": [
         "model.safetensors"
       ],
       "selected_snapshot": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
-      "snapshot_path": "/tmp/indexed-pr265-hf/hub/models--sentence-transformers--all-MiniLM-L6-v2/snapshots/1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+      "snapshot_path": "/home/agent/.cache/huggingface/hub/models--sentence-transformers--all-MiniLM-L6-v2/snapshots/1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
     }
   },
   "metrics": {
@@ -183,7 +279,7 @@
     "errors": 0,
     "hit_rate": 1.0,
     "hit_rate_at_5": 1.0,
-    "mrr": 0.808772,
+    "mrr": 0.811403,
     "unanswerable_distractor_leaks": 4,
     "failed_by_id": []
   },
@@ -202,17 +298,17 @@
         "readme.md",
         "lessons.md",
         "product.md",
-        "v2-config-code.py",
         "plan.md",
-        "v2-service-code.py",
         "tech-core.md",
+        "v2-config-code.py",
+        "v2-service-code.py",
         "tech.md",
         "tech-config.md",
         "tech-app.md"
       ],
       "k": 5,
-      "first_relevant_rank": 5,
-      "reciprocal_rank": 0.2,
+      "first_relevant_rank": 4,
+      "reciprocal_rank": 0.25,
       "hit_at_k": 1.0,
       "distractor_leak": null,
       "error": null,
@@ -220,87 +316,87 @@
       "provenance": "GitHub issue #205 title, verbatim",
       "rationale": "plan.md states hybrid retrieval is deferred to future features behind the shipped engine, which is exactly what a reader asking about hybrid search needs to know. lessons.md only mentions LlamaIndex's HybridChunker, a different concept, so it is a deliberate near-miss.",
       "answered_by": "plan.md:394-396",
-      "elapsed_ms": 933.722,
+      "elapsed_ms": 614.748,
       "ranking": [
         {
           "rank": 1,
           "doc": "readme.md",
           "doc_id": "README.md",
           "chunk": 21,
-          "score": 0.475218,
-          "score_kind": "cosine"
+          "score": 0.495057,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
           "chunk": 42,
-          "score": 0.46177,
-          "score_kind": "cosine"
+          "score": 0.480851,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
           "doc": "product.md",
           "doc_id": "product.md",
           "chunk": 8,
-          "score": 0.438255,
-          "score_kind": "cosine"
+          "score": 0.457938,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
-          "doc": "v2-config-code.py",
-          "doc_id": "v2-config-code.py",
-          "chunk": 4,
-          "score": 0.406923,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 5,
           "doc": "plan.md",
           "doc_id": "plan.md",
           "chunk": 19,
-          "score": 0.399646,
-          "score_kind": "cosine"
+          "score": 0.409177,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 5,
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 20,
+          "score": 0.395121,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 7,
-          "score": 0.380055,
-          "score_kind": "cosine"
+          "doc": "v2-config-code.py",
+          "doc_id": "v2-config-code.py",
+          "chunk": 4,
+          "score": 0.39005,
+          "score_kind": "hybrid"
         },
         {
           "rank": 7,
-          "doc": "tech-core.md",
-          "doc_id": "tech-core.md",
-          "chunk": 22,
-          "score": 0.374762,
-          "score_kind": "cosine"
+          "doc": "v2-service-code.py",
+          "doc_id": "v2-service-code.py",
+          "chunk": 8,
+          "score": 0.371433,
+          "score_kind": "hybrid"
         },
         {
           "rank": 8,
           "doc": "tech.md",
           "doc_id": "tech.md",
           "chunk": 12,
-          "score": 0.333188,
-          "score_kind": "cosine"
+          "score": 0.350706,
+          "score_kind": "hybrid"
         },
         {
           "rank": 9,
           "doc": "tech-config.md",
           "doc_id": "tech-config.md",
-          "chunk": 10,
-          "score": 0.283197,
-          "score_kind": "cosine"
+          "chunk": 11,
+          "score": 0.319558,
+          "score_kind": "hybrid"
         },
         {
           "rank": 10,
           "doc": "tech-app.md",
           "doc_id": "tech-app.md",
-          "chunk": 20,
-          "score": 0.265807,
-          "score_kind": "cosine"
+          "chunk": 16,
+          "score": 0.3087,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -323,9 +419,7 @@
         "github-issue-126.md",
         "readme.md",
         "product.md",
-        "github-pr-244.md",
-        "tech.md",
-        "plan.md"
+        "github-pr-244.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -337,87 +431,71 @@
       "provenance": "GitHub issue #112 title, verbatim",
       "rationale": "The technical and app references explicitly forbid stale responses after reindexing and document the no-response-cache/invalidation contract for long-lived MCP processes.",
       "answered_by": "tech.md:436, tech-app.md:141-148",
-      "elapsed_ms": 816.953,
+      "elapsed_ms": 545.33,
       "ranking": [
         {
           "rank": 1,
           "doc": "tech-app.md",
           "doc_id": "tech-app.md",
-          "chunk": 14,
-          "score": 0.68302,
-          "score_kind": "cosine"
+          "chunk": 15,
+          "score": 0.637472,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
           "chunk": 14,
-          "score": 0.59774,
-          "score_kind": "cosine"
+          "score": 0.551156,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
           "doc": "recovery-code.py",
           "doc_id": "recovery-code.py",
           "chunk": 36,
-          "score": 0.477049,
-          "score_kind": "cosine"
+          "score": 0.485504,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
           "chunk": 44,
-          "score": 0.474246,
-          "score_kind": "cosine"
+          "score": 0.483928,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
           "doc": "github-issue-126.md",
           "doc_id": "github-issue-126.md",
           "chunk": 2,
-          "score": 0.441359,
-          "score_kind": "cosine"
+          "score": 0.450744,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
           "doc": "readme.md",
           "doc_id": "README.md",
           "chunk": 12,
-          "score": 0.359721,
-          "score_kind": "cosine"
+          "score": 0.375566,
+          "score_kind": "hybrid"
         },
         {
           "rank": 7,
           "doc": "product.md",
           "doc_id": "product.md",
           "chunk": 23,
-          "score": 0.348226,
-          "score_kind": "cosine"
+          "score": 0.365052,
+          "score_kind": "hybrid"
         },
         {
           "rank": 8,
           "doc": "github-pr-244.md",
           "doc_id": "github-pr-244.md",
           "chunk": 3,
-          "score": 0.347352,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 57,
-          "score": 0.283166,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 10,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 5,
-          "score": 0.273644,
-          "score_kind": "cosine"
+          "score": 0.36207,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -432,8 +510,8 @@
       ],
       "ranked_docs": [
         "tech-app.md",
-        "v2-service-code.py",
         "lessons.md",
+        "v2-service-code.py",
         "v2-config-code.py",
         "tech-config.md",
         "tech.md",
@@ -443,8 +521,8 @@
         "readme.md"
       ],
       "k": 5,
-      "first_relevant_rank": 2,
-      "reciprocal_rank": 0.5,
+      "first_relevant_rank": 3,
+      "reciprocal_rank": 0.333333,
       "hit_at_k": 1.0,
       "distractor_leak": null,
       "error": null,
@@ -452,87 +530,87 @@
       "provenance": "GitHub issue #125 title, verbatim",
       "rationale": "The pinned service source shows the current boundary directly: search runs inside _wrap and preserves project errors while wrapping other exceptions as CoreV2Error; unreadable status manifests are logged and omitted. Model-acquisition errors in lessons are a different boundary and do not justify this label.",
       "answered_by": "v2-service-code.py:36-48, 96-108, 239-253",
-      "elapsed_ms": 3937.999,
+      "elapsed_ms": 520.192,
       "ranking": [
         {
           "rank": 1,
           "doc": "tech-app.md",
           "doc_id": "tech-app.md",
-          "chunk": 14,
-          "score": 0.547778,
-          "score_kind": "cosine"
+          "chunk": 15,
+          "score": 0.560323,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 4,
-          "score": 0.532674,
-          "score_kind": "cosine"
+          "doc": "lessons.md",
+          "doc_id": "lessons.md",
+          "chunk": 92,
+          "score": 0.517972,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 93,
-          "score": 0.508133,
-          "score_kind": "cosine"
+          "doc": "v2-service-code.py",
+          "doc_id": "v2-service-code.py",
+          "chunk": 4,
+          "score": 0.493618,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
           "doc": "v2-config-code.py",
           "doc_id": "v2-config-code.py",
           "chunk": 5,
-          "score": 0.480235,
-          "score_kind": "cosine"
+          "score": 0.463061,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
           "doc": "tech-config.md",
           "doc_id": "tech-config.md",
-          "chunk": 10,
-          "score": 0.456182,
-          "score_kind": "cosine"
+          "chunk": 11,
+          "score": 0.460349,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
           "doc": "tech.md",
           "doc_id": "tech.md",
           "chunk": 40,
-          "score": 0.438817,
-          "score_kind": "cosine"
+          "score": 0.447061,
+          "score_kind": "hybrid"
         },
         {
           "rank": 7,
           "doc": "plan.md",
           "doc_id": "plan.md",
           "chunk": 43,
-          "score": 0.431722,
-          "score_kind": "cosine"
+          "score": 0.439748,
+          "score_kind": "hybrid"
         },
         {
           "rank": 8,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
           "chunk": 9,
-          "score": 0.427171,
-          "score_kind": "cosine"
+          "score": 0.421657,
+          "score_kind": "hybrid"
         },
         {
           "rank": 9,
           "doc": "product.md",
           "doc_id": "product.md",
-          "chunk": 23,
-          "score": 0.403266,
-          "score_kind": "cosine"
+          "chunk": 10,
+          "score": 0.412111,
+          "score_kind": "hybrid"
         },
         {
           "rank": 10,
           "doc": "readme.md",
           "doc_id": "README.md",
           "chunk": 12,
-          "score": 0.394636,
-          "score_kind": "cosine"
+          "score": 0.401648,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -550,12 +628,7 @@
         "plan.md",
         "tech-app.md",
         "tech.md",
-        "tech-core.md",
-        "agents-doc.md",
-        "product.md",
-        "tech-config.md",
-        "v2-service-code.py",
-        "readme.md"
+        "tech-core.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -567,87 +640,47 @@
       "provenance": "GitHub issue #186 title, verbatim",
       "rationale": "The issue-specific lessons and facade contract describe the actual fixes: scoped validation failures, continued batch processing and per-collection search error envelopes, rather than only generic engine selection. The service source supplies partial direct code evidence for preserved typed-error boundaries and continuing status batches by omitting unreadable manifests.",
       "answered_by": "lessons.md:1000-1018, 1051-1068, tech.md:491-505, v2-service-code.py:36-48, 164-178",
-      "elapsed_ms": 1608.349,
+      "elapsed_ms": 525.585,
       "ranking": [
         {
           "rank": 1,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
           "chunk": 18,
-          "score": 0.530814,
-          "score_kind": "cosine"
+          "score": 0.548076,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
           "doc": "plan.md",
           "doc_id": "plan.md",
           "chunk": 47,
-          "score": 0.518616,
-          "score_kind": "cosine"
+          "score": 0.528147,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
           "doc": "tech-app.md",
           "doc_id": "tech-app.md",
-          "chunk": 14,
-          "score": 0.498826,
-          "score_kind": "cosine"
+          "chunk": 15,
+          "score": 0.524,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
           "doc": "tech.md",
           "doc_id": "tech.md",
           "chunk": 23,
-          "score": 0.460337,
-          "score_kind": "cosine"
+          "score": 0.46858,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
-          "chunk": 9,
-          "score": 0.403375,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 6,
-          "doc": "agents-doc.md",
-          "doc_id": "agents-doc.md",
-          "chunk": 2,
-          "score": 0.400162,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 7,
-          "doc": "product.md",
-          "doc_id": "product.md",
-          "chunk": 18,
-          "score": 0.373758,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 8,
-          "doc": "tech-config.md",
-          "doc_id": "tech-config.md",
-          "chunk": 11,
-          "score": 0.366981,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 2,
-          "score": 0.35689,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 10,
-          "doc": "readme.md",
-          "doc_id": "README.md",
-          "chunk": 8,
-          "score": 0.337393,
-          "score_kind": "cosine"
+          "chunk": 12,
+          "score": 0.458542,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -663,16 +696,15 @@
         "product.md"
       ],
       "ranked_docs": [
-        "tech-connectors.md",
         "lessons.md",
+        "tech-connectors.md",
         "readme.md",
-        "tech-core.md",
-        "tech-config.md",
         "product.md",
+        "tech-config.md",
+        "tech-core.md",
         "tech.md",
-        "github-pr-244.md",
         "recovery-code.py",
-        "github-issue-126.md"
+        "github-pr-244.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -684,87 +716,79 @@
       "provenance": "GitHub issue #123 title, verbatim",
       "rationale": "The connector contract and threat-specific lesson require same-origin credentialed attachment fetches with effective-port comparison, including rejection of a non-default port.",
       "answered_by": "tech-connectors.md:75-81, lessons.md:332-342",
-      "elapsed_ms": 1574.113,
+      "elapsed_ms": 542.65,
       "ranking": [
         {
           "rank": 1,
-          "doc": "tech-connectors.md",
-          "doc_id": "tech-connectors.md",
-          "chunk": 9,
-          "score": 0.72345,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 2,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
           "chunk": 33,
-          "score": 0.687401,
-          "score_kind": "cosine"
+          "score": 0.707083,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 2,
+          "doc": "tech-connectors.md",
+          "doc_id": "tech-connectors.md",
+          "chunk": 10,
+          "score": 0.693004,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
           "doc": "readme.md",
           "doc_id": "README.md",
           "chunk": 13,
-          "score": 0.259988,
-          "score_kind": "cosine"
+          "score": 0.268014,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
-          "doc": "tech-core.md",
-          "doc_id": "tech-core.md",
-          "chunk": 9,
-          "score": 0.257236,
-          "score_kind": "cosine"
+          "doc": "product.md",
+          "doc_id": "product.md",
+          "chunk": 17,
+          "score": 0.262691,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
           "doc": "tech-config.md",
           "doc_id": "tech-config.md",
           "chunk": 5,
-          "score": 0.250427,
-          "score_kind": "cosine"
+          "score": 0.240729,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
-          "doc": "product.md",
-          "doc_id": "product.md",
-          "chunk": 17,
-          "score": 0.246727,
-          "score_kind": "cosine"
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 9,
+          "score": 0.233806,
+          "score_kind": "hybrid"
         },
         {
           "rank": 7,
           "doc": "tech.md",
           "doc_id": "tech.md",
           "chunk": 56,
-          "score": 0.202451,
-          "score_kind": "cosine"
+          "score": 0.209544,
+          "score_kind": "hybrid"
         },
         {
           "rank": 8,
-          "doc": "github-pr-244.md",
-          "doc_id": "github-pr-244.md",
-          "chunk": 1,
-          "score": 0.191325,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
           "doc": "recovery-code.py",
           "doc_id": "recovery-code.py",
           "chunk": 38,
-          "score": 0.181408,
-          "score_kind": "cosine"
+          "score": 0.208184,
+          "score_kind": "hybrid"
         },
         {
-          "rank": 10,
-          "doc": "github-issue-126.md",
-          "doc_id": "github-issue-126.md",
+          "rank": 9,
+          "doc": "github-pr-244.md",
+          "doc_id": "github-pr-244.md",
           "chunk": 1,
-          "score": 0.16006,
-          "score_kind": "cosine"
+          "score": 0.198179,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -781,16 +805,13 @@
         "agents-doc.md"
       ],
       "ranked_docs": [
-        "tech.md",
         "tech-connectors.md",
+        "tech.md",
         "tech-parsing.md",
         "lessons.md",
         "plan.md",
-        "tech-config.md",
         "tech-core.md",
-        "product.md",
-        "readme.md",
-        "agents-doc.md"
+        "tech-config.md"
       ],
       "k": 5,
       "first_relevant_rank": 3,
@@ -802,87 +823,63 @@
       "provenance": "GitHub issue #61 title, verbatim",
       "rationale": "The parser reference and README describe Docling routing and supported formats. The implementation lesson supplies the concrete parser/chunker choice, so it is partial implementation evidence rather than a distractor.",
       "answered_by": "tech-parsing.md:22-23, README.md:48, lessons.md:394-404",
-      "elapsed_ms": 877.537,
+      "elapsed_ms": 528.871,
       "ranking": [
         {
           "rank": 1,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 4,
-          "score": 0.579812,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 2,
           "doc": "tech-connectors.md",
           "doc_id": "tech-connectors.md",
           "chunk": 4,
-          "score": 0.57212,
-          "score_kind": "cosine"
+          "score": 0.60625,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 2,
+          "doc": "tech.md",
+          "doc_id": "tech.md",
+          "chunk": 4,
+          "score": 0.599489,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
           "doc": "tech-parsing.md",
           "doc_id": "tech-parsing.md",
           "chunk": 1,
-          "score": 0.56757,
-          "score_kind": "cosine"
+          "score": 0.586721,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
-          "chunk": 110,
-          "score": 0.492255,
-          "score_kind": "cosine"
+          "chunk": 109,
+          "score": 0.500969,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
           "doc": "plan.md",
           "doc_id": "plan.md",
           "chunk": 10,
-          "score": 0.483665,
-          "score_kind": "cosine"
+          "score": 0.492256,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
-          "doc": "tech-config.md",
-          "doc_id": "tech-config.md",
-          "chunk": 11,
-          "score": 0.440709,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 7,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
           "chunk": 1,
-          "score": 0.439727,
-          "score_kind": "cosine"
+          "score": 0.456117,
+          "score_kind": "hybrid"
         },
         {
-          "rank": 8,
-          "doc": "product.md",
-          "doc_id": "product.md",
-          "chunk": 3,
-          "score": 0.380971,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
-          "doc": "readme.md",
-          "doc_id": "README.md",
-          "chunk": 21,
-          "score": 0.37714,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 10,
-          "doc": "agents-doc.md",
-          "doc_id": "agents-doc.md",
-          "chunk": 3,
-          "score": 0.372898,
-          "score_kind": "cosine"
+          "rank": 7,
+          "doc": "tech-config.md",
+          "doc_id": "tech-config.md",
+          "chunk": 12,
+          "score": 0.432925,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -897,16 +894,14 @@
         "tech-config.md"
       ],
       "ranked_docs": [
-        "tech-core.md",
         "lessons.md",
+        "tech-core.md",
         "tech-app.md",
         "plan.md",
+        "v2-service-code.py",
         "agents-doc.md",
         "product.md",
-        "v2-service-code.py",
-        "tech.md",
-        "readme.md",
-        "tech-config.md"
+        "tech.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -918,87 +913,71 @@
       "provenance": "GitHub issue #63 title, verbatim",
       "rationale": "The lessons and core reference both explain usable weights-bearing HuggingFace snapshots, shared cache identity and offline cached loads; both directly answer smart model caching.",
       "answered_by": "lessons.md:366, 400, 802, 1075-1078, tech-core.md:67-83",
-      "elapsed_ms": 879.62,
+      "elapsed_ms": 534.635,
       "ranking": [
         {
           "rank": 1,
-          "doc": "tech-core.md",
-          "doc_id": "tech-core.md",
-          "chunk": 7,
-          "score": 0.536667,
-          "score_kind": "cosine"
+          "doc": "lessons.md",
+          "doc_id": "lessons.md",
+          "chunk": 122,
+          "score": 0.536072,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 123,
-          "score": 0.516687,
-          "score_kind": "cosine"
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 7,
+          "score": 0.535708,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
           "doc": "tech-app.md",
           "doc_id": "tech-app.md",
-          "chunk": 14,
-          "score": 0.43143,
-          "score_kind": "cosine"
+          "chunk": 15,
+          "score": 0.447788,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
           "doc": "plan.md",
           "doc_id": "plan.md",
           "chunk": 4,
-          "score": 0.427287,
-          "score_kind": "cosine"
+          "score": 0.436391,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
-          "doc": "agents-doc.md",
-          "doc_id": "agents-doc.md",
-          "chunk": 2,
-          "score": 0.397826,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 6,
-          "doc": "product.md",
-          "doc_id": "product.md",
-          "chunk": 6,
-          "score": 0.393019,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 7,
           "doc": "v2-service-code.py",
           "doc_id": "v2-service-code.py",
           "chunk": 6,
-          "score": 0.392468,
-          "score_kind": "cosine"
+          "score": 0.406545,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 6,
+          "doc": "agents-doc.md",
+          "doc_id": "agents-doc.md",
+          "chunk": 2,
+          "score": 0.406069,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 7,
+          "doc": "product.md",
+          "doc_id": "product.md",
+          "chunk": 6,
+          "score": 0.400839,
+          "score_kind": "hybrid"
         },
         {
           "rank": 8,
           "doc": "tech.md",
           "doc_id": "tech.md",
           "chunk": 3,
-          "score": 0.378736,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
-          "doc": "readme.md",
-          "doc_id": "README.md",
-          "chunk": 7,
-          "score": 0.371587,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 10,
-          "doc": "tech-config.md",
-          "doc_id": "tech-config.md",
-          "chunk": 11,
-          "score": 0.350674,
-          "score_kind": "cosine"
+          "score": 0.385912,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -1014,19 +993,15 @@
       ],
       "ranked_docs": [
         "plan.md",
-        "recovery-code.py",
         "lessons.md",
-        "tech-core.md",
+        "recovery-code.py",
         "tech-app.md",
         "github-issue-126.md",
-        "github-pr-244.md",
-        "v2-service-code.py",
-        "tech.md",
-        "v2-config-code.py"
+        "github-pr-244.md"
       ],
       "k": 5,
-      "first_relevant_rank": 3,
-      "reciprocal_rank": 0.333333,
+      "first_relevant_rank": 2,
+      "reciprocal_rank": 0.5,
       "hit_at_k": 1.0,
       "distractor_leak": null,
       "error": null,
@@ -1034,87 +1009,55 @@
       "provenance": "GitHub issue #211 title, verbatim",
       "rationale": "The acquisition lesson records Hub retry chatter, and the core reference explicitly describes suppression of retry warnings and actionable errors instead of duplicate dependency messages.",
       "answered_by": "lessons.md:14, tech-core.md:100-104",
-      "elapsed_ms": 862.423,
+      "elapsed_ms": 523.574,
       "ranking": [
         {
           "rank": 1,
           "doc": "plan.md",
           "doc_id": "plan.md",
           "chunk": 34,
-          "score": 0.280462,
-          "score_kind": "cosine"
+          "score": 0.290461,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
-          "doc": "recovery-code.py",
-          "doc_id": "recovery-code.py",
-          "chunk": 46,
-          "score": 0.276257,
-          "score_kind": "cosine"
+          "doc": "lessons.md",
+          "doc_id": "lessons.md",
+          "chunk": 102,
+          "score": 0.286238,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 9,
-          "score": 0.274863,
-          "score_kind": "cosine"
+          "doc": "recovery-code.py",
+          "doc_id": "recovery-code.py",
+          "chunk": 46,
+          "score": 0.269577,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
-          "doc": "tech-core.md",
-          "doc_id": "tech-core.md",
-          "chunk": 10,
-          "score": 0.236435,
-          "score_kind": "cosine"
+          "doc": "tech-app.md",
+          "doc_id": "tech-app.md",
+          "chunk": 11,
+          "score": 0.21972,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
-          "doc": "tech-app.md",
-          "doc_id": "tech-app.md",
-          "chunk": 10,
-          "score": 0.229478,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 6,
           "doc": "github-issue-126.md",
           "doc_id": "github-issue-126.md",
           "chunk": 1,
-          "score": 0.211496,
-          "score_kind": "cosine"
+          "score": 0.219316,
+          "score_kind": "hybrid"
         },
         {
-          "rank": 7,
+          "rank": 6,
           "doc": "github-pr-244.md",
           "doc_id": "github-pr-244.md",
           "chunk": 1,
-          "score": 0.210625,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 8,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 4,
-          "score": 0.197905,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 39,
-          "score": 0.184443,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 10,
-          "doc": "v2-config-code.py",
-          "doc_id": "v2-config-code.py",
-          "chunk": 1,
-          "score": 0.159712,
-          "score_kind": "cosine"
+          "score": 0.218347,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -1131,15 +1074,15 @@
       ],
       "ranked_docs": [
         "tech-core.md",
-        "lessons.md",
         "v2-service-code.py",
+        "lessons.md",
         "readme.md",
         "v2-config-code.py",
         "product.md",
         "tech-connectors.md",
-        "tech-config.md",
         "tech.md",
-        "tech-parsing.md"
+        "tech-config.md",
+        "plan.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -1151,87 +1094,87 @@
       "provenance": "GitHub issue #66 title, verbatim",
       "rationale": "The roadmap states the remote-provider limitation. The core reference and native config expose alternative local model identities, supplying partial answers to the local pluggability part of this broad issue title. Any document that supplies a substantive part of the current answer is relevant.",
       "answered_by": "plan.md:391-399, tech-core.md:45-46, v2-config-code.py:16-22",
-      "elapsed_ms": 931.171,
+      "elapsed_ms": 888.525,
       "ranking": [
         {
           "rank": 1,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
           "chunk": 5,
-          "score": 0.410642,
-          "score_kind": "cosine"
+          "score": 0.434456,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 94,
-          "score": 0.398489,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 3,
           "doc": "v2-service-code.py",
           "doc_id": "v2-service-code.py",
           "chunk": 20,
-          "score": 0.357915,
-          "score_kind": "cosine"
+          "score": 0.428971,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 3,
+          "doc": "lessons.md",
+          "doc_id": "lessons.md",
+          "chunk": 93,
+          "score": 0.408171,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
           "doc": "readme.md",
           "doc_id": "README.md",
           "chunk": 7,
-          "score": 0.332867,
-          "score_kind": "cosine"
+          "score": 0.35095,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
           "doc": "v2-config-code.py",
           "doc_id": "v2-config-code.py",
           "chunk": 2,
-          "score": 0.325163,
-          "score_kind": "cosine"
+          "score": 0.331742,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
           "doc": "product.md",
           "doc_id": "product.md",
           "chunk": 20,
-          "score": 0.313179,
-          "score_kind": "cosine"
+          "score": 0.321771,
+          "score_kind": "hybrid"
         },
         {
           "rank": 7,
           "doc": "tech-connectors.md",
           "doc_id": "tech-connectors.md",
           "chunk": 5,
-          "score": 0.291191,
-          "score_kind": "cosine"
+          "score": 0.277906,
+          "score_kind": "hybrid"
         },
         {
           "rank": 8,
-          "doc": "tech-config.md",
-          "doc_id": "tech-config.md",
-          "chunk": 11,
-          "score": 0.261585,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
           "doc": "tech.md",
           "doc_id": "tech.md",
           "chunk": 11,
-          "score": 0.256002,
-          "score_kind": "cosine"
+          "score": 0.27162,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 9,
+          "doc": "tech-config.md",
+          "doc_id": "tech-config.md",
+          "chunk": 12,
+          "score": 0.256742,
+          "score_kind": "hybrid"
         },
         {
           "rank": 10,
-          "doc": "tech-parsing.md",
-          "doc_id": "tech-parsing.md",
-          "chunk": 3,
-          "score": 0.25054,
-          "score_kind": "cosine"
+          "doc": "plan.md",
+          "doc_id": "plan.md",
+          "chunk": 50,
+          "score": 0.255309,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -1247,20 +1190,19 @@
         "tech-config.md"
       ],
       "ranked_docs": [
-        "plan.md",
-        "lessons.md",
         "tech-app.md",
+        "plan.md",
         "tech-core.md",
+        "lessons.md",
         "product.md",
+        "agents-doc.md",
         "github-pr-244.md",
         "github-issue-126.md",
-        "agents-doc.md",
-        "tech.md",
-        "v2-service-code.py"
+        "tech.md"
       ],
       "k": 5,
-      "first_relevant_rank": 2,
-      "reciprocal_rank": 0.5,
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
       "hit_at_k": 1.0,
       "distractor_leak": null,
       "error": null,
@@ -1268,87 +1210,79 @@
       "provenance": "GitHub issue #185 title, verbatim",
       "rationale": "The facade contract, exact data-loss lesson and app engine-selection rule explain that an existing manifest remains authoritative and a conflicting selector fails. Typed on-disk DTO documentation alone is not evidence for that behavior.",
       "answered_by": "tech.md:491-493, lessons.md:847-865, tech-app.md:58-60",
-      "elapsed_ms": 905.346,
+      "elapsed_ms": 546.499,
       "ranking": [
         {
           "rank": 1,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 23,
-          "score": 0.530119,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 2,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 4,
-          "score": 0.521909,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 3,
           "doc": "tech-app.md",
           "doc_id": "tech-app.md",
           "chunk": 5,
-          "score": 0.520203,
-          "score_kind": "cosine"
+          "score": 0.554831,
+          "score_kind": "hybrid"
         },
         {
-          "rank": 4,
+          "rank": 2,
+          "doc": "plan.md",
+          "doc_id": "plan.md",
+          "chunk": 23,
+          "score": 0.539957,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 3,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
           "chunk": 11,
-          "score": 0.484612,
-          "score_kind": "cosine"
+          "score": 0.535223,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 4,
+          "doc": "lessons.md",
+          "doc_id": "lessons.md",
+          "chunk": 4,
+          "score": 0.53144,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
           "doc": "product.md",
           "doc_id": "product.md",
           "chunk": 11,
-          "score": 0.472078,
-          "score_kind": "cosine"
+          "score": 0.487826,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
-          "doc": "github-pr-244.md",
-          "doc_id": "github-pr-244.md",
-          "chunk": 4,
-          "score": 0.456377,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 7,
-          "doc": "github-issue-126.md",
-          "doc_id": "github-issue-126.md",
-          "chunk": 2,
-          "score": 0.455437,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 8,
           "doc": "agents-doc.md",
           "doc_id": "agents-doc.md",
           "chunk": 4,
-          "score": 0.450801,
-          "score_kind": "cosine"
+          "score": 0.465424,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 7,
+          "doc": "github-pr-244.md",
+          "doc_id": "github-pr-244.md",
+          "chunk": 4,
+          "score": 0.464197,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 8,
+          "doc": "github-issue-126.md",
+          "doc_id": "github-issue-126.md",
+          "chunk": 2,
+          "score": 0.463159,
+          "score_kind": "hybrid"
         },
         {
           "rank": 9,
           "doc": "tech.md",
           "doc_id": "tech.md",
           "chunk": 48,
-          "score": 0.442437,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 10,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 17,
-          "score": 0.428501,
-          "score_kind": "cosine"
+          "score": 0.459083,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -1367,13 +1301,12 @@
         "tech-app.md",
         "agents-doc.md",
         "product.md",
-        "readme.md",
         "v2-service-code.py",
-        "tech.md",
+        "readme.md",
         "plan.md",
+        "tech.md",
         "tech-config.md",
-        "v2-config-code.py",
-        "lessons.md"
+        "tech-core.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -1385,87 +1318,79 @@
       "provenance": "GitHub issue #109 title, verbatim",
       "rationale": "The app reference describes current human and agent output surfaces. The lessons and roadmap provide partial implemented output fixes; they do not establish that every part of the broad output-improvement issue is complete.",
       "answered_by": "tech-app.md:94-98, 156-162, lessons.md:83-96, plan.md:111-113, 365-366",
-      "elapsed_ms": 948.68,
+      "elapsed_ms": 536.305,
       "ranking": [
         {
           "rank": 1,
           "doc": "tech-app.md",
           "doc_id": "tech-app.md",
-          "chunk": 13,
-          "score": 0.468148,
-          "score_kind": "cosine"
+          "chunk": 14,
+          "score": 0.513491,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
           "doc": "agents-doc.md",
           "doc_id": "agents-doc.md",
           "chunk": 1,
-          "score": 0.452029,
-          "score_kind": "cosine"
+          "score": 0.471706,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
           "doc": "product.md",
           "doc_id": "product.md",
           "chunk": 4,
-          "score": 0.429004,
-          "score_kind": "cosine"
+          "score": 0.438535,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
-          "doc": "readme.md",
-          "doc_id": "README.md",
-          "chunk": 8,
-          "score": 0.421509,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 5,
           "doc": "v2-service-code.py",
           "doc_id": "v2-service-code.py",
           "chunk": 5,
-          "score": 0.417213,
-          "score_kind": "cosine"
+          "score": 0.434268,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 5,
+          "doc": "readme.md",
+          "doc_id": "README.md",
+          "chunk": 5,
+          "score": 0.433321,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 7,
-          "score": 0.415834,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 7,
           "doc": "plan.md",
           "doc_id": "plan.md",
           "chunk": 9,
-          "score": 0.412935,
-          "score_kind": "cosine"
+          "score": 0.428742,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 7,
+          "doc": "tech.md",
+          "doc_id": "tech.md",
+          "chunk": 7,
+          "score": 0.424804,
+          "score_kind": "hybrid"
         },
         {
           "rank": 8,
           "doc": "tech-config.md",
           "doc_id": "tech-config.md",
-          "chunk": 10,
-          "score": 0.360199,
-          "score_kind": "cosine"
+          "chunk": 11,
+          "score": 0.406461,
+          "score_kind": "hybrid"
         },
         {
           "rank": 9,
-          "doc": "v2-config-code.py",
-          "doc_id": "v2-config-code.py",
-          "chunk": 3,
-          "score": 0.356727,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 10,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 71,
-          "score": 0.351417,
-          "score_kind": "cosine"
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 23,
+          "score": 0.381369,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -1483,11 +1408,10 @@
         "tech.md",
         "agents-doc.md",
         "plan.md",
-        "lessons.md",
-        "tech-parsing.md",
         "tech-core.md",
+        "lessons.md",
         "tech-connectors.md",
-        "v2-service-code.py"
+        "tech-parsing.md"
       ],
       "k": 5,
       "first_relevant_rank": null,
@@ -1499,87 +1423,79 @@
       "provenance": "GitHub issue #241 title, verbatim",
       "rationale": "Unanswerable by this corpus: no pinned document mentions the Language Server Protocol or an LSP command. The app-layer documents are the near-miss \u2014 they describe the CLI and MCP surfaces an LSP server would sit beside, not LSP itself.",
       "answered_by": "",
-      "elapsed_ms": 830.377,
+      "elapsed_ms": 514.04,
       "ranking": [
         {
           "rank": 1,
           "doc": "product.md",
           "doc_id": "product.md",
           "chunk": 1,
-          "score": 0.539881,
-          "score_kind": "cosine"
+          "score": 0.558354,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
           "doc": "readme.md",
           "doc_id": "README.md",
           "chunk": 17,
-          "score": 0.458771,
-          "score_kind": "cosine"
+          "score": 0.475464,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
           "doc": "tech.md",
           "doc_id": "tech.md",
           "chunk": 4,
-          "score": 0.425517,
-          "score_kind": "cosine"
+          "score": 0.434902,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
           "doc": "agents-doc.md",
           "doc_id": "agents-doc.md",
           "chunk": 1,
-          "score": 0.416087,
-          "score_kind": "cosine"
+          "score": 0.434434,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
           "doc": "plan.md",
           "doc_id": "plan.md",
           "chunk": 11,
-          "score": 0.403726,
-          "score_kind": "cosine"
+          "score": 0.412317,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 42,
-          "score": 0.390961,
-          "score_kind": "cosine"
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 23,
+          "score": 0.409351,
+          "score_kind": "hybrid"
         },
         {
           "rank": 7,
-          "doc": "tech-parsing.md",
-          "doc_id": "tech-parsing.md",
-          "chunk": 1,
-          "score": 0.382881,
-          "score_kind": "cosine"
+          "doc": "lessons.md",
+          "doc_id": "lessons.md",
+          "chunk": 42,
+          "score": 0.398987,
+          "score_kind": "hybrid"
         },
         {
           "rank": 8,
-          "doc": "tech-core.md",
-          "doc_id": "tech-core.md",
-          "chunk": 22,
-          "score": 0.380969,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
           "doc": "tech-connectors.md",
           "doc_id": "tech-connectors.md",
           "chunk": 1,
-          "score": 0.368128,
-          "score_kind": "cosine"
+          "score": 0.389548,
+          "score_kind": "hybrid"
         },
         {
-          "rank": 10,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
+          "rank": 9,
+          "doc": "tech-parsing.md",
+          "doc_id": "tech-parsing.md",
           "chunk": 1,
-          "score": 0.322909,
-          "score_kind": "cosine"
+          "score": 0.385324,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -1594,13 +1510,13 @@
       "ranked_docs": [
         "product.md",
         "lessons.md",
+        "v2-service-code.py",
         "tech-core.md",
         "tech.md",
-        "v2-service-code.py",
         "readme.md",
-        "tech-app.md",
         "v2-config-code.py",
         "plan.md",
+        "tech-app.md",
         "agents-doc.md"
       ],
       "k": 5,
@@ -1613,87 +1529,87 @@
       "provenance": "GitHub issue #204 title, verbatim",
       "rationale": "Unanswerable by this corpus: hit-rate, MRR and the eval harness live in eval/README.md, which is deliberately not part of the pinned corpus (a benchmark that indexes its own documentation measures nothing). plan.md and lessons.md discuss retrieval work, which is why they look close.",
       "answered_by": "",
-      "elapsed_ms": 1005.267,
+      "elapsed_ms": 525.752,
       "ranking": [
         {
           "rank": 1,
           "doc": "product.md",
           "doc_id": "product.md",
           "chunk": 8,
-          "score": 0.589366,
-          "score_kind": "cosine"
+          "score": 0.607838,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
           "chunk": 42,
-          "score": 0.487423,
-          "score_kind": "cosine"
+          "score": 0.497261,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
-          "doc": "tech-core.md",
-          "doc_id": "tech-core.md",
-          "chunk": 22,
-          "score": 0.481369,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 4,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 12,
-          "score": 0.418164,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 5,
           "doc": "v2-service-code.py",
           "doc_id": "v2-service-code.py",
           "chunk": 8,
-          "score": 0.413536,
-          "score_kind": "cosine"
+          "score": 0.440046,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 4,
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 23,
+          "score": 0.430684,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 5,
+          "doc": "tech.md",
+          "doc_id": "tech.md",
+          "chunk": 12,
+          "score": 0.427548,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
           "doc": "readme.md",
           "doc_id": "README.md",
           "chunk": 6,
-          "score": 0.403727,
-          "score_kind": "cosine"
+          "score": 0.419747,
+          "score_kind": "hybrid"
         },
         {
           "rank": 7,
-          "doc": "tech-app.md",
-          "doc_id": "tech-app.md",
-          "chunk": 15,
-          "score": 0.386737,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 8,
           "doc": "v2-config-code.py",
           "doc_id": "v2-config-code.py",
           "chunk": 4,
-          "score": 0.38264,
-          "score_kind": "cosine"
+          "score": 0.400516,
+          "score_kind": "hybrid"
         },
         {
-          "rank": 9,
+          "rank": 8,
           "doc": "plan.md",
           "doc_id": "plan.md",
           "chunk": 19,
-          "score": 0.378027,
-          "score_kind": "cosine"
+          "score": 0.386383,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 9,
+          "doc": "tech-app.md",
+          "doc_id": "tech-app.md",
+          "chunk": 16,
+          "score": 0.379244,
+          "score_kind": "hybrid"
         },
         {
           "rank": 10,
           "doc": "agents-doc.md",
           "doc_id": "agents-doc.md",
           "chunk": 1,
-          "score": 0.333696,
-          "score_kind": "cosine"
+          "score": 0.341046,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -1707,15 +1623,15 @@
       ],
       "ranked_docs": [
         "product.md",
-        "tech-core.md",
         "lessons.md",
         "tech.md",
-        "v2-service-code.py",
+        "tech-core.md",
         "readme.md",
         "tech-app.md",
-        "recovery-code.py",
+        "v2-service-code.py",
         "plan.md",
-        "github-pr-244.md"
+        "github-pr-244.md",
+        "recovery-code.py"
       ],
       "k": 5,
       "first_relevant_rank": null,
@@ -1727,87 +1643,87 @@
       "provenance": "GitHub issue #147 title, verbatim as returned by the GitHub API",
       "rationale": "Unanswerable by this corpus: no pinned document promises or rules out time-travel/ref-scoped search. plan.md and product.md list planned features generally, which makes them the near-miss.",
       "answered_by": "",
-      "elapsed_ms": 866.653,
+      "elapsed_ms": 518.946,
       "ranking": [
         {
           "rank": 1,
           "doc": "product.md",
           "doc_id": "product.md",
           "chunk": 9,
-          "score": 0.391599,
-          "score_kind": "cosine"
+          "score": 0.409038,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
-          "doc": "tech-core.md",
-          "doc_id": "tech-core.md",
-          "chunk": 22,
-          "score": 0.380866,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 3,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
           "chunk": 42,
-          "score": 0.376019,
-          "score_kind": "cosine"
+          "score": 0.395389,
+          "score_kind": "hybrid"
         },
         {
-          "rank": 4,
+          "rank": 3,
           "doc": "tech.md",
           "doc_id": "tech.md",
           "chunk": 12,
-          "score": 0.345676,
-          "score_kind": "cosine"
+          "score": 0.364312,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 4,
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 23,
+          "score": 0.349134,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 5,
-          "score": 0.33277,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 6,
           "doc": "readme.md",
           "doc_id": "README.md",
           "chunk": 21,
-          "score": 0.326904,
-          "score_kind": "cosine"
+          "score": 0.336146,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 6,
+          "doc": "tech-app.md",
+          "doc_id": "tech-app.md",
+          "chunk": 16,
+          "score": 0.301704,
+          "score_kind": "hybrid"
         },
         {
           "rank": 7,
-          "doc": "tech-app.md",
-          "doc_id": "tech-app.md",
-          "chunk": 15,
-          "score": 0.285949,
-          "score_kind": "cosine"
+          "doc": "v2-service-code.py",
+          "doc_id": "v2-service-code.py",
+          "chunk": 8,
+          "score": 0.294448,
+          "score_kind": "hybrid"
         },
         {
           "rank": 8,
-          "doc": "recovery-code.py",
-          "doc_id": "recovery-code.py",
-          "chunk": 41,
-          "score": 0.266262,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
           "doc": "plan.md",
           "doc_id": "plan.md",
           "chunk": 19,
-          "score": 0.251783,
-          "score_kind": "cosine"
+          "score": 0.259603,
+          "score_kind": "hybrid"
         },
         {
-          "rank": 10,
+          "rank": 9,
           "doc": "github-pr-244.md",
           "doc_id": "github-pr-244.md",
           "chunk": 4,
-          "score": 0.241667,
-          "score_kind": "cosine"
+          "score": 0.249016,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 10,
+          "doc": "recovery-code.py",
+          "doc_id": "recovery-code.py",
+          "chunk": 41,
+          "score": 0.238285,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -1824,13 +1740,7 @@
         "lessons.md",
         "plan.md",
         "tech.md",
-        "github-pr-244.md",
-        "tech-core.md",
-        "recovery-code.py",
-        "github-issue-126.md",
-        "tech-app.md",
-        "v2-service-code.py",
-        "product.md"
+        "github-pr-244.md"
       ],
       "k": 5,
       "first_relevant_rank": null,
@@ -1842,87 +1752,39 @@
       "provenance": "GitHub issue #216 title, verbatim",
       "rationale": "Unanswerable for the exact historical claim of 23 ratchets since Feature 14. The corpus does discuss size gates and LOC reduction in lessons and the roadmap, so those are genuine near misses; it does not substantiate that count/history.",
       "answered_by": "",
-      "elapsed_ms": 1077.204,
+      "elapsed_ms": 567.409,
       "ranking": [
         {
           "rank": 1,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
-          "chunk": 71,
-          "score": 0.418642,
-          "score_kind": "cosine"
+          "chunk": 70,
+          "score": 0.438324,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
           "doc": "plan.md",
           "doc_id": "plan.md",
           "chunk": 3,
-          "score": 0.373804,
-          "score_kind": "cosine"
+          "score": 0.391463,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
           "doc": "tech.md",
           "doc_id": "tech.md",
           "chunk": 18,
-          "score": 0.2612,
-          "score_kind": "cosine"
+          "score": 0.268922,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
           "doc": "github-pr-244.md",
           "doc_id": "github-pr-244.md",
           "chunk": 5,
-          "score": 0.258192,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 5,
-          "doc": "tech-core.md",
-          "doc_id": "tech-core.md",
-          "chunk": 15,
-          "score": 0.230283,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 6,
-          "doc": "recovery-code.py",
-          "doc_id": "recovery-code.py",
-          "chunk": 1,
-          "score": 0.229427,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 7,
-          "doc": "github-issue-126.md",
-          "doc_id": "github-issue-126.md",
-          "chunk": 4,
-          "score": 0.215324,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 8,
-          "doc": "tech-app.md",
-          "doc_id": "tech-app.md",
-          "chunk": 6,
-          "score": 0.210792,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 6,
-          "score": 0.202669,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 10,
-          "doc": "product.md",
-          "doc_id": "product.md",
-          "chunk": 12,
-          "score": 0.1931,
-          "score_kind": "cosine"
+          "score": 0.265631,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -1939,15 +1801,8 @@
       ],
       "ranked_docs": [
         "recovery-code.py",
-        "tech-core.md",
         "github-pr-244.md",
-        "lessons.md",
-        "github-issue-126.md",
-        "plan.md",
-        "tech.md",
-        "v2-service-code.py",
-        "v2-config-code.py",
-        "product.md"
+        "tech-core.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -1959,87 +1814,31 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "Exact public symbol in pinned recovery implementation and sanitized PR #244.",
       "answered_by": "recovery-code.py:148-161, github-pr-244.md:15-17, tech-core.md:121-125",
-      "elapsed_ms": 1109.523,
+      "elapsed_ms": 545.666,
       "ranking": [
         {
           "rank": 1,
           "doc": "recovery-code.py",
           "doc_id": "recovery-code.py",
           "chunk": 14,
-          "score": 0.676132,
-          "score_kind": "cosine"
+          "score": 0.695044,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
-          "doc": "tech-core.md",
-          "doc_id": "tech-core.md",
-          "chunk": 12,
-          "score": 0.509455,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 3,
           "doc": "github-pr-244.md",
           "doc_id": "github-pr-244.md",
           "chunk": 2,
-          "score": 0.505787,
-          "score_kind": "cosine"
+          "score": 0.523732,
+          "score_kind": "hybrid"
         },
         {
-          "rank": 4,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 2,
-          "score": 0.403922,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 5,
-          "doc": "github-issue-126.md",
-          "doc_id": "github-issue-126.md",
-          "chunk": 4,
-          "score": 0.342166,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 6,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 22,
-          "score": 0.329182,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 7,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 56,
-          "score": 0.320595,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 8,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 4,
-          "score": 0.279561,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
-          "doc": "v2-config-code.py",
-          "doc_id": "v2-config-code.py",
-          "chunk": 1,
-          "score": 0.268362,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 10,
-          "doc": "product.md",
-          "doc_id": "product.md",
+          "rank": 3,
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
           "chunk": 12,
-          "score": 0.240513,
-          "score_kind": "cosine"
+          "score": 0.485481,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -2054,15 +1853,15 @@
       ],
       "ranked_docs": [
         "v2-config-code.py",
-        "plan.md",
         "v2-service-code.py",
+        "plan.md",
         "product.md",
-        "readme.md",
+        "tech-core.md",
         "lessons.md",
-        "recovery-code.py",
+        "readme.md",
         "agents-doc.md",
-        "tech.md",
-        "tech-config.md"
+        "recovery-code.py",
+        "tech.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -2074,87 +1873,87 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "The native config model defines the rerank namespace, the top_n field and its default of ten; the product overview only describes reranking generally.",
       "answered_by": "v2-config-code.py:4, 57-58",
-      "elapsed_ms": 839.31,
+      "elapsed_ms": 518.902,
       "ranking": [
         {
           "rank": 1,
           "doc": "v2-config-code.py",
           "doc_id": "v2-config-code.py",
           "chunk": 4,
-          "score": 0.564148,
-          "score_kind": "cosine"
+          "score": 0.560995,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 42,
-          "score": 0.458928,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 3,
           "doc": "v2-service-code.py",
           "doc_id": "v2-service-code.py",
           "chunk": 8,
-          "score": 0.456335,
-          "score_kind": "cosine"
+          "score": 0.482063,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 3,
+          "doc": "plan.md",
+          "doc_id": "plan.md",
+          "chunk": 42,
+          "score": 0.477325,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
           "doc": "product.md",
           "doc_id": "product.md",
           "chunk": 8,
-          "score": 0.388653,
-          "score_kind": "cosine"
+          "score": 0.406729,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
-          "doc": "readme.md",
-          "doc_id": "README.md",
-          "chunk": 21,
-          "score": 0.379407,
-          "score_kind": "cosine"
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 20,
+          "score": 0.39722,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
-          "chunk": 92,
-          "score": 0.377005,
-          "score_kind": "cosine"
+          "chunk": 91,
+          "score": 0.392654,
+          "score_kind": "hybrid"
         },
         {
           "rank": 7,
-          "doc": "recovery-code.py",
-          "doc_id": "recovery-code.py",
-          "chunk": 29,
-          "score": 0.371047,
-          "score_kind": "cosine"
+          "doc": "readme.md",
+          "doc_id": "README.md",
+          "chunk": 21,
+          "score": 0.387999,
+          "score_kind": "hybrid"
         },
         {
           "rank": 8,
           "doc": "agents-doc.md",
           "doc_id": "agents-doc.md",
           "chunk": 2,
-          "score": 0.361681,
-          "score_kind": "cosine"
+          "score": 0.37763,
+          "score_kind": "hybrid"
         },
         {
           "rank": 9,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 7,
-          "score": 0.352772,
-          "score_kind": "cosine"
+          "doc": "recovery-code.py",
+          "doc_id": "recovery-code.py",
+          "chunk": 29,
+          "score": 0.361498,
+          "score_kind": "hybrid"
         },
         {
           "rank": 10,
-          "doc": "tech-config.md",
-          "doc_id": "tech-config.md",
-          "chunk": 11,
-          "score": 0.350666,
-          "score_kind": "cosine"
+          "doc": "tech.md",
+          "doc_id": "tech.md",
+          "chunk": 7,
+          "score": 0.360303,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -2171,14 +1970,11 @@
       "ranked_docs": [
         "recovery-code.py",
         "github-pr-244.md",
-        "github-issue-126.md",
         "v2-service-code.py",
-        "tech-core.md",
+        "github-issue-126.md",
         "lessons.md",
         "tech-app.md",
-        "tech.md",
-        "tech-config.md",
-        "tech-connectors.md"
+        "tech-core.md"
       ],
       "k": 5,
       "first_relevant_rank": 2,
@@ -2190,87 +1986,63 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "The sanitized PR states the explicit-open error identifier and its relation to preserved/quarantined data.",
       "answered_by": "github-pr-244.md:26-30, tech-core.md:148-153",
-      "elapsed_ms": 897.511,
+      "elapsed_ms": 517.426,
       "ranking": [
         {
           "rank": 1,
           "doc": "recovery-code.py",
           "doc_id": "recovery-code.py",
           "chunk": 23,
-          "score": 0.573137,
-          "score_kind": "cosine"
+          "score": 0.571903,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
           "doc": "github-pr-244.md",
           "doc_id": "github-pr-244.md",
           "chunk": 4,
-          "score": 0.528551,
-          "score_kind": "cosine"
+          "score": 0.54839,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
-          "doc": "github-issue-126.md",
-          "doc_id": "github-issue-126.md",
-          "chunk": 2,
-          "score": 0.458413,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 4,
           "doc": "v2-service-code.py",
           "doc_id": "v2-service-code.py",
           "chunk": 19,
-          "score": 0.448827,
-          "score_kind": "cosine"
+          "score": 0.481889,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 4,
+          "doc": "github-issue-126.md",
+          "doc_id": "github-issue-126.md",
+          "chunk": 2,
+          "score": 0.467254,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
-          "doc": "tech-core.md",
-          "doc_id": "tech-core.md",
-          "chunk": 12,
-          "score": 0.436987,
-          "score_kind": "cosine"
+          "doc": "lessons.md",
+          "doc_id": "lessons.md",
+          "chunk": 121,
+          "score": 0.437749,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 122,
-          "score": 0.429506,
-          "score_kind": "cosine"
+          "doc": "tech-app.md",
+          "doc_id": "tech-app.md",
+          "chunk": 17,
+          "score": 0.428177,
+          "score_kind": "hybrid"
         },
         {
           "rank": 7,
-          "doc": "tech-app.md",
-          "doc_id": "tech-app.md",
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
           "chunk": 15,
-          "score": 0.392289,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 8,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 50,
-          "score": 0.366224,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
-          "doc": "tech-config.md",
-          "doc_id": "tech-config.md",
-          "chunk": 6,
-          "score": 0.2727,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 10,
-          "doc": "tech-connectors.md",
-          "doc_id": "tech-connectors.md",
-          "chunk": 2,
-          "score": 0.25373,
-          "score_kind": "cosine"
+          "score": 0.412104,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -2292,11 +2064,7 @@
         "tech-core.md",
         "github-issue-126.md",
         "lessons.md",
-        "plan.md",
-        "v2-service-code.py",
-        "tech-app.md",
-        "product.md",
-        "tech.md"
+        "tech-app.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -2308,87 +2076,55 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "Both sanitized records identify the related issue/PR and explain why a collection can disappear between swap renames.",
       "answered_by": "github-issue-126.md:1, 15-18, github-pr-244.md:1, 8-11, recovery-code.py:1-15, tech-core.md:110-125",
-      "elapsed_ms": 818.097,
+      "elapsed_ms": 518.718,
       "ranking": [
         {
           "rank": 1,
           "doc": "github-pr-244.md",
           "doc_id": "github-pr-244.md",
           "chunk": 4,
-          "score": 0.534734,
-          "score_kind": "cosine"
+          "score": 0.553575,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
           "doc": "recovery-code.py",
           "doc_id": "recovery-code.py",
           "chunk": 23,
-          "score": 0.469237,
-          "score_kind": "cosine"
+          "score": 0.455454,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
-          "chunk": 12,
-          "score": 0.422566,
-          "score_kind": "cosine"
+          "chunk": 15,
+          "score": 0.450535,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
           "doc": "github-issue-126.md",
           "doc_id": "github-issue-126.md",
           "chunk": 3,
-          "score": 0.421006,
-          "score_kind": "cosine"
+          "score": 0.439361,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
           "chunk": 4,
-          "score": 0.390176,
-          "score_kind": "cosine"
+          "score": 0.398202,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 47,
-          "score": 0.328578,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 7,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 11,
-          "score": 0.301726,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 8,
           "doc": "tech-app.md",
           "doc_id": "tech-app.md",
-          "chunk": 14,
-          "score": 0.275341,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
-          "doc": "product.md",
-          "doc_id": "product.md",
-          "chunk": 8,
-          "score": 0.257852,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 10,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 39,
-          "score": 0.255209,
-          "score_kind": "cosine"
+          "chunk": 17,
+          "score": 0.357452,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -2405,20 +2141,20 @@
         "tech-parsing.md"
       ],
       "ranked_docs": [
+        "tech-app.md",
         "github-pr-244.md",
         "plan.md",
-        "product.md",
-        "tech-app.md",
         "tech-config.md",
-        "tech.md",
-        "v2-service-code.py",
+        "product.md",
         "tech-core.md",
+        "tech.md",
         "readme.md",
-        "github-issue-126.md"
+        "github-issue-126.md",
+        "agents-doc.md"
       ],
       "k": 5,
-      "first_relevant_rank": 1,
-      "reciprocal_rank": 1.0,
+      "first_relevant_rank": 2,
+      "reciprocal_rank": 0.5,
       "hit_at_k": 1.0,
       "distractor_leak": null,
       "error": null,
@@ -2426,87 +2162,87 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "Both records explain invisible preserved generations and recovery before discovery; code shows the implementation seam.",
       "answered_by": "github-issue-126.md:15-18, github-pr-244.md:8-11, recovery-code.py:3-15, tech-core.md:121-125",
-      "elapsed_ms": 835.935,
+      "elapsed_ms": 543.006,
       "ranking": [
         {
           "rank": 1,
-          "doc": "github-pr-244.md",
-          "doc_id": "github-pr-244.md",
-          "chunk": 2,
-          "score": 0.438715,
-          "score_kind": "cosine"
+          "doc": "tech-app.md",
+          "doc_id": "tech-app.md",
+          "chunk": 15,
+          "score": 0.457181,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 42,
-          "score": 0.434389,
-          "score_kind": "cosine"
+          "doc": "github-pr-244.md",
+          "doc_id": "github-pr-244.md",
+          "chunk": 2,
+          "score": 0.455727,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
-          "doc": "product.md",
-          "doc_id": "product.md",
-          "chunk": 11,
-          "score": 0.426165,
-          "score_kind": "cosine"
+          "doc": "plan.md",
+          "doc_id": "plan.md",
+          "chunk": 42,
+          "score": 0.444071,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
-          "doc": "tech-app.md",
-          "doc_id": "tech-app.md",
-          "chunk": 14,
-          "score": 0.411937,
-          "score_kind": "cosine"
+          "doc": "tech-config.md",
+          "doc_id": "tech-config.md",
+          "chunk": 11,
+          "score": 0.44084,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
-          "doc": "tech-config.md",
-          "doc_id": "tech-config.md",
-          "chunk": 10,
-          "score": 0.411595,
-          "score_kind": "cosine"
+          "doc": "product.md",
+          "doc_id": "product.md",
+          "chunk": 11,
+          "score": 0.435407,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 19,
-          "score": 0.402348,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 7,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 20,
-          "score": 0.398515,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 8,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
           "chunk": 12,
-          "score": 0.392001,
-          "score_kind": "cosine"
+          "score": 0.433184,
+          "score_kind": "hybrid"
         },
         {
-          "rank": 9,
+          "rank": 7,
+          "doc": "tech.md",
+          "doc_id": "tech.md",
+          "chunk": 19,
+          "score": 0.411063,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 8,
           "doc": "readme.md",
           "doc_id": "README.md",
           "chunk": 15,
-          "score": 0.388318,
-          "score_kind": "cosine"
+          "score": 0.406674,
+          "score_kind": "hybrid"
         },
         {
-          "rank": 10,
+          "rank": 9,
           "doc": "github-issue-126.md",
           "doc_id": "github-issue-126.md",
           "chunk": 3,
-          "score": 0.379125,
-          "score_kind": "cosine"
+          "score": 0.387259,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 10,
+          "doc": "agents-doc.md",
+          "doc_id": "agents-doc.md",
+          "chunk": 4,
+          "score": 0.385483,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -2524,14 +2260,11 @@
       "ranked_docs": [
         "github-pr-244.md",
         "tech-core.md",
-        "github-issue-126.md",
         "recovery-code.py",
+        "github-issue-126.md",
         "lessons.md",
-        "tech-app.md",
         "tech.md",
-        "v2-service-code.py",
-        "plan.md",
-        "product.md"
+        "tech-app.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -2543,87 +2276,63 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "The PR gives the Windows termination rationale; the native implementation returns unknown without probing on non-POSIX.",
       "answered_by": "github-pr-244.md:21-22, recovery-code.py:495-498, tech-core.md:145-147",
-      "elapsed_ms": 824.641,
+      "elapsed_ms": 520.964,
       "ranking": [
         {
           "rank": 1,
           "doc": "github-pr-244.md",
           "doc_id": "github-pr-244.md",
           "chunk": 3,
-          "score": 0.630126,
-          "score_kind": "cosine"
+          "score": 0.649809,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
           "chunk": 14,
-          "score": 0.524259,
-          "score_kind": "cosine"
+          "score": 0.547011,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
-          "doc": "github-issue-126.md",
-          "doc_id": "github-issue-126.md",
-          "chunk": 2,
-          "score": 0.521879,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 4,
           "doc": "recovery-code.py",
           "doc_id": "recovery-code.py",
           "chunk": 34,
-          "score": 0.499006,
-          "score_kind": "cosine"
+          "score": 0.540232,
+          "score_kind": "hybrid"
+        },
+        {
+          "rank": 4,
+          "doc": "github-issue-126.md",
+          "doc_id": "github-issue-126.md",
+          "chunk": 2,
+          "score": 0.538525,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
-          "chunk": 122,
-          "score": 0.454684,
-          "score_kind": "cosine"
+          "chunk": 121,
+          "score": 0.463276,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
-          "doc": "tech-app.md",
-          "doc_id": "tech-app.md",
-          "chunk": 14,
-          "score": 0.367901,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 7,
           "doc": "tech.md",
           "doc_id": "tech.md",
           "chunk": 50,
-          "score": 0.365665,
-          "score_kind": "cosine"
+          "score": 0.380289,
+          "score_kind": "hybrid"
         },
         {
-          "rank": 8,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 11,
-          "score": 0.298561,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 26,
-          "score": 0.261111,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 10,
-          "doc": "product.md",
-          "doc_id": "product.md",
-          "chunk": 18,
-          "score": 0.224194,
-          "score_kind": "cosine"
+          "rank": 7,
+          "doc": "tech-app.md",
+          "doc_id": "tech-app.md",
+          "chunk": 15,
+          "score": 0.378362,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -2644,12 +2353,7 @@
         "github-issue-126.md",
         "tech-core.md",
         "recovery-code.py",
-        "lessons.md",
-        "plan.md",
-        "tech.md",
-        "tech-app.md",
-        "v2-service-code.py",
-        "tech-connectors.md"
+        "lessons.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -2661,87 +2365,47 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "The issue and PR explicitly distinguish process-crash recovery from an unimplemented fsync/power-loss guarantee.",
       "answered_by": "github-issue-126.md:27-29, github-pr-244.md:34-35, recovery-code.py:53-54, tech-core.md:155-157",
-      "elapsed_ms": 826.681,
+      "elapsed_ms": 521.505,
       "ranking": [
         {
           "rank": 1,
           "doc": "github-pr-244.md",
           "doc_id": "github-pr-244.md",
           "chunk": 5,
-          "score": 0.641861,
-          "score_kind": "cosine"
+          "score": 0.661392,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
           "doc": "github-issue-126.md",
           "doc_id": "github-issue-126.md",
           "chunk": 4,
-          "score": 0.617782,
-          "score_kind": "cosine"
+          "score": 0.63762,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
-          "chunk": 15,
-          "score": 0.479799,
-          "score_kind": "cosine"
+          "chunk": 14,
+          "score": 0.492761,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
           "doc": "recovery-code.py",
           "doc_id": "recovery-code.py",
-          "chunk": 9,
-          "score": 0.439007,
-          "score_kind": "cosine"
+          "chunk": 34,
+          "score": 0.431614,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
           "chunk": 4,
-          "score": 0.410954,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 6,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 51,
-          "score": 0.264024,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 7,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 56,
-          "score": 0.211197,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 8,
-          "doc": "tech-app.md",
-          "doc_id": "tech-app.md",
-          "chunk": 14,
-          "score": 0.204842,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 9,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 11,
-          "score": 0.158135,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 10,
-          "doc": "tech-connectors.md",
-          "doc_id": "tech-connectors.md",
-          "chunk": 10,
-          "score": 0.13219,
-          "score_kind": "cosine"
+          "score": 0.419426,
+          "score_kind": "hybrid"
         }
       ]
     },
@@ -2761,10 +2425,8 @@
         "tech-core.md",
         "plan.md",
         "tech.md",
-        "v2-service-code.py",
         "readme.md",
-        "github-pr-244.md",
-        "tech-app.md"
+        "github-pr-244.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -2776,87 +2438,71 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "The code names cross-encoder/ms-marco-MiniLM-L-6-v2 and top_n=10; an embedding model mention is a near-miss.",
       "answered_by": "v2-config-code.py:53-58",
-      "elapsed_ms": 816.777,
+      "elapsed_ms": 522.689,
       "ranking": [
         {
           "rank": 1,
           "doc": "v2-config-code.py",
           "doc_id": "v2-config-code.py",
           "chunk": 4,
-          "score": 0.673377,
-          "score_kind": "cosine"
+          "score": 0.720215,
+          "score_kind": "hybrid"
         },
         {
           "rank": 2,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
-          "chunk": 92,
-          "score": 0.433256,
-          "score_kind": "cosine"
+          "chunk": 91,
+          "score": 0.452324,
+          "score_kind": "hybrid"
         },
         {
           "rank": 3,
           "doc": "product.md",
           "doc_id": "product.md",
           "chunk": 8,
-          "score": 0.380272,
-          "score_kind": "cosine"
+          "score": 0.399353,
+          "score_kind": "hybrid"
         },
         {
           "rank": 4,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
           "chunk": 4,
-          "score": 0.377827,
-          "score_kind": "cosine"
+          "score": 0.392345,
+          "score_kind": "hybrid"
         },
         {
           "rank": 5,
           "doc": "plan.md",
           "doc_id": "plan.md",
           "chunk": 51,
-          "score": 0.332082,
-          "score_kind": "cosine"
+          "score": 0.340923,
+          "score_kind": "hybrid"
         },
         {
           "rank": 6,
           "doc": "tech.md",
           "doc_id": "tech.md",
           "chunk": 11,
-          "score": 0.297956,
-          "score_kind": "cosine"
+          "score": 0.305878,
+          "score_kind": "hybrid"
         },
         {
           "rank": 7,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 20,
-          "score": 0.297511,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 8,
           "doc": "readme.md",
           "doc_id": "README.md",
           "chunk": 21,
-          "score": 0.281704,
-          "score_kind": "cosine"
+          "score": 0.289143,
+          "score_kind": "hybrid"
         },
         {
-          "rank": 9,
+          "rank": 8,
           "doc": "github-pr-244.md",
           "doc_id": "github-pr-244.md",
           "chunk": 5,
-          "score": 0.276146,
-          "score_kind": "cosine"
-        },
-        {
-          "rank": 10,
-          "doc": "tech-app.md",
-          "doc_id": "tech-app.md",
-          "chunk": 6,
-          "score": 0.260679,
-          "score_kind": "cosine"
+          "score": 0.283323,
+          "score_kind": "hybrid"
         }
       ]
     }

@@ -25,4 +25,11 @@ dense+rerank on a held-out 27-case golden set over the three source types. Dense
 is the strongest current baseline (pooled hit@5 0.955, MRR 0.955); #205 has to beat it
 without inheriting its one unanswerable leak.
 
+**Decision (#205).** [M2 four-variant ranking benchmark](../../eval/m2-ranking.md)
+measures dense, dense+rerank, hybrid and hybrid+rerank on the same frozen set.
+`hybrid` is the default: it matches the strongest baseline's MRR (0.955, 21/22) at
+161 ms p50 instead of 2255 ms, with no unanswerable leak, and keeps every source
+inside the 0.60 top-10 share ceiling. `[core.v2.ranking] mode` is the one switch
+that restores the cosine order; reranking stays opt-in and buys nothing here.
+
 Issues: [#204 evaluation](https://github.com/LennardZuendorf/indexed/issues/204) · [#205 hybrid search](https://github.com/LennardZuendorf/indexed/issues/205) · [#219 expansion](https://github.com/LennardZuendorf/indexed/issues/219) · [#108 inspect](https://github.com/LennardZuendorf/indexed/issues/108) · [#109 search output](https://github.com/LennardZuendorf/indexed/issues/109) · [#125 error integrity](https://github.com/LennardZuendorf/indexed/issues/125) · [#356 discussion coverage](https://github.com/LennardZuendorf/indexed/issues/356).

@@ -38,6 +38,13 @@ def _package_version(name: str) -> str:
 # view containing a reranked collection is not perfectly cross-comparable.
 RERANK_SCORE_KIND = "rerank"
 
+# Score kind reported when a search fuses the dense and lexical lists (#205):
+# the reported score is the fused relevance — cosine plus a bounded RRF
+# re-order term plus verbatim quoted-identifier evidence. It stays on the
+# cosine scale (see ``indexed.core.v2.lexical``), so higher is still better and
+# a mixed view stays comparable; it is NOT the manifest's pure cosine.
+HYBRID_SCORE_KIND = "hybrid"
+
 
 def indexed_version() -> str:
     """The installed ``indexed-sh`` distribution version."""
@@ -148,6 +155,7 @@ class V2Manifest(BaseModel):
 
 
 __all__ = [
+    "HYBRID_SCORE_KIND",
     "RERANK_SCORE_KIND",
     "V2EmbeddingInfo",
     "V2EngineBlock",

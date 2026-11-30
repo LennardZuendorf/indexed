@@ -17,7 +17,7 @@ import math
 # [core.v2.rerank] enabled=true replaces the cosine score. "git-rerank" is
 # cosine plus small non-negative git-signal boosts (#144): still cosine-scaled,
 # never below the cosine it started from, so higher is still better.
-HIGHER_IS_BETTER = frozenset({"cosine", "rerank", "git-rerank"})
+HIGHER_IS_BETTER = frozenset({"cosine", "rerank", "git-rerank", "hybrid"})
 
 #: The score kind reported for a collection that carries no ``scoreKind`` (v1):
 #: squared-L2 distance over unit vectors — see ``unified_relevance``.
@@ -36,6 +36,9 @@ def unified_relevance(raw_score: float, score_kind: str) -> float:
       logit (measured -11 to +6) — squashed through a sigmoid so it lands in
       (0,1), comparable to cosine/l2_squared instead of overwhelming or
       underwhelming them when sorted together (issue #186).
+    - "hybrid" (v2 with [core.v2.ranking] mode=hybrid, #205): the fused
+      relevance — cosine plus a bounded RRF re-order term plus verbatim
+      quoted-identifier evidence — already on the cosine scale, returned as-is.
     - anything else ("l2_squared"/v1, or absent): v1's squared-L2 distance
       d^2 over unit-normalized vectors — sim = 1 - d^2/2 recovers the cosine
       exactly.

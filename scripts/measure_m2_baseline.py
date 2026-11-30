@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 
 from indexed.eval.cases import write_json
+from indexed.eval.mixed import BASELINE_VARIANTS
 from indexed.eval.mixed_run import run_m2_eval
 
 DEFAULT_CASES = Path("eval/m2/cases.json")
@@ -36,6 +37,7 @@ def main() -> int:
         cases_path=args.cases,
         corpus_dir=args.corpus,
         corpus_manifest=args.corpus_manifest,
+        variants=BASELINE_VARIANTS,
     )
     write_json(args.out, report)
     print(json.dumps({"out": str(args.out), "matrix": report["matrix"]}, indent=2))

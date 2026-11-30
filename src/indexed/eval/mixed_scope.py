@@ -164,14 +164,32 @@ class MixedScope:
             )
         return cls(collections_path, floor=golden.abstention_floor)
 
-    def raw(self, query: str, *, rerank: bool = False) -> Dict[str, Any]:
-        """The engine's per-collection result dict for one scoped query."""
+    def raw(
+        self,
+        query: str,
+        *,
+        variant: str = "dense",
+        collections: Sequence[str] | None = None,
+    ) -> Dict[str, Any]:
+        """The engine's per-collection result dict for one scoped query.
+
+        ``variant`` selects the rank order the engine is asked for, so the four
+        variants differ only in the switch they pass — never in a per-source
+        path. ``collections`` narrows the request to a subset of the scope (the
+        default is the whole three-source scope).
+        """
         from indexed.core import engine
+        from indexed.eval.mixed import VARIANT_RANKING
         from indexed.protocols.models import SourceConfig
 
+        _require(variant in VARIANTS, f"unknown variant {variant!r}")
+        mode, rerank = VARIANT_RANKING[variant]
+        names = list(collections) if collections is not None else list(self.collections)
+        for name in names:
+            _require(name in self.collections, f"{name!r} is not in this scope")
         configs = [
             SourceConfig(name=name, type="localFiles", base_url_or_path="")
-            for name in self.collections
+            for name in names
         ]
         return engine.search(
             query,
@@ -180,27 +198,29 @@ class MixedScope:
             include_matched_chunks=True,
             collections_path=str(self.collections_path),
             rerank=rerank,
+            ranking=mode,
         )
 
-    def payload(
+    def observe(
         self,
         query: str,
         *,
         variant: str = "dense",
         source: str | None = None,
         apply_floor: bool = True,
-    ) -> Dict[str, Any]:
-        """The projected scoped result list for one case.
+        collections: Sequence[str] | None = None,
+    ) -> tuple[Dict[str, Any], List[str]]:
+        """One search: the projected payload for ``source`` plus the full top list.
 
-        ``source`` selects the attribution slice: only that source's documents
-        are returned and the abstention floor applies to them. Without it the
-        full three-source list is returned unfiltered — the shape a user sees.
+        The full list is the cross-source order a user sees (collection names,
+        best first) — the input to the source-share measurement. Returning both
+        from ONE search keeps the attribution matrix free of a second query.
         """
         from indexed.mcp.formatting import build_search_payload
 
-        _require(variant in VARIANTS, f"unknown variant {variant!r}")
         _require(source is None or source in SOURCE_TYPES, f"unknown source {source!r}")
-        raw = self.raw(query, rerank=variant == "dense+rerank")
+        names = list(collections) if collections is not None else list(self.collections)
+        raw = self.raw(query, variant=variant, collections=names)
         errors = [
             f"{name}: {entry['error']}"
             for name, entry in raw.items()
@@ -210,9 +230,10 @@ class MixedScope:
         payload = build_search_payload(
             raw,
             query,
-            sources=[{"collection": name, "status": "ok"} for name in self.collections],
+            sources=[{"collection": name, "status": "ok"} for name in names],
         )
-        documents = payload["documents"]
+        full_documents = list(payload["documents"])
+        documents = full_documents
         abstained = False
         if source is not None:
             documents = [
@@ -232,4 +253,23 @@ class MixedScope:
                 documents = kept
         payload["documents"] = documents
         payload["abstained"] = abstained
+        return payload, [document["collection"] for document in full_documents]
+
+    def payload(
+        self,
+        query: str,
+        *,
+        variant: str = "dense",
+        source: str | None = None,
+        apply_floor: bool = True,
+        collections: Sequence[str] | None = None,
+    ) -> Dict[str, Any]:
+        """The projected scoped result list for one case (see :meth:`observe`)."""
+        payload, _ = self.observe(
+            query,
+            variant=variant,
+            source=source,
+            apply_floor=apply_floor,
+            collections=collections,
+        )
         return payload
