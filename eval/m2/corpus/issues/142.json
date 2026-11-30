@@ -1,0 +1,40 @@
+{
+  "number": 142,
+  "title": "Stale results after reindex in a long-running process",
+  "state": "closed",
+  "html_url": "https://github.com/acme/orbit/issues/142",
+  "user": {
+    "login": "dana"
+  },
+  "labels": [
+    {
+      "name": "bug"
+    },
+    {
+      "name": "cache"
+    }
+  ],
+  "created_at": "2026-03-02T09:14:00Z",
+  "updated_at": "2026-03-09T17:41:00Z",
+  "body": "After running `orbit reindex`, a long-running `orbit-mcp` process keeps returning documents that were deleted from the collection. Restarting the server makes the new state visible. We run the MCP server for days at a time, so this makes reindexing useless in practice.",
+  "comments": [
+    {
+      "id": 901142,
+      "html_url": "https://github.com/acme/orbit/issues/142#issuecomment-901142",
+      "user": {
+        "login": "kai"
+      },
+      "created_at": "2026-03-05T11:02:00Z",
+      "body": "Reproduced. `SearchService` builds a `Manifest` per collection once and keeps it for the process lifetime. The manifest on disk is replaced by reindex, but the in-memory copy is never compared against it. The cache is keyed by collection name only."
+    },
+    {
+      "id": 901143,
+      "html_url": "https://github.com/acme/orbit/issues/142#issuecomment-901143",
+      "user": {
+        "login": "dana"
+      },
+      "created_at": "2026-03-09T17:41:00Z",
+      "body": "Fixed by keying the cached manifest on its modification time and reloading when the stamp changes. Added a regression test that reindexes under a live service. Released in 0.7.2."
+    }
+  ]
+}

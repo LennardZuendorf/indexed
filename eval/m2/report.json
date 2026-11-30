@@ -1,0 +1,1346 @@
+{
+  "schema": "indexed.eval.m2-report.v1",
+  "generated_at": "2026-11-30T07:55:17+00:00",
+  "corpus": {
+    "corpus_id": "m2-mixed-project",
+    "tree_sha256": "f9c4ef5c61c27abe540cdf1c88fada6ce284be755804650da0486d1352db4a1b",
+    "files": 24
+  },
+  "case_set": {
+    "path": "eval/m2/cases.json",
+    "sha256": "52d66001855d10bba22348caa484395fb8cf0335983dfa9a0d3b487f88f79f88",
+    "cases": 27,
+    "answerable": 22,
+    "unanswerable": 5,
+    "exact_identifier": 9
+  },
+  "policy": {
+    "k": 5,
+    "abstention_floor": 0.6,
+    "max_docs": 10,
+    "variants": {
+      "dense": "engine 2, cosine, rerank off",
+      "dense+rerank": "engine 2, cosine candidates, cross-encoder rescore"
+    }
+  },
+  "environment": {
+    "python": "3.13.5",
+    "platform": "Linux-6.12.111+deb13-cloud-arm64-aarch64-with-glibc2.41",
+    "machine": {
+      "cpu": {
+        "brand_raw": "?",
+        "arch": "aarch64",
+        "count": 4
+      },
+      "system": "Linux"
+    },
+    "indexed_version": "0.0.11.post32+g9a39d9027",
+    "indexed_git_rev": "9a39d9027bfc3bfad8a39922b89fb0dcd48a9db4",
+    "indexed_worktree_dirty": true,
+    "indexed_source_sha256": "68f16bea407765ed341ebf99c81d4803d2560a2f08ac4e87a2a453d75040f6a8",
+    "numerical_dependencies": {
+      "numpy": "2.4.0",
+      "torch": "2.13.0",
+      "transformers": "5.20.2",
+      "sentence-transformers": "6.3.0",
+      "llama-index-core": "0.14.26"
+    }
+  },
+  "matrix": [
+    {
+      "variant": "dense",
+      "source": "issues",
+      "cases": 8,
+      "answerable": 8,
+      "hit_rate": 1.0,
+      "mrr": 1.0,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 1370.935,
+      "latency_p95_ms": 2481.154
+    },
+    {
+      "variant": "dense",
+      "source": "wiki",
+      "cases": 10,
+      "answerable": 7,
+      "hit_rate": 1.0,
+      "mrr": 1.0,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 590.419,
+      "latency_p95_ms": 30158.203
+    },
+    {
+      "variant": "dense",
+      "source": "code",
+      "cases": 9,
+      "answerable": 7,
+      "hit_rate": 0.5714285714285714,
+      "mrr": 0.5714285714285714,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 485.113,
+      "latency_p95_ms": 1064.63
+    },
+    {
+      "variant": "dense+rerank",
+      "source": "issues",
+      "cases": 8,
+      "answerable": 8,
+      "hit_rate": 1.0,
+      "mrr": 1.0,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 9134.866,
+      "latency_p95_ms": 29170.639
+    },
+    {
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "cases": 10,
+      "answerable": 7,
+      "hit_rate": 1.0,
+      "mrr": 1.0,
+      "unanswerable_leaks": 1,
+      "latency_p50_ms": 6750.309,
+      "latency_p95_ms": 8798.377
+    },
+    {
+      "variant": "dense+rerank",
+      "source": "code",
+      "cases": 9,
+      "answerable": 7,
+      "hit_rate": 0.8571428571428571,
+      "mrr": 0.8571428571428571,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 7426.51,
+      "latency_p95_ms": 24789.662
+    }
+  ],
+  "pooled": [
+    {
+      "variant": "dense",
+      "cases": 27,
+      "answerable": 22,
+      "hit_rate": 0.8636363636363636,
+      "mrr": 0.8636363636363636,
+      "unanswerable_leaks": 0,
+      "latency_p50_ms": 579.104,
+      "latency_p95_ms": 29597.117
+    },
+    {
+      "variant": "dense+rerank",
+      "cases": 27,
+      "answerable": 22,
+      "hit_rate": 0.9545454545454546,
+      "mrr": 0.9545454545454546,
+      "unanswerable_leaks": 1,
+      "latency_p50_ms": 7609.248,
+      "latency_p95_ms": 24789.662
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "issue-142-stale-reindex",
+      "variant": "dense",
+      "source": "issues",
+      "query": "Search keeps returning stale documents after a reindex until the server restarts",
+      "relevant": [
+        "acme/orbit#142"
+      ],
+      "distractors": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#142"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 2481.154,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-178-batch-size",
+      "variant": "dense",
+      "source": "issues",
+      "query": "`sync.batch_size` missing from the config crashes startup",
+      "relevant": [
+        "acme/orbit#178"
+      ],
+      "distractors": [
+        "code/orbit/config.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#178"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 503.927,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-190-fail-on-empty",
+      "variant": "dense",
+      "source": "issues",
+      "query": "Add `--fail-on-empty` so an empty search fails the documentation CI job",
+      "relevant": [
+        "acme/orbit#190"
+      ],
+      "distractors": [
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#190"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 564.516,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-201-retry-storm",
+      "variant": "dense",
+      "source": "issues",
+      "query": "Registry responds 429 and every worker retries at once, so the rate limit never clears",
+      "relevant": [
+        "acme/orbit#201"
+      ],
+      "distractors": [
+        "code/orbit/retry.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#201"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 778.572,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-214-windows-paths",
+      "variant": "dense",
+      "source": "issues",
+      "query": "Manifest fails to load on Windows because stored paths use backslashes",
+      "relevant": [
+        "acme/orbit#214"
+      ],
+      "distractors": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#214"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 1702.945,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-223-shared-budget",
+      "variant": "dense",
+      "source": "issues",
+      "query": "The rate limit budget is created per worker instead of once per process",
+      "relevant": [
+        "acme/orbit#223"
+      ],
+      "distractors": [
+        "code/orbit/retry.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#223"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 1537.026,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-236-source-label",
+      "variant": "dense",
+      "source": "issues",
+      "query": "Search payload should expose a human `document_label` and the `label_source` it came from",
+      "relevant": [
+        "acme/orbit#236"
+      ],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#236"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 1769.665,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-241-proxy",
+      "variant": "dense",
+      "source": "issues",
+      "query": "Embedding model download ignores `HTTPS_PROXY` behind the corporate proxy",
+      "relevant": [
+        "acme/orbit#241"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#241"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 1370.935,
+      "sources_ok": true
+    },
+    {
+      "case_id": "wiki-rotate-token",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "How often must the registry API token be rotated, and which command performs the rotation?",
+      "relevant": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 29597.117,
+      "sources_ok": true
+    },
+    {
+      "case_id": "wiki-reindex-runbook",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "How do I rebuild only the wiki collection and verify the document count afterwards?",
+      "relevant": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 30158.203,
+      "sources_ok": true
+    },
+    {
+      "case_id": "wiki-manifest-schema",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "Which fields does manifest.json store, and which path format does it require?",
+      "relevant": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "distractors": [
+        "acme/orbit#214"
+      ],
+      "ranked_docs": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 965.328,
+      "sources_ok": true
+    },
+    {
+      "case_id": "wiki-ranking-metrics",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "How are hit rate at k and mean reciprocal rank defined for ranking experiments?",
+      "relevant": [
+        "wiki/concepts/ranking.md"
+      ],
+      "distractors": [
+        "code/orbit/eval/metrics.py"
+      ],
+      "ranked_docs": [
+        "wiki/concepts/ranking.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 334.402,
+      "sources_ok": true
+    },
+    {
+      "case_id": "wiki-install-uv",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "How do I install Orbit with uv and initialize a local workspace?",
+      "relevant": [
+        "wiki/guides/install.md"
+      ],
+      "distractors": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "ranked_docs": [
+        "wiki/guides/install.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 504.4,
+      "sources_ok": true
+    },
+    {
+      "case_id": "wiki-troubleshooting-429",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "What should I check when the registry keeps answering with HTTP 429 during sync?",
+      "relevant": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "distractors": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "ranked_docs": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 667.866,
+      "sources_ok": true
+    },
+    {
+      "case_id": "wiki-adr-local-first",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "Why does Orbit avoid a hosted backend and keep metadata in SQLite with a local FAISS index?",
+      "relevant": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "ranked_docs": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 579.104,
+      "sources_ok": true
+    },
+    {
+      "case_id": "code-search-documents",
+      "variant": "dense",
+      "source": "code",
+      "query": "Where is the function that searches several collections and returns the merged top documents?",
+      "relevant": [
+        "code/orbit/search.py"
+      ],
+      "distractors": [
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [
+        "code/orbit/search.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 450.552,
+      "sources_ok": true
+    },
+    {
+      "case_id": "code-rrf-fuse",
+      "variant": "dense",
+      "source": "code",
+      "query": "`_rrf_fuse` reciprocal rank fusion implementation",
+      "relevant": [
+        "code/orbit/search.py"
+      ],
+      "distractors": [
+        "code/orbit/eval/report.py"
+      ],
+      "ranked_docs": [
+        "code/orbit/search.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 504.635,
+      "sources_ok": true
+    },
+    {
+      "case_id": "code-default-batch-size",
+      "variant": "dense",
+      "source": "code",
+      "query": "What value is `DEFAULT_BATCH_SIZE` set to when `sync.batch_size` is absent?",
+      "relevant": [
+        "code/orbit/config.py"
+      ],
+      "distractors": [
+        "acme/orbit#178"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": true,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 485.113,
+      "sources_ok": true
+    },
+    {
+      "case_id": "code-manifest-error",
+      "variant": "dense",
+      "source": "code",
+      "query": "`ManifestError` raised when a stored document path is not POSIX",
+      "relevant": [
+        "code/orbit/manifest.py"
+      ],
+      "distractors": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "ranked_docs": [
+        "code/orbit/manifest.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 556.594,
+      "sources_ok": true
+    },
+    {
+      "case_id": "code-retry-budget",
+      "variant": "dense",
+      "source": "code",
+      "query": "`RetryBudget` class that shares the attempt count across one process",
+      "relevant": [
+        "code/orbit/retry.py"
+      ],
+      "distractors": [
+        "acme/orbit#223"
+      ],
+      "ranked_docs": [
+        "code/orbit/retry.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 465.981,
+      "sources_ok": true
+    },
+    {
+      "case_id": "code-fail-on-empty",
+      "variant": "dense",
+      "source": "code",
+      "query": "How does the CLI return a non-zero exit for a completed search with no matches?",
+      "relevant": [
+        "code/orbit/cli.py"
+      ],
+      "distractors": [
+        "acme/orbit#190"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": true,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 470.278,
+      "sources_ok": true
+    },
+    {
+      "case_id": "code-hit-rate",
+      "variant": "dense",
+      "source": "code",
+      "query": "`hit_rate` helper used by the evaluation report",
+      "relevant": [
+        "code/orbit/eval/metrics.py"
+      ],
+      "distractors": [
+        "wiki/concepts/ranking.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": true,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 511.674,
+      "sources_ok": true
+    },
+    {
+      "case_id": "unans-saml",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "How do I configure SAML single sign-on for Orbit?",
+      "relevant": [],
+      "distractors": [
+        "wiki/guides/install.md",
+        "code/orbit/config.py"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 773.312,
+      "sources_ok": true
+    },
+    {
+      "case_id": "unans-postgres",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "Which PostgreSQL version does the metadata store require?",
+      "relevant": [],
+      "distractors": [
+        "wiki/concepts/manifest-format.md",
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 448.503,
+      "sources_ok": true
+    },
+    {
+      "case_id": "unans-kubernetes",
+      "variant": "dense",
+      "source": "wiki",
+      "query": "Deploy Orbit to Kubernetes with the official Helm chart",
+      "relevant": [],
+      "distractors": [
+        "wiki/guides/install.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 590.419,
+      "sources_ok": true
+    },
+    {
+      "case_id": "unans-s3-cache",
+      "variant": "dense",
+      "source": "code",
+      "query": "Which S3 bucket stores the embedding cache in production?",
+      "relevant": [],
+      "distractors": [
+        "wiki/decisions/adr-007-local-first.md",
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 471.27,
+      "sources_ok": true
+    },
+    {
+      "case_id": "unans-prometheus",
+      "variant": "dense",
+      "source": "code",
+      "query": "How do I enable Prometheus metrics scraping for Orbit?",
+      "relevant": [],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md",
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 1064.63,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-142-stale-reindex",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "Search keeps returning stale documents after a reindex until the server restarts",
+      "relevant": [
+        "acme/orbit#142"
+      ],
+      "distractors": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#142"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 29170.639,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-178-batch-size",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "`sync.batch_size` missing from the config crashes startup",
+      "relevant": [
+        "acme/orbit#178"
+      ],
+      "distractors": [
+        "code/orbit/config.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#178"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 22477.426,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-190-fail-on-empty",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "Add `--fail-on-empty` so an empty search fails the documentation CI job",
+      "relevant": [
+        "acme/orbit#190"
+      ],
+      "distractors": [
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#190"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 20898.783,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-201-retry-storm",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "Registry responds 429 and every worker retries at once, so the rate limit never clears",
+      "relevant": [
+        "acme/orbit#201"
+      ],
+      "distractors": [
+        "code/orbit/retry.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#201"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 18066.118,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-214-windows-paths",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "Manifest fails to load on Windows because stored paths use backslashes",
+      "relevant": [
+        "acme/orbit#214"
+      ],
+      "distractors": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#214"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 8224.806,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-223-shared-budget",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "The rate limit budget is created per worker instead of once per process",
+      "relevant": [
+        "acme/orbit#223"
+      ],
+      "distractors": [
+        "code/orbit/retry.py"
+      ],
+      "ranked_docs": [
+        "acme/orbit#223"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 9134.866,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-236-source-label",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "Search payload should expose a human `document_label` and the `label_source` it came from",
+      "relevant": [
+        "acme/orbit#236"
+      ],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#236"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 9112.922,
+      "sources_ok": true
+    },
+    {
+      "case_id": "issue-241-proxy",
+      "variant": "dense+rerank",
+      "source": "issues",
+      "query": "Embedding model download ignores `HTTPS_PROXY` behind the corporate proxy",
+      "relevant": [
+        "acme/orbit#241"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "acme/orbit#241"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 8615.742,
+      "sources_ok": true
+    },
+    {
+      "case_id": "wiki-rotate-token",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "How often must the registry API token be rotated, and which command performs the rotation?",
+      "relevant": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 8798.377,
+      "sources_ok": true
+    },
+    {
+      "case_id": "wiki-reindex-runbook",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "How do I rebuild only the wiki collection and verify the document count afterwards?",
+      "relevant": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "distractors": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [
+        "wiki/runbooks/reindex-a-collection.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 8346.873,
+      "sources_ok": true
+    },
+    {
+      "case_id": "wiki-manifest-schema",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "Which fields does manifest.json store, and which path format does it require?",
+      "relevant": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "distractors": [
+        "acme/orbit#214"
+      ],
+      "ranked_docs": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 6691.608,
+      "sources_ok": true
+    },
+    {
+      "case_id": "wiki-ranking-metrics",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "How are hit rate at k and mean reciprocal rank defined for ranking experiments?",
+      "relevant": [
+        "wiki/concepts/ranking.md"
+      ],
+      "distractors": [
+        "code/orbit/eval/metrics.py"
+      ],
+      "ranked_docs": [
+        "wiki/concepts/ranking.md",
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 6746.225,
+      "sources_ok": true
+    },
+    {
+      "case_id": "wiki-install-uv",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "How do I install Orbit with uv and initialize a local workspace?",
+      "relevant": [
+        "wiki/guides/install.md"
+      ],
+      "distractors": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "ranked_docs": [
+        "wiki/guides/install.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 6750.309,
+      "sources_ok": true
+    },
+    {
+      "case_id": "wiki-troubleshooting-429",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "What should I check when the registry keeps answering with HTTP 429 during sync?",
+      "relevant": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "distractors": [
+        "wiki/runbooks/rotate-api-token.md"
+      ],
+      "ranked_docs": [
+        "wiki/guides/troubleshooting.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 5421.63,
+      "sources_ok": true
+    },
+    {
+      "case_id": "wiki-adr-local-first",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "Why does Orbit avoid a hosted backend and keep metadata in SQLite with a local FAISS index?",
+      "relevant": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md"
+      ],
+      "ranked_docs": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 4354.891,
+      "sources_ok": true
+    },
+    {
+      "case_id": "code-search-documents",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "Where is the function that searches several collections and returns the merged top documents?",
+      "relevant": [
+        "code/orbit/search.py"
+      ],
+      "distractors": [
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [
+        "code/orbit/search.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 4481.386,
+      "sources_ok": true
+    },
+    {
+      "case_id": "code-rrf-fuse",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "`_rrf_fuse` reciprocal rank fusion implementation",
+      "relevant": [
+        "code/orbit/search.py"
+      ],
+      "distractors": [
+        "code/orbit/eval/report.py"
+      ],
+      "ranked_docs": [
+        "code/orbit/search.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 4387.204,
+      "sources_ok": true
+    },
+    {
+      "case_id": "code-default-batch-size",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "What value is `DEFAULT_BATCH_SIZE` set to when `sync.batch_size` is absent?",
+      "relevant": [
+        "code/orbit/config.py"
+      ],
+      "distractors": [
+        "acme/orbit#178"
+      ],
+      "ranked_docs": [
+        "code/orbit/config.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 7426.51,
+      "sources_ok": true
+    },
+    {
+      "case_id": "code-manifest-error",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "`ManifestError` raised when a stored document path is not POSIX",
+      "relevant": [
+        "code/orbit/manifest.py"
+      ],
+      "distractors": [
+        "wiki/concepts/manifest-format.md"
+      ],
+      "ranked_docs": [
+        "code/orbit/manifest.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 10847.188,
+      "sources_ok": true
+    },
+    {
+      "case_id": "code-retry-budget",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "`RetryBudget` class that shares the attempt count across one process",
+      "relevant": [
+        "code/orbit/retry.py"
+      ],
+      "distractors": [
+        "acme/orbit#223"
+      ],
+      "ranked_docs": [
+        "code/orbit/retry.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 9868.955,
+      "sources_ok": true
+    },
+    {
+      "case_id": "code-fail-on-empty",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "How does the CLI return a non-zero exit for a completed search with no matches?",
+      "relevant": [
+        "code/orbit/cli.py"
+      ],
+      "distractors": [
+        "acme/orbit#190"
+      ],
+      "ranked_docs": [
+        "code/orbit/cli.py"
+      ],
+      "first_relevant_rank": 1,
+      "scored": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "leaked": false,
+      "abstained": false,
+      "elapsed_ms": 24789.662,
+      "sources_ok": true
+    },
+    {
+      "case_id": "code-hit-rate",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "`hit_rate` helper used by the evaluation report",
+      "relevant": [
+        "code/orbit/eval/metrics.py"
+      ],
+      "distractors": [
+        "wiki/concepts/ranking.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": true,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 6985.677,
+      "sources_ok": true
+    },
+    {
+      "case_id": "unans-saml",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "How do I configure SAML single sign-on for Orbit?",
+      "relevant": [],
+      "distractors": [
+        "wiki/guides/install.md",
+        "code/orbit/config.py"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 6903.901,
+      "sources_ok": true
+    },
+    {
+      "case_id": "unans-postgres",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "Which PostgreSQL version does the metadata store require?",
+      "relevant": [],
+      "distractors": [
+        "wiki/concepts/manifest-format.md",
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "ranked_docs": [
+        "wiki/decisions/adr-007-local-first.md"
+      ],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": true,
+      "abstained": false,
+      "elapsed_ms": 7297.129,
+      "sources_ok": true
+    },
+    {
+      "case_id": "unans-kubernetes",
+      "variant": "dense+rerank",
+      "source": "wiki",
+      "query": "Deploy Orbit to Kubernetes with the official Helm chart",
+      "relevant": [],
+      "distractors": [
+        "wiki/guides/install.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 7575.824,
+      "sources_ok": true
+    },
+    {
+      "case_id": "unans-s3-cache",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "Which S3 bucket stores the embedding cache in production?",
+      "relevant": [],
+      "distractors": [
+        "wiki/decisions/adr-007-local-first.md",
+        "wiki/guides/troubleshooting.md"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 6870.866,
+      "sources_ok": true
+    },
+    {
+      "case_id": "unans-prometheus",
+      "variant": "dense+rerank",
+      "source": "code",
+      "query": "How do I enable Prometheus metrics scraping for Orbit?",
+      "relevant": [],
+      "distractors": [
+        "wiki/architecture/search-pipeline.md",
+        "code/orbit/cli.py"
+      ],
+      "ranked_docs": [],
+      "first_relevant_rank": null,
+      "scored": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "leaked": false,
+      "abstained": true,
+      "elapsed_ms": 7609.248,
+      "sources_ok": true
+    }
+  ]
+}
