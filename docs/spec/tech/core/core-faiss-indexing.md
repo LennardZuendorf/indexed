@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-11-30
 applies: "src/indexed/core/**"
 ---
 
@@ -34,3 +34,10 @@ in **[0, 4]** — used directly as the result `score`, **lower means more simila
 (monotonic with cosine; not normalized to 0–1). Threshold filtering
 (`min_score` / `score_threshold`) keeps chunks whose score is **≤** the threshold;
 the configurable range is **[0, 4]** (a sane cutoff is >1.0), not [0, 1].
+
+That distance is an engine-level cutoff, not the product's abstention policy.
+Search decides "nothing here answers the question" in **unified relevance**
+(`1 - score/2` here, cosine as-is on v2) against `[core.v1.search]
+min_relevance`, applied in `indexed.mcp.formatting.apply_relevance_floor` before
+the payload is built, so one floor means the same thing on both engines —
+see `docs/spec/features/project-search/tech.md` ("Abstention").

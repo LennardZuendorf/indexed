@@ -109,6 +109,16 @@ class CoreV1SearchConfig(BaseModel):
         le=4.0,
         description="Maximum squared-L2 distance (lower = closer; range 0-4)",
     )
+    min_relevance: float = Field(
+        default=0.6,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Minimum unified relevance (0-1) for a hit to be kept; 0 disables. "
+            "Applies to every engine, CLI and MCP; the default is the M2 "
+            "golden set's frozen abstention floor"
+        ),
+    )
     git_provenance: bool = Field(
         default=False,
         description=(

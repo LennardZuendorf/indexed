@@ -26,6 +26,7 @@ from typer.testing import CliRunner
 import indexed.mcp.server as server_module
 import indexed.mcp.tools as tools_module
 from indexed.cli.knowledge.commands import search as search_cmd
+from indexed.core.v1.config_models import CoreV1SearchConfig
 from indexed.mcp.formatting import build_search_payload
 
 pytestmark = pytest.mark.unit
@@ -166,6 +167,7 @@ def test_mcp_search_tool_returns_the_golden_payload(
     search_cfg.max_docs = 10
     search_cfg.max_chunks = 30
     search_cfg.score_threshold = None
+    search_cfg.min_relevance = 0.0
     search_cfg.include_full_text = False
     search_cfg.include_all_chunks = False
     search_cfg.include_matched_chunks = include_matched_chunks
@@ -251,6 +253,12 @@ def _patch_search_command(monkeypatch) -> None:
     monkeypatch.setattr(search_cmd, "setup_root_logger", lambda **kw: None)
     monkeypatch.setattr(search_cmd, "is_verbose_mode", lambda: False)
     monkeypatch.setattr(search_cmd, "SourceConfig", lambda **kw: Mock())
+    # This golden pins the payload SHAPE with the relevance floor off; the
+    # floor and its abstention marker have their own suite
+    # (test_search_abstention.py), so a weak fixture hit is not pruned here.
+    golden_cfg = CoreV1SearchConfig()
+    golden_cfg.min_relevance = 0.0
+    monkeypatch.setattr(search_cmd, "_load_search_config", lambda: golden_cfg)
 
 
 def test_cli_json_flag_emits_the_golden_payload(monkeypatch) -> None:

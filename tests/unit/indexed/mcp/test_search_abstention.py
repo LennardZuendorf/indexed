@@ -1,0 +1,503 @@
+"""Zero-match must abstain — the relevance floor is a product default (#397).
+
+`indexed.search/1` used to be unable to say "nothing here clears the bar": with
+no floor, FAISS returns the nearest `max_docs` documents for any query text, so
+an unanswerable question looked exactly like an answered one. The floor that
+decides abstention is measured in *unified relevance* (`utils/relevance.py`), the
+one space both engines agree on, and its default is the M2 golden set's frozen
+`abstention_floor` — the number every published M2 ranking number was measured
+with. This suite pins the three distinguishable outcomes (abstained, nothing
+matched, a failed source) plus the opt-out.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock, Mock, patch
+
+import pytest
+from pydantic import ValidationError
+from typer.testing import CliRunner
+
+import indexed.mcp.server as server_module
+import indexed.mcp.tools as tools_module
+from indexed.cli.knowledge.commands import search as search_cmd
+from indexed.core.v1.config_models import CoreV1SearchConfig
+from indexed.mcp.formatting import apply_relevance_floor, build_search_payload
+
+pytestmark = pytest.mark.unit
+
+QUERY = "what is the refund policy for annual enterprise plans"
+
+#: An unanswerable probe against the M2 acceptance scope: every nearest
+#: neighbour is far away. Squared-L2 1.6392 is the best hit measured there,
+#: unified relevance 0.1804 — nowhere near the 0.60 floor.
+RAW_WEAK = {
+    "wiki": {
+        "collectionName": "wiki",
+        "sourceType": "localFiles",
+        "results": [
+            {
+                "id": "onboarding/deploy-checklist.md",
+                "url": "file:///repo/wiki/onboarding/deploy-checklist.md",
+                "matchedChunks": [
+                    {
+                        "chunkNumber": 2,
+                        "score": 1.6392,
+                        "content": {
+                            "indexedData": "## Rollback\n\nDrain the node, then redeploy.",
+                            "metadata": {"headings": ["Deploy", "Rollback"]},
+                        },
+                    }
+                ],
+            }
+        ],
+    },
+    "code": {
+        "collectionName": "code",
+        "sourceType": "localFiles",
+        "results": [
+            {
+                "id": "session.py",
+                "url": "file:///repo/code/session.py",
+                "matchedChunks": [
+                    {
+                        "chunkNumber": 1,
+                        "score": 1.9567,
+                        "content": {
+                            "indexedData": "def load_session(path): ...",
+                            "metadata": {"start_line": 12, "end_line": 20},
+                        },
+                    }
+                ],
+            }
+        ],
+    },
+}
+
+#: The answered probe from the same scope: best squared-L2 0.377 (relevance
+#: 0.8115) and a second hit at 1.6392 that must not survive the floor.
+RAW_MIXED = {
+    "wiki": {
+        "collectionName": "wiki",
+        "sourceType": "localFiles",
+        "results": [
+            {
+                "id": "security/signing-key-rotation.md",
+                "url": "file:///repo/wiki/security/signing-key-rotation.md",
+                "matchedChunks": [
+                    {
+                        "chunkNumber": 3,
+                        "score": 0.377,
+                        "content": {
+                            "indexedData": "## Overlap window\n\nKeep the old JWKS public for one hour.",
+                            "metadata": {"headings": ["Rotation", "Overlap window"]},
+                        },
+                    },
+                    {
+                        "chunkNumber": 4,
+                        "score": 1.6392,
+                        "content": {
+                            "indexedData": "## Unrelated footer\n\nContact the platform team.",
+                            "metadata": {"headings": ["Rotation", "Footer"]},
+                        },
+                    },
+                ],
+            }
+        ],
+    }
+}
+
+
+def _statuses(*names: str) -> list[Any]:
+    statuses = []
+    for name in names:
+        status = Mock()
+        status.name = name
+        status.indexers = ["default"]
+        status.source_type = "localFiles"
+        statuses.append(status)
+    return statuses
+
+
+# --- the floor itself ---------------------------------------------------------
+
+
+def test_floor_keeps_what_clears_it_and_drops_what_does_not() -> None:
+    outcome = apply_relevance_floor(RAW_MIXED, 0.6)
+
+    chunks = outcome.results["wiki"]["results"][0]["matchedChunks"]
+    assert [chunk["score"] for chunk in chunks] == [0.377]
+    assert outcome.rejected_hits == 1
+    assert outcome.abstained is False
+
+
+def test_all_below_floor_abstains_with_empty_documents_and_zero_hits() -> None:
+    outcome = apply_relevance_floor(RAW_WEAK, 0.6)
+
+    assert outcome.abstained is True
+    payload = build_search_payload(
+        outcome.results,
+        QUERY,
+        sources=[
+            {"collection": "wiki", "status": "ok"},
+            {"collection": "code", "status": "ok"},
+        ],
+        min_relevance=0.6,
+        abstained=outcome.abstained,
+    )
+
+    assert payload["documents"] == []
+    assert payload["counts"] == {"documents": 0, "hits": 0}
+    assert payload["abstained"] is True
+    assert payload["min_relevance"] == 0.6
+    # A healthy source that simply matched nothing is still `ok`, not an error:
+    # abstention is an answer, not a failure.
+    assert [source["status"] for source in payload["sources"]] == ["ok", "ok"]
+    assert payload["collection_errors"] == []
+
+
+def test_no_candidates_is_not_an_abstention() -> None:
+    """Nothing matched at all is the fourth outcome, not the third."""
+    empty = {
+        "wiki": {
+            "collectionName": "wiki",
+            "sourceType": "localFiles",
+            "results": [
+                {
+                    "id": "onboarding/deploy-checklist.md",
+                    "url": "file:///repo/wiki/onboarding/deploy-checklist.md",
+                    "matchedChunks": [],
+                }
+            ],
+        }
+    }
+
+    outcome = apply_relevance_floor(empty, 0.6)
+
+    assert outcome.abstained is False
+    payload = build_search_payload(
+        outcome.results, QUERY, min_relevance=0.6, abstained=outcome.abstained
+    )
+    assert payload["documents"] == []
+    assert payload["abstained"] is False
+
+
+def test_failed_collection_stays_a_failure_and_is_not_an_abstention() -> None:
+    failed = {"code": {"error": "Index file is missing"}}
+
+    outcome = apply_relevance_floor(failed, 0.6)
+
+    assert outcome.abstained is False
+    payload = build_search_payload(
+        outcome.results,
+        QUERY,
+        sources=[{"collection": "code", "status": "ok"}],
+        min_relevance=0.6,
+        abstained=outcome.abstained,
+    )
+    assert payload["abstained"] is False
+    assert [source["status"] for source in payload["sources"]] == ["failed"]
+    assert payload["collection_errors"] == [
+        {"collection": "code", "error": "Index file is missing"}
+    ]
+
+
+def test_no_floor_leaves_the_payload_shape_alone() -> None:
+    """Absent floor => no marker keys; the eval harness and older callers see
+    exactly the pre-#397 payload."""
+    payload = build_search_payload(RAW_MIXED, QUERY)
+
+    assert "abstained" not in payload
+    assert "min_relevance" not in payload
+    assert payload["counts"]["hits"] == 2
+
+
+def test_zero_disables_the_floor() -> None:
+    outcome = apply_relevance_floor(RAW_WEAK, 0.0)
+
+    assert outcome.abstained is False
+    assert outcome.rejected_hits == 0
+    assert outcome.results["code"]["results"][0]["matchedChunks"][0]["score"] == 1.9567
+
+
+def test_floor_uses_unified_relevance_not_raw_score() -> None:
+    """One floor must mean the same thing on both engines: v1 reports a
+    squared-L2 distance (lower is better, 1-s/2), v2 a cosine (higher is
+    better). Raw 0.7 is a WEAK v1 hit and a strong cosine hit."""
+    mixed = {
+        "legacy-v1": {
+            "collectionName": "legacy-v1",
+            "sourceType": "localFiles",
+            "results": [
+                {
+                    "id": "weak-v1.md",
+                    "url": "file:///repo/weak-v1.md",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 1,
+                            "score": 1.1,
+                            "content": {"indexedData": "a", "metadata": {}},
+                        }
+                    ],
+                },
+                {
+                    "id": "ok-v1.md",
+                    "url": "file:///repo/ok-v1.md",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 1,
+                            "score": 0.7,
+                            "content": {"indexedData": "b", "metadata": {}},
+                        }
+                    ],
+                },
+            ],
+        },
+        "modern-v2": {
+            "collectionName": "modern-v2",
+            "sourceType": "outline",
+            "scoreKind": "cosine",
+            "results": [
+                {
+                    "id": "ok-v2",
+                    "url": "https://outline.example/ok",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 1,
+                            "score": 0.62,
+                            "content": {"indexedData": "c", "metadata": {}},
+                        }
+                    ],
+                },
+                {
+                    "id": "weak-v2",
+                    "url": "https://outline.example/weak",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 1,
+                            "score": 0.5,
+                            "content": {"indexedData": "d", "metadata": {}},
+                        }
+                    ],
+                },
+            ],
+        },
+    }
+
+    outcome = apply_relevance_floor(mixed, 0.6)
+
+    assert [document["id"] for document in outcome.results["legacy-v1"]["results"]] == [
+        "ok-v1.md"
+    ]
+    assert [document["id"] for document in outcome.results["modern-v2"]["results"]] == [
+        "ok-v2"
+    ]
+
+
+# --- configuration default ----------------------------------------------------
+
+
+def test_default_min_relevance_is_the_frozen_golden_floor() -> None:
+    """The default is the M2 golden set's pre-registered abstention floor, not a
+    number picked to make today's tests pass. If the frozen set moves, this
+    fails and the product default has to be re-justified."""
+    cases = Path(__file__).resolve().parents[4] / "eval" / "m2" / "cases.json"
+    frozen = json.loads(cases.read_text(encoding="utf-8"))["abstention_floor"]
+
+    assert CoreV1SearchConfig().min_relevance == frozen == 0.6
+
+
+def test_min_relevance_bounds() -> None:
+    assert CoreV1SearchConfig(min_relevance=0.0).min_relevance == 0.0
+    assert CoreV1SearchConfig(min_relevance=1.0).min_relevance == 1.0
+    with pytest.raises(ValidationError):
+        CoreV1SearchConfig(min_relevance=1.5)
+    with pytest.raises(ValidationError):
+        CoreV1SearchConfig(min_relevance=-0.1)
+
+
+# --- surface 1: the CLI -------------------------------------------------------
+
+runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def _patch_runtime_context():
+    mock_config = MagicMock()
+    mock_config.resolve_storage_mode.return_value = "global"
+    mock_config.get_workspace_preference.return_value = None
+    mock_config.store.read.return_value = {}
+    ctx = type(
+        "MockCtx",
+        (),
+        {
+            "collections_path": Path("/tmp/test-collections"),
+            "mode": "global",
+            "config_service": mock_config,
+        },
+    )()
+    with (
+        patch(
+            "indexed.cli.composition.resolve_collections_context",
+            side_effect=lambda *args, **kwargs: ctx,
+        ),
+        patch(
+            "indexed.cli.utils.storage_info.display_storage_mode_for_command",
+            lambda *args, **kwargs: None,
+        ),
+    ):
+        yield
+
+
+def _patch_search_command(monkeypatch, raw: dict[str, Any]) -> None:
+    monkeypatch.setattr(search_cmd, "status", lambda *a, **kw: _statuses(*raw))
+    monkeypatch.setattr(search_cmd, "svc_search", lambda query, configs, **kw: raw)
+    monkeypatch.setattr(search_cmd, "setup_root_logger", lambda **kw: None)
+    monkeypatch.setattr(search_cmd, "is_verbose_mode", lambda: False)
+    monkeypatch.setattr(search_cmd, "SourceConfig", lambda **kw: Mock())
+
+
+def test_cli_json_abstains_on_an_unanswerable_query(monkeypatch) -> None:
+    """The shipped default (no flags, no config file) is the honest one."""
+    _patch_search_command(monkeypatch, RAW_WEAK)
+
+    result = runner.invoke(search_cmd.app, [QUERY, "--json"])
+
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.stdout)
+    assert payload["documents"] == []
+    assert payload["counts"] == {"documents": 0, "hits": 0}
+    assert payload["abstained"] is True
+    assert payload["min_relevance"] == 0.6
+    assert payload["collection_errors"] == []
+    assert [source["status"] for source in payload["sources"]] == ["ok", "ok"]
+
+
+def test_cli_min_relevance_zero_opts_out(monkeypatch) -> None:
+    _patch_search_command(monkeypatch, RAW_WEAK)
+
+    result = runner.invoke(search_cmd.app, [QUERY, "--json", "--min-relevance", "0"])
+
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.stdout)
+    assert payload["counts"]["hits"] == 2
+    assert "abstained" not in payload
+
+
+def test_cli_human_output_does_not_list_rejected_hits(monkeypatch) -> None:
+    _patch_search_command(monkeypatch, RAW_WEAK)
+
+    result = runner.invoke(search_cmd.app, [QUERY])
+
+    assert result.exit_code == 0, result.output
+    assert "deploy-checklist" not in result.output
+    assert "session.py" not in result.output
+    assert "relevance floor" in result.output
+
+
+# --- surface 2: the MCP tool --------------------------------------------------
+
+
+def _mcp_search_tool():
+    return asyncio.run(server_module.mcp.get_tool("search"))
+
+
+def run_async(coro_or_result):
+    if asyncio.iscoroutine(coro_or_result):
+        return asyncio.run(coro_or_result)
+    return coro_or_result
+
+
+def _mock_search_config(**overrides: Any) -> MagicMock:
+    cfg = MagicMock()
+    cfg.max_docs = 10
+    cfg.max_chunks = 30
+    cfg.score_threshold = None
+    cfg.min_relevance = 0.6
+    cfg.include_full_text = False
+    cfg.include_all_chunks = False
+    cfg.include_matched_chunks = True
+    for key, value in overrides.items():
+        setattr(cfg, key, value)
+    return cfg
+
+
+def test_mcp_search_abstains_at_the_configured_floor(scoped, mcp_status) -> None:
+    with (
+        patch.object(
+            tools_module, "svc_search", return_value=json.loads(json.dumps(RAW_WEAK))
+        ),
+        patch.object(
+            tools_module,
+            "svc_status",
+            return_value=[
+                mcp_status("wiki", number_of_documents=None),
+                mcp_status("code", number_of_documents=None),
+            ],
+        ),
+        patch.object(server_module, "_get_config", return_value=_mock_search_config()),
+    ):
+        ctx = scoped("wiki", "code")
+        payload = run_async(_mcp_search_tool().fn(QUERY, ctx=ctx))
+
+    assert payload["documents"] == []
+    assert payload["counts"] == {"documents": 0, "hits": 0}
+    assert payload["abstained"] is True
+    assert payload["collection_errors"] == []
+
+
+def test_mcp_search_with_zero_floor_keeps_the_hits(scoped, mcp_status) -> None:
+    with (
+        patch.object(
+            tools_module, "svc_search", return_value=json.loads(json.dumps(RAW_WEAK))
+        ),
+        patch.object(
+            tools_module,
+            "svc_status",
+            return_value=[
+                mcp_status("wiki", number_of_documents=None),
+                mcp_status("code", number_of_documents=None),
+            ],
+        ),
+        patch.object(
+            server_module,
+            "_get_config",
+            return_value=_mock_search_config(min_relevance=0.0),
+        ),
+    ):
+        ctx = scoped("wiki", "code")
+        payload = run_async(_mcp_search_tool().fn(QUERY, ctx=ctx))
+
+    assert payload["counts"]["hits"] == 2
+    assert "abstained" not in payload
+
+
+# --- parity -------------------------------------------------------------------
+
+
+def test_cli_and_mcp_abstained_payloads_agree(monkeypatch, scoped, mcp_status) -> None:
+    _patch_search_command(monkeypatch, RAW_WEAK)
+    cli = json.loads(runner.invoke(search_cmd.app, [QUERY, "--json"]).stdout)
+
+    with (
+        patch.object(
+            tools_module, "svc_search", return_value=json.loads(json.dumps(RAW_WEAK))
+        ),
+        patch.object(
+            tools_module,
+            "svc_status",
+            return_value=[
+                mcp_status("wiki", number_of_documents=None),
+                mcp_status("code", number_of_documents=None),
+            ],
+        ),
+        patch.object(server_module, "_get_config", return_value=_mock_search_config()),
+    ):
+        ctx = scoped("wiki", "code")
+        mcp = run_async(_mcp_search_tool().fn(QUERY, ctx=ctx))
+
+    assert cli == mcp

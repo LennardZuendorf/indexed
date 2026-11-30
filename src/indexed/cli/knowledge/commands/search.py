@@ -168,6 +168,14 @@ def search(
             "core.v1.search.max_docs)"
         ),
     ),
+    min_relevance: Optional[float] = typer.Option(
+        None,
+        "--min-relevance",
+        help=(
+            "Minimum unified relevance (0-1) for a hit to be kept; 0 shows the "
+            "nearest anyway. Default: core.v1.search.min_relevance (0.60)."
+        ),
+    ),
     rerank: Optional[bool] = typer.Option(
         None,
         "--rerank/--no-rerank",
@@ -268,6 +276,9 @@ def search(
     """
     # Use module-level lazy-loaded services (supports mocking in tests)
     from . import search as this_module
+
+    if min_relevance is not None and not 0.0 <= min_relevance <= 1.0:
+        raise typer.BadParameter("--min-relevance must be between 0 and 1")
 
     svc_search = this_module.svc_search
     source_config_class = this_module.SourceConfig
@@ -445,6 +456,10 @@ def search(
     score_threshold = search_cfg.score_threshold
     display_limit = effective_max_docs
 
+    # The relevance floor decides abstention, in unified relevance, for every
+    # engine (#397). 0 disables it, exactly like score_threshold's own "0 = off".
+    floor = min_relevance if min_relevance is not None else search_cfg.min_relevance
+    effective_floor = float(floor) if floor else None
     # Opt-in query-time git options (v2 files collections only). An omitted
     # --git-provenance means "configured default", exactly like --limit/--rerank.
     # Only the requested keys are splatted: the CLI search fakes have fixed
@@ -603,11 +618,26 @@ def search(
                 )
                 phased.finish_phase(phase_label)
 
+    # One floor for both renderings: the human list must never show a hit the
+    # JSON payload abstained on.
+    from indexed.mcp.formatting import apply_relevance_floor
+
+    floor_outcome = apply_relevance_floor(results, effective_floor)
+    results = floor_outcome.results
+
     # Format and display results
     if simple:
         from indexed.mcp.formatting import build_search_payload
 
-        print_json(build_search_payload(results, query, sources=declarations))
+        print_json(
+            build_search_payload(
+                results,
+                query,
+                sources=declarations,
+                min_relevance=effective_floor,
+                abstained=floor_outcome.abstained,
+            )
+        )
     elif compact:
         format_search_results_compact(query, results, limit=display_limit)
     else:
@@ -619,6 +649,12 @@ def search(
             limit=display_limit,
             show_content=not no_content,
             verbose=verbose or is_verbose_mode(),
+        )
+    if not simple and floor_outcome.abstained:
+        print_info(
+            f"No result cleared the relevance floor ({effective_floor:.2f}); "
+            "nothing here answers the query. Lower it with --min-relevance "
+            "or core.v1.search.min_relevance."
         )
 
 

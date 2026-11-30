@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-11-30
 applies: "src/indexed/config/**"
 ---
 
@@ -30,6 +30,11 @@ max_docs = 10
 max_chunks = 30
 include_matched_chunks = true
 min_score = 0.0
+# Relevance floor for abstention (#397): a hit below this unified relevance
+# (0-1) is dropped on every engine, so a query nothing answers returns no
+# documents instead of the nearest ones. 0 disables it. Default 0.6 is the M2
+# golden set's frozen abstention floor (eval/m2/cases.json).
+min_relevance = 0.6
 # Query-time git signals on v2 files collections (all off by default; nothing
 # is persisted, so enabling them never requires a re-index).
 git_provenance = false        # last-touching commit per result file

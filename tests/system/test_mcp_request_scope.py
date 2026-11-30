@@ -32,10 +32,16 @@ from indexed.config import reload as reload_config
 from indexed.lsp.backend import KnowledgeBackend
 from tests.conftest import model_available
 
-pytestmark = pytest.mark.skipif(
-    not model_available(),
-    reason="Embedding model not cached (requires all-MiniLM-L6-v2)",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        not model_available(),
+        reason="Embedding model not cached (requires all-MiniLM-L6-v2)",
+    ),
+    # #397: this net pins per-client scope resolution on synthetic corpora; the
+    # abstention floor is exercised in
+    # tests/unit/indexed/mcp/test_search_abstention.py.
+    pytest.mark.usefixtures("no_relevance_floor"),
+]
 
 runner = CliRunner()
 

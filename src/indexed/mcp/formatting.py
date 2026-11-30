@@ -28,6 +28,7 @@ engine returned an error for it — rather than hidden.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
 from indexed.core.result_identity import result_identity
@@ -60,11 +61,70 @@ _STATUS_DEFAULT_ERROR = {
 }
 
 
+@dataclass(frozen=True)
+class FloorOutcome:
+    """Raw engine results after the relevance floor, and what the floor did."""
+
+    results: Dict[str, Any]
+    candidates: int
+    rejected_hits: int
+
+    @property
+    def abstained(self) -> bool:
+        """Candidates existed and none cleared the floor.
+
+        Nothing matched at all is a different answer, so an empty candidate
+        list is not an abstention.
+        """
+        return self.candidates > 0 and self.candidates == self.rejected_hits
+
+
+def apply_relevance_floor(
+    raw_results: Dict[str, Any], min_relevance: Optional[float]
+) -> FloorOutcome:
+    """Drop hits below ``min_relevance`` in unified relevance (#397).
+
+    The comparison happens in ``unified_relevance`` because the engines report
+    opposite units — v1 a squared-L2 distance (lower better), v2 a cosine
+    (higher better) — and one configured number has to mean one thing across a
+    mixed scope. The floor is a relevance floor, not an error: a collection that
+    answered is left `ok` even when nothing it returned cleared the bar, so
+    abstention stays distinguishable from a failed source. ``None`` and ``0``
+    keep every hit.
+    """
+    if min_relevance is None or min_relevance <= 0:
+        return FloorOutcome(raw_results, candidates=0, rejected_hits=0)
+    candidates = 0
+    rejected = 0
+    filtered: Dict[str, Any] = {}
+    for collection_name, collection_data in raw_results.items():
+        if not isinstance(collection_data, dict) or "error" in collection_data:
+            filtered[collection_name] = collection_data
+            continue
+        score_kind = collection_data.get("scoreKind") or V1_SCORE_KIND
+        documents = []
+        for document in collection_data.get("results", []) or []:
+            kept_chunks = []
+            for chunk in document.get("matchedChunks", []) or []:
+                candidates += 1
+                raw_score = float(chunk.get("score", 0.0) or 0.0)
+                if unified_relevance(raw_score, score_kind) >= min_relevance:
+                    kept_chunks.append(chunk)
+                else:
+                    rejected += 1
+            if kept_chunks:
+                documents.append({**document, "matchedChunks": kept_chunks})
+        filtered[collection_name] = {**collection_data, "results": documents}
+    return FloorOutcome(filtered, candidates=candidates, rejected_hits=rejected)
+
+
 def build_search_payload(
     raw_results: Dict[str, Any],
     query: str,
     *,
     sources: Optional[Sequence[Mapping[str, Any]]] = None,
+    min_relevance: Optional[float] = None,
+    abstained: bool = False,
 ) -> Dict[str, Any]:
     """Turn the core search result into the documented payload.
 
@@ -80,6 +140,12 @@ def build_search_payload(
     "status"?, "source_type"?, "documents"?, "error"?}``. Absent means "no
     intent beyond what the engine answered", which is what a test double and an
     ad-hoc caller have; the answered collections then become the source list.
+
+    ``min_relevance`` is the floor the caller already applied to
+    ``raw_results`` (see :func:`apply_relevance_floor`); passing it states the
+    floor on the payload, with ``abstained`` saying whether candidates existed
+    and none cleared it. Both are omitted when no floor was configured, so a
+    direct caller and the eval harness see the pre-#397 shape.
     """
     collection_errors: List[Dict[str, Any]] = []
     searched: List[str] = []
@@ -296,6 +362,9 @@ def build_search_payload(
         "sources": source_states,
         "documents": documents_out,
     }
+    if min_relevance is not None:
+        payload["abstained"] = bool(abstained)
+        payload["min_relevance"] = min_relevance
     if answered_freshness:
         payload["freshness"] = answered_freshness
     _admit_references(payload, pending_refs)

@@ -36,7 +36,13 @@ from indexed.config.service import reload as reload_config
 
 from tests.fixtures.connectors import payloads, stub_routes
 
-pytestmark = pytest.mark.connectors
+pytestmark = [
+    pytest.mark.connectors,
+    # #397: this e2e pins connector -> index -> search plumbing on synthetic
+    # pages; the abstention floor is exercised in
+    # tests/unit/indexed/mcp/test_search_abstention.py.
+    pytest.mark.usefixtures("no_relevance_floor"),
+]
 
 _STUB_TOKEN = "stub-token"
 

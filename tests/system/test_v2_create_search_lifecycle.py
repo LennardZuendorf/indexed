@@ -24,10 +24,16 @@ from tests.conftest import model_available
 
 runner = CliRunner()
 
-pytestmark = pytest.mark.skipif(
-    not model_available(),
-    reason="Embedding model not cached (requires all-MiniLM-L6-v2)",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        not model_available(),
+        reason="Embedding model not cached (requires all-MiniLM-L6-v2)",
+    ),
+    # #397: this net pins the v2 create/search lifecycle on a synthetic corpus;
+    # the abstention floor is exercised in
+    # tests/unit/indexed/mcp/test_search_abstention.py.
+    pytest.mark.usefixtures("no_relevance_floor"),
+]
 
 COLLECTION = "files-v2-net"
 

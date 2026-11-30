@@ -104,6 +104,9 @@ def _config() -> Mock:
     search_cfg.max_docs = 10
     search_cfg.max_chunks = 30
     search_cfg.score_threshold = None
+    # The relevance floor has its own suite (test_search_abstention.py); this
+    # harness pins scope resolution, so it runs with the floor off.
+    search_cfg.min_relevance = 0.0
     search_cfg.include_full_text = False
     search_cfg.include_all_chunks = False
     search_cfg.git_provenance = False
