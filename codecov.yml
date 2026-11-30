@@ -16,6 +16,11 @@ ignore:
   - ".benchmarks/**"
   - "**/__pycache__/**"
   - "**/*.pyc"
+  # Pinned evaluation corpora and their generated reports are data, not product
+  # code: the fixtures are byte-locked inputs (several of them happen to be
+  # .py files) and the reports are outputs. Counting them as uncovered source
+  # makes a measurement harness look untested when its own code is covered.
+  - "eval/**"
 
 comment:
   layout: "reach,diff,flags,tree"
