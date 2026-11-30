@@ -203,6 +203,89 @@ collection therefore exits 0 with the remaining evidence and the dead source
 named here; naming an unsearchable collection explicitly with `--collection`
 still fails.
 
+## Abstention — nothing cleared the floor
+
+A search that finds candidates but none that plausibly answers the query returns
+an **abstention**, not the nearest documents. That is a healthy answer, not an
+error: `documents: []`, `counts.hits: 0`, every source that answered still `ok`,
+no `collection_errors`, exit 0. The payload says which floor decided it
+(`min_relevance`) and whether candidates were rejected by it (`abstained`).
+
+Three readings are deliberately different:
+
+| Payload | Meaning |
+|---|---|
+| `abstained: true` | Candidates existed; none cleared `min_relevance`. The corpus answered — with "nothing here answers this". |
+| `abstained: false` + `documents: []` | Nothing matched at all: no candidate reached the engine for this query, or every collection was empty. |
+| A source with `status: failed` / `empty` / `missing` / `unusable` | A source did not answer. It is never re-labelled as an abstention; it keeps its `error` and its `collection_errors` entry. |
+
+Captured from a real three-source run (`github` issues, a Markdown wiki and
+code), not authored by hand — `abstained` and `min_relevance` are the last two
+keys, after `documents`:
+
+```bash
+indexed index search "what is the refund policy for annual enterprise plans" --json
+```
+
+```json
+{
+  "schema": "indexed.search/1",
+  "query": "what is the refund policy for annual enterprise plans",
+  "counts": {
+    "documents": 0,
+    "hits": 0
+  },
+  "collections": [
+    "gh-issues",
+    "wiki",
+    "code"
+  ],
+  "collection_errors": [],
+  "sources": [
+    {
+      "collection": "gh-issues",
+      "source_type": "github",
+      "status": "ok",
+      "documents": 3,
+      "hits": 0
+    },
+    {
+      "collection": "wiki",
+      "source_type": "localFiles",
+      "status": "ok",
+      "documents": 3,
+      "hits": 0
+    },
+    {
+      "collection": "code",
+      "source_type": "localFiles",
+      "status": "ok",
+      "documents": 3,
+      "hits": 0
+    }
+  ],
+  "documents": [],
+  "abstained": true,
+  "min_relevance": 0.6
+}
+```
+
+Note that `collections` still lists all three sources and `sources[].documents`
+still counts the documents each one holds: the scope was searched, the corpus is
+not empty, and nothing in it was close enough to answer. That is the difference
+between "I looked and found nothing" and `{"error": ...}`.
+
+`min_relevance` is compared against each hit's `relevance` (unified relevance,
+0–1 — see [What `score_kind` changes about `relevance`](#what-score_kind-changes-about-relevance)),
+so one configured number means one thing across v1 (squared-L2) and v2
+(cosine/hybrid) collections. It defaults to `0.6` from
+`[core.v1.search] min_relevance`; `--min-relevance` overrides it for one call,
+and `0` disables the floor entirely — which restores the pre-abstention shape:
+no `min_relevance`, no `abstained`, and the nearest documents returned again.
+The human CLI view obeys the same floor (it prints one line naming it instead of
+listing the rejected hits), so `index search` and `index search --json` never
+disagree.
+
 ## Document object
 
 | Key | Type | Meaning |
