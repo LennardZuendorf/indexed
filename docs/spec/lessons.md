@@ -23,6 +23,18 @@ Accumulated mistakes and earned defaults. Read at session start.
   overlap, not absence. Keep denial sentences out of the corpus, or the probe
   tests the retriever's ability to read negation, which a dense or cross-encoder
   ranker does not have.
+- **A fusion score that is query-relative cannot abstain, so fusion must not own
+  the floor.** RRF, min-max or z-score normalisation always gives the best
+  candidate ~1.0, which is what makes the unanswerable probes score as high as
+  the answerable ones. Keep the reported relevance on the absolute scale the
+  floor was frozen on (cosine) and let the lexical list in as a *bounded* re-order
+  term; measure that bound by finding the weight at which the closest negative
+  probe crosses the floor (0.03 on the M2 set) and stay under it.
+- **Before blaming the ranker, check whether the answer already ranks first.**
+  On the M2 set dense put the answer at rank 1 in 22 of 22 slices; every point of
+  its 0.864-vs-0.955 gap came from the abstention floor, not from ordering. A
+  benchmark that reports only pooled MRR would have produced the wrong fix
+  (a better ranker) for the wrong problem (calibration).
 
 ## Model-acquisition failure surface (issue #210, 2026-10-19)
 

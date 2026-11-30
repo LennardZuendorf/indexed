@@ -52,7 +52,9 @@ def _write_cases(path: Path, cases: list[dict], **overrides) -> Path:
 
 def _observations(missing: tuple[str, str] | None = None) -> list[dict]:
     rows = []
-    for variant in ("dense", "dense+rerank"):
+    from indexed.eval.mixed import VARIANTS
+
+    for variant in VARIANTS:
         for source in SOURCE_TYPES:
             if (variant, source) == missing:
                 continue
@@ -135,11 +137,11 @@ def test_percentile_is_nearest_rank() -> None:
 
 
 def test_matrix_has_one_row_per_variant_and_source() -> None:
+    from indexed.eval.mixed import VARIANTS
+
     rows = build_matrix(_observations())
     assert [(row["variant"], row["source"]) for row in rows] == [
-        (variant, source)
-        for variant in ("dense", "dense+rerank")
-        for source in SOURCE_TYPES
+        (variant, source) for variant in VARIANTS for source in SOURCE_TYPES
     ]
 
 
@@ -152,7 +154,7 @@ def test_matrix_refuses_a_missing_cell(missing: tuple[str, str]) -> None:
 def test_matrix_refuses_an_unknown_cell() -> None:
     rows = _observations() + [
         {
-            "variant": "hybrid",
+            "variant": "hybrid+bogus",
             "source": "issues",
             "elapsed_ms": 1.0,
             "scored": True,

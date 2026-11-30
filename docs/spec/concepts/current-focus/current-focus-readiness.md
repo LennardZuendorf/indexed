@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-11-23
+updated: 2026-11-30
 ---
 
 # Current Focus: Readiness
@@ -19,7 +19,11 @@ Agent and OpenClaw ([#351](https://github.com/LennardZuendorf/indexed/issues/351
 [#352](https://github.com/LennardZuendorf/indexed/issues/352),
 [#354](https://github.com/LennardZuendorf/indexed/issues/354)) reusing the Codex and
 OpenCode modules, and the held-out evaluation that starts merged search
-([#204](https://github.com/LennardZuendorf/indexed/issues/204)).
+([#204](https://github.com/LennardZuendorf/indexed/issues/204)). The evaluation now
+has its ranking decision: dense + BM25 fusion is the default because it matches the
+strongest baseline's MRR at a fourteenth of its latency with no unanswerable leak
+([M2 four-variant ranking benchmark](../../eval/m2-ranking.md),
+[#205](https://github.com/LennardZuendorf/indexed/issues/205)).
 
 In parallel: the published v0.0.11 Quick Start is the remaining unbounded Python
 claim ([#336](https://github.com/LennardZuendorf/indexed/issues/336),

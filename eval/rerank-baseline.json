@@ -1,6 +1,6 @@
 {
   "schema": "indexed.eval.report.v1",
-  "generated_at": "2026-10-30T21:14:50+00:00",
+  "generated_at": "2026-11-30T11:25:07+00:00",
   "case_set": {
     "path": "eval/cases.json",
     "sha256": "924efe7313ff2deadb6345f8daf49e165d14a799e8d861644c1a572fba1803ef",
@@ -144,45 +144,141 @@
     "top_k": 5,
     "max_docs": 10,
     "rerank": true,
+    "ranking": "hybrid",
     "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
     "embedding_batch_size": 32,
     "score_threshold": 0.0,
     "reranker_model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
     "reranker_top_n": 10,
-    "score_kind": "rerank"
+    "score_kind": "rerank",
+    "input_context_policy": "eval-corpus-relative-v1"
   },
   "environment": {
-    "python": "3.13.11",
-    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
-    "indexed_version": "0.0.9.post29+g1ca4946ca",
-    "indexed_git_rev": "1ca4946ca2d6e098bee4b54dbc63ae7611268e1f",
+    "python": "3.13.5",
+    "platform": "Linux-6.12.111+deb13-cloud-arm64-aarch64-with-glibc2.41",
+    "machine": {
+      "cpu": {
+        "brand_raw": "?",
+        "arch": "aarch64",
+        "count": 4
+      },
+      "system": "Linux"
+    },
+    "indexed_version": "0.0.11.post34+gbccd5ab65",
+    "indexed_git_rev": "bccd5ab65cc89eb166690fecf014bbed786cc5fa",
     "indexed_worktree_dirty": true,
-    "indexed_source_sha256": "7349f19c51410574ba8b2a86697d84fb9fefa1121854c31982fbb1edf0a4fc46",
+    "indexed_source_sha256": "06c560f7f0d253c299a99cbfe4afe6f0910491b3d4e8d3f5577461b2cd2300d4",
     "numerical_dependencies": {
       "numpy": "2.4.0",
       "torch": "2.13.0",
       "transformers": "5.20.2",
-      "sentence-transformers": "6.2.0",
-      "llama-index-core": "0.14.25"
+      "sentence-transformers": "6.3.0",
+      "llama-index-core": "0.14.26"
+    },
+    "converter_inputs": {
+      "boundary": "normalized-converter-chunks",
+      "documents": [
+        {
+          "id": "README.md",
+          "chunks": 22,
+          "sha256": "f9de8a472cb0cb0f7b42ced15b2430696a047a60c8b8838c306e41cbe63ebc1f"
+        },
+        {
+          "id": "agents-doc.md",
+          "chunks": 9,
+          "sha256": "e1335f9ecd17e23d7a5c6d8697973e5ec824980e2e02961b7ad3524fcdb7ee86"
+        },
+        {
+          "id": "github-issue-126.md",
+          "chunks": 5,
+          "sha256": "f138cbbef362150c3c592172bf19dffa0182500e56f9e3ce6bd11295847a3c46"
+        },
+        {
+          "id": "github-pr-244.md",
+          "chunks": 6,
+          "sha256": "af7d53b771f11ea4cc1fd6b9d702f4459c36dfab3cb8ec3a3d3be7b80f22c623"
+        },
+        {
+          "id": "lessons.md",
+          "chunks": 135,
+          "sha256": "6fa4f06b85defa8bd2013428d00d1cdfbb5a5f667b43fba53eda4d3f114ff33e"
+        },
+        {
+          "id": "plan.md",
+          "chunks": 72,
+          "sha256": "47403085d9d11e6391c56ce2d33a672818374428856a7e344f25b69a55fce7f9"
+        },
+        {
+          "id": "product.md",
+          "chunks": 26,
+          "sha256": "361db28373281d0d81b617da5ed028058a28006ff166e7280d5b776eaaa45ee8"
+        },
+        {
+          "id": "recovery-code.py",
+          "chunks": 48,
+          "sha256": "af218400e4fb2bc38a8fcdb1e62eb9b6c05ff858a63ccd3b3803f92f450fbc23"
+        },
+        {
+          "id": "tech-app.md",
+          "chunks": 23,
+          "sha256": "e9e6cb7bd102f6186f08b415d2d5ccadc0f1a1d83bdd5c8a9aff62ae1d424e78"
+        },
+        {
+          "id": "tech-config.md",
+          "chunks": 14,
+          "sha256": "28cb6c57b03e85b77c37289e5b81cd03de8b60514ebb909869c6f248396da62c"
+        },
+        {
+          "id": "tech-connectors.md",
+          "chunks": 13,
+          "sha256": "6a752999e8825d37c6d45a7442a975168fb072206d5d186e3394ea7a37d6e11c"
+        },
+        {
+          "id": "tech-core.md",
+          "chunks": 25,
+          "sha256": "04ded8198f9c2e1a912779df3f3d60ba9a9e74e5035418671a9b95151fe9a16a"
+        },
+        {
+          "id": "tech-parsing.md",
+          "chunks": 4,
+          "sha256": "c354e68723862e7ff7dcf21c9eb0c551a8fd10b49d81fa3d290072a579c717b6"
+        },
+        {
+          "id": "tech.md",
+          "chunks": 58,
+          "sha256": "ed1dd8c704e6697350d9f7a157c2e57abf713605d4a5e5c0dc57f36fe5d1d957"
+        },
+        {
+          "id": "v2-config-code.py",
+          "chunks": 6,
+          "sha256": "6ee363532cd14461f7846c88be4f094030214fadb06a2e83ec9771ac1881b836"
+        },
+        {
+          "id": "v2-service-code.py",
+          "chunks": 26,
+          "sha256": "0221ce74ebc7656ad4c37c4ae27169a04ffbc91c6641d8a9456d641ac3b28a7b"
+        }
+      ],
+      "sha256": "21cdbd5954fec578b551c30633ea8ec31147489a2f0b6479096e60757ebabf1c"
     },
     "embedding_model_cache": {
-      "cache_dir": "/tmp/indexed-pr265-hf/hub",
+      "cache_dir": "/home/agent/.cache/huggingface/hub",
       "present": true,
       "weights": [
         "model.safetensors"
       ],
       "selected_snapshot": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
-      "snapshot_path": "/tmp/indexed-pr265-hf/hub/models--sentence-transformers--all-MiniLM-L6-v2/snapshots/1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+      "snapshot_path": "/home/agent/.cache/huggingface/hub/models--sentence-transformers--all-MiniLM-L6-v2/snapshots/1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
     },
     "reranker_model_cache": {
-      "cache_dir": "/tmp/indexed-pr265-hf/hub",
+      "cache_dir": "/home/agent/.cache/huggingface/hub",
       "present": true,
       "weights": [
         "model.safetensors",
         "pytorch_model.bin"
       ],
       "selected_snapshot": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
-      "snapshot_path": "/tmp/indexed-pr265-hf/hub/models--cross-encoder--ms-marco-MiniLM-L-6-v2/snapshots/233902d25c440f23af6f7d6e94d2946bac0bee0a"
+      "snapshot_path": "/home/agent/.cache/huggingface/hub/models--cross-encoder--ms-marco-MiniLM-L-6-v2/snapshots/233902d25c440f23af6f7d6e94d2946bac0bee0a"
     }
   },
   "metrics": {
@@ -191,10 +287,10 @@
     "answerable": 19,
     "unanswerable": 4,
     "errors": 0,
-    "hit_rate": 1.0,
-    "hit_rate_at_5": 1.0,
-    "mrr": 0.828947,
-    "unanswerable_distractor_leaks": 3,
+    "hit_rate": 0.947368,
+    "hit_rate_at_5": 0.947368,
+    "mrr": 0.824561,
+    "unanswerable_distractor_leaks": 4,
     "failed_by_id": []
   },
   "failures": [],
@@ -209,55 +305,57 @@
         "lessons.md"
       ],
       "ranked_docs": [
-        "lessons.md",
         "readme.md",
         "product.md",
-        "plan.md",
+        "lessons.md",
+        "tech-config.md",
         "tech.md",
-        "tech-config.md"
+        "tech-core.md",
+        "v2-config-code.py",
+        "v2-service-code.py"
       ],
       "k": 5,
-      "first_relevant_rank": 4,
-      "reciprocal_rank": 0.25,
-      "hit_at_k": 1.0,
+      "first_relevant_rank": null,
+      "reciprocal_rank": 0.0,
+      "hit_at_k": 0.0,
       "distractor_leak": null,
       "error": null,
       "status": "scored",
       "provenance": "GitHub issue #205 title, verbatim",
       "rationale": "plan.md states hybrid retrieval is deferred to future features behind the shipped engine, which is exactly what a reader asking about hybrid search needs to know. lessons.md only mentions LlamaIndex's HybridChunker, a different concept, so it is a deliberate near-miss.",
       "answered_by": "plan.md:394-396",
-      "elapsed_ms": 7847.756,
+      "elapsed_ms": 1660.443,
       "ranking": [
         {
           "rank": 1,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 40,
-          "score": -8.126719,
+          "doc": "readme.md",
+          "doc_id": "README.md",
+          "chunk": 21,
+          "score": -8.63029,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
-          "doc": "readme.md",
-          "doc_id": "README.md",
-          "chunk": 21,
-          "score": -8.630289,
+          "doc": "product.md",
+          "doc_id": "product.md",
+          "chunk": 8,
+          "score": -8.766952,
           "score_kind": "rerank"
         },
         {
           "rank": 3,
-          "doc": "product.md",
-          "doc_id": "product.md",
-          "chunk": 8,
-          "score": -8.766951,
+          "doc": "lessons.md",
+          "doc_id": "lessons.md",
+          "chunk": 94,
+          "score": -9.196251,
           "score_kind": "rerank"
         },
         {
           "rank": 4,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 47,
-          "score": -9.266675,
+          "doc": "tech-config.md",
+          "doc_id": "tech-config.md",
+          "chunk": 11,
+          "score": -9.967397,
           "score_kind": "rerank"
         },
         {
@@ -270,10 +368,26 @@
         },
         {
           "rank": 6,
-          "doc": "tech-config.md",
-          "doc_id": "tech-config.md",
-          "chunk": 10,
-          "score": -10.225646,
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 2,
+          "score": -10.389948,
+          "score_kind": "rerank"
+        },
+        {
+          "rank": 7,
+          "doc": "v2-config-code.py",
+          "doc_id": "v2-config-code.py",
+          "chunk": 4,
+          "score": -10.762094,
+          "score_kind": "rerank"
+        },
+        {
+          "rank": 8,
+          "doc": "v2-service-code.py",
+          "doc_id": "v2-service-code.py",
+          "chunk": 8,
+          "score": -10.926747,
           "score_kind": "rerank"
         }
       ]
@@ -294,7 +408,7 @@
         "lessons.md",
         "tech-app.md",
         "recovery-code.py",
-        "tech.md"
+        "product.md"
       ],
       "k": 5,
       "first_relevant_rank": 3,
@@ -306,30 +420,30 @@
       "provenance": "GitHub issue #112 title, verbatim",
       "rationale": "The technical and app references explicitly forbid stale responses after reindexing and document the no-response-cache/invalidation contract for long-lived MCP processes.",
       "answered_by": "tech.md:436, tech-app.md:141-148",
-      "elapsed_ms": 7855.886,
+      "elapsed_ms": 1492.251,
       "ranking": [
         {
           "rank": 1,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
           "chunk": 14,
-          "score": 3.384865,
+          "score": 3.179848,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
-          "chunk": 67,
-          "score": 2.05214,
+          "chunk": 66,
+          "score": 2.052142,
           "score_kind": "rerank"
         },
         {
           "rank": 3,
           "doc": "tech-app.md",
           "doc_id": "tech-app.md",
-          "chunk": 14,
-          "score": 1.736793,
+          "chunk": 15,
+          "score": 1.619184,
           "score_kind": "rerank"
         },
         {
@@ -337,15 +451,15 @@
           "doc": "recovery-code.py",
           "doc_id": "recovery-code.py",
           "chunk": 3,
-          "score": -0.177606,
+          "score": -0.343144,
           "score_kind": "rerank"
         },
         {
           "rank": 5,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 40,
-          "score": -3.989421,
+          "doc": "product.md",
+          "doc_id": "product.md",
+          "chunk": 23,
+          "score": -4.430952,
           "score_kind": "rerank"
         }
       ]
@@ -361,9 +475,9 @@
       ],
       "ranked_docs": [
         "v2-service-code.py",
-        "plan.md",
         "lessons.md",
-        "tech-app.md"
+        "tech-app.md",
+        "tech.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -375,38 +489,38 @@
       "provenance": "GitHub issue #125 title, verbatim",
       "rationale": "The pinned service source shows the current boundary directly: search runs inside _wrap and preserves project errors while wrapping other exceptions as CoreV2Error; unreadable status manifests are logged and omitted. Model-acquisition errors in lessons are a different boundary and do not justify this label.",
       "answered_by": "v2-service-code.py:36-48, 96-108, 239-253",
-      "elapsed_ms": 10961.149,
+      "elapsed_ms": 1444.965,
       "ranking": [
         {
           "rank": 1,
           "doc": "v2-service-code.py",
           "doc_id": "v2-service-code.py",
           "chunk": 4,
-          "score": 3.237828,
+          "score": 3.731535,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 47,
-          "score": 1.720949,
+          "doc": "lessons.md",
+          "doc_id": "lessons.md",
+          "chunk": 18,
+          "score": 0.456527,
           "score_kind": "rerank"
         },
         {
           "rank": 3,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
+          "doc": "tech-app.md",
+          "doc_id": "tech-app.md",
           "chunk": 15,
-          "score": 0.866339,
+          "score": -0.060452,
           "score_kind": "rerank"
         },
         {
           "rank": 4,
-          "doc": "tech-app.md",
-          "doc_id": "tech-app.md",
-          "chunk": 14,
-          "score": 0.783385,
+          "doc": "tech.md",
+          "doc_id": "tech.md",
+          "chunk": 40,
+          "score": -1.476642,
           "score_kind": "rerank"
         }
       ]
@@ -422,7 +536,8 @@
       "distractors": [],
       "ranked_docs": [
         "lessons.md",
-        "plan.md"
+        "plan.md",
+        "tech-app.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -434,22 +549,30 @@
       "provenance": "GitHub issue #186 title, verbatim",
       "rationale": "The issue-specific lessons and facade contract describe the actual fixes: scoped validation failures, continued batch processing and per-collection search error envelopes, rather than only generic engine selection. The service source supplies partial direct code evidence for preserved typed-error boundaries and continuing status batches by omitting unreadable manifests.",
       "answered_by": "lessons.md:1000-1018, 1051-1068, tech.md:491-505, v2-service-code.py:36-48, 164-178",
-      "elapsed_ms": 9943.974,
+      "elapsed_ms": 1501.332,
       "ranking": [
         {
           "rank": 1,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
-          "chunk": 117,
-          "score": 2.83183,
+          "chunk": 116,
+          "score": 2.831832,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
           "doc": "plan.md",
           "doc_id": "plan.md",
-          "chunk": 48,
-          "score": 0.91162,
+          "chunk": 20,
+          "score": 0.75021,
+          "score_kind": "rerank"
+        },
+        {
+          "rank": 3,
+          "doc": "tech-app.md",
+          "doc_id": "tech-app.md",
+          "chunk": 15,
+          "score": -0.906652,
           "score_kind": "rerank"
         }
       ]
@@ -480,14 +603,14 @@
       "provenance": "GitHub issue #123 title, verbatim",
       "rationale": "The connector contract and threat-specific lesson require same-origin credentialed attachment fetches with effective-port comparison, including rejection of a non-default port.",
       "answered_by": "tech-connectors.md:75-81, lessons.md:332-342",
-      "elapsed_ms": 7983.842,
+      "elapsed_ms": 1511.891,
       "ranking": [
         {
           "rank": 1,
           "doc": "tech-connectors.md",
           "doc_id": "tech-connectors.md",
-          "chunk": 9,
-          "score": 2.653961,
+          "chunk": 10,
+          "score": 2.130703,
           "score_kind": "rerank"
         },
         {
@@ -495,15 +618,15 @@
           "doc": "lessons.md",
           "doc_id": "lessons.md",
           "chunk": 33,
-          "score": 1.098393,
+          "score": 1.098396,
           "score_kind": "rerank"
         },
         {
           "rank": 3,
           "doc": "readme.md",
           "doc_id": "README.md",
-          "chunk": 15,
-          "score": -6.131194,
+          "chunk": 13,
+          "score": -7.15132,
           "score_kind": "rerank"
         }
       ]
@@ -522,14 +645,13 @@
       ],
       "ranked_docs": [
         "tech-connectors.md",
-        "tech.md",
         "tech-parsing.md",
-        "agents-doc.md",
+        "tech.md",
         "lessons.md"
       ],
       "k": 5,
-      "first_relevant_rank": 3,
-      "reciprocal_rank": 0.333333,
+      "first_relevant_rank": 2,
+      "reciprocal_rank": 0.5,
       "hit_at_k": 1.0,
       "distractor_leak": null,
       "error": null,
@@ -537,46 +659,38 @@
       "provenance": "GitHub issue #61 title, verbatim",
       "rationale": "The parser reference and README describe Docling routing and supported formats. The implementation lesson supplies the concrete parser/chunker choice, so it is partial implementation evidence rather than a distractor.",
       "answered_by": "tech-parsing.md:22-23, README.md:48, lessons.md:394-404",
-      "elapsed_ms": 14691.475,
+      "elapsed_ms": 1456.229,
       "ranking": [
         {
           "rank": 1,
           "doc": "tech-connectors.md",
           "doc_id": "tech-connectors.md",
-          "chunk": 5,
-          "score": -2.244764,
+          "chunk": 11,
+          "score": -1.986819,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 4,
-          "score": -2.291917,
+          "doc": "tech-parsing.md",
+          "doc_id": "tech-parsing.md",
+          "chunk": 2,
+          "score": -2.217509,
           "score_kind": "rerank"
         },
         {
           "rank": 3,
-          "doc": "tech-parsing.md",
-          "doc_id": "tech-parsing.md",
-          "chunk": 1,
-          "score": -3.245243,
+          "doc": "tech.md",
+          "doc_id": "tech.md",
+          "chunk": 4,
+          "score": -2.291918,
           "score_kind": "rerank"
         },
         {
           "rank": 4,
-          "doc": "agents-doc.md",
-          "doc_id": "agents-doc.md",
-          "chunk": 3,
-          "score": -4.322506,
-          "score_kind": "rerank"
-        },
-        {
-          "rank": 5,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
-          "chunk": 76,
-          "score": -5.644781,
+          "chunk": 73,
+          "score": -5.976268,
           "score_kind": "rerank"
         }
       ]
@@ -595,7 +709,8 @@
         "tech-core.md",
         "lessons.md",
         "plan.md",
-        "v2-config-code.py",
+        "tech-app.md",
+        "agents-doc.md",
         "tech.md"
       ],
       "k": 5,
@@ -608,46 +723,54 @@
       "provenance": "GitHub issue #63 title, verbatim",
       "rationale": "The lessons and core reference both explain usable weights-bearing HuggingFace snapshots, shared cache identity and offline cached loads; both directly answer smart model caching.",
       "answered_by": "lessons.md:366, 400, 802, 1075-1078, tech-core.md:67-83",
-      "elapsed_ms": 18521.63,
+      "elapsed_ms": 1487.58,
       "ranking": [
         {
           "rank": 1,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
           "chunk": 10,
-          "score": -0.33461,
+          "score": 0.266867,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
-          "chunk": 2,
-          "score": -1.360754,
+          "chunk": 122,
+          "score": -2.121891,
           "score_kind": "rerank"
         },
         {
           "rank": 3,
           "doc": "plan.md",
           "doc_id": "plan.md",
-          "chunk": 50,
-          "score": -2.362355,
+          "chunk": 7,
+          "score": -3.265467,
           "score_kind": "rerank"
         },
         {
           "rank": 4,
-          "doc": "v2-config-code.py",
-          "doc_id": "v2-config-code.py",
-          "chunk": 2,
-          "score": -2.741613,
+          "doc": "tech-app.md",
+          "doc_id": "tech-app.md",
+          "chunk": 22,
+          "score": -4.7861,
           "score_kind": "rerank"
         },
         {
           "rank": 5,
+          "doc": "agents-doc.md",
+          "doc_id": "agents-doc.md",
+          "chunk": 2,
+          "score": -6.102276,
+          "score_kind": "rerank"
+        },
+        {
+          "rank": 6,
           "doc": "tech.md",
           "doc_id": "tech.md",
-          "chunk": 9,
-          "score": -4.140583,
+          "chunk": 3,
+          "score": -7.142001,
           "score_kind": "rerank"
         }
       ]
@@ -663,9 +786,11 @@
         "tech-config.md"
       ],
       "ranked_docs": [
-        "tech-core.md",
         "lessons.md",
-        "plan.md"
+        "plan.md",
+        "github-pr-244.md",
+        "recovery-code.py",
+        "github-issue-126.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -677,30 +802,46 @@
       "provenance": "GitHub issue #211 title, verbatim",
       "rationale": "The acquisition lesson records Hub retry chatter, and the core reference explicitly describes suppression of retry warnings and actionable errors instead of duplicate dependency messages.",
       "answered_by": "lessons.md:14, tech-core.md:100-104",
-      "elapsed_ms": 10617.987,
+      "elapsed_ms": 1694.933,
       "ranking": [
         {
           "rank": 1,
-          "doc": "tech-core.md",
-          "doc_id": "tech-core.md",
-          "chunk": 10,
-          "score": -1.45169,
+          "doc": "lessons.md",
+          "doc_id": "lessons.md",
+          "chunk": 31,
+          "score": -6.660535,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 2,
-          "score": -1.826258,
+          "doc": "plan.md",
+          "doc_id": "plan.md",
+          "chunk": 32,
+          "score": -9.462734,
           "score_kind": "rerank"
         },
         {
           "rank": 3,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 50,
-          "score": -7.534245,
+          "doc": "github-pr-244.md",
+          "doc_id": "github-pr-244.md",
+          "chunk": 1,
+          "score": -11.226764,
+          "score_kind": "rerank"
+        },
+        {
+          "rank": 4,
+          "doc": "recovery-code.py",
+          "doc_id": "recovery-code.py",
+          "chunk": 20,
+          "score": -11.246444,
+          "score_kind": "rerank"
+        },
+        {
+          "rank": 5,
+          "doc": "github-issue-126.md",
+          "doc_id": "github-issue-126.md",
+          "chunk": 1,
+          "score": -11.280003,
           "score_kind": "rerank"
         }
       ]
@@ -721,7 +862,7 @@
         "v2-service-code.py",
         "readme.md",
         "lessons.md",
-        "tech.md",
+        "plan.md",
         "v2-config-code.py"
       ],
       "k": 5,
@@ -734,14 +875,14 @@
       "provenance": "GitHub issue #66 title, verbatim",
       "rationale": "The roadmap states the remote-provider limitation. The core reference and native config expose alternative local model identities, supplying partial answers to the local pluggability part of this broad issue title. Any document that supplies a substantive part of the current answer is relevant.",
       "answered_by": "plan.md:391-399, tech-core.md:45-46, v2-config-code.py:16-22",
-      "elapsed_ms": 13161.935,
+      "elapsed_ms": 1459.638,
       "ranking": [
         {
           "rank": 1,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
           "chunk": 7,
-          "score": -1.850339,
+          "score": -1.521303,
           "score_kind": "rerank"
         },
         {
@@ -749,7 +890,7 @@
           "doc": "v2-service-code.py",
           "doc_id": "v2-service-code.py",
           "chunk": 20,
-          "score": -2.28573,
+          "score": -1.734655,
           "score_kind": "rerank"
         },
         {
@@ -757,23 +898,23 @@
           "doc": "readme.md",
           "doc_id": "README.md",
           "chunk": 7,
-          "score": -2.86834,
+          "score": -2.868339,
           "score_kind": "rerank"
         },
         {
           "rank": 4,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
-          "chunk": 124,
+          "chunk": 123,
           "score": -3.496987,
           "score_kind": "rerank"
         },
         {
           "rank": 5,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 57,
-          "score": -3.645525,
+          "doc": "plan.md",
+          "doc_id": "plan.md",
+          "chunk": 50,
+          "score": -4.515467,
           "score_kind": "rerank"
         },
         {
@@ -781,7 +922,7 @@
           "doc": "v2-config-code.py",
           "doc_id": "v2-config-code.py",
           "chunk": 2,
-          "score": -4.165295,
+          "score": -4.608201,
           "score_kind": "rerank"
         }
       ]
@@ -801,8 +942,8 @@
         "lessons.md",
         "tech-app.md",
         "tech.md",
-        "v2-service-code.py",
-        "plan.md"
+        "plan.md",
+        "tech-core.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -814,14 +955,14 @@
       "provenance": "GitHub issue #185 title, verbatim",
       "rationale": "The facade contract, exact data-loss lesson and app engine-selection rule explain that an existing manifest remains authoritative and a conflicting selector fails. Typed on-disk DTO documentation alone is not evidence for that behavior.",
       "answered_by": "tech.md:491-493, lessons.md:847-865, tech-app.md:58-60",
-      "elapsed_ms": 7934.568,
+      "elapsed_ms": 1447.36,
       "ranking": [
         {
           "rank": 1,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
-          "chunk": 98,
-          "score": 3.525014,
+          "chunk": 97,
+          "score": 3.418244,
           "score_kind": "rerank"
         },
         {
@@ -829,31 +970,31 @@
           "doc": "tech-app.md",
           "doc_id": "tech-app.md",
           "chunk": 5,
-          "score": 2.79551,
+          "score": 2.688762,
           "score_kind": "rerank"
         },
         {
           "rank": 3,
           "doc": "tech.md",
           "doc_id": "tech.md",
-          "chunk": 50,
-          "score": 2.750963,
+          "chunk": 48,
+          "score": 2.241747,
           "score_kind": "rerank"
         },
         {
           "rank": 4,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 1,
-          "score": 1.878663,
+          "doc": "plan.md",
+          "doc_id": "plan.md",
+          "chunk": 35,
+          "score": 1.336145,
           "score_kind": "rerank"
         },
         {
           "rank": 5,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 35,
-          "score": 1.336144,
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 12,
+          "score": 1.247521,
           "score_kind": "rerank"
         }
       ]
@@ -873,8 +1014,7 @@
         "agents-doc.md",
         "tech-app.md",
         "readme.md",
-        "lessons.md",
-        "plan.md"
+        "product.md"
       ],
       "k": 5,
       "first_relevant_rank": 2,
@@ -886,22 +1026,22 @@
       "provenance": "GitHub issue #109 title, verbatim",
       "rationale": "The app reference describes current human and agent output surfaces. The lessons and roadmap provide partial implemented output fixes; they do not establish that every part of the broad output-improvement issue is complete.",
       "answered_by": "tech-app.md:94-98, 156-162, lessons.md:83-96, plan.md:111-113, 365-366",
-      "elapsed_ms": 10503.578,
+      "elapsed_ms": 1473.26,
       "ranking": [
         {
           "rank": 1,
           "doc": "agents-doc.md",
           "doc_id": "agents-doc.md",
           "chunk": 1,
-          "score": -4.632604,
+          "score": -4.6326,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
           "doc": "tech-app.md",
           "doc_id": "tech-app.md",
-          "chunk": 13,
-          "score": -4.864122,
+          "chunk": 14,
+          "score": -4.699209,
           "score_kind": "rerank"
         },
         {
@@ -909,23 +1049,15 @@
           "doc": "readme.md",
           "doc_id": "README.md",
           "chunk": 3,
-          "score": -6.418854,
+          "score": -6.418852,
           "score_kind": "rerank"
         },
         {
           "rank": 4,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 67,
-          "score": -7.485692,
-          "score_kind": "rerank"
-        },
-        {
-          "rank": 5,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 15,
-          "score": -8.157068,
+          "doc": "product.md",
+          "doc_id": "product.md",
+          "chunk": 11,
+          "score": -9.483382,
           "score_kind": "rerank"
         }
       ]
@@ -940,9 +1072,9 @@
       ],
       "ranked_docs": [
         "tech.md",
-        "tech-app.md",
-        "agents-doc.md",
         "plan.md",
+        "agents-doc.md",
+        "product.md",
         "readme.md"
       ],
       "k": 5,
@@ -955,46 +1087,46 @@
       "provenance": "GitHub issue #241 title, verbatim",
       "rationale": "Unanswerable by this corpus: no pinned document mentions the Language Server Protocol or an LSP command. The app-layer documents are the near-miss \u2014 they describe the CLI and MCP surfaces an LSP server would sit beside, not LSP itself.",
       "answered_by": "",
-      "elapsed_ms": 9993.43,
+      "elapsed_ms": 1440.374,
       "ranking": [
         {
           "rank": 1,
           "doc": "tech.md",
           "doc_id": "tech.md",
           "chunk": 5,
-          "score": -1.847154,
+          "score": -1.847152,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
-          "doc": "tech-app.md",
-          "doc_id": "tech-app.md",
-          "chunk": 13,
-          "score": -2.343249,
+          "doc": "plan.md",
+          "doc_id": "plan.md",
+          "chunk": 11,
+          "score": -2.783014,
           "score_kind": "rerank"
         },
         {
           "rank": 3,
           "doc": "agents-doc.md",
           "doc_id": "agents-doc.md",
-          "chunk": 6,
-          "score": -2.756199,
+          "chunk": 3,
+          "score": -3.112744,
           "score_kind": "rerank"
         },
         {
           "rank": 4,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 11,
-          "score": -2.783013,
+          "doc": "product.md",
+          "doc_id": "product.md",
+          "chunk": 1,
+          "score": -4.309575,
           "score_kind": "rerank"
         },
         {
           "rank": 5,
           "doc": "readme.md",
           "doc_id": "README.md",
-          "chunk": 9,
-          "score": -3.188731,
+          "chunk": 17,
+          "score": -4.739347,
           "score_kind": "rerank"
         }
       ]
@@ -1008,13 +1140,15 @@
         "lessons.md"
       ],
       "ranked_docs": [
-        "lessons.md",
-        "tech.md",
-        "readme.md",
         "plan.md",
-        "product.md",
         "v2-service-code.py",
-        "recovery-code.py"
+        "product.md",
+        "tech.md",
+        "tech-core.md",
+        "github-pr-244.md",
+        "readme.md",
+        "lessons.md",
+        "v2-config-code.py"
       ],
       "k": 5,
       "first_relevant_rank": null,
@@ -1026,62 +1160,78 @@
       "provenance": "GitHub issue #204 title, verbatim",
       "rationale": "Unanswerable by this corpus: hit-rate, MRR and the eval harness live in eval/README.md, which is deliberately not part of the pinned corpus (a benchmark that indexes its own documentation measures nothing). plan.md and lessons.md discuss retrieval work, which is why they look close.",
       "answered_by": "",
-      "elapsed_ms": 10222.708,
+      "elapsed_ms": 1489.697,
       "ranking": [
         {
           "rank": 1,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 37,
-          "score": -10.421584,
+          "doc": "plan.md",
+          "doc_id": "plan.md",
+          "chunk": 50,
+          "score": -10.954889,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 13,
-          "score": -10.617953,
+          "doc": "v2-service-code.py",
+          "doc_id": "v2-service-code.py",
+          "chunk": 8,
+          "score": -11.006856,
           "score_kind": "rerank"
         },
         {
           "rank": 3,
-          "doc": "readme.md",
-          "doc_id": "README.md",
-          "chunk": 0,
-          "score": -10.618484,
+          "doc": "product.md",
+          "doc_id": "product.md",
+          "chunk": 8,
+          "score": -11.333221,
           "score_kind": "rerank"
         },
         {
           "rank": 4,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 13,
-          "score": -10.644608,
+          "doc": "tech.md",
+          "doc_id": "tech.md",
+          "chunk": 16,
+          "score": -11.346453,
           "score_kind": "rerank"
         },
         {
           "rank": 5,
-          "doc": "product.md",
-          "doc_id": "product.md",
-          "chunk": 0,
-          "score": -10.683544,
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 23,
+          "score": -11.361187,
           "score_kind": "rerank"
         },
         {
           "rank": 6,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 5,
-          "score": -10.719283,
+          "doc": "github-pr-244.md",
+          "doc_id": "github-pr-244.md",
+          "chunk": 4,
+          "score": -11.370335,
           "score_kind": "rerank"
         },
         {
           "rank": 7,
-          "doc": "recovery-code.py",
-          "doc_id": "recovery-code.py",
-          "chunk": 0,
-          "score": -10.721755,
+          "doc": "readme.md",
+          "doc_id": "README.md",
+          "chunk": 6,
+          "score": -11.377569,
+          "score_kind": "rerank"
+        },
+        {
+          "rank": 8,
+          "doc": "lessons.md",
+          "doc_id": "lessons.md",
+          "chunk": 42,
+          "score": -11.38371,
+          "score_kind": "rerank"
+        },
+        {
+          "rank": 9,
+          "doc": "v2-config-code.py",
+          "doc_id": "v2-config-code.py",
+          "chunk": 4,
+          "score": -11.399927,
           "score_kind": "rerank"
         }
       ]
@@ -1095,71 +1245,71 @@
         "product.md"
       ],
       "ranked_docs": [
-        "tech-app.md",
         "v2-service-code.py",
-        "tech.md",
+        "tech-app.md",
         "lessons.md",
-        "readme.md",
-        "product.md"
+        "product.md",
+        "tech-core.md",
+        "tech.md"
       ],
       "k": 5,
       "first_relevant_rank": null,
       "reciprocal_rank": 0.0,
       "hit_at_k": 0.0,
-      "distractor_leak": false,
+      "distractor_leak": true,
       "error": null,
       "status": "unanswerable",
       "provenance": "GitHub issue #147 title, verbatim as returned by the GitHub API",
       "rationale": "Unanswerable by this corpus: no pinned document promises or rules out time-travel/ref-scoped search. plan.md and product.md list planned features generally, which makes them the near-miss.",
       "answered_by": "",
-      "elapsed_ms": 10929.073,
+      "elapsed_ms": 1466.359,
       "ranking": [
         {
           "rank": 1,
-          "doc": "tech-app.md",
-          "doc_id": "tech-app.md",
-          "chunk": 20,
-          "score": -8.444813,
+          "doc": "v2-service-code.py",
+          "doc_id": "v2-service-code.py",
+          "chunk": 8,
+          "score": -8.574583,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 8,
-          "score": -8.798224,
+          "doc": "tech-app.md",
+          "doc_id": "tech-app.md",
+          "chunk": 22,
+          "score": -8.757016,
           "score_kind": "rerank"
         },
         {
           "rank": 3,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 38,
-          "score": -8.805283,
+          "doc": "lessons.md",
+          "doc_id": "lessons.md",
+          "chunk": 42,
+          "score": -9.114592,
           "score_kind": "rerank"
         },
         {
           "rank": 4,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 66,
-          "score": -9.094231,
+          "doc": "product.md",
+          "doc_id": "product.md",
+          "chunk": 24,
+          "score": -9.579586,
           "score_kind": "rerank"
         },
         {
           "rank": 5,
-          "doc": "readme.md",
-          "doc_id": "README.md",
-          "chunk": 0,
-          "score": -9.325759,
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 24,
+          "score": -9.965048,
           "score_kind": "rerank"
         },
         {
           "rank": 6,
-          "doc": "product.md",
-          "doc_id": "product.md",
-          "chunk": 0,
-          "score": -9.56144,
+          "doc": "tech.md",
+          "doc_id": "tech.md",
+          "chunk": 12,
+          "score": -10.341424,
           "score_kind": "rerank"
         }
       ]
@@ -1175,8 +1325,7 @@
       ],
       "ranked_docs": [
         "lessons.md",
-        "plan.md",
-        "tech.md"
+        "plan.md"
       ],
       "k": 5,
       "first_relevant_rank": null,
@@ -1188,14 +1337,14 @@
       "provenance": "GitHub issue #216 title, verbatim",
       "rationale": "Unanswerable for the exact historical claim of 23 ratchets since Feature 14. The corpus does discuss size gates and LOC reduction in lessons and the roadmap, so those are genuine near misses; it does not substantiate that count/history.",
       "answered_by": "",
-      "elapsed_ms": 10032.988,
+      "elapsed_ms": 1560.293,
       "ranking": [
         {
           "rank": 1,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
-          "chunk": 71,
-          "score": -1.110257,
+          "chunk": 70,
+          "score": -1.110254,
           "score_kind": "rerank"
         },
         {
@@ -1203,15 +1352,7 @@
           "doc": "plan.md",
           "doc_id": "plan.md",
           "chunk": 59,
-          "score": -2.879359,
-          "score_kind": "rerank"
-        },
-        {
-          "rank": 3,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 32,
-          "score": -5.981638,
+          "score": -2.879356,
           "score_kind": "rerank"
         }
       ]
@@ -1242,14 +1383,14 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "Exact public symbol in pinned recovery implementation and sanitized PR #244.",
       "answered_by": "recovery-code.py:148-161, github-pr-244.md:15-17, tech-core.md:121-125",
-      "elapsed_ms": 9495.52,
+      "elapsed_ms": 1416.135,
       "ranking": [
         {
           "rank": 1,
           "doc": "github-pr-244.md",
           "doc_id": "github-pr-244.md",
           "chunk": 3,
-          "score": 6.788256,
+          "score": 6.788257,
           "score_kind": "rerank"
         },
         {
@@ -1257,7 +1398,7 @@
           "doc": "recovery-code.py",
           "doc_id": "recovery-code.py",
           "chunk": 14,
-          "score": 5.95072,
+          "score": 6.431347,
           "score_kind": "rerank"
         },
         {
@@ -1265,7 +1406,7 @@
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
           "chunk": 12,
-          "score": 4.867738,
+          "score": 4.410529,
           "score_kind": "rerank"
         }
       ]
@@ -1281,9 +1422,9 @@
       ],
       "ranked_docs": [
         "v2-config-code.py",
-        "lessons.md",
         "plan.md",
-        "v2-service-code.py"
+        "v2-service-code.py",
+        "lessons.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -1295,38 +1436,38 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "The native config model defines the rerank namespace, the top_n field and its default of ten; the product overview only describes reranking generally.",
       "answered_by": "v2-config-code.py:4, 57-58",
-      "elapsed_ms": 7485.985,
+      "elapsed_ms": 1409.925,
       "ranking": [
         {
           "rank": 1,
           "doc": "v2-config-code.py",
           "doc_id": "v2-config-code.py",
           "chunk": 4,
-          "score": 6.408227,
+          "score": 6.458205,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 103,
-          "score": 4.877459,
+          "doc": "plan.md",
+          "doc_id": "plan.md",
+          "chunk": 34,
+          "score": 4.865785,
           "score_kind": "rerank"
         },
         {
           "rank": 3,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 34,
-          "score": 4.865784,
+          "doc": "v2-service-code.py",
+          "doc_id": "v2-service-code.py",
+          "chunk": 8,
+          "score": 4.180074,
           "score_kind": "rerank"
         },
         {
           "rank": 4,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 8,
-          "score": 4.270906,
+          "doc": "lessons.md",
+          "doc_id": "lessons.md",
+          "chunk": 116,
+          "score": 1.910365,
           "score_kind": "rerank"
         }
       ]
@@ -1344,10 +1485,7 @@
       "ranked_docs": [
         "tech-core.md",
         "github-pr-244.md",
-        "tech.md",
-        "lessons.md",
-        "tech-connectors.md",
-        "tech-app.md"
+        "recovery-code.py"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -1359,14 +1497,14 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "The sanitized PR states the explicit-open error identifier and its relation to preserved/quarantined data.",
       "answered_by": "github-pr-244.md:26-30, tech-core.md:148-153",
-      "elapsed_ms": 11371.298,
+      "elapsed_ms": 1488.965,
       "ranking": [
         {
           "rank": 1,
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
           "chunk": 15,
-          "score": 4.137619,
+          "score": 4.635668,
           "score_kind": "rerank"
         },
         {
@@ -1379,34 +1517,10 @@
         },
         {
           "rank": 3,
-          "doc": "tech.md",
-          "doc_id": "tech.md",
-          "chunk": 50,
-          "score": -0.157485,
-          "score_kind": "rerank"
-        },
-        {
-          "rank": 4,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 15,
-          "score": -0.7291,
-          "score_kind": "rerank"
-        },
-        {
-          "rank": 5,
-          "doc": "tech-connectors.md",
-          "doc_id": "tech-connectors.md",
-          "chunk": 4,
-          "score": -3.541017,
-          "score_kind": "rerank"
-        },
-        {
-          "rank": 6,
-          "doc": "tech-app.md",
-          "doc_id": "tech-app.md",
-          "chunk": 14,
-          "score": -3.745602,
+          "doc": "recovery-code.py",
+          "doc_id": "recovery-code.py",
+          "chunk": 31,
+          "score": -4.103925,
           "score_kind": "rerank"
         }
       ]
@@ -1426,8 +1540,7 @@
       "ranked_docs": [
         "github-pr-244.md",
         "tech-core.md",
-        "github-issue-126.md",
-        "recovery-code.py"
+        "github-issue-126.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -1439,14 +1552,14 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "Both sanitized records identify the related issue/PR and explain why a collection can disappear between swap renames.",
       "answered_by": "github-issue-126.md:1, 15-18, github-pr-244.md:1, 8-11, recovery-code.py:1-15, tech-core.md:110-125",
-      "elapsed_ms": 9998.516,
+      "elapsed_ms": 1471.219,
       "ranking": [
         {
           "rank": 1,
           "doc": "github-pr-244.md",
           "doc_id": "github-pr-244.md",
           "chunk": 5,
-          "score": 5.516207,
+          "score": 5.516205,
           "score_kind": "rerank"
         },
         {
@@ -1454,7 +1567,7 @@
           "doc": "tech-core.md",
           "doc_id": "tech-core.md",
           "chunk": 12,
-          "score": 4.687005,
+          "score": 4.393644,
           "score_kind": "rerank"
         },
         {
@@ -1462,15 +1575,7 @@
           "doc": "github-issue-126.md",
           "doc_id": "github-issue-126.md",
           "chunk": 4,
-          "score": 3.763143,
-          "score_kind": "rerank"
-        },
-        {
-          "rank": 4,
-          "doc": "recovery-code.py",
-          "doc_id": "recovery-code.py",
-          "chunk": 1,
-          "score": 2.92656,
+          "score": 3.763144,
           "score_kind": "rerank"
         }
       ]
@@ -1488,12 +1593,11 @@
         "tech-parsing.md"
       ],
       "ranked_docs": [
-        "tech-app.md",
         "readme.md",
-        "github-pr-244.md",
+        "tech-app.md",
         "tech-core.md",
+        "github-pr-244.md",
         "lessons.md",
-        "recovery-code.py",
         "plan.md",
         "product.md"
       ],
@@ -1507,18 +1611,10 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "Both records explain invisible preserved generations and recovery before discovery; code shows the implementation seam.",
       "answered_by": "github-issue-126.md:15-18, github-pr-244.md:8-11, recovery-code.py:3-15, tech-core.md:121-125",
-      "elapsed_ms": 12619.321,
+      "elapsed_ms": 1484.661,
       "ranking": [
         {
           "rank": 1,
-          "doc": "tech-app.md",
-          "doc_id": "tech-app.md",
-          "chunk": 14,
-          "score": -2.207851,
-          "score_kind": "rerank"
-        },
-        {
-          "rank": 2,
           "doc": "readme.md",
           "doc_id": "README.md",
           "chunk": 6,
@@ -1526,51 +1622,51 @@
           "score_kind": "rerank"
         },
         {
+          "rank": 2,
+          "doc": "tech-app.md",
+          "doc_id": "tech-app.md",
+          "chunk": 15,
+          "score": -2.906788,
+          "score_kind": "rerank"
+        },
+        {
           "rank": 3,
-          "doc": "github-pr-244.md",
-          "doc_id": "github-pr-244.md",
-          "chunk": 4,
-          "score": -4.107578,
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 15,
+          "score": -3.110164,
           "score_kind": "rerank"
         },
         {
           "rank": 4,
-          "doc": "tech-core.md",
-          "doc_id": "tech-core.md",
-          "chunk": 21,
-          "score": -4.550987,
+          "doc": "github-pr-244.md",
+          "doc_id": "github-pr-244.md",
+          "chunk": 4,
+          "score": -4.107576,
           "score_kind": "rerank"
         },
         {
           "rank": 5,
           "doc": "lessons.md",
           "doc_id": "lessons.md",
-          "chunk": 121,
-          "score": -5.51259,
+          "chunk": 69,
+          "score": -8.350634,
           "score_kind": "rerank"
         },
         {
           "rank": 6,
-          "doc": "recovery-code.py",
-          "doc_id": "recovery-code.py",
-          "chunk": 4,
-          "score": -6.025015,
+          "doc": "plan.md",
+          "doc_id": "plan.md",
+          "chunk": 22,
+          "score": -8.650793,
           "score_kind": "rerank"
         },
         {
           "rank": 7,
-          "doc": "plan.md",
-          "doc_id": "plan.md",
-          "chunk": 31,
-          "score": -6.0314,
-          "score_kind": "rerank"
-        },
-        {
-          "rank": 8,
           "doc": "product.md",
           "doc_id": "product.md",
-          "chunk": 2,
-          "score": -6.346,
+          "chunk": 24,
+          "score": -9.028284,
           "score_kind": "rerank"
         }
       ]
@@ -1587,8 +1683,8 @@
         "v2-config-code.py"
       ],
       "ranked_docs": [
-        "tech-core.md",
         "github-pr-244.md",
+        "tech-core.md",
         "recovery-code.py",
         "github-issue-126.md"
       ],
@@ -1602,22 +1698,22 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "The PR gives the Windows termination rationale; the native implementation returns unknown without probing on non-POSIX.",
       "answered_by": "github-pr-244.md:21-22, recovery-code.py:495-498, tech-core.md:145-147",
-      "elapsed_ms": 11209.373,
+      "elapsed_ms": 1651.296,
       "ranking": [
         {
           "rank": 1,
-          "doc": "tech-core.md",
-          "doc_id": "tech-core.md",
-          "chunk": 14,
-          "score": 2.044228,
+          "doc": "github-pr-244.md",
+          "doc_id": "github-pr-244.md",
+          "chunk": 3,
+          "score": 1.528108,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
-          "doc": "github-pr-244.md",
-          "doc_id": "github-pr-244.md",
-          "chunk": 3,
-          "score": 1.528107,
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 14,
+          "score": 0.584947,
           "score_kind": "rerank"
         },
         {
@@ -1625,7 +1721,7 @@
           "doc": "recovery-code.py",
           "doc_id": "recovery-code.py",
           "chunk": 6,
-          "score": -1.617781,
+          "score": -1.126439,
           "score_kind": "rerank"
         },
         {
@@ -1633,7 +1729,7 @@
           "doc": "github-issue-126.md",
           "doc_id": "github-issue-126.md",
           "chunk": 3,
-          "score": -1.677469,
+          "score": -1.67747,
           "score_kind": "rerank"
         }
       ]
@@ -1651,8 +1747,8 @@
         "tech-parsing.md"
       ],
       "ranked_docs": [
-        "tech-core.md",
         "github-issue-126.md",
+        "tech-core.md",
         "github-pr-244.md",
         "recovery-code.py"
       ],
@@ -1666,22 +1762,22 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "The issue and PR explicitly distinguish process-crash recovery from an unimplemented fsync/power-loss guarantee.",
       "answered_by": "github-issue-126.md:27-29, github-pr-244.md:34-35, recovery-code.py:53-54, tech-core.md:155-157",
-      "elapsed_ms": 6645.824,
+      "elapsed_ms": 1486.915,
       "ranking": [
         {
           "rank": 1,
-          "doc": "tech-core.md",
-          "doc_id": "tech-core.md",
-          "chunk": 15,
-          "score": 6.672233,
+          "doc": "github-issue-126.md",
+          "doc_id": "github-issue-126.md",
+          "chunk": 4,
+          "score": 5.832807,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
-          "doc": "github-issue-126.md",
-          "doc_id": "github-issue-126.md",
-          "chunk": 4,
-          "score": 5.832809,
+          "doc": "tech-core.md",
+          "doc_id": "tech-core.md",
+          "chunk": 15,
+          "score": 4.97904,
           "score_kind": "rerank"
         },
         {
@@ -1689,7 +1785,7 @@
           "doc": "github-pr-244.md",
           "doc_id": "github-pr-244.md",
           "chunk": 5,
-          "score": 2.866209,
+          "score": 2.866208,
           "score_kind": "rerank"
         },
         {
@@ -1697,7 +1793,7 @@
           "doc": "recovery-code.py",
           "doc_id": "recovery-code.py",
           "chunk": 4,
-          "score": 1.002182,
+          "score": 0.445363,
           "score_kind": "rerank"
         }
       ]
@@ -1713,11 +1809,9 @@
       ],
       "ranked_docs": [
         "v2-config-code.py",
-        "readme.md",
         "lessons.md",
-        "plan.md",
-        "v2-service-code.py",
-        "product.md"
+        "product.md",
+        "plan.md"
       ],
       "k": 5,
       "first_relevant_rank": 1,
@@ -1729,54 +1823,38 @@
       "provenance": "Authored fixture probe; native code/docs at git 7066bef2b3b4adf09144a3df5089ec3f1ea165d7; sanitized issue/PR provenance in corpus manifest.",
       "rationale": "The code names cross-encoder/ms-marco-MiniLM-L-6-v2 and top_n=10; an embedding model mention is a near-miss.",
       "answered_by": "v2-config-code.py:53-58",
-      "elapsed_ms": 9765.261,
+      "elapsed_ms": 1889.532,
       "ranking": [
         {
           "rank": 1,
           "doc": "v2-config-code.py",
           "doc_id": "v2-config-code.py",
           "chunk": 4,
-          "score": 5.378688,
+          "score": 5.198032,
           "score_kind": "rerank"
         },
         {
           "rank": 2,
-          "doc": "readme.md",
-          "doc_id": "README.md",
-          "chunk": 3,
-          "score": -1.430458,
+          "doc": "lessons.md",
+          "doc_id": "lessons.md",
+          "chunk": 116,
+          "score": -3.008538,
           "score_kind": "rerank"
         },
         {
           "rank": 3,
-          "doc": "lessons.md",
-          "doc_id": "lessons.md",
-          "chunk": 103,
-          "score": -2.481212,
+          "doc": "product.md",
+          "doc_id": "product.md",
+          "chunk": 8,
+          "score": -3.483125,
           "score_kind": "rerank"
         },
         {
           "rank": 4,
           "doc": "plan.md",
           "doc_id": "plan.md",
-          "chunk": 34,
-          "score": -2.490297,
-          "score_kind": "rerank"
-        },
-        {
-          "rank": 5,
-          "doc": "v2-service-code.py",
-          "doc_id": "v2-service-code.py",
-          "chunk": 8,
-          "score": -2.914279,
-          "score_kind": "rerank"
-        },
-        {
-          "rank": 6,
-          "doc": "product.md",
-          "doc_id": "product.md",
-          "chunk": 8,
-          "score": -3.483129,
+          "chunk": 47,
+          "score": -3.70464,
           "score_kind": "rerank"
         }
       ]

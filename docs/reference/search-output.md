@@ -209,7 +209,7 @@ still fails.
 | `url` | string, optional | Where a human or agent opens the whole document. A **relative** document url — including a root-relative reference such as `/browse/ABC-1` — is resolved against the collection reader's base URL when that reader records a valid http(s) one (`baseUrl`, else `graphqlUrl`, else `host` — the same reader projection `index inspect` shows); otherwise it is emitted exactly as the source stated it, so a consumer can tell it is relative instead of receiving a fabricated absolute link. A malformed base is treated as no base, never as a parse failure. Omitted when unknown, and dropped when it only restates `path` as `file://<path>`. |
 | `document_label` | string, optional | A human name for the document (#109): the best hit's deepest heading, else the first non-empty line of the document text (Markdown heading/emphasis markers stripped), else the `path`/`url` basename, else `id`. Always present unless the document has no name *and* no id. Additive: `id` stays the store identity. |
 | `label_source` | string, optional | Which input produced `document_label`: `title`, `heading`, `text`, `path` or `id`. Present exactly when `document_label` is, so the name is auditable rather than a guess. |
-| `score_kind` | string | What `score` means for this document: `l2_squared` (v1 collections), `cosine` (v2 collections), `rerank` (v2 with `[core.v2.rerank]` enabled) or `git-rerank` (v2 files collection whose git-signal re-rank actually scored candidates). `git-rerank` is reported **on top of** the base kind: it says the raw score is a blended one, not a different engine. `rerank` wins when both apply — the git pass then only decides which candidates reach the cross-encoder. See [What `score_kind` changes about `relevance`](#what-score_kind-changes-about-relevance). |
+| `score_kind` | string | What `score` means for this document: `l2_squared` (v1 collections), `cosine` (v2 collections with `[core.v2.ranking] mode=dense`), `hybrid` (v2 with `mode=hybrid`, the default), `rerank` (v2 with `[core.v2.rerank]` enabled) or `git-rerank` (v2 files collection whose git-signal re-rank actually scored candidates). `git-rerank` is reported **on top of** the base kind: it says the raw score is a blended one, not a different engine. `rerank` wins when both apply — the git pass then only decides which candidates reach the cross-encoder. See [What `score_kind` changes about `relevance`](#what-score_kind-changes-about-relevance). |
 | `git` | object, optional | Last commit touching this file, present only when `git_provenance` was requested and git answered for the indexed snapshot. See [Document `git` block](#document-git-block). |
 | `hits` | object[] | The matched chunks of this document, best relevance first. |
 
@@ -273,7 +273,8 @@ onto it deliberately:
 | `score_kind` | `relevance` | Note |
 |---|---|---|
 | `l2_squared` | `1 - score/2` | v1 collections: squared-L2 distance over unit vectors, so the formula recovers cosine. Can go negative above distance 2. |
-| `cosine` | `score` unchanged | v2 default: already a bounded similarity. |
+| `cosine` | `score` unchanged | v2 with `[core.v2.ranking] mode=dense`: already a bounded similarity. |
+| `hybrid` | `score` unchanged | v2 default: the fused relevance — cosine plus a bounded lexical re-order term plus evidence that a token you quoted appears verbatim. Stays on the cosine scale, so it may exceed 1.0 and stays comparable with the other kinds. |
 | `rerank` | `1 / (1 + e^-score)` | v2 cross-encoder: the raw score is an unbounded logit, squashed into (0, 1). |
 | `git-rerank` | `score` unchanged | The blended cosine is returned **as-is** (see below). |
 

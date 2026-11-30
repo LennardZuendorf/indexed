@@ -53,6 +53,7 @@ def register_app_config(config_service: ConfigService) -> None:
     )
     from indexed.core.v2.config_models import (
         CoreV2EmbeddingConfig,
+        CoreV2RankingConfig,
         CoreV2RerankConfig,
         CoreV2SearchConfig,
     )
@@ -73,6 +74,7 @@ def register_app_config(config_service: ConfigService) -> None:
     config_service.register(CoreV2EmbeddingConfig, path="core.v2.embedding")
     config_service.register(CoreV2SearchConfig, path="core.v2.search")
     config_service.register(CoreV2RerankConfig, path="core.v2.rerank")
+    config_service.register(CoreV2RankingConfig, path="core.v2.ranking")
     config_service.register(MCPConfig, path="mcp")
     config_service.register(FileSystemConfig, path="sources.files")
     config_service.register(JiraCloudConfig, path="sources.jira")

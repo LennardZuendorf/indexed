@@ -10,6 +10,8 @@ it downloads the cross-encoder model on first use (opt-in, unlike the
 default-local embedding path).
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -37,6 +39,24 @@ class CoreV2SearchConfig(BaseModel):
     )
 
 
+class CoreV2RankingConfig(BaseModel):
+    """How a v2 search turns candidates into one cross-source rank order.
+
+    ``dense`` (the pre-#205 behaviour) orders by cosine alone. ``hybrid`` adds a
+    BM25 lexical retriever over the same scope's chunks and fuses the two ranked
+    lists (see :mod:`indexed.core.v2.lexical`). The default is ``hybrid``
+    because the M2 four-variant benchmark measured it at least as good on MRR as
+    the strongest baseline, an order of magnitude cheaper than reranking, and
+    with no unanswerable leak — the rule and the numbers are in
+    ``docs/spec/eval/m2-ranking.md``.
+    """
+
+    mode: Literal["dense", "hybrid"] = Field(
+        default="hybrid",
+        description="Cross-source rank order: cosine only (dense) or dense+BM25 fusion (hybrid)",
+    )
+
+
 class CoreV2RerankConfig(BaseModel):
     """Optional reranking configuration for core.v2 (R10) — off by default.
 
@@ -59,4 +79,9 @@ class CoreV2RerankConfig(BaseModel):
     )
 
 
-__all__ = ["CoreV2EmbeddingConfig", "CoreV2SearchConfig", "CoreV2RerankConfig"]
+__all__ = [
+    "CoreV2EmbeddingConfig",
+    "CoreV2RankingConfig",
+    "CoreV2RerankConfig",
+    "CoreV2SearchConfig",
+]
