@@ -60,6 +60,9 @@ dmypy.json
 data/
 tmp/
 .indexed/
+# Git worktrees of this repo (agent/Kanban checkouts) are build artifacts, never
+# source: they would triple every files-collection scan of the repository root.
+.worktrees/
 docs/superpowers/
 docs/plans/
 docs/brainstorms/
