@@ -3,7 +3,7 @@ type: feature-tech
 feature: project-search
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # Feature: Project Search — Tech
@@ -132,10 +132,16 @@ reference tokens are all computed on what survives.
   re-labelled as an abstention. Both keys are absent when no floor is
   configured, so the eval harness and any direct builder caller keep the
   pre-#397 shape byte for byte.
-- CLI `--min-relevance` overrides the configured value for one search; MCP reads
-  the config key (no per-call parameter). The CLI prints one line naming the
-  floor when it abstains, because an empty list with no explanation is the
-  silence this change removes.
+- CLI `--min-relevance` overrides the configured value for one search, and the
+  MCP `search`/`search_collection` tools take the same override as a
+  `min_relevance` argument (`0` disables, omitted means the config key), so a
+  client can loosen or tighten the floor for one call instead of restarting the
+  server with a different config. A per-call value outside 0–1 returns the
+  documented error envelope without searching, mirroring the CLI's
+  `BadParameter`. The reported `min_relevance` is the effective floor, so a
+  consumer cannot tell a CLI floor from an MCP floor. The CLI prints one line
+  naming the floor when it abstains, because an empty list with no explanation
+  is the silence this change removes.
 
 ## CLI and MCP
 

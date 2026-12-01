@@ -514,6 +514,170 @@ def test_mcp_search_with_zero_floor_keeps_the_hits(scoped, mcp_status) -> None:
     assert "abstained" not in payload
 
 
+# --- surface 2b: the per-call floor on the MCP tools ---------------------------
+
+
+def _two_sources_status(mcp_status):
+    return [
+        mcp_status("wiki", number_of_documents=None),
+        mcp_status("code", number_of_documents=None),
+    ]
+
+
+def _call_search_with_floor(
+    floor: Any, raw: dict[str, Any], statuses: list[Any], ctx: Any, **cfg: Any
+) -> dict[str, Any]:
+    with (
+        patch.object(
+            tools_module, "svc_search", return_value=json.loads(json.dumps(raw))
+        ),
+        patch.object(tools_module, "svc_status", return_value=statuses),
+        patch.object(
+            server_module, "_get_config", return_value=_mock_search_config(**cfg)
+        ),
+    ):
+        return run_async(_mcp_search_tool().fn(QUERY, min_relevance=floor, ctx=ctx))
+
+
+def test_mcp_search_per_call_floor_tightens_without_a_restart(
+    scoped, mcp_status
+) -> None:
+    """One call can raise the floor: 0.8115 clears the configured 0.6 but not 0.9.
+
+    Before the per-call argument the only way to tighten the floor for one
+    query was to restart the server with a different config env var.
+    """
+    payload = _call_search_with_floor(
+        0.9, RAW_MIXED, _two_sources_status(mcp_status), scoped("wiki", "code")
+    )
+
+    assert payload["documents"] == []
+    assert payload["counts"] == {"documents": 0, "hits": 0}
+    assert payload["abstained"] is True
+    # The effective floor is reported in the one field a consumer reads:
+    # it cannot tell a CLI floor from an MCP floor, and does not need to.
+    assert payload["min_relevance"] == 0.9
+    assert [source["status"] for source in payload["sources"]] == ["ok", "ok"]
+    assert payload["collection_errors"] == []
+
+
+def test_mcp_search_per_call_zero_opts_out_while_config_is_point_six(
+    scoped, mcp_status
+) -> None:
+    """`0` on one call returns the pre-#397 nearest neighbours; config stays 0.6."""
+    payload = _call_search_with_floor(
+        0, RAW_WEAK, _two_sources_status(mcp_status), scoped("wiki", "code")
+    )
+
+    assert payload["counts"] == {"documents": 2, "hits": 2}
+    assert "abstained" not in payload
+    assert "min_relevance" not in payload
+
+
+def test_mcp_search_without_the_argument_keeps_the_configured_floor(
+    scoped, mcp_status
+) -> None:
+    """Omitted means the configured default — the pre-existing behaviour."""
+    payload = _call_search_with_floor(
+        None, RAW_MIXED, _two_sources_status(mcp_status), scoped("wiki", "code")
+    )
+
+    assert payload["counts"]["hits"] == 1
+    assert payload["min_relevance"] == 0.6
+    assert payload["abstained"] is False
+
+
+@pytest.mark.parametrize("bad", [1.5, -0.1])
+def test_mcp_search_per_call_out_of_range_is_an_error_envelope(
+    bad: float, scoped, mcp_status
+) -> None:
+    """A bad value is the documented envelope, not a traceback and not a search."""
+    with (
+        patch.object(tools_module, "svc_search") as search,
+        patch.object(
+            tools_module, "svc_status", return_value=_two_sources_status(mcp_status)
+        ),
+        patch.object(server_module, "_get_config", return_value=_mock_search_config()),
+    ):
+        ctx = scoped("wiki", "code")
+        payload = run_async(_mcp_search_tool().fn(QUERY, min_relevance=bad, ctx=ctx))
+
+    assert payload == {
+        "error": "min_relevance must be between 0 and 1",
+        "type": "MCPError",
+    }
+    search.assert_not_called()
+
+
+def test_mcp_search_collection_honours_the_per_call_floor(scoped, mcp_status) -> None:
+    """`search_collection` is the same search, so it takes the same argument."""
+    tool = run_async(server_module.mcp.get_tool("search_collection"))
+    with (
+        patch.object(
+            tools_module, "svc_search", return_value=json.loads(json.dumps(RAW_MIXED))
+        ),
+        patch.object(
+            tools_module,
+            "svc_status",
+            return_value=_two_sources_status(mcp_status)[:1],
+        ),
+        patch.object(server_module, "_get_config", return_value=_mock_search_config()),
+    ):
+        ctx = scoped("wiki")
+        payload = run_async(tool.fn("wiki", QUERY, min_relevance=0.9, ctx=ctx))
+
+    assert payload["counts"] == {"documents": 0, "hits": 0}
+    assert payload["abstained"] is True
+    assert payload["min_relevance"] == 0.9
+
+
+def test_mcp_search_collection_per_call_out_of_range_is_an_error_envelope(
+    scoped,
+) -> None:
+    scoped_ctx = scoped
+    tool = run_async(server_module.mcp.get_tool("search_collection"))
+    with (
+        patch.object(tools_module, "svc_search") as search,
+        patch.object(server_module, "_get_config", return_value=_mock_search_config()),
+    ):
+        ctx = scoped_ctx("wiki")
+        payload = run_async(tool.fn("wiki", QUERY, min_relevance=2, ctx=ctx))
+
+    assert payload == {
+        "error": "min_relevance must be between 0 and 1",
+        "type": "MCPError",
+    }
+    search.assert_not_called()
+
+
+def test_mcp_search_per_call_floor_is_reported_when_no_source_is_searchable(
+    scoped, mcp_status
+) -> None:
+    """The empty-config branch reports the floor too — and the *per-call* one.
+
+    Every selected source unusable means no search runs, but the payload still
+    states the floor that would have applied; hardcoding the config value there
+    would report a floor the call did not use.
+    """
+    status_mock, scoped_ctx = mcp_status, scoped
+    unusable = []
+    for name in ("wiki", "code"):
+        status = status_mock(name, number_of_documents=None)
+        status.indexers = []
+        unusable.append(status)
+    with (
+        patch.object(tools_module, "svc_search") as search,
+        patch.object(tools_module, "svc_status", return_value=unusable),
+        patch.object(server_module, "_get_config", return_value=_mock_search_config()),
+    ):
+        ctx = scoped_ctx("wiki", "code")
+        payload = run_async(_mcp_search_tool().fn(QUERY, min_relevance=0.9, ctx=ctx))
+
+    assert payload["documents"] == []
+    assert payload["min_relevance"] == 0.9
+    search.assert_not_called()
+
+
 # --- parity -------------------------------------------------------------------
 
 

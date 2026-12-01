@@ -29,6 +29,35 @@ _ALLOWED_SOURCE_TYPES: frozenset[str] = frozenset(
     get_args(SourceConfig.model_fields["type"].annotation)
 )
 
+#: The CLI's wording for the same rule (``search.py:280``), so a client sees one
+#: sentence whichever surface it called.
+_MIN_RELEVANCE_RANGE_ERROR = "min_relevance must be between 0 and 1"
+
+
+def _effective_floor(min_relevance: Optional[float], search_cfg: Any) -> float:
+    """The floor this call applies: the per-call argument, else the configured one.
+
+    ``0`` means "no floor" and is a real per-call value, so an explicit ``0``
+    must not fall through to the config — that is why the test is ``is not
+    None`` and not truthiness. Resolved in one place so every branch of the
+    tools reports the same number it applied.
+    """
+    return min_relevance if min_relevance is not None else search_cfg.min_relevance
+
+
+def _min_relevance_error(min_relevance: Optional[float]) -> Optional[Dict[str, str]]:
+    """The documented envelope for an out-of-range per-call floor, else ``None``.
+
+    MCP has no argparse to reject a bad argument, so range checking is the
+    tool's job — the same 0–1 rule the CLI flag enforces, answered as data
+    (``{error, type}``) rather than as a JSON-RPC error or a traceback.
+    """
+    if min_relevance is None:
+        return None
+    if 0.0 <= min_relevance <= 1.0:
+        return None
+    return mcp_error_envelope(MCPError(_MIN_RELEVANCE_RANGE_ERROR))
+
 
 def _run_search(
     query: str,
@@ -36,6 +65,7 @@ def _run_search(
     search_cfg: Any,
     collections_path: str,
     *,
+    min_relevance: Optional[float] = None,
     sources: Optional[List[Dict[str, Any]]] = None,
     changed_since: Optional[str] = None,
     git_provenance: Optional[bool] = None,
@@ -81,7 +111,7 @@ def _run_search(
             collections_path=collections_path,
             **git_kwargs,
         )
-        floor = search_cfg.min_relevance
+        floor = _effective_floor(min_relevance, search_cfg)
         floor_outcome = apply_relevance_floor(raw_results, floor)
         return build_search_payload(
             floor_outcome.results,
@@ -155,6 +185,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
     @mcp.tool
     async def search(
         query: str,
+        min_relevance: Optional[float] = None,
         changed_since: Optional[str] = None,
         git_provenance: Optional[bool] = None,
         git_line_blame: Optional[bool] = None,
@@ -180,6 +211,12 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
 
         Parameters:
             query (str): The search query text.
+            min_relevance (Optional[float]): Relevance floor for this call, in
+                unified relevance (0-1). Overrides ``core.v1.search.min_relevance``
+                for this request only; `0` disables the floor, returning every
+                nearest neighbour. Omitted keeps the configured default. The floor
+                actually applied is reported as `min_relevance` (with `abstained`)
+                in the payload, so a caller reads one field whichever surface set it.
             changed_since (Optional[str]): Keep only files changed since this git ref,
                 tag or commit, including uncommitted and untracked changes. A collection
                 the filter cannot be applied to is named in ``collection_errors``.
@@ -199,8 +236,15 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
 
         Returns:
             dict: ``{schema, query, counts, collections, collection_errors,
-                documents}`` — documents ranked by their best hit.
+                documents}`` — documents ranked by their best hit, plus
+                ``min_relevance``/``abstained`` whenever a floor applies.
         """
+        # A bad floor is answered as data before anything is resolved or
+        # searched, exactly like the CLI flag's 0-1 rule (search.py:280).
+        floor_error = _min_relevance_error(min_relevance)
+        if floor_error is not None:
+            return floor_error
+
         search_cfg = _resolve_config(ctx, "search_config", get_search_config)
         try:
             scope = await resolve_request_scope(ctx)
@@ -246,11 +290,13 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             # whole store would silently widen the scope. The payload says so.
             # The floor is still reported, so `min_relevance` is present on
             # every payload a configured floor produces — not just searched ones.
+            # It is the *effective* floor: a per-call value must not be reported
+            # as the configured one on the branch that never searched.
             return build_search_payload(
                 {},
                 query,
                 sources=declarations,
-                min_relevance=search_cfg.min_relevance or None,
+                min_relevance=_effective_floor(min_relevance, search_cfg) or None,
             )
 
         return await asyncio.to_thread(
@@ -259,6 +305,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             configs,
             search_cfg,
             collections_path,
+            min_relevance=min_relevance,
             sources=declarations,
             changed_since=changed_since,
             git_provenance=git_provenance,
@@ -271,6 +318,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
     async def search_collection(
         collection: str,
         query: str,
+        min_relevance: Optional[float] = None,
         changed_since: Optional[str] = None,
         git_provenance: Optional[bool] = None,
         git_line_blame: Optional[bool] = None,
@@ -291,6 +339,10 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
         Args:
             collection: Name of the collection to search
             query: The search query text
+            min_relevance: Relevance floor for this call, in unified relevance
+                (0-1). Overrides core.v1.search.min_relevance for this request
+                only; 0 disables it, so every nearest neighbour is returned.
+                Omitted keeps the configured default.
             changed_since: Keep only files changed since this git ref, tag or commit
                 (a collection the filter cannot be applied to is named in
                 collection_errors)
@@ -310,6 +362,10 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
         Returns:
             dict: LLM-friendly search results with the same structure as search() tool
         """
+        floor_error = _min_relevance_error(min_relevance)
+        if floor_error is not None:
+            return floor_error
+
         search_cfg = _resolve_config(ctx, "search_config", get_search_config)
         try:
             scope = await resolve_request_scope(ctx)
@@ -340,6 +396,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             [source_config],
             search_cfg,
             collections_path,
+            min_relevance=min_relevance,
             sources=declare_sources(names=[collection], statuses=statuses),
             changed_since=changed_since,
             git_provenance=git_provenance,

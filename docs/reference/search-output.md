@@ -2,7 +2,7 @@
 
 Successful machine searches share one shape: `indexed index search --json`
 and the MCP tools `search` / `search_collection` use the same payload builder.
-The MCP tools take five optional search kwargs — see [MCP parameters](#mcp-parameters).
+The MCP tools take six optional search kwargs — see [MCP parameters](#mcp-parameters).
 For CLI calls, check the exit code before parsing stdout: a non-zero exit may
 contain a non-JSON Rich error panel. On exit 0, parse JSON and read `schema`;
 MCP results have no process exit code, so read `schema` directly.
@@ -172,7 +172,7 @@ re-rank and freshness are all off by default, so none of them appears in it.
 | `collection_errors` | object[] | Always present, `[]` when every request was carried out as asked. Each entry is `{"collection": "<name>", "error": "<message>"}` and means **something was not done as asked** — which is not the same as "this collection failed". Read `collections` to tell the two states apart: a collection that **failed** is absent from `collections` and contributes no documents; a collection whose requested Git option was **skipped** is in `collections` with its documents present, just unfiltered/unranked (see [Requests that were not carried out](#requests-that-were-not-carried-out)). Entries are per request-not-applied, so one collection can have more than one. CLI collections with readable status but no indexers also appear here when other collections are searched. The CLI resolves `collections` through status, so a collection with an unreadable manifest is omitted from both arrays. MCP `search` enumerates every collection directory, so a collection it cannot search is reported here; `search_collection` checks status first and returns a top-level error for a present but unusable named collection (see Failures). |
 | `sources` | object[] | One entry per collection the request meant to search — the `indexed.toml` selection's scope, or the single name given to `--collection` — in that order. It is always present and always a superset of `collections`. Each entry is `{collection, source_type?, status, documents?, hits?, error?}` — `hits` only on `ok`, `error` on every non-`ok` entry, naming the source and the remedy and mirrored into `collection_errors`. `status` is `ok`, `empty`, `missing`, `unusable` or `failed`, and the verdict does not depend on a workspace selection: an undeclared collection whose opened index holds no vectors is `empty` too. This is how "three sources were meant to answer, one did not" becomes visible; before it, a dead source was indistinguishable from a corpus that never had it. See [`sources[]`](#sources-did-every-source-answer). |
 | `documents` | object[] | Matched documents, best first. A document's position reflects its **best** hit; full-precision ties keep discovery order. Ranking happens before output scores are rounded. |
-| `min_relevance` | number, optional | The relevance floor this search applied, in unified relevance (`relevance`, 0–1). Present **only when a floor was configured**; omitted when it is disabled (`0`), which restores the pre-#397 shape. Default `0.6` from `[core.v1.search] min_relevance`; `--min-relevance` overrides it per call. See [Abstention](#abstention--nothing-cleared-the-floor). |
+| `min_relevance` | number, optional | The relevance floor this search applied, in unified relevance (`relevance`, 0–1). Present **only when a floor was configured**; omitted when it is disabled (`0`), which restores the pre-#397 shape. Default `0.6` from `[core.v1.search] min_relevance`. `--min-relevance` (CLI) and the `min_relevance` kwarg (MCP, see [MCP parameters](#mcp-parameters)) override it for one call; `0` disables it. The value is always the **effective** floor — the one applied — so a consumer cannot tell which surface set it, and does not need to. See [Abstention](#abstention--nothing-cleared-the-floor). |
 | `abstained` | bool, optional | Present exactly with `min_relevance`. `true` means candidates were retrieved but none cleared the floor — a healthy "nothing here answers this". `false` with `documents: []` means nothing matched at all, and a source that failed is still a `failed` source in `collection_errors`. |
 | `freshness` | object[], optional | One verdict per successfully searched collection, present **only** when freshness was requested (`include_freshness` / `--freshness`). Omitted — not `[]` — otherwise. See [`freshness[]`](#freshness). |
 
@@ -286,8 +286,9 @@ between "I looked and found nothing" and `{"error": ...}`.
 0–1 — see [What `score_kind` changes about `relevance`](#what-score_kind-changes-about-relevance)),
 so one configured number means one thing across v1 (squared-L2) and v2
 (cosine/hybrid) collections. It defaults to `0.6` from
-`[core.v1.search] min_relevance`; `--min-relevance` overrides it for one call,
-and `0` disables **this** filter — the engine-level `score_threshold` (v1
+`[core.v1.search] min_relevance`; `--min-relevance` (CLI) and the
+`min_relevance` kwarg (MCP `search`/`search_collection`) override it for one
+call, and `0` disables **this** filter — the engine-level `score_threshold` (v1
 squared-L2 / v2 cosine) still applies if it is configured, so disabling the
 floor does not resurrect candidates that filter already removed. With no
 engine-level floor either, `0` restores the pre-abstention shape: no
@@ -499,12 +500,13 @@ status resources (`resource://collections/status` and
 
 ## MCP parameters
 
-Both search tools — `search` and `search_collection` — accept the same five
+Both search tools — `search` and `search_collection` — accept the same six
 optional kwargs. Each one only *adds* to the payload or narrows the result set;
 none changes its shape.
 
 | kwarg | Type | Effect | Omitted means |
 |---|---|---|---|
+| `min_relevance` | `number` | Relevance floor for this call, in unified relevance (0–1). Overrides `[core.v1.search] min_relevance`; `0` disables it and returns every nearest neighbour. | The configured default, `[core.v1.search] min_relevance` (shipped as `0.6`). |
 | `changed_since` | `string` | Keep only files changed since this git ref, tag or commit, including uncommitted and untracked changes. | **No filter** — the whole collection is searched. |
 | `git_provenance` | `bool` | Adds the document [`git` block](#document-git-block). | The configured default, `[core.v1.search] git_provenance`. |
 | `git_line_blame` | `bool` | Adds the hit [`git` block](#hit-git-block). | The configured default, `[core.v1.search] git_line_blame`. |
@@ -517,6 +519,14 @@ caller said nothing" from "the caller said no". A config-enabled
 `git_provenance`, `git_line_blame` or `git_rerank` therefore still applies when
 the kwarg is left out, and an explicit `false` turns it off for that one call —
 the same precedence the CLI flags have over the same config keys.
+
+`min_relevance` follows that precedence for the floor: omitted means the
+configured value, `0` disables it for this call. Its range is checked by the
+tool, because a tool call has no argparse and no exit code to reject it: a value
+outside 0–1 returns the documented error envelope —
+`{"error": "min_relevance must be between 0 and 1", "type": "MCPError"}` — and
+searches nothing. That is the MCP twin of the CLI's `--min-relevance` rule
+(`--min-relevance must be between 0 and 1`).
 
 `changed_since` has no "off" value: omit it to filter nothing. `include_freshness`
 has no config key either, so it is purely per-call — `false` and omission are
