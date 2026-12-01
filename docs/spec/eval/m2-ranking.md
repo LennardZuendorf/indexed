@@ -208,9 +208,12 @@ query 'abstention floor relevance'
 
 Both are real `abstained` flips: "nothing answers" at the smaller limit, the
 answer at the next one. The pool is now the scope (`_fusion_depth()` in
-`core/v2/retrieval.py`), so a hit's relevance is a property of (query, scope) and
-the same document reports the same value at every limit; `max_docs`/`max_chunks`
-truncate the fused list after it is scored. Same-code A/B on the 27 frozen cases
+`core/v2/retrieval.py`), so the fused relevance is a property of (query, scope)
+and the same document reports the same value at every limit; `max_docs` and
+`max_chunks` truncate the fused list after it is scored. (With cross-encoder
+reranking enabled the reranker still only sees those `max_chunks` survivors per
+collection, so its input window can widen with `--limit` — a separate
+rerank-policy question.) Same-code A/B on the 27 frozen cases
 (old pool vs scope pool): hybrid hit@5 0.9545 and MRR 0.9545 both ways, zero
 unanswerable leaks both ways, no case's relevant rank, hit, or abstention moved,
 p50 160.4 → 161.8 ms (+1.4 ms). The floor (0.60) and `abstained` semantics are

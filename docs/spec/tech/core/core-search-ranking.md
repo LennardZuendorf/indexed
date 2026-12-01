@@ -87,6 +87,12 @@ RRF entry per candidate on the same two lists, not a second retrieval. On the
 MRR 0.9545, hit@5 0.9545, zero unanswerable leaks; no case's relevant rank,
 hit, or abstention moved) at +1.4 ms p50.
 
+That guarantee is the **fused score's**. With `[core.v2.rerank] enabled=true`
+the cross-encoder only rescores the same per-collection `max_chunks` survivors,
+so a larger `--limit` still widens the reranker's input window; sizing that
+window independently of the output cap is a separate rerank-policy decision, not
+something the fusion depth decides.
+
 ## Bounds, not knobs
 
 Both constants are published with the measurement that bounds them

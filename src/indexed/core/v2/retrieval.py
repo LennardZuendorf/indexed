@@ -719,6 +719,11 @@ def _fusion_depth(scope_size: int) -> int:
     of them costs the same BM25 work plus one RRF entry per candidate. The
     output caps still truncate the fused list afterwards (the per-collection
     ``max_chunks`` slice); they decide what is shown, never what a hit scores.
+
+    That independence is the fused score's. With ``[core.v2.rerank]`` enabled the
+    cross-encoder only sees those same ``max_chunks`` survivors per collection,
+    so a larger ``--limit`` still widens the reranker's input; sizing that
+    window independently of the output cap is a separate rerank-policy decision.
     """
     return max(scope_size, 1)
 
