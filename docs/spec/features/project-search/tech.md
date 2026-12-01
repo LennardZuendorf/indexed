@@ -107,22 +107,40 @@ reference tokens are all computed on what survives.
   equality, so a golden-set move cannot silently leave the product default
   behind.
 - **What the number is, measured.** With the floor off, the 27-case golden set's
-  best unified relevance is 0.5639–1.0828 for the 22 answerable cases and
-  0.2753–0.5938 for the 5 unanswerable ones (hybrid). The two ranges **overlap**
-  (0.5938 > 0.5639), so no single absolute floor is a classifier: `0.60` is the
-  lowest value that leaks no unanswerable case, and it pays for that by
-  abstaining on one answerable case (`code-fail-on-empty`, 0.5639) — which is
-  exactly the 21/22 = 0.9545 MRR the M2 report publishes. It is a pre-registered
-  policy, not a fitted separator, and the cost is visible here rather than
-  hidden.
-- **Its known limit.** v1 files collections embed the absolute source path in
-  the chunk text, so on a very short document a literal query can score just
-  under the floor (measured: 0.5846 for a planted needle under a 60-character
-  temp path, 0.9135 under a short one). The floor therefore suppresses a real
-  match on tiny documents. Tests that pin storage/watch/connector plumbing on
-  synthetic corpora opt out explicitly (`tests/conftest.py::no_relevance_floor`)
-  instead of silently asserting the nearest-neighbour answer, and the embedding
-  side of the problem is tracked separately from this policy.
+  best unified relevance is 0.5619–1.0828 for the 22 answerable cases and
+  0.2656–0.5938 for the 5 unanswerable ones (hybrid, re-measured 2026-12-01).
+  The two ranges **overlap** (0.5938 > 0.5619), so no single absolute floor is a
+  classifier: `0.60` — the pre-registered two-decimal value just above the
+  unanswerable ceiling (0.5938) — is the lowest floor that leaks no unanswerable
+  case, and it pays for that by abstaining on one answerable case
+  (`code-fail-on-empty`, 0.5619) — exactly the 21/22 = 0.9545 MRR the M2 report
+  publishes. It is a pre-registered policy, not a fitted separator, and the cost
+  is visible here rather than hidden.
+- **Its known limit — fixed in the embedder (#397 follow-up).** v1 files
+  chunks used to reach the embedder with their leading absolute source path
+  (plaintext `<path>\n`, code `# <path>\n`), so a short document's vector
+  described where the file lived: the same planted needle measured 0.9135 under
+  a 26-character corpus path and 0.5846 under an 80-character one, and `0.60`
+  then abstained on a literal match. The embed call now uses
+  `indexed.utils.provenance.embedding_text(indexedData, metadata)` — the chunk
+  **content** with that one leading path line removed. The stored payload is
+  untouched: `indexedData` (and therefore `locator`/`text`/`path`) still carries
+  the path for consumers, and only the vector changes.
+  `tests/system/test_path_independent_relevance.py` pins it end to end through
+  the real CLI + FAISS + model: same content, one query, a 19-character corpus
+  path vs a ~160-character nested one — 0.8455 / 0.6750 before, 0.8462 / 0.8462
+  after. Chunks with no path (a file's relative-path chunk, heading-only Docling
+  chunks) are embedded unchanged, so filename queries still work.
+- **Re-index to benefit, there is no marker.** A collection built before this
+  change keeps the vectors it already has; `indexed update` re-embeds only
+  changed documents, so run `indexed create <connector> --force` (or `remove` +
+  `create`) to rebuild with content-only vectors. Nothing detects the stale
+  vectors for you: the manifest describes what was indexed, not how each vector
+  was built, and a rebuild is cheap next to a schema version nobody else reads.
+- **v2 still embeds its node text.** `core/v2/adapter.py` builds each
+  `TextNode` from the same path-prefixed `indexedData`, so v2 collections carry
+  the dilution and the M2 golden set (which measures engine 2) is numerically
+  unchanged by this fix. Follow-up card, not this one.
 - The payload says what happened. When a floor is configured,
   `build_search_payload(..., min_relevance=..., abstained=...)` adds
   `min_relevance` and `abstained` after `documents`. `abstained: true` means

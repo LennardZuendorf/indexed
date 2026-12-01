@@ -270,6 +270,13 @@ def no_relevance_floor(monkeypatch: pytest.MonkeyPatch):
     the nearest-neighbour answer they assert about is exactly the evidence the
     floor is designed to suppress. Requesting this fixture is a deliberate,
     visible exemption — never a global default.
+
+    The v1 files lifecycle nets no longer need it: v1 embeds chunk *content*
+    (no leading source path) since #397 follow-up, so a literal match scores the
+    same at any directory depth. Remaining exemptions are v2-engine nets (v2
+    still embeds its node text, which carries the path — follow-up card) and
+    nets whose query is a fragment that legitimately scores under 0.60 in a
+    longer chunk.
     """
     monkeypatch.setenv("INDEXED__CORE__V1__SEARCH__MIN_RELEVANCE", "0")
     reload_config()
