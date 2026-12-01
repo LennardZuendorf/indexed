@@ -1,6 +1,6 @@
 ---
 type: report
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # M2 four-variant cross-source ranking benchmark
@@ -148,6 +148,66 @@ checked for sensitivity on the same held-out set:
 baselines (`eval/baseline.json`, `eval/rerank-baseline.json`) were regenerated in
 the same change, because a default that moves makes their recorded numbers a
 claim about a configuration nobody runs any more.
+
+## The tested boundary: a floor applied after truncation
+
+The abstention floor runs in the presentation layer — `apply_relevance_floor`
+(`src/indexed/mcp/formatting.py:82`), i.e. **after** the engine truncated each
+collection to its `max_docs`. `search_service.py:167-171` carries the warning for
+that shape (bug A5: filter *before* truncating, "so filtered-out slots can be
+backfilled from the next-best surviving documents"). So: can a document that
+clears 0.60 sit just past the `--limit` cut, be dropped, and make the tool report
+`abstained: true` while evidence existed?
+
+**Measured 2026-12-01: no — because the floor judges the same number the ranking
+is sorted by.** Per collection, reported relevance is non-increasing in rank, so
+a document past the cut is never stronger than the weakest one kept; dropping it
+cannot hide evidence the kept documents did not already carry. (A5's warning is
+about *supply*: a filter that drops candidates leaves slots the searcher was
+never asked to over-fetch. The floor's question was whether backfill could ever
+find a *qualifying* document, and a monotone order answers it.)
+
+| Engine / mode | Corpus | Queries | Ranks checked | Monotone | Boundary found |
+|---|---|---|---:|---|---|
+| v1 dense (`l2_squared`) | a real 15-document project-spec collection | 8 | 8 × 15 | 8/8 | none |
+| v2 `hybrid` (default) | this repo's `docs/` tree, 206 documents | 8 | `--limit` 1–6 and 25 → 56 CLI runs | 8/8 | none |
+| v2 `--rerank` | same | 8 | top 10 | 8/8 | none |
+| v2 `--git-rerank` | same | 8 | top 10 | 8/8 | none |
+
+A "boundary" is a cut `k` where every document in `docs[:k]` is below 0.60 while
+some document at rank > `k` is at or above it — the only shape that could turn a
+real answer into an abstention. None occurred, and `abstained` was identical at
+every limit: queries whose whole top 25 sits under the floor (tops 0.5700 /
+0.5630 / 0.5341) abstained at `--limit 1` and at `--limit 25` alike, and queries
+with a qualifying document answered at every limit.
+
+The number the floor compares is the number the order uses: across 11 payloads
+and 1,231 hits in all three modes, `relevance == unified_relevance(score,
+score_kind)` (`mcp/formatting.py:270`) within the payload's 4-dp rounding (max
+deviation 5.2e-5, double rounding on the rerank sigmoid). Every path sorts by
+that score — hybrid fusion `core/v2/retrieval.py:790`, git re-rank `:439`, the
+cross-encoder replacing the score and keeping `top_n` (`:328-334`).
+
+### What is fragile instead: relevance is not invariant in `--limit`
+
+`--limit k` also sets `max_chunks = k * 3`
+(`cli/knowledge/commands/search.py:455`), which is hybrid's RRF pool depth
+(`core/v2/retrieval.py:740`). A deeper pool admits rivals and lexical candidates
+that change a candidate's rank-fusion share, so the **same document scores
+differently at a different limit**:
+
+```
+query 'collection registry and workspace selection'
+  spec/features/workspace-selection/plan.md     limit 3 -> 0.5957   limit 25 -> 0.6021
+  spec/features/workspace-selection/product.md  limit 3 -> 0.6324   limit 25 -> 0.6411
+```
+
+The first document crosses 0.60 purely because `--limit` changed. It flipped no
+`abstained` value in these 8 queries — a stronger document already cleared the
+floor at the smaller limit — but a query whose *only* qualifying document sits in
+that ~0.01 band would flip, which makes `abstained` a property of (query, scope,
+limit) rather than of (query, scope). That is a ranking-depth question, not the
+floor's position, and it is tracked as its own card rather than fixed here.
 
 ## Reproduce
 
