@@ -8,6 +8,23 @@ updated: 2026-12-01
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## A default-config claim needs a clean environment (2026-12-01)
+
+- **An exported `INDEXED__*` key silently replaces the default, so a
+  "the default never reaches this path" report is only a defect until the
+  environment is checked.** A report claimed the 0.60 abstention floor does not
+  apply on a v2 collection; every surface abstained on `main`, and the reported
+  payload came back byte for byte with
+  `INDEXED__CORE__V1__SEARCH__MIN_RELEVANCE=0` exported in the shell (a build
+  before #398 reproduces it too). Print the payload's own `min_relevance`, or
+  read the resolved config, before concluding a model default never binds — and
+  a default-config test must unset the override instead of inheriting the shell.
+- **"Works at the shipped defaults" needs its own net, on the engine that is
+  measured.** Every real v2 test ran with the floor switched off
+  (`no_relevance_floor`), and the floor's own tests fed fake engine results, so
+  nothing asserted that a default reaches a real v2 search. Pin the shipped
+  configuration end to end, not only the argument-driven path.
+
 ## One knob, every surface (2026-12-01)
 
 - **A config key plus one flag is not a per-call setting on the other surface.**
