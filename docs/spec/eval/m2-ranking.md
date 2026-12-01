@@ -188,26 +188,36 @@ deviation 5.2e-5, double rounding on the rerank sigmoid). Every path sorts by
 that score — hybrid fusion `core/v2/retrieval.py:790`, git re-rank `:439`, the
 cross-encoder replacing the score and keeping `top_n` (`:328-334`).
 
-### What is fragile instead: relevance is not invariant in `--limit`
+### Fixed: relevance is invariant in `--limit`
 
 `--limit k` also sets `max_chunks = k * 3`
-(`cli/knowledge/commands/search.py:455`), which is hybrid's RRF pool depth
-(`core/v2/retrieval.py:740`). A deeper pool admits rivals and lexical candidates
-that change a candidate's rank-fusion share, so the **same document scores
-differently at a different limit**:
+(`cli/knowledge/commands/search.py:455`). That number used to be hybrid's RRF
+pool depth (`core/v2/retrieval.py`, `max_chunks × collections`), so a deeper pool
+admitting rivals and lexical candidates changed a candidate's rank-fusion share:
+the **same document scored differently at a different limit**.
+
+Measured on the same 206-document `docs/` collection (hybrid default), at the
+code before the fix:
 
 ```
-query 'collection registry and workspace selection'
-  spec/features/workspace-selection/plan.md     limit 3 -> 0.5957   limit 25 -> 0.6021
-  spec/features/workspace-selection/product.md  limit 3 -> 0.6324   limit 25 -> 0.6411
+query 'pre-commit hooks'
+  spec/lessons.md   --limit 1 -> 0.5910 (abstained)   --limit 2 -> 0.6005 (answered)
+query 'abstention floor relevance'
+  spec/features/project-search/tech.md   --limit 4 -> 0.5921 (abstained)   --limit 5 -> 0.6002 (answered)
 ```
 
-The first document crosses 0.60 purely because `--limit` changed. It flipped no
-`abstained` value in these 8 queries — a stronger document already cleared the
-floor at the smaller limit — but a query whose *only* qualifying document sits in
-that ~0.01 band would flip, which makes `abstained` a property of (query, scope,
-limit) rather than of (query, scope). That is a ranking-depth question, not the
-floor's position, and it is tracked as its own card rather than fixed here.
+Both are real `abstained` flips: "nothing answers" at the smaller limit, the
+answer at the next one. The pool is now the scope (`_fusion_depth()` in
+`core/v2/retrieval.py`), so the fused relevance is a property of (query, scope)
+and the same document reports the same value at every limit; `max_docs` and
+`max_chunks` truncate the fused list after it is scored. (With cross-encoder
+reranking enabled the reranker still only sees those `max_chunks` survivors per
+collection, so its input window can widen with `--limit` — a separate
+rerank-policy question.) Same-code A/B on the 27 frozen cases
+(old pool vs scope pool): hybrid hit@5 0.9545 and MRR 0.9545 both ways, zero
+unanswerable leaks both ways, no case's relevant rank, hit, or abstention moved,
+p50 160.4 → 161.8 ms (+1.4 ms). The floor (0.60) and `abstained` semantics are
+unchanged.
 
 ## Reproduce
 
