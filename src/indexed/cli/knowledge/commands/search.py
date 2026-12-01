@@ -505,7 +505,13 @@ def search(
 
                 print_json(
                     build_search_payload(
-                        dict(skipped_results), query, sources=declared_scope
+                        dict(skipped_results),
+                        query,
+                        sources=declared_scope,
+                        # No search ran, but the floor still states which
+                        # abstention rule the scope would have used — MCP's
+                        # twin branch reports it too (the #397 contract).
+                        min_relevance=effective_floor,
                     )
                 )
             else:
