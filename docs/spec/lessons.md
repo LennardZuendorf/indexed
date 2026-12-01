@@ -1,12 +1,31 @@
 ---
 type: lessons
 scope: project
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## One knob, every surface (2026-12-01)
+
+- **A config key plus one flag is not a per-call setting on the other surface.**
+  The relevance floor shipped as `[core.v1.search] min_relevance` with a CLI
+  `--min-relevance`, and MCP read only the config — so an MCP client that wanted
+  the pre-floor behaviour for one query had to restart the server with a
+  different env var. When a search knob decides what a caller *sees*, give every
+  entry point the same override (the config key is the default, not the only
+  input); a caller's need to loosen a floor for one call is a per-call need by
+  definition.
+- **Resolve the override once and report the value you applied.** `min_relevance
+  is not None` (never truthiness — `0` is a real per-call opt-out) in a single
+  helper used by every branch, and the payload carries that effective number, so
+  a consumer cannot tell which surface set it. A branch that never searched
+  (every selected source unusable) still reports the effective floor, not the
+  configured one. Range checks at the tool boundary return the documented
+  `{error, type}` envelope with the CLI's own sentence, because a tool call has
+  no argparse and no exit code to reject a bad argument.
 
 ## Held-out retrieval evaluation (2026-11-30)
 
