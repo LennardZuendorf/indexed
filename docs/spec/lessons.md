@@ -74,14 +74,22 @@ Accumulated mistakes and earned defaults. Read at session start.
   copies of one constant drift at the first re-measurement.
 - **An absolute relevance floor is a policy, not a classifier — measure the band
   before shipping one.** On the 27-case golden set the answerable and
-  unanswerable best-relevance ranges overlap (0.5639 vs 0.5938 with hybrid), so
+  unanswerable best-relevance ranges overlap (0.5619 vs 0.5938 with hybrid), so
   any value that leaks nothing also abstains on a real answer. Say which side
   the default picks and report the cost. Also measure the *input*: v1 files
   chunks embed the absolute source path, so for a short document relevance
   moves with the temp-directory length (0.91 short path, 0.58 long path for the
   same planted needle). A threshold calibrated on long documents then abstains
   on literal matches in short ones — check the engine's chunk text, not just the
-  score, before blaming the model.
+  score, before blaming the model. **The input side is now fixed** (#397
+  follow-up): v1 embeds chunk content without the leading source-path line
+  (`utils.provenance.embedding_text`), payload untouched, pinned end to end by a
+  two-depth fixture (0.8455/0.6750 before, 0.8462/0.8462 after). Two habits
+  survive that fix: when a floor suppresses a literal match, inspect the string
+  you embed before re-fitting the floor; and know which engine the calibration
+  corpus runs on — M2 measures engine 2, so a v1-only embedding fix leaves its
+  numbers legitimately unchanged, and "re-measured, unchanged" there is evidence
+  of scope, not of no effect.
 
 ## Model-acquisition failure surface (issue #210, 2026-10-19)
 

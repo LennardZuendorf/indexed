@@ -230,6 +230,54 @@ class TestCreateCollection:
         indexer.index_texts.assert_called_once()
         persister.save_faiss_index.assert_called_once()
 
+    def test_create_embeds_chunk_content_without_the_source_path(self):
+        """The embedder must see content; the stored chunk keeps its path.
+
+        #397 follow-up: a chunk's leading absolute path used to be embedded
+        too, so a short document's relevance moved with directory depth.
+        """
+        creator, parts = self._make_creator()
+        reader = parts["document_reader"]
+        converter = parts["document_converter"]
+        indexer = parts["document_indexers"][0]
+        persister = parts["persister"]
+
+        abs_path = "/tmp/deeply/nested/pytest-of-agent/corpus/needle-late.txt"
+        body = "the late report is due on friday"
+        doc_data = {
+            "id": "corpus/needle-late.txt",
+            "url": f"file://{abs_path}",
+            "modifiedTime": "2026-01-01T00:00:00",
+            "chunks": [
+                {"indexedData": "corpus/needle-late.txt"},
+                {
+                    "indexedData": f"{abs_path}\n{body}",
+                    "metadata": {"file_path": abs_path},
+                },
+            ],
+        }
+
+        reader.get_number_of_documents.return_value = 1
+        reader.read_all_documents.return_value = iter([{"id": "raw1"}])
+        reader.get_reader_details.return_value = {"type": "localFiles"}
+        converter.convert.return_value = [doc_data]
+        indexer.get_size.return_value = 2
+        indexer.get_name.return_value = "test_indexer"
+        indexer.get_faiss_index.return_value = Mock()
+        indexer.serialize.return_value = b"binary"
+        persister.read_folder_files.return_value = ["corpus/needle-late.txt.json"]
+        persister.read_text_file.return_value = json.dumps(doc_data)
+
+        creator.run()
+
+        (ids, texts), _ = indexer.index_texts.call_args
+        assert ids == [0, 1]
+        assert texts == ["corpus/needle-late.txt", body]
+
+        # Payload untouched: the document on disk still carries the path prefix.
+        saved_document = json.loads(persister.save_text_file.call_args_list[0][0][0])
+        assert saved_document["chunks"][1]["indexedData"] == f"{abs_path}\n{body}"
+
     def test_create_with_phased_progress(self):
         phased = Mock()
         creator, parts = self._make_creator(phased_progress=phased)
