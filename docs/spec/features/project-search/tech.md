@@ -110,11 +110,12 @@ reference tokens are all computed on what survives.
   best unified relevance is 0.5619–1.0828 for the 22 answerable cases and
   0.2656–0.5938 for the 5 unanswerable ones (hybrid, re-measured 2026-12-01).
   The two ranges **overlap** (0.5938 > 0.5619), so no single absolute floor is a
-  classifier: `0.60` is the lowest value that leaks no unanswerable case, and it
-  pays for that by abstaining on one answerable case (`code-fail-on-empty`,
-  0.5619) — which is exactly the 21/22 = 0.9545 MRR the M2 report publishes. It
-  is a pre-registered policy, not a fitted separator, and the cost is visible
-  here rather than hidden.
+  classifier: `0.60` — the pre-registered two-decimal value just above the
+  unanswerable ceiling (0.5938) — is the lowest floor that leaks no unanswerable
+  case, and it pays for that by abstaining on one answerable case
+  (`code-fail-on-empty`, 0.5619) — exactly the 21/22 = 0.9545 MRR the M2 report
+  publishes. It is a pre-registered policy, not a fitted separator, and the cost
+  is visible here rather than hidden.
 - **Its known limit — fixed in the embedder (#397 follow-up).** v1 files
   chunks used to reach the embedder with their leading absolute source path
   (plaintext `<path>\n`, code `# <path>\n`), so a short document's vector

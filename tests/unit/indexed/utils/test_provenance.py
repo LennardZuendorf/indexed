@@ -8,7 +8,11 @@ lives rather than what it says.
 
 from __future__ import annotations
 
+import pytest
+
 from indexed.utils.provenance import embedding_text
+
+pytestmark = pytest.mark.unit
 
 PATH = "/tmp/pytest-of-agent/pytest-0/test_something0/corpus/needle-late.txt"
 BODY = "the late report is due on friday"
