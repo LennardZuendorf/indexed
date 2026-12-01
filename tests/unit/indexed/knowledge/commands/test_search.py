@@ -2757,3 +2757,44 @@ class TestWorkspaceSelectionScope:
             {"collection": "gone", "error": payload["sources"][1]["error"]}
         ]
         assert "not in the store" in result.stderr
+
+    def test_a_dead_selection_still_states_the_floor(self, monkeypatch) -> None:
+        """No search ran, but the payload still states the floor it would use.
+
+        MCP's twin branch reports the effective floor on the same
+        all-sources-unusable payload (``mcp/tools.py::search_workspace``), so a
+        client must read the same `min_relevance`/`abstained` pair whichever
+        surface answered — otherwise the CLI's dead scope looks like a build
+        with no floor at all.
+        """
+        from indexed.config.workspace_selection import UnresolvedEntry
+
+        seen: list = []
+        selection = self._selection(())
+        selection = type(selection)(
+            path=selection.path,
+            root=selection.root,
+            collections=(),
+            unresolved=(
+                UnresolvedEntry(
+                    entry="gone",
+                    name="gone",
+                    reason=(
+                        "Workspace definition '/repo/indexed.toml' selects "
+                        "collection 'gone', which is not in the store."
+                    ),
+                    position=0,
+                ),
+            ),
+        )
+        self._install(monkeypatch, selection, [], seen)
+
+        result = runner.invoke(search_cmd.app, ["my-query", "--json"])
+
+        assert result.exit_code == 0, result.stdout
+        payload = json.loads(result.stdout)
+        assert seen == []
+        assert payload["documents"] == []
+        assert [source["status"] for source in payload["sources"]] == ["missing"]
+        assert payload["min_relevance"] == 0.6
+        assert payload["abstained"] is False
