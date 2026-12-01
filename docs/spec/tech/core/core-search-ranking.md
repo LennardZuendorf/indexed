@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-30
+updated: 2026-12-01
 applies: "src/indexed/core/v2/retrieval.py, src/indexed/core/v2/lexical.py"
 ---
 
@@ -60,6 +60,33 @@ in the fused list, so equal scores cannot order differently in two processes.
 Reported as `scoreKind: "hybrid"`; `unified_relevance` passes it through because
 the fused score stays on the cosine scale.
 
+## The pool is the scope, never the answer
+
+`_fusion_depth()` fuses as deep as the scope's chunk pool itself
+(`len(documents)`), so every caller ranks the same two lists. The output caps —
+`max_docs`, and `max_chunks`, which the CLI derives as `--limit × 3` — truncate
+the fused list **after** it is scored (each collection keeps its top
+`max_chunks`): they decide what a caller is shown, never what a hit is worth.
+
+That is what makes `unified_relevance`, and with it the 0.60 floor's verdict, a
+property of (query, scope) instead of (query, scope, limit). The pool used to be
+`max_chunks × collections`, so asking for more results admitted more rivals into
+the RRF lists and could lift a document across the floor. Measured on this
+repo's `docs/` collection (206 documents, hybrid default):
+
+| query | document | at `--limit 1` | at `--limit 2` |
+|---|---|---:|---:|
+| `pre-commit hooks` | `spec/lessons.md` | 0.5910 (abstains) | 0.6005 (answers) |
+| `abstention floor relevance` | `spec/features/project-search/tech.md` | 0.5921 at `--limit 4` (abstains) | 0.6002 at `--limit 5` (answers) |
+
+Both documents report the deeper value at every limit once the pool is the
+scope. BM25 scores every chunk of the scope either way (`Bm25Index.scores`
+sorts them all; the depth only slices the result), so the deeper pool costs one
+RRF entry per candidate on the same two lists, not a second retrieval. On the
+27 frozen M2 cases the published numbers are unchanged at both depths (hybrid
+MRR 0.9545, hit@5 0.9545, zero unanswerable leaks; no case's relevant rank,
+hit, or abstention moved) at +1.4 ms p50.
+
 ## Bounds, not knobs
 
 Both constants are published with the measurement that bounds them
@@ -74,6 +101,12 @@ mode the report exists to prevent.
 
 - BM25 is rebuilt per process from the scope's chunk texts (cheap at hundreds of
   chunks; the first thing to persist when a collection grows large).
+- The dense candidate fetch is `max(max_chunks, min(chunks,
+  _OVERFETCH_CEILING))`, the v1 over-fetch bound (#A5): below 10k chunks per
+  collection it is the whole collection, so the fusion pool really is the scope.
+  Above that ceiling a collection asked for more than 3333 chunks can still widen
+  the dense candidate list with `--limit`; that bound is the engine's, not a
+  ranking knob, and changing it is a separate decision.
 - Lexical-only candidates are not admitted when a `changed_since` git filter is
   active: BM25 never saw that filter and must not smuggle an unchanged file back
   into a "changed only" answer.

@@ -29,7 +29,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 from loguru import logger
 
@@ -704,6 +704,25 @@ def _search_one(
     )
 
 
+def _fusion_depth(scope_size: int) -> int:
+    """How deep the two ranked lists are fused: the whole scope.
+
+    The pool must not be a function of the *output* caps. ``--limit k`` sets
+    ``max_chunks = k * 3`` (cli/knowledge/commands/search.py), and while the
+    pool was ``max_chunks × collections`` a deeper answer admitted more rivals
+    into the RRF lists — which moved a candidate's fused relevance and, with
+    it, whether it cleared the abstention floor. That made ``abstained`` a
+    property of (query, scope, limit) instead of (query, scope): the same
+    question abstains at ``--limit 3`` and answers at ``--limit 4``.
+
+    BM25 already scores every chunk of the scope before ranking, so fusing all
+    of them costs the same BM25 work plus one RRF entry per candidate. The
+    output caps still truncate the fused list afterwards (the per-collection
+    ``max_chunks`` slice); they decide what is shown, never what a hit scores.
+    """
+    return max(scope_size, 1)
+
+
 def _fuse_candidates(
     prepared: Sequence[_Prepared],
     query: str,
@@ -719,6 +738,10 @@ def _fuse_candidates(
     (bounded re-order) and verbatim quoted-identifier presence (evidence). That
     is what makes the result one cross-source order rather than three orders
     that happen to be concatenated.
+
+    The pool is the whole scope whatever the caller asked to *see*: scoring
+    every candidate against the same two lists is what makes a hit's relevance
+    (and the abstention verdict) independent of ``--limit``/``max_chunks``.
     """
     from llama_index.core.schema import NodeWithScore
 
@@ -737,7 +760,7 @@ def _fuse_candidates(
         for node_id, node in entry.index.docstore.docs.items():
             documents[(entry.name, node_id)] = node.get_content()
 
-    depth = max(max_chunks, 1) * max(len(prepared), 1)
+    depth = _fusion_depth(len(documents))
     lexical_ranked = [key for key, _ in Bm25Index(documents).top(query, depth)]
 
     dense_scored: Dict[Any, float] = {}
@@ -755,7 +778,11 @@ def _fuse_candidates(
     fused = reciprocal_rank_fusion([dense_ranked, lexical_ranked])
     identifiers = quoted_identifiers(query)
 
-    ranked: Dict[str, List["NodeWithScore"]] = {entry.name: [] for entry in prepared}
+    # Score every candidate in the pool, then materialise only what the output
+    # cap keeps. The pool is the scope and the answer is still ``max_chunks`` per
+    # collection, so a large scope costs one float per candidate here — never a
+    # node wrapper for candidates the caller will not see.
+    scored: Dict[str, List[Tuple[float, Any]]] = {entry.name: [] for entry in prepared}
     # Canonical iteration order: equal fused scores must order the same way in
     # every process, or the CLI and the MCP server can disagree on a near tie.
     for key in sorted(fused, key=lambda item: (-fused[item], item)):
@@ -775,21 +802,27 @@ def _fuse_candidates(
             collection = key[0]
             node = nws.node
             cosine = float(nws.score or 0.0)
-        ranked[collection].append(
-            NodeWithScore(
-                node=node,
-                score=fused_relevance(
+        scored[collection].append(
+            (
+                fused_relevance(
                     cosine,
                     fused[key],
                     identifier=identifier_present(node.get_content(), identifiers),
                 ),
+                node,
             )
         )
 
-    for nodes in ranked.values():
-        nodes.sort(key=lambda item: float(item.score or 0.0), reverse=True)
-        del nodes[max(max_chunks, 1) :]
-    return ranked
+    cap = max(max_chunks, 1)
+    return {
+        name: [
+            NodeWithScore(node=node, score=relevance)
+            # Stable on the canonical iteration order, so equal scores keep the
+            # same order they were fused in.
+            for relevance, node in sorted(candidates, key=lambda item: -item[0])[:cap]
+        ]
+        for name, candidates in scored.items()
+    }
 
 
 def _search_hybrid(

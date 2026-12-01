@@ -449,7 +449,9 @@ def search(
     # Resolve effective search limits: an explicit --limit always wins (and
     # keeps the historical max_chunks = limit * 3 ratio); otherwise fall back
     # to the registered [core.v1.search] section so CLI and MCP agree on the
-    # same query (foundation/6 E12).
+    # same query (foundation/6 E12). Both are OUTPUT caps: the hybrid fusion
+    # pool is the scope (core/v2/retrieval.py::_fusion_depth), so the number of
+    # results asked for cannot move a hit's relevance or the abstention verdict.
     search_cfg = _load_search_config()
     effective_max_docs = limit if limit is not None else search_cfg.max_docs
     effective_max_chunks = limit * 3 if limit is not None else search_cfg.max_chunks
