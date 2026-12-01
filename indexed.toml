@@ -1,0 +1,10 @@
+# indexed.toml — commit this file.
+# The repository's search scope: one project knowledge base over the material we
+# actually reason with. All three collections live in the global store
+# (~/.indexed/data/collections), so a second clone reads the same index instead
+# of rebuilding it. Refresh with:
+#   indexed index update
+version = 1
+
+[collections]
+use = ["wiki", "issues", "code"]
