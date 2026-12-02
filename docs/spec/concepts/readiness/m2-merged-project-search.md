@@ -28,7 +28,7 @@ without inheriting its one unanswerable leak.
 **Decision (#205).** [M2 four-variant ranking benchmark](../../eval/m2-ranking.md)
 measures dense, dense+rerank, hybrid and hybrid+rerank on the same frozen set.
 `hybrid` is the default: it matches the strongest baseline's MRR (0.955, 21/22) at
-161 ms p50 instead of 2255 ms, with no unanswerable leak, and keeps every source
+159 ms p50 instead of 2259 ms, with no unanswerable leak, and keeps every source
 inside the 0.60 top-10 share ceiling. `[core.v2.ranking] mode` is the one switch
 that restores the cosine order; reranking stays opt-in and buys nothing here.
 
@@ -58,14 +58,15 @@ because `abstained: true` alone could not tell a refusal that hid nothing from
 one that hid an answer. Report:
 [abstention floor on a real corpus](../../eval/abstention-floor-2026-12-02.md).
 
-Measured with the floor off over the 27-case golden set (hybrid), the band is
-**not separable**: answerable best relevance runs 0.5639–1.0828, unanswerable
-0.2753–0.5938, so 0.60 is the lowest zero-leak value and it abstains on one
-answerable case (0.5639) — the 21/22 = 0.9545 MRR the report publishes. That
-overlap is the honest reading of the policy: it trades one weak answer for no
-false answers. Its visible limit is short v1 files documents, whose embedded
-chunk text carries the absolute source path (a planted needle scores 0.58 under
-a 60-character path, 0.91 under a short one).
+Measured with the floor off over the 27-case golden set (hybrid, engine 2, after
+both engines stopped embedding the source path), the band is **not separable**:
+answerable best relevance runs 0.5121–1.0828, unanswerable 0.2472–0.5938, so
+0.60 is the lowest zero-leak value and it abstains on one answerable case
+(`code-fail-on-empty`, 0.5121) — the 21/22 = 0.9545 MRR the report publishes.
+That overlap is the honest reading of the policy: it trades one weak answer for
+no false answers. The floor is re-measured in the same cycle as the embedder fix
+that removed the old path dilution (#397 follow-up for v1, #403 for v2), which
+keeps it a policy rather than a number fitted to one engine's path prefix.
 
 Design in [project-search/tech.md](../../features/project-search/tech.md);
 `docs/reference/search-output.md` documents the abstained payload.

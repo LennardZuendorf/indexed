@@ -5,12 +5,15 @@ converters store that prefixed string as ``indexedData``. That prefix used to
 reach the embedder too, so a short document's vector described *where the file
 lives*: the same content measured 0.9135 under a 26-char path and 0.5846 under
 an 80-char one, and the shipped 0.60 abstention floor then abstained on a
-literal match.
+literal match. v2 inherited the same defect (its node text *is* that prefixed
+chunk), which is why the M2 golden set used to measure it on every run.
 
-This net pins the fix end to end through the real CLI, FAISS and embedding
+This net pins both engines end to end through the real CLI, FAISS and embedding
 model: identical content at two directory depths must score within 0.05 of each
 other, stay the top hit, and clear the shipped floor — while the payload keeps
-showing the absolute path.
+showing the absolute path. v2 measured 0.8604 / 0.6852 before its fix and
+0.8662 / 0.8662 after (21- vs 151-character corpus path); v1 is unchanged at
+0.8462 / 0.8462 on the same fixture.
 """
 
 from __future__ import annotations
@@ -54,13 +57,14 @@ def _write_corpus(root: Path) -> Path:
     return root
 
 
-def _run(*args: str):
+def _run(*args: str, engine: str | None = None):
+    prefix = ("--engine", engine) if engine else ()
     return runner.invoke(
-        app, ["--local", "--simple-output", "--log-level", "ERROR", *args]
+        app, [*prefix, "--local", "--simple-output", "--log-level", "ERROR", *args]
     )
 
 
-def _create(collection: str, corpus: Path) -> None:
+def _create(collection: str, corpus: Path, *, engine: str | None = None) -> None:
     created = _run(
         "create",
         "files",
@@ -70,23 +74,47 @@ def _create(collection: str, corpus: Path) -> None:
         str(corpus),
         "--local",
         "--no-cache",
+        engine=engine,
     )
     assert created.exit_code == 0, created.stdout + created.stderr
 
 
-def _search(collection: str, *extra: str) -> dict:
-    result = _run("search", QUERY, "--collection", collection, "--limit", "5", *extra)
+def _search(collection: str, *extra: str, engine: str | None = None) -> dict:
+    result = _run(
+        "search",
+        QUERY,
+        "--collection",
+        collection,
+        "--limit",
+        "5",
+        *extra,
+        engine=engine,
+    )
     assert result.exit_code == 0, result.stdout + result.stderr
     return json.loads(result.stdout)
 
 
-def _search_for(collection: str, query: str, *extra: str) -> dict:
-    result = _run("search", query, "--collection", collection, "--limit", "5", *extra)
+def _search_for(
+    collection: str, query: str, *extra: str, engine: str | None = None
+) -> dict:
+    result = _run(
+        "search",
+        query,
+        "--collection",
+        collection,
+        "--limit",
+        "5",
+        *extra,
+        engine=engine,
+    )
     assert result.exit_code == 0, result.stdout + result.stderr
     return json.loads(result.stdout)
 
 
-def test_same_content_scores_the_same_at_any_directory_depth(local_workspace) -> None:
+@pytest.mark.parametrize("engine", ["v1", "v2"])
+def test_same_content_scores_the_same_at_any_directory_depth(
+    local_workspace, engine: str
+) -> None:
     # A short root in the system temp dir and a deep one under it, so the only
     # difference between the two corpora is how many characters their absolute
     # paths carry.
@@ -116,13 +144,15 @@ def test_same_content_scores_the_same_at_any_directory_depth(local_workspace) ->
             "fixture must exercise a materially longer path"
         )
 
-        _create("short-path", short_corpus)
-        _create("deep-path", deep_corpus)
+        short_coll = f"{engine}-short-path"
+        deep_coll = f"{engine}-deep-path"
+        _create(short_coll, short_corpus, engine=engine)
+        _create(deep_coll, deep_corpus, engine=engine)
 
         # Measure with the floor off (it would otherwise abstain on both and
         # hide the number this net is about), then check the shipped default.
-        short_hit = _search("short-path", "--min-relevance", "0")
-        deep_hit = _search("deep-path", "--min-relevance", "0")
+        short_hit = _search(short_coll, "--min-relevance", "0", engine=engine)
+        deep_hit = _search(deep_coll, "--min-relevance", "0", engine=engine)
 
         assert short_hit["documents"], "short-path search returned nothing"
         assert deep_hit["documents"], "deep-path search returned nothing"
@@ -138,8 +168,8 @@ def test_same_content_scores_the_same_at_any_directory_depth(local_workspace) ->
 
         # ...and at the shipped floor a literal match is not abstained on, in
         # either directory, because its relevance no longer depends on depth.
-        for collection in ("short-path", "deep-path"):
-            shipped = _search(collection)
+        for collection in (short_coll, deep_coll):
+            shipped = _search(collection, engine=engine)
             assert shipped["documents"], f"{collection} abstained on a literal match"
             assert shipped["documents"][0]["id"].endswith("late.txt")
             assert shipped.get("abstained") is False
@@ -152,7 +182,9 @@ def test_same_content_scores_the_same_at_any_directory_depth(local_workspace) ->
 
         # Filename search still works: the relative-path chunk is embedded
         # unchanged, because a filename IS the content of that chunk.
-        by_name = _search_for("deep-path", "late.txt", "--min-relevance", "0")
+        by_name = _search_for(
+            deep_coll, "late.txt", "--min-relevance", "0", engine=engine
+        )
         assert by_name["documents"][0]["id"].endswith("late.txt")
     finally:
         shutil.rmtree(root, ignore_errors=True)

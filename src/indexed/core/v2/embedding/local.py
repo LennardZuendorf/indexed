@@ -26,13 +26,14 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Sequence
 
 from indexed.core.model_acquisition import acquire_with_retry, local_load_error
 from indexed.utils.logger import enforce_third_party_policy
 
 if TYPE_CHECKING:
     from llama_index.core.base.embeddings.base import BaseEmbedding
+    from llama_index.core.schema import BaseNode
 
     from indexed.core.v2.config_models import CoreV2EmbeddingConfig
 
@@ -170,4 +171,36 @@ def probe_dimension(embed_model: "BaseEmbedding") -> int:
     return len(embed_model.get_text_embedding(PROBE_STRING))
 
 
-__all__ = ["PROBE_STRING", "build_embed_model", "probe_dimension"]
+def embed_content_only(
+    nodes: "Sequence[BaseNode]", embed_model: "BaseEmbedding"
+) -> None:
+    """Embed ``nodes`` from chunk content, not their path-prefixed text.
+
+    v2's ``TextNode.text`` is the persisted chunk and the product payload
+    (``text``/``allChunks``/matched-chunk ``indexedData``), so the leading
+    source path cannot be stripped there. Instead the content-only string
+    (``utils.provenance.embedding_text``) is embedded here and written onto
+    ``node.embedding``; ``indices.utils.embed_nodes`` embeds only nodes whose
+    ``embedding is None``, so the index keeps this vector and the payload stays
+    byte-identical. Same bargain v1 struck at its embed call (#397 follow-up;
+    #403 for v2).
+    """
+    from indexed.utils.provenance import embedding_text
+
+    pending = [node for node in nodes if node.embedding is None]
+    if not pending:
+        return
+    texts = [
+        embedding_text(node.get_content(), node.metadata or {}) for node in pending
+    ]
+    embeddings = embed_model.get_text_embedding_batch(texts)
+    for node, embedding in zip(pending, embeddings):
+        node.embedding = embedding
+
+
+__all__ = [
+    "PROBE_STRING",
+    "build_embed_model",
+    "embed_content_only",
+    "probe_dimension",
+]

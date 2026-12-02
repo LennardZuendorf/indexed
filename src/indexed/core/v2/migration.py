@@ -350,7 +350,11 @@ def _build_v2_staging(
     from llama_index.core import VectorStoreIndex
 
     from indexed.core.v2.adapter import to_nodes
-    from indexed.core.v2.embedding.local import build_embed_model, probe_dimension
+    from indexed.core.v2.embedding.local import (
+        build_embed_model,
+        embed_content_only,
+        probe_dimension,
+    )
     from indexed.core.v2.manifest import V2Manifest
     from indexed.core.v2.stores import new_storage_context, persist
     from indexed.protocols.models import ReaderDetails
@@ -361,6 +365,10 @@ def _build_v2_staging(
 
     embed_model = build_embed_model(embed_config)
     dimension = probe_dimension(embed_model)
+
+    # Content-only vectors: node text is the migrated payload, so the leading
+    # source path stays in ``text`` and only the vector changes (#403).
+    embed_content_only(nodes, embed_model)
 
     storage_context = new_storage_context()
     VectorStoreIndex(
