@@ -273,12 +273,14 @@ def no_relevance_floor(monkeypatch: pytest.MonkeyPatch):
     floor is designed to suppress. Requesting this fixture is a deliberate,
     visible exemption — never a global default.
 
-    The v1 files lifecycle nets no longer need it: v1 embeds chunk *content*
-    (no leading source path) since #397 follow-up, so a literal match scores the
-    same at any directory depth. Remaining exemptions are v2-engine nets (v2
-    still embeds its node text, which carries the path — follow-up card) and
-    nets whose query is a fragment that legitimately scores under 0.60 in a
-    longer chunk.
+    Neither engine embeds the source path any more (#397 follow-up for v1, #403
+    for v2), so a literal match scores the same at any directory depth on both.
+    The v2 lifecycle nets therefore run at the shipped floor too. The remaining
+    exemptions are not path defects: an off-corpus query in
+    ``test_mcp_storage_parity`` (best hit 0.18 v1 / 0.24 v2) and an off-topic
+    ``alpha.txt`` (0.29) in ``test_v2_git_aware_search``. Each is an answer that
+    legitimately sits under the shipped floor, which is the floor working as
+    designed, not a relevance defect to hide.
     """
     monkeypatch.setenv("INDEXED__CORE__V1__SEARCH__MIN_RELEVANCE", "0")
     reload_config()

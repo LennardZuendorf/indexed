@@ -113,42 +113,55 @@ reference tokens are all computed on what survives.
   comparable with itself; the pin between the two numbers is now a documented
   divergence instead (`tests/unit/indexed/mcp/test_search_abstention.py`).
 - **What the number is, measured.** With the floor off, the 27-case golden set's
-  best unified relevance is 0.5619–1.0828 for the 22 answerable cases and
-  0.2656–0.5938 for the 5 unanswerable ones (hybrid, re-measured 2026-12-01).
-  The two ranges **overlap** (0.5938 > 0.5619), so no single absolute floor is a
+  best unified relevance is 0.5121–1.0828 for the 22 answerable cases and
+  0.2472–0.5938 for the 5 unanswerable ones (hybrid, engine 2, re-measured
+  2026-12-02 after both engines stopped embedding the source path).
+  The two ranges **overlap** (0.5938 > 0.5121), so no single absolute floor is a
   classifier: `0.60` — the pre-registered two-decimal value just above the
   unanswerable ceiling (0.5938) — is the lowest floor that leaks no unanswerable
   case *on that corpus*, and it pays for that by abstaining on one answerable
-  case (`code-fail-on-empty`, 0.5619) — exactly the 21/22 = 0.9545 MRR the M2
+  case (`code-fail-on-empty`, 0.5121) — exactly the 21/22 = 0.9545 MRR the M2
   report publishes. It is a pre-registered harness policy, not a fitted
   separator, and the cost is visible here rather than hidden. The shipped
   product floor is a separate, lower number, because the same policy applied to
   real corpora hides their answers instead of their false ones.
-- **Its known limit — fixed in the embedder (#397 follow-up).** v1 files
-  chunks used to reach the embedder with their leading absolute source path
-  (plaintext `<path>\n`, code `# <path>\n`), so a short document's vector
+- **The path-dilution limit, fixed in both engines (#397 follow-up, #403).** v1
+  files chunks used to reach the embedder with their leading absolute source
+  path (plaintext `<path>\n`, code `# <path>\n`), so a short document's vector
   described where the file lived: the same planted needle measured 0.9135 under
-  a 26-character corpus path and 0.5846 under an 80-character one, and `0.60`
-  then abstained on a literal match. The embed call now uses
+  a 26-character corpus path and 0.5846 under an 80-character one, and the
+  then-default `0.60` abstained on a literal match. The embed call now uses
   `indexed.utils.provenance.embedding_text(indexedData, metadata)` — the chunk
   **content** with that one leading path line removed. The stored payload is
   untouched: `indexedData` (and therefore `locator`/`text`/`path`) still carries
   the path for consumers, and only the vector changes.
   `tests/system/test_path_independent_relevance.py` pins it end to end through
-  the real CLI + FAISS + model: same content, one query, a 19-character corpus
-  path vs a ~160-character nested one — 0.8455 / 0.6750 before, 0.8462 / 0.8462
-  after. Chunks with no path (a file's relative-path chunk, heading-only Docling
-  chunks) are embedded unchanged, so filename queries still work.
+  the real CLI + FAISS + model on **both engines**: same content, one query, a
+  21-character corpus path vs a 151-character nested one — v1 0.8462 / 0.8462,
+  v2 0.8604 / 0.6852 before its fix and 0.8662 / 0.8662 after. Chunks with no
+  path (a file's relative-path chunk, heading-only Docling chunks) are embedded
+  unchanged, so filename queries still work.
 - **Re-index to benefit, there is no marker.** A collection built before this
-  change keeps the vectors it already has; `indexed update` re-embeds only
-  changed documents, so run `indexed create <connector> --force` (or `remove` +
-  `create`) to rebuild with content-only vectors. Nothing detects the stale
-  vectors for you: the manifest describes what was indexed, not how each vector
-  was built, and a rebuild is cheap next to a schema version nobody else reads.
-- **v2 still embeds its node text.** `core/v2/adapter.py` builds each
-  `TextNode` from the same path-prefixed `indexedData`, so v2 collections carry
-  the dilution and the M2 golden set (which measures engine 2) is numerically
-  unchanged by this fix. Follow-up card, not this one.
+  change keeps the vectors it already has — on either engine: v1 skips
+  unchanged documents on `indexed update`, and v2 skips them on the per-document
+  content hash, so `update` will not repair a stale vector. Run
+  `indexed create <connector> --force` (or `remove` + `create`) to rebuild with
+  content-only vectors. Nothing detects the stale vectors for you: the manifest
+  describes what was indexed, not how each vector was built, and a rebuild is
+  cheap next to a schema version nobody else reads.
+- **v2 embeds the same content-only text, and its payload is unchanged.**
+  `core/v2/adapter.py` still builds each `TextNode` from the path-prefixed
+  `indexedData` — that string *is* v2's persisted chunk text — so the fix could
+  not simply rewrite it. `core/v2/embedding/local.py`'s `embed_content_only`
+  presets `node.embedding` from `utils.provenance.embedding_text(...)` before the
+  index sees the node; `VectorStoreIndex` embeds only nodes whose `embedding is
+  None` (`indices.utils.embed_nodes`), so the pipeline keeps that vector. It runs
+  on create, on the incremental-update path (only changed/new documents are
+  embedded) and on v1→v2 migration. Stored `text`, `allChunks`, matched-chunk
+  `indexedData` and `locator` keep the path byte for byte, and only the vector
+  changes — the same bargain v1 struck. Because the M2 golden set measures
+  engine 2, every published M2 number moved with it — see
+  [`eval/m2-baseline.md`](../../eval/m2-baseline.md).
 - The payload says what happened. When a floor is configured,
   `build_search_payload(..., min_relevance=..., abstained=...)` adds
   `min_relevance` and `abstained` after `documents`. `abstained: true` means

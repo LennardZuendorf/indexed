@@ -122,7 +122,11 @@ def _create_one(
     phased_progress: Any,
 ) -> None:
     from indexed.core.v2.adapter import to_nodes
-    from indexed.core.v2.embedding.local import build_embed_model, probe_dimension
+    from indexed.core.v2.embedding.local import (
+        build_embed_model,
+        embed_content_only,
+        probe_dimension,
+    )
     from indexed.core.v2.manifest import V2Manifest
     from indexed.core.v2.persist import replace_dir
     from indexed.core.v2.stores import new_storage_context, persist
@@ -155,6 +159,13 @@ def _create_one(
 
     if phased_progress:
         phased_progress.start_phase("Generating Embeddings", total=len(nodes))
+
+    # Embed content-only vectors BEFORE the index sees the nodes: the node text
+    # is the persisted chunk (and the product payload), so the leading source
+    # path stays there while the vector describes the content alone (#403).
+    # ``VectorStoreIndex`` then reuses these vectors — ``embed_nodes`` embeds
+    # only nodes whose ``embedding is None``.
+    embed_content_only(nodes, embed_model)
 
     # Explicit embed_model + transformations=[embed_model] ONLY: the pre-chunked
     # nodes must NOT be re-split, so no node parser is in the pipeline. Settings
@@ -251,7 +262,7 @@ def _update_one(
 ) -> None:
     from indexed.core.v2.adapter import to_nodes
     from indexed.core.v2.config_models import CoreV2EmbeddingConfig
-    from indexed.core.v2.embedding.local import build_embed_model
+    from indexed.core.v2.embedding.local import build_embed_model, embed_content_only
     from indexed.core.v2.manifest import V2Manifest
     from indexed.core.v2.persist import replace_dir
     from indexed.core.v2.stores import load_storage_context, persist
@@ -333,6 +344,10 @@ def _update_one(
             index.delete_ref_doc(doc_id, delete_from_docstore=True)
         nodes = to_nodes(doc, cfg.name)
         if nodes:
+            # Content-only vectors on the incremental path too: unchanged docs
+            # are skipped by hash, but every changed/new doc is re-embedded, so
+            # it must use the same content-only text as create (#403).
+            embed_content_only(nodes, embed_model)
             index.insert_nodes(nodes)
         docstore.set_document_hash(doc_id, new_hash)
 

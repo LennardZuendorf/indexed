@@ -291,3 +291,44 @@ def test_update_failure_mid_swap_leaves_prior_collection_searchable(
         )
     found = {r["id"] for r in results["c1"]["results"]}
     assert found == {"keep"}, found
+
+
+def _prefixed_doc(doc_id: str, content: str) -> dict:
+    """A files-shaped doc: chunk text carries its absolute path, metadata names it."""
+    path = f"/deep/corpus/{doc_id}.txt"
+    return {
+        "id": doc_id,
+        "url": f"file://{path}",
+        "modifiedTime": "2026-01-10T00:00:00+00:00",
+        "text": content,
+        "chunks": [
+            {"indexedData": f"{path}\n{content}", "metadata": {"file_path": path}}
+        ],
+    }
+
+
+def test_update_embeds_content_not_the_path_prefixed_node_text(tmp_path: Path) -> None:
+    """The incremental path must match create: content-only vectors, payload intact.
+
+    ``node.text`` (and therefore the stored chunk) keeps the source path, but a
+    changed document re-embedded by ``update`` must send only the content to the
+    model — otherwise every later update reintroduces the path dilution (#403).
+    """
+    cols = tmp_path / "cols"
+    _create(cols, "c1", [_prefixed_doc("alpha", "alpha one")])
+
+    with recording_embedding(embed_dim=8) as embedded:
+        ingestion.update(
+            [_cfg("c1")],
+            collections_path=str(cols),
+            manifest_factory=make_update_manifest_factory(
+                [_prefixed_doc("alpha", "alpha one edited")]
+            ),
+        )
+
+    assert embedded == ["alpha one edited"], embedded
+
+    # The persisted payload still says where the hit sits.
+    docstore = json.loads((cols / "c1" / "storage" / "docstore.json").read_text())
+    stored = docstore["docstore/data"]["alpha::chunk_0"]["__data__"]["text"]
+    assert stored == "/deep/corpus/alpha.txt\nalpha one edited"

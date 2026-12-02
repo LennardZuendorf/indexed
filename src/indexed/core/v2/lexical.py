@@ -49,16 +49,16 @@ RRF_K = 60
 #: How much a document ranked best by BOTH retrievers may gain over its cosine.
 #: Measured ceiling: the closest unanswerable probe puts its best document
 #: 0.026 below the 0.60 *M2 harness* floor, so any larger weight turns that
-#: probe into a leak. See ``docs/spec/eval/m2-ranking.md`` §"Why 0.02". The
-#: shipped product floor is a different, lower number measured on a real corpus
-#: (``docs/spec/eval/abstention-floor-2026-12-02.md``); this bound is the
-#: harness's, and the harness applies it explicitly.
+#: probe into a leak. See ``docs/spec/eval/m2-ranking.md`` §"Why the two
+#: constants are bounds". The shipped product floor is a different, lower number
+#: measured on a real corpus (``docs/spec/eval/abstention-floor-2026-12-02.md``);
+#: this bound is the harness's, and the harness applies it explicitly.
 LEXICAL_TIE_BREAK = 0.02
 
 #: Absolute relevance credited to a chunk that contains a query token the user
 #: quoted. The weakest identifier-keyed answer on the corpus sits at cosine
-#: 0.506, so identifier evidence must be worth >= 0.094 to clear the harness's
-#: 0.60 floor; 0.15 leaves that case a margin (0.056) wider than the closest
+#: 0.510, so identifier evidence must be worth >= 0.090 to clear the harness's
+#: 0.60 floor; 0.15 leaves that case a margin (0.060) wider than the closest
 #: negative probe's (0.026) — the rule is stated as a value, not tuned per case.
 IDENTIFIER_BONUS = 0.15
 

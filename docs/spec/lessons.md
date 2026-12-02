@@ -98,10 +98,10 @@ Accumulated mistakes and earned defaults. Read at session start.
   term; measure that bound by finding the weight at which the closest negative
   probe crosses the floor (0.03 on the M2 set) and stay under it.
 - **Before blaming the ranker, check whether the answer already ranks first.**
-  On the M2 set dense put the answer at rank 1 in 22 of 22 slices; every point of
-  its 0.864-vs-0.955 gap came from the abstention floor, not from ordering. A
-  benchmark that reports only pooled MRR would have produced the wrong fix
-  (a better ranker) for the wrong problem (calibration).
+  On the M2 set dense put the answer at rank 1 in 22 of 22 slices with the floor
+  off; every point of its 0.909-vs-0.955 gap came from the abstention floor, not
+  from ordering. A benchmark that reports only pooled MRR would have produced
+  the wrong fix (a better ranker) for the wrong problem (calibration).
 - **A floor the evaluator applies is not a floor the product applies.** The M2
   harness post-filtered every payload by its frozen 0.60 floor and published
   "zero unanswerable leaks"; the shipped search applied no floor, so the same
@@ -113,22 +113,32 @@ Accumulated mistakes and earned defaults. Read at session start.
   copies of one constant drift at the first re-measurement.
 - **An absolute relevance floor is a policy, not a classifier — measure the band
   before shipping one.** On the 27-case golden set the answerable and
-  unanswerable best-relevance ranges overlap (0.5619 vs 0.5938 with hybrid), so
-  any value that leaks nothing also abstains on a real answer. Say which side
-  the default picks and report the cost. Also measure the *input*: v1 files
-  chunks embed the absolute source path, so for a short document relevance
-  moves with the temp-directory length (0.91 short path, 0.58 long path for the
-  same planted needle). A threshold calibrated on long documents then abstains
-  on literal matches in short ones — check the engine's chunk text, not just the
-  score, before blaming the model. **The input side is now fixed** (#397
-  follow-up): v1 embeds chunk content without the leading source-path line
-  (`utils.provenance.embedding_text`), payload untouched, pinned end to end by a
-  two-depth fixture (0.8455/0.6750 before, 0.8462/0.8462 after). Two habits
-  survive that fix: when a floor suppresses a literal match, inspect the string
-  you embed before re-fitting the floor; and know which engine the calibration
-  corpus runs on — M2 measures engine 2, so a v1-only embedding fix leaves its
-  numbers legitimately unchanged, and "re-measured, unchanged" there is evidence
-  of scope, not of no effect.
+  unanswerable best-relevance ranges overlap (0.5121 vs 0.5938 with hybrid,
+  re-measured after #403), so any value that leaks nothing also abstains on a
+  real answer. Say which side the default picks and report the cost. Also
+  measure the *input*: files chunks *used to* embed the absolute source path, so
+  for a short document relevance moved with the temp-directory length (0.91
+  short path, 0.58 long path for the same planted needle). A threshold
+  calibrated on long documents then abstained on literal matches in short ones —
+  check the engine's chunk text, not just the score, before blaming the model.
+  **The input side is fixed on both engines** (#397 follow-up for v1, #403 for
+  v2): each chunk is embedded from its content without the leading source-path
+  line (`utils.provenance.embedding_text`, payload untouched), pinned end to end
+  by a two-depth fixture on each engine (v1 0.8462/0.8462; v2 0.8604/0.6852 →
+  0.8662/0.8662). Two habits survive that fix: when a floor suppresses a literal
+  match, inspect the string you embed before re-fitting the floor; and know which
+  engine the calibration corpus runs on — M2 measures engine 2, so a v1-only
+  embedding fix leaves its numbers legitimately unchanged, and "re-measured,
+  unchanged" there is evidence of scope, not of no effect.
+- **When the node text *is* the payload, move the embedding, not the text.** v2's
+  `TextNode.text` is what the product returns (`text`, `allChunks`, matched-chunk
+  `indexedData`), so rewriting it to drop a source path would have been a
+  user-visible payload change in a fix that is about vectors. Presetting
+  `node.embedding` from the content-only string before the index sees the node
+  keeps the payload byte-identical: LlamaIndex embeds only nodes whose
+  `embedding is None` (`indices.utils.embed_nodes`). Do the same in the create
+  *and* the incremental-update path *and* migration — a fix that only covers
+  create leaves every later `update` re-embedding the old way.
 
 ## Model-acquisition failure surface (issue #210, 2026-10-19)
 
