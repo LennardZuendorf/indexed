@@ -8,6 +8,37 @@ updated: 2026-12-02
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## A cache owned by a per-call object does not exist (2026-12-02)
+
+- **A wrapper that builds a new service per call discards that service's cache inside one
+  query.** `engine.search` → the functional wrapper → `SearchService(...)` per call meant the
+  `_searcher_cache` (mmapped FAISS index + parsed document mapping) was created and thrown away
+  inside a single search: 3 `faiss.read_index` calls per query on a 3-collection scope, and the
+  MCP server re-read the whole index on *every* request while `mcp/server.py` said the cache
+  "already provides the latency win". When a docstring claims a cache is load-bearing, count the
+  constructions.
+- **Wall clock cannot tell you whether a cache is alive; count the work.** At 25k chunks the OS
+  page cache made the redundant reload look like a 0.12 s search, and a 2 s bound passed on
+  broken code. Assert on `read_index` / constructor counts (2 searches must not be 2 reads) and
+  keep a loose wall-clock bound as the coarse guard — a timing test on a small corpus is a test
+  that cannot go red.
+- **When a process-lifetime cache holds an index, invalidate on the manifest, not on time.** The
+  searcher is keyed on `(collection, index, manifest.json mtime_ns + size)` — one `stat` per
+  collection per query instead of a full reload, and `index update` can never be served stale.
+- **A `--json` payload answers "is this source silent?" without guessing.** `sources[]` with
+  `status: ok`, `hits: 0` and `top_suppressed_relevance` means *ranked and floored*, not
+  *not ranked*; `issues` surfaced on 3 of 6 dogfood queries and its best hit missed the 0.45
+  floor by 0.0012. Print the payload before blaming the collection.
+- **A benchmark on authored documents does not price the command a user runs.** M2's 161 ms is a
+  24-document warm-process *query*; the same scope as a user's cold CLI call is 4-7 s on
+  1 088 documents, of which **~87 % is `import sentence_transformers`** (6.36 s of a 7.27 s
+  process) and 0.21 s is the weights. The weights are cheap; `torch` is not. Quote both numbers
+  or neither.
+- **A cold-start reading made under load is not a retrieval measurement.** A reported 75 s search
+  overlapped a background `index update`; the same search is 2.8 s cold on a quiet box and 13-16 s
+  under one concurrent embedding job, with the retrieval itself ~0.05 s per collection. Before
+  optimising a slow search, split import / model / retrieve — and check what else was running.
+
 ## One environment per repo, and never sync it from a worktree (2026-12-02)
 
 - **A card worktree is a project root, so `uv` gives it its own 5.4 GB venv.** Nothing runs
