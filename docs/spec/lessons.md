@@ -13,7 +13,8 @@ Accumulated mistakes and earned defaults. Read at session start.
 - **A card worktree is a project root, so `uv` gives it its own 5.4 GB venv.** Nothing runs
   `uv sync` for it; `uv run` in `.worktrees/<card>/` materialises `.venv` there on first use
   (`uv sync --dry-run` in a fresh worktree prints `Would create project environment at: .venv`).
-  In a worktree, `eval "$(scripts/worktree-env.sh)"` first: it exports `UV_PROJECT_ENVIRONMENT`
+  In a worktree, `exports="$(scripts/worktree-env.sh)" && eval "$exports"` first (capture, then
+  eval: a bare `eval "$(…)"` swallows the helper's exit status): it exports `UV_PROJECT_ENVIRONMENT`
   pointing at the main checkout's `.venv`, `UV_NO_SYNC=1`, and `PYTHONPATH=<worktree>/src`, so
   `uv run --no-sync pytest` runs your source against the one environment.
 - **Sharing an environment means any `uv sync` mutates it for every worker.** From a worktree,
