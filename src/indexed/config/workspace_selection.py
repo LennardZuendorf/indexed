@@ -63,12 +63,14 @@ class SelectedCollection:
 
 @dataclass(frozen=True)
 class UnresolvedEntry:
-    """A definition entry the store can no longer serve.
+    """A definition entry the store cannot serve yet.
 
-    Data, not an exception, because a *search* degrades per source: it reports
-    this entry as a `missing` source and answers from the rest (#340 R4).
-    Every other command resolves strictly and turns it back into the same
-    ``WorkspaceSelectionError`` it has always raised.
+    Data, not an exception. Two consumers read it, and neither may swallow it:
+    a *search* degrades per source — it reports this entry as a `missing` source
+    and answers from the rest (#340 R4); a *store command* (`index create`,
+    `update`, `remove`, `watch`, `migrate`, `inspect`) keeps running and prints
+    the same reason as one notice line, because a collection the definition
+    names and the store lacks is a bootstrap step, not a lock (#344 follow-up).
     """
 
     entry: str
@@ -223,11 +225,13 @@ def resolve_entries(
 ) -> tuple[tuple[SelectedCollection, ...], tuple[UnresolvedEntry, ...]]:
     """Turn raw entries into collections, or raise naming the offending entry.
 
-    Broken *files* always raise: an unknown id form, a duplicate entry. A broken
-    *store* — the collection or its data directory is gone — raises only when
-    ``strict`` is on (every command but a search); with ``strict=False`` it is
-    returned as an :class:`UnresolvedEntry` so a search can name it per source
-    and still answer from the others (#340 R4).
+    The *file* is always strict: an unknown id form or a duplicate entry raises
+    on every path, and so does an unreadable or unversioned file. The *store's
+    contents* are the caller's decision: with ``strict=True`` an entry no
+    collection serves is the historical fatal error; with ``strict=False`` it is
+    returned as an :class:`UnresolvedEntry`, which a search names per source
+    while the others answer (#340 R4) and a store command prints as one notice
+    line while it runs the command that can create the collection.
     """
     available = _available_names(collections_path)
     resolved: list[SelectedCollection] = []
@@ -240,8 +244,8 @@ def resolve_entries(
             if record is None:
                 reason = (
                     f"Workspace definition '{path}' selects collection id '{entry}', "
-                    "which the shared registry does not know. Run `indexed collection "
-                    "list` in this project for the ids it can select."
+                    "which the shared registry does not know. Run `indexed index "
+                    "inspect` in this project for the ids it can select."
                 )
                 if strict:
                     raise WorkspaceSelectionError(reason)
@@ -268,8 +272,9 @@ def resolve_entries(
         if name not in available:
             reason = (
                 f"Workspace definition '{path}' selects collection '{name}', which is "
-                f"not in the store at '{collections_path}'. Run `indexed collection "
-                "list` to see what this project can select."
+                f"not in the store at '{collections_path}' yet. Create it with "
+                f"`indexed index create <source> --collection {name}`, then re-run; "
+                "`indexed index inspect` lists what this store already holds."
             )
             if strict:
                 raise WorkspaceSelectionError(reason)

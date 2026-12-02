@@ -149,6 +149,40 @@ def get_storage_mode_and_reason(
     return ("global", "default")
 
 
+def report_selection_notices(cli_ctx: object) -> None:
+    """Report the resolver's notices, including entries the store cannot serve.
+
+    ``CliContext`` carries these as DATA (the resolver can run more than once per
+    command, and ``indexed lsp`` must never write to stdout), so the command that
+    owns the output stream prints them — plain text on stderr under
+    ``--simple-output``, where stdout is a parseable envelope.
+
+    A store command resolves its definition permissively: an entry whose
+    collection does not exist yet is a bootstrap step, not a refusal. Printing
+    the reason is what keeps that tolerance from being silent — the command must
+    never present a scope narrower than the committed file as if it were whole.
+    """
+    notices: list[str] = list(getattr(cli_ctx, "warnings", ()))
+    selection = getattr(cli_ctx, "selection", None)
+    notices.extend(str(entry.reason) for entry in getattr(selection, "unresolved", ()))
+    if not notices:
+        return
+
+    from .simple_output import is_simple_output
+
+    if is_simple_output():
+        import typer
+
+        for notice in notices:
+            typer.echo(notice, err=True)
+        return
+
+    from .components import print_warning
+
+    for notice in notices:
+        print_warning(notice)
+
+
 def display_storage_mode_for_command(
     console: Console, *, strict_selection: bool = True
 ) -> None:
@@ -159,14 +193,18 @@ def display_storage_mode_for_command(
     It determines the storage mode based on ConfigService state and displays
     a brief indicator to the user.
 
-    ``strict_selection`` is only relaxed by ``index search``, whose payload
-    reports a vanished selected collection per source instead of aborting
-    (#340). Every other command keeps the fail-closed default: a broken
-    workspace definition must fail the command, not print "Setup complete".
+    ``strict_selection`` is relaxed by the commands that act *on* the store they
+    resolve — ``index create``/``update``/``remove``/``watch``/``migrate``/
+    ``inspect`` — and by ``index search``, whose payload reports a vanished
+    selected collection per source instead of aborting (#340). A definition
+    naming a collection the store does not hold yet is the state those commands
+    exist to change, so refusing them is the deadlock this option removes
+    (#344 follow-up). ``init`` and the language server keep the fail-closed
+    default, and a malformed file fails everywhere.
 
     Parameters:
         console (Console): Rich Console to print to.
-        strict_selection (bool): Resolve ``indexed.toml`` strictly (default).
+        strict_selection (bool): Fail on an entry the store cannot serve (default).
     """
     from indexed.config import has_local_config, get_local_root, get_global_root
 

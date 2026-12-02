@@ -220,7 +220,9 @@ def test_unknown_name_names_the_file_and_entry(
     message = str(excinfo.value)
     assert "nope" in message
     assert str(tmp_path / SELECTION_FILENAME) in message
-    assert "indexed collection list" in message
+    # The remedy is the command that actually exists and actually fixes it.
+    assert "indexed index create" in message
+    assert "indexed index inspect" in message
 
 
 def test_unknown_stable_id_is_loud(

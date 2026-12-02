@@ -540,14 +540,24 @@ repository. With the file in place `indexed search` searches **only** the listed
 collections, and `indexed lsp` scopes `workspace/symbol`, hover and diagnostics
 the same way; `--collection NAME` still searches outside the list, with one
 warning line. Without the file nothing changes: every collection in the store is
-in scope. A malformed file, an unsupported `version`, or an entry that no longer
-resolves is never a silent widening or emptying of the scope: `index search`
-answers from the entries that still resolve and names the dead one per source in
-the payload (`sources[].status = "missing"`, with the file and the remedy), while
-every other command — LSP, storage, migration — stops with an error naming the
-file and the entry. `index create` does not edit the file: a collection
-created in a repo with a definition warns that it is outside the scope until you
-list it.
+in scope.
+
+The file is a **declaration**, not a lock: it says what the repository will
+search, and the store says what exists today. So a fresh clone is not deadlocked
+by it — on a machine where the store does not hold the listed collections yet,
+`indexed index create <source> --collection <name>` builds the one you name,
+`indexed index update` refreshes whatever exists, and `indexed index inspect`
+lists what the store serves. Each of them prints one line for an entry the store
+cannot serve yet, naming the entry and the remedy, so the narrower scope is never
+silent. A malformed file or an unsupported `version` is still fatal on every
+command: tolerance is about the store's contents, never about a file that cannot
+be read. `index search` answers from the entries that resolve and names a dead
+one per source in the payload (`sources[].status = "missing"`, with the file and
+the remedy); `indexed lsp` and `indexed init` fail loudly instead, because
+neither can report a per-entry gap. `index create` never edits the file: a
+collection created in a repo with a definition warns that it is outside the scope
+until you list it — unless the definition already names it, which is exactly the
+bootstrap.
 
 The older `./.indexed/collections.json` pointer is deprecated and read-only; it
 keeps working with one warning naming `indexed.toml`, and is removed in the next

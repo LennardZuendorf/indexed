@@ -63,11 +63,16 @@ def _config_header(display_name: str) -> None:
 
 
 def _display_storage_indicator(verbose: bool, log_level: Optional[str]) -> None:
-    """Print the storage-mode indicator unless verbose/debug output is active."""
+    """Print the storage-mode indicator unless verbose/debug output is active.
+
+    Permissive resolution: `create` is the command that makes a collection the
+    definition names exist, so it must never be refused for the collection's
+    absence (#344 follow-up).
+    """
     if not _is_pre_setup_verbose(verbose, log_level):
         from ...utils.storage_info import display_storage_mode_for_command
 
-        display_storage_mode_for_command(console)
+        display_storage_mode_for_command(console, strict_selection=False)
 
 
 def _resolve_url(
