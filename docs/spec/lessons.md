@@ -2828,10 +2828,10 @@ or the check fails for a cosmetic reason.
 
 ### An accepted option must be traced to its consumer (2026-12-02)
 **Pattern:** `index create files --exclude` was parsed, validated and overlaid onto
-`sources.files.exclude_patterns`, and the reader block even recorded `excludePatterns`, but
-`FileSystemConfig` had no such field: the value died at config binding, so a collection indexed
-the identical tree with and without the flag — silently, and `update` would have dropped it too.
-Nothing raised; the operator believed the tree was pruned.
+`sources.files.exclude_patterns`, and then dropped: `FileSystemConfig` had no such field, the
+reader block recorded no `excludePatterns`, and no reader read one. A collection indexed the
+identical tree with and without the flag — silently, and `update` could not replay what was
+never stored. Nothing raised; the operator believed the tree was pruned.
 **Rule:** every accepted option needs a consumer at the other end, and the trace has to include
 the replay path (`from_manifest` for `update`), not just the create path. Add the config field,
 the reader key it persists, and the replay in one change, and assert at the boundary the user

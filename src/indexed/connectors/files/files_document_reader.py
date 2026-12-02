@@ -338,37 +338,33 @@ class FilesDocumentReader:
             pattern.fullmatch(file_path) for pattern in self.compiled_include_patterns
         )
 
-    def _is_file_negated(self, file_path: str) -> bool:
-        """True if the path matches a negation (!) or ``--exclude`` pattern.
-
-        A pattern matches with ``re.fullmatch`` against the base-relative POSIX
-        path *or* any ancestor directory with a trailing ``/`` — so naming a
-        directory (``\\.worktrees/``) drops its whole subtree, not just a file
-        pattern that spells out every descendant.
-        """
-        parts = Path(file_path).parts
-        candidates = ["/".join(parts)]
-        candidates.extend("/".join(parts[:i]) + "/" for i in range(1, len(parts)))
+    def _matches_exclusion_patterns(self, candidates: Iterable[str]) -> bool:
+        """True if any exclusion/negation pattern fullmatches a candidate."""
         return any(
             pattern.fullmatch(candidate)
             for pattern in self._compiled_exclude_patterns
             for candidate in candidates
         )
 
+    def _is_file_negated(self, file_path: str) -> bool:
+        """True if the path matches a negation (!) or ``--exclude`` pattern.
+
+        A pattern matches the base-relative POSIX path *or* any ancestor
+        directory with a trailing ``/`` — so naming a directory
+        (``\\.worktrees/``) drops its whole subtree, not just a file pattern that
+        spells out every descendant.
+        """
+        parts = Path(file_path).parts
+        return self._matches_exclusion_patterns(
+            ["/".join(parts)]
+            + ["/".join(parts[:i]) + "/" for i in range(1, len(parts))]
+        )
+
     def _is_dir_excluded_by_pattern(self, dir_path: Path) -> bool:
         """True if a directory itself matches an exclusion pattern."""
-        try:
-            relative = dir_path.relative_to(self.base_path)
-        except ValueError:
-            return False
-        if not relative.parts:
-            return False
-        parts = relative.parts
-        candidates = ["/".join(parts[:i]) + "/" for i in range(1, len(parts) + 1)]
-        return any(
-            pattern.fullmatch(candidate)
-            for pattern in self._compiled_exclude_patterns
-            for candidate in candidates
+        parts = dir_path.relative_to(self.base_path).parts
+        return self._matches_exclusion_patterns(
+            ["/".join(parts[:i]) + "/" for i in range(1, len(parts) + 1)]
         )
 
     def _is_dir_pruned(
