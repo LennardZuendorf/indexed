@@ -8,6 +8,28 @@ updated: 2026-12-02
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## One environment per repo, and never sync it from a worktree (2026-12-02)
+
+- **A card worktree is a project root, so `uv` gives it its own 5.4 GB venv.** Nothing runs
+  `uv sync` for it; `uv run` in `.worktrees/<card>/` materialises `.venv` there on first use
+  (`uv sync --dry-run` in a fresh worktree prints `Would create project environment at: .venv`).
+  In a worktree, `exports="$(scripts/worktree-env.sh)" && eval "$exports"` first (capture, then
+  eval: a bare `eval "$(…)"` swallows the helper's exit status): it exports `UV_PROJECT_ENVIRONMENT`
+  pointing at the main checkout's `.venv`, `UV_NO_SYNC=1`, and `PYTHONPATH=<worktree>/src`, so
+  `uv run --no-sync pytest` runs your source against the one environment.
+- **Sharing an environment means any `uv sync` mutates it for every worker.** From a worktree,
+  `UV_PROJECT_ENVIRONMENT=<main>/.venv uv sync` rewrites `_editable_impl_indexed_sh.pth` to that
+  worktree (reproduced on a throwaway project: the path flipped to the worktree's `src`), and
+  `uv sync --no-install-project` **uninstalls** the project outright — `--inexact` is what keeps
+  it. Sync dependencies only in the main checkout; a dependency-changing branch uses
+  `uv sync --no-install-project --inexact` and says so on its card.
+- **A multi-GB worktree venv is mostly hardlinks, so `du` lies about what deleting it frees.**
+  Measured 2026-12-02: three worktree venvs deduped 6.1 G, `~/.cache/uv` alone 5.6 G, both together
+  6.4 G (the venvs add ~0.8 G), while the main checkout's `.venv` has link count 1 and is a real
+  5.5 G copy of the cache — 12 G for the three parts together. `stat -c %h` on the biggest file
+  answers "is this shared?"; `df` before and after, or one `du` over cache+venv together, is the
+  only honest size.
+
 ## A default-config claim needs a clean environment (2026-12-01)
 
 - **An exported `INDEXED__*` key silently replaces the default, so a
