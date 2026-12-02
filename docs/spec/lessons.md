@@ -2825,3 +2825,15 @@ identity; a mismatch is a named refusal (`chunk-changed`), not a best-effort ans
 the same string on both sides — the raw stored chunk, before display-only normalisation —
 or the check fails for a cosmetic reason.
 **Tags:** api, honesty, references
+
+### An accepted option must be traced to its consumer (2026-12-02)
+**Pattern:** `index create files --exclude` was parsed, validated and overlaid onto
+`sources.files.exclude_patterns`, and the reader block even recorded `excludePatterns`, but
+`FileSystemConfig` had no such field: the value died at config binding, so a collection indexed
+the identical tree with and without the flag — silently, and `update` would have dropped it too.
+Nothing raised; the operator believed the tree was pruned.
+**Rule:** every accepted option needs a consumer at the other end, and the trace has to include
+the replay path (`from_manifest` for `update`), not just the create path. Add the config field,
+the reader key it persists, and the replay in one change, and assert at the boundary the user
+inspects — the indexed paths in `documents.json` — rather than the config dict on the way in.
+**Tags:** config, connectors, honesty
