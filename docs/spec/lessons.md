@@ -40,8 +40,9 @@ Accumulated mistakes and earned defaults. Read at session start.
   looked like a slow search (1.4 s) when the CLI's first search is 0.28 s. Go through the entry
   point the user runs (or pass the same configs), and say which one you measured.
 - **A cold-start reading made under load is not a retrieval measurement.** A reported 75 s search
-  overlapped a background `index update`; the same search is 2.8 s cold on a quiet box and 13-16 s
-  under one concurrent embedding job, with the retrieval itself ~0.05 s per collection. Before
+  overlapped a background `index update`; the same search is 3.4-3.9 s cold on a quiet box, 4.8 s
+  with all four vCPUs saturated, and 13-16 s with a cold page cache (13 s while an `index update`
+  ran), with the retrieval itself ~0.04 s. Before
   optimising a slow search, split import / model / retrieve — and check what else was running.
 
 ## One environment per repo, and never sync it from a worktree (2026-12-02)

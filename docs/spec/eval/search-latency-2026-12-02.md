@@ -47,13 +47,15 @@ sequence on this box at load average 11 put `import sentence_transformers` at
 6.357 s and the in-process total at 7.271 s — still ~87 % import. The point is
 the ratio, and it does not change.
 
-The same import re-paged from a cold page cache on a busy box is several times
-worse, and it is CPU-bound and cache-bound, so it degrades exactly when another
-job is running. The original 75 s reading came from a search that overlapped a
-background `indexed index update code` rebuilding 16 256 chunks: the import was
-starved, not the retrieval. A cold search under one concurrent embedding job
-went from 2.8 s to 13.0 s in the same conditions, and 16.4 s with the page cache
-dropped.
+The same import re-paged from a cold page cache is several times worse, and it is
+CPU-bound and cache-bound, so it degrades exactly when another job is running.
+Saturating this 4-vCPU box with four burners took a cold one-shot search from
+3.36-3.93 s to **4.79 s**; dropping the page cache as well (root, not repeatable
+from this session) took it to **16.4 s**, and a cold search that overlapped the
+background `indexed index update code` — 16 256 chunks, 80 s+ — was observed at
+13.0 s with the original user report at **75 s**. So: contention alone costs
+tens of percent, and contention plus a cold page cache costs 4-5×. The import is
+starved, not the retrieval, which stays ~0.04 s.
 
 That is a real user-experience problem and it is **not** fixed here — it needs
 an embedding backend that does not import `torch` (the ONNX weights are not

@@ -25,8 +25,9 @@ share ceiling.**
 > **4.1–6.3 s** under load, against **0.04–0.12 s** for the second search in the
 > same process. Most of the cold cost is `import sentence_transformers`
 > (2.4 s quiet, 6.4 s loaded) — not retrieval, and not anything this benchmark
-> times. With the page cache dropped, or while an `index update` runs, the same
-> command takes 13–16 s and one search was observed at 75 s.
+> times. Saturating the 4 vCPUs took the cold command to 4.8 s; a cold page cache
+> took it to 16.4 s, and 13 s was observed while an `index update` ran. The
+> original report was 75 s under that same overlap.
 > Treat 161 ms as steady-state retrieval; use the MCP server, or a process that
 > searches more than once, when per-query latency matters.
 
