@@ -268,4 +268,3 @@ searcher cache was made process-lifetime). The 161 ms figure prices a query, not
 a user's command; do not quote it as an end-to-end latency.
 [eval/search-latency-2026-12-02](search-latency-2026-12-02.md) has the
 measurement, the machine and the method.
-
