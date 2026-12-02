@@ -1,10 +1,28 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-02
 applies: "src/indexed/connectors/**"
 ---
 
 # Files Traversal — Storage Root Is Never Source Content
+
+## Exclusion patterns: a path, or a directory prefix
+
+`exclude_patterns` (CLI `--exclude`) and `!`-negated `include_patterns` are one matcher. A pattern is
+tried as a regex and falls back to glob (`fnmatch.translate`); it is applied with `re.fullmatch`, so
+the whole candidate string must match. The candidates for a file are its base-relative POSIX path and
+every ancestor directory with a trailing `/`:
+
+- `!.*\.pyc` — matches the file path; the `.pyc` files are skipped.
+- `.*\.worktrees/.*` — matches the file path inside the subtree.
+- `\.worktrees/` — matches the ancestor directory `.worktrees/` for every file under it, so naming a
+  directory is enough to drop its whole subtree.
+
+Directories matching an exclusion are pruned before descending (`_is_dir_pruned`), so an excluded
+subtree costs no walk and no parse, not just no document. `specific_files` (an incremental update's
+changed-file list) goes through the same matcher, so `update` cannot resurrect an excluded file.
+
+## Storage roots
 
 A files collection must never index indexed's own storage. Both modes live in a
 directory named `.indexed` — `./.indexed` (local) and `~/.indexed` (global) —

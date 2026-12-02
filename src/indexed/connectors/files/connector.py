@@ -56,11 +56,13 @@ class FileSystemConnector:
         excluded_dirs: List[str] | None = None,
         respect_gitignore: bool = True,
         storage_root: Path | None = None,
+        exclude_patterns: List[str] | None = None,
     ) -> None:
         config = FileSystemConfig(
             path=path,
             include_patterns=include_patterns or ["*"],
             fail_fast=fail_fast,
+            exclude_patterns=exclude_patterns or [],
             change_tracking=change_tracking,  # type: ignore[arg-type]
             ocr_enabled=ocr_enabled,
             table_structure=table_structure,
@@ -96,6 +98,7 @@ class FileSystemConnector:
             change_tracking=config.change_tracking,
             code_chunking=config.code_chunking,
             excluded_paths=roots,
+            exclude_patterns=config.exclude_patterns,
         )
         self._converter = FilesDocumentConverter()
         self._change_tracker = ChangeTracker(
@@ -186,6 +189,16 @@ class FileSystemConnector:
                 "default": False,
                 "description": "Stop indexing on first error (True) or continue (False)",
             },
+            "exclude_patterns": {
+                "type": "list",
+                "required": False,
+                "secret": False,
+                "default": [],
+                "description": (
+                    "Patterns (regex or glob) for files or directories to exclude; "
+                    "a directory with a trailing '/' drops its whole subtree"
+                ),
+            },
             "change_tracking": {
                 "type": "str",
                 "required": False,
@@ -236,6 +249,7 @@ class FileSystemConnector:
             storage_root=config_service.resolver.resolve_root(
                 config_service.resolve_storage_mode()
             ),
+            exclude_patterns=cfg.exclude_patterns,
         )
 
     @classmethod
@@ -278,6 +292,7 @@ class FileSystemConnector:
                 if isinstance(config_service, ConfigService)
                 else None
             ),
+            exclude_patterns=rd.get("excludePatterns") or [],
         )
 
         state = connector.load_state(storage_path)
@@ -304,6 +319,7 @@ class FileSystemConnector:
             respect_gitignore=cfg.respect_gitignore,
             change_tracking=cfg.change_tracking,
             code_chunking=cfg.code_chunking,
+            exclude_patterns=cfg.exclude_patterns,
         )
 
         def _save_state() -> None:

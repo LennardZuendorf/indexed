@@ -2848,6 +2848,18 @@ the same string on both sides — the raw stored chunk, before display-only norm
 or the check fails for a cosmetic reason.
 **Tags:** api, honesty, references
 
+### An accepted option must be traced to its consumer (2026-12-02)
+**Pattern:** `index create files --exclude` was parsed, validated and overlaid onto
+`sources.files.exclude_patterns`, and then dropped: `FileSystemConfig` had no such field, the
+reader block recorded no `excludePatterns`, and no reader read one. A collection indexed the
+identical tree with and without the flag — silently, and `update` could not replay what was
+never stored. Nothing raised; the operator believed the tree was pruned.
+**Rule:** every accepted option needs a consumer at the other end, and the trace has to include
+the replay path (`from_manifest` for `update`), not just the create path. Add the config field,
+the reader key it persists, and the replay in one change, and assert at the boundary the user
+inspects — the indexed paths in `documents.json` — rather than the config dict on the way in.
+**Tags:** config, connectors, honesty
+
 ### A benchmark's frozen threshold is not a product default (2026-12-02)
 **Pattern:** `[core.v1.search] min_relevance` shipped at `0.60` because that was
 `eval/m2/cases.json`'s pre-registered `abstention_floor`, pinned by a test so the
