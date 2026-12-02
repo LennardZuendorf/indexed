@@ -24,7 +24,10 @@ from ...utils.components import (
 )
 from ...utils.logging import is_verbose_mode
 from ...utils.simple_output import is_simple_output, print_json
-from ...utils.storage_info import display_storage_mode_for_command
+from ...utils.storage_info import (
+    display_storage_mode_for_command,
+    report_selection_notices,
+)
 
 app = typer.Typer(help="Migrate a v1 collection to the v2 engine")
 
@@ -114,15 +117,20 @@ def migrate(
     setup_root_logger_svc = this_module.setup_root_logger
 
     mode_override = ctx.obj.get("mode_override") if ctx.obj else None
-    cli_ctx = resolve_collections_context(mode_override=mode_override)
+    # A store command resolves its definition permissively: an entry the store
+    # cannot serve yet is a bootstrap step, not a refusal (#344 follow-up).
+    cli_ctx = resolve_collections_context(
+        mode_override=mode_override, strict_selection=False
+    )
     collections_path = str(cli_ctx.collections_path)
+    report_selection_notices(cli_ctx)
 
     effective_level = log_level or ("INFO" if verbose else None)
     setup_root_logger_svc(level_str=effective_level, json_mode=json_logs)
 
     simple = is_simple_output()
     if not is_verbose_mode() and not simple:
-        display_storage_mode_for_command(console)
+        display_storage_mode_for_command(console, strict_selection=False)
 
     # --from-source rebuilds the connector via the manifest (the from_manifest
     # seam update uses); the offline default needs no connector wiring.

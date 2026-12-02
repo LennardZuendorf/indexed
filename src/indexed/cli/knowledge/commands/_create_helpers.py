@@ -21,7 +21,11 @@ from ...utils.console import console
 from ...utils.context_managers import NoOpContext
 from ...utils.components import print_success, print_error, print_warning
 from ...utils.format import format_source_type
-from ...utils.storage_info import get_context_mode_override, get_context_value
+from ...utils.storage_info import (
+    get_context_mode_override,
+    get_context_value,
+    report_selection_notices,
+)
 from ...utils.progress_bar import create_phased_progress, build_progress_title
 from ...utils.credentials import (
     apply_cli_credential_overrides,
@@ -176,10 +180,13 @@ def execute_create_command(
         resolve_engine_selector,
     )
 
-    cli_ctx = resolve_collections_context(mode_override=mode_override)
+    cli_ctx = resolve_collections_context(
+        mode_override=mode_override, strict_selection=False
+    )
     config = cli_ctx.config_service
     collections_path = str(cli_ctx.collections_path)
     caches_path = str(cli_ctx.caches_path)
+    report_selection_notices(cli_ctx)
 
     # Determine once whether `collection` already has a collection on disk —
     # both the engine resolution below and the overwrite prompt further down
@@ -407,7 +414,10 @@ def execute_create_command(
         run_succeeded = True
 
         selection = getattr(cli_ctx, "selection", None)
-        if selection is not None and collection not in selection:
+        # Membership is judged on the *intended* scope: a collection the
+        # definition already names but the store lacks is exactly what this
+        # command was run to create, so it is in scope the moment it exists.
+        if selection is not None and collection not in selection.scope:
             # The definition is the repository's scope, so a collection created
             # here is NOT searchable from here until it is listed (#344).
             # Saying nothing would make the next `search` mysteriously empty.

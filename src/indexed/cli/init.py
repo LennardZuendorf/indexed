@@ -64,7 +64,10 @@ def init(
 
     model_name = model or DEFAULT_MODEL
 
-    # Initialize ConfigService and display storage mode
+    # Initialize ConfigService and display storage mode. Deliberately strict: a
+    # definition that names collections this store lacks fails `init` loudly
+    # (#340 review — the indicator must never turn that into "Setup complete").
+    # `index create` is the command that resolves it; see the bootstrap rule.
     get_config()
     display_storage_mode_for_command(console)
 

@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # Lessons Learned
@@ -2782,6 +2782,21 @@ a stored path, check which layer produced it: `documentPath`/`path` is a store l
 v1 and a source path in v2, so a display path must be derived from the source `file://`
 url (or the locator module), never from whatever field happens to be named `path`.
 **Tags:** cli, rendering, identity
+
+### A committed declaration must never gate the command that fulfils it (2026-12-02)
+**Pattern:** `indexed.toml` names the collections a repository searches, and resolution treated
+"not in the store" as a fatal error on *every* command — including `index create`, which was
+refused by the strict resolution that runs before its body. The repo then committed its own
+definition (#405): any clone whose store lacked `wiki`/`issues`/`code` could not run a single
+store command, and could not create the collections the file named without editing the file.
+**Rule:** when a file declares intent and a store holds state, keep the two kinds of error
+apart. A malformed declaration is fatal everywhere; a state that the declaration *anticipates*
+is data, and the command that would create that state must run. Then report the gap on a channel
+the consumer already has (a per-source `missing` status for search, one notice line for the
+commands that own a console) — tolerance without a report is a silent narrowing of scope, which
+is the worse bug. Never invent a marker file for "expected absent": the store's contents are the
+record, so the next resolution simply finds it.
+**Tags:** config, cli, honesty, bootstrap
 
 ### A display projection is total: URL parsing must not raise, and decode before stripping (2026-11-29)
 **Pattern:** `result_identity` documents "nothing raises", yet an unmatched IPv6 bracket in an

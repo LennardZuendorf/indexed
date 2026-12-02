@@ -3,9 +3,21 @@
 import re
 from unittest.mock import patch
 
+import pytest
 from typer.testing import CliRunner
 
 runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def _outside_a_workspace_definition(tmp_path, monkeypatch):
+    """Run each case from a directory with no ``indexed.toml``.
+
+    This repository commits its own definition at the root (#405), and `init`
+    deliberately resolves it strictly, so a test that inherits the developer's
+    cwd would be testing that file instead of init's model handling.
+    """
+    monkeypatch.chdir(tmp_path)
 
 
 def _get_app():

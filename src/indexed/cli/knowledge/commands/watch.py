@@ -112,9 +112,16 @@ def watch(
     )
 
     mode_override = ctx.obj.get("mode_override") if ctx.obj else None
-    cli_ctx = resolve_collections_context(mode_override=mode_override)
+    # A store command resolves its definition permissively: an entry the store
+    # cannot serve yet is a bootstrap step, not a refusal (#344 follow-up).
+    cli_ctx = resolve_collections_context(
+        mode_override=mode_override, strict_selection=False
+    )
     collections_path = str(cli_ctx.collections_path)
     config_service = cli_ctx.config_service
+    from ...utils.storage_info import report_selection_notices
+
+    report_selection_notices(cli_ctx)
     engine_flag = ctx.obj.get("engine") if ctx.obj else None
 
     settings = resolve_watch_config(config_service)

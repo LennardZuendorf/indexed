@@ -220,7 +220,9 @@ def test_unknown_name_names_the_file_and_entry(
     message = str(excinfo.value)
     assert "nope" in message
     assert str(tmp_path / SELECTION_FILENAME) in message
-    assert "indexed collection list" in message
+    # The remedy is the command that actually exists and actually fixes it.
+    assert "indexed index create" in message
+    assert "indexed index inspect" in message
 
 
 def test_unknown_stable_id_is_loud(
@@ -235,6 +237,10 @@ def test_unknown_stable_id_is_loud(
         )
 
     assert "0" * 32 in str(excinfo.value)
+    # An id binds one store's record, so the remedy is a name entry — and the
+    # message must not point at a command that cannot fix it.
+    assert "indexed index create" in str(excinfo.value)
+    assert "by name" in str(excinfo.value)
 
 
 def test_registered_but_missing_data_is_loud(
