@@ -68,6 +68,8 @@ class FloorOutcome:
     results: Dict[str, Any]
     candidates: int
     rejected_hits: int
+    rejected_documents: int = 0
+    top_rejected_relevance: Optional[float] = None
 
     @property
     def abstained(self) -> bool:
@@ -91,11 +93,21 @@ def apply_relevance_floor(
     answered is left `ok` even when nothing it returned cleared the bar, so
     abstention stays distinguishable from a failed source. ``None`` and ``0``
     keep every hit.
+
+    What the floor removed is counted, not discarded: a consumer that is told
+    only "no documents" cannot tell a well-calibrated refusal (every candidate
+    far away) from a miscalibrated one (the answer was the next band down).
+    ``rejected_hits``, ``rejected_documents`` (documents that lost every hit)
+    and ``top_rejected_relevance`` are those counts, computed over exactly the
+    candidates this call saw — the engine's output caps decide which hits reach
+    the floor, so the cost is stated for this search, not for the whole corpus.
     """
     if min_relevance is None or min_relevance <= 0:
         return FloorOutcome(raw_results, candidates=0, rejected_hits=0)
     candidates = 0
     rejected = 0
+    rejected_documents = 0
+    top_rejected: Optional[float] = None
     filtered: Dict[str, Any] = {}
     for collection_name, collection_data in raw_results.items():
         if not isinstance(collection_data, dict) or "error" in collection_data:
@@ -105,17 +117,41 @@ def apply_relevance_floor(
         documents = []
         for document in collection_data.get("results", []) or []:
             kept_chunks = []
+            rejected_in_document = 0
             for chunk in document.get("matchedChunks", []) or []:
                 candidates += 1
                 raw_score = float(chunk.get("score", 0.0) or 0.0)
-                if unified_relevance(raw_score, score_kind) >= min_relevance:
+                relevance = unified_relevance(raw_score, score_kind)
+                if relevance >= min_relevance:
                     kept_chunks.append(chunk)
                 else:
                     rejected += 1
+                    rejected_in_document += 1
+                    if top_rejected is None or relevance > top_rejected:
+                        top_rejected = relevance
             if kept_chunks:
                 documents.append({**document, "matchedChunks": kept_chunks})
+            # A document counts as suppressed when the payload will not show it
+            # AND the floor removed at least one of its hits. The empty-text
+            # check mirrors the payload's own keep rule (`build_search_payload`
+            # skips a chunk with no text), so the two rules cannot disagree: a
+            # document whose only emittable-looking hit carries no text vanishes
+            # for that reason, not because of the floor, and is not counted.
+            emittable = (
+                any(chunk_parts(chunk)[0] for chunk in kept_chunks)
+                if kept_chunks
+                else False
+            )
+            if not emittable and rejected_in_document:
+                rejected_documents += 1
         filtered[collection_name] = {**collection_data, "results": documents}
-    return FloorOutcome(filtered, candidates=candidates, rejected_hits=rejected)
+    return FloorOutcome(
+        filtered,
+        candidates=candidates,
+        rejected_hits=rejected,
+        rejected_documents=rejected_documents,
+        top_rejected_relevance=top_rejected,
+    )
 
 
 def build_search_payload(
@@ -125,6 +161,9 @@ def build_search_payload(
     sources: Optional[Sequence[Mapping[str, Any]]] = None,
     min_relevance: Optional[float] = None,
     abstained: bool = False,
+    suppressed_hits: int = 0,
+    suppressed_documents: int = 0,
+    top_suppressed_relevance: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Turn the core search result into the documented payload.
 
@@ -146,6 +185,14 @@ def build_search_payload(
     floor on the payload, with ``abstained`` saying whether candidates existed
     and none cleared it. Both are omitted when no floor was configured, so a
     direct caller and the eval harness see the pre-#397 shape.
+
+    The floor's *cost* travels with it: ``suppressed_hits`` and
+    ``suppressed_documents`` say how many hits (and how many documents that lost
+    every hit) it removed, and ``top_suppressed_relevance`` is the best relevance
+    among them. Together they answer the question ``abstained: true`` cannot —
+    was the evidence far away, or was it the next band down? They are emitted
+    exactly when the floor is, and never without a value (a search that
+    suppressed nothing states ``0``, an absent floor states nothing).
     """
     collection_errors: List[Dict[str, Any]] = []
     searched: List[str] = []
@@ -365,6 +412,12 @@ def build_search_payload(
     if min_relevance is not None:
         payload["abstained"] = bool(abstained)
         payload["min_relevance"] = min_relevance
+        # The floor is stated with its cost, so a consumer can tell a refusal
+        # from an absence and a well-calibrated refusal from a near miss.
+        payload["suppressed_hits"] = int(suppressed_hits)
+        payload["suppressed_documents"] = int(suppressed_documents)
+        if top_suppressed_relevance is not None:
+            payload["top_suppressed_relevance"] = round(top_suppressed_relevance, 4)
     if answered_freshness:
         payload["freshness"] = answered_freshness
     _admit_references(payload, pending_refs)

@@ -173,7 +173,8 @@ def search(
         "--min-relevance",
         help=(
             "Minimum unified relevance (0-1) for a hit to be kept; 0 shows the "
-            "nearest anyway. Default: core.v1.search.min_relevance (0.60)."
+            "nearest anyway. Default: core.v1.search.min_relevance (0.45, "
+            "measured on a real corpus)."
         ),
     ),
     rerank: Optional[bool] = typer.Option(
@@ -645,6 +646,9 @@ def search(
                 sources=declarations,
                 min_relevance=effective_floor,
                 abstained=floor_outcome.abstained,
+                suppressed_hits=floor_outcome.rejected_hits,
+                suppressed_documents=floor_outcome.rejected_documents,
+                top_suppressed_relevance=floor_outcome.top_rejected_relevance,
             )
         )
     elif compact:
@@ -660,9 +664,22 @@ def search(
             verbose=verbose or is_verbose_mode(),
         )
     if not simple and floor_outcome.abstained:
+        # The refusal states its cost, not just its verdict: "nothing cleared
+        # the floor" hiding an answer one band down reads exactly like an
+        # answer that does not exist (docs/spec/eval/abstention-floor-2026-12-02.md).
+        best = floor_outcome.top_rejected_relevance
+        removed = (
+            f"{floor_outcome.rejected_hits} hit"
+            f"{'' if floor_outcome.rejected_hits == 1 else 's'} from "
+            f"{floor_outcome.rejected_documents} document"
+            f"{'' if floor_outcome.rejected_documents == 1 else 's'} "
+            "were below it"
+        )
+        if best is not None:
+            removed = f"{removed} (best {best:.2f})"
         print_info(
             f"No result cleared the relevance floor ({effective_floor:.2f}); "
-            "nothing here answers the query. Lower it with --min-relevance "
+            f"{removed}. Lower it with --min-relevance "
             "or core.v1.search.min_relevance."
         )
 

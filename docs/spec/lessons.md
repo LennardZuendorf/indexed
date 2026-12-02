@@ -2859,3 +2859,25 @@ the replay path (`from_manifest` for `update`), not just the create path. Add th
 the reader key it persists, and the replay in one change, and assert at the boundary the user
 inspects — the indexed paths in `documents.json` — rather than the config dict on the way in.
 **Tags:** config, connectors, honesty
+
+### A benchmark's frozen threshold is not a product default (2026-12-02)
+**Pattern:** `[core.v1.search] min_relevance` shipped at `0.60` because that was
+`eval/m2/cases.json`'s pre-registered `abstention_floor`, pinned by a test so the
+published MRR would describe the running configuration. On the synthetic M2 set
+that number leaks no unanswerable probe. On a real corpus — a wiki, GitHub issues
+and this repository, 1 071 documents — it abstained on **ten of ten** answerable
+queries, whose answers sat at 0.47–0.59, and still admitted the one unanswerable
+query that scored 0.6432. The pin was right while there was one corpus; the
+second corpus turned it into a silent, confident "the knowledge is absent".
+**Rule:** a threshold is a *policy for a distribution*. Before shipping one,
+measure it on the corpus the product is actually used on and publish both sides
+(here: 0.4714–0.5931 answerable vs ≤0.4202 for nine of ten negatives), not only
+the side the benchmark froze. Expect the answerable and unanswerable bands to
+overlap — then the number is a recall/precision choice, say which side you picked
+and what it costs. Keep the benchmark's constant where it is and apply it
+explicitly in the harness so its numbers stay comparable with themselves; never
+pin the product default to it, because a benchmark's floor describes a benchmark.
+And make the choice *visible in the payload*: a refusal must carry what it hid
+(`suppressed_hits`, `suppressed_documents`, `top_suppressed_relevance`), or a
+consumer cannot tell a well-calibrated refusal from an answer one band down.
+**Tags:** search, honesty, defaults, evaluation

@@ -1,6 +1,6 @@
 ---
 type: report
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # M2 four-variant cross-source ranking benchmark
@@ -31,6 +31,14 @@ All four run through the same harness, the same frozen cases, the same
 abstention floor (0.60 unified relevance, frozen before any variant ran) and the
 same attribution rule: a case is scored against its own source's slice of the
 scoped list, so a source cannot borrow another source's hit.
+
+> **Harness floor, not the product floor (2026-12-02).** `0.60` is the number
+> this benchmark was frozen on and it stays here, applied explicitly by the
+> harness, so these numbers stay comparable with themselves. The shipped
+> `[core.v1.search] min_relevance` is a different, lower value measured on a real
+> corpus — [`0.45`](abstention-floor-2026-12-02.md) — because `0.60` abstained on
+> ten of ten answerable real-world queries. Read the "unanswerable leaks" column
+> as this configuration's, not the product's.
 
 ## Pooled results (22 answerable cases, 5 unanswerable)
 

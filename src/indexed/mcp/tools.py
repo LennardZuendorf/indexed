@@ -119,6 +119,9 @@ def _run_search(
             sources=sources,
             min_relevance=floor if floor else None,
             abstained=floor_outcome.abstained,
+            suppressed_hits=floor_outcome.rejected_hits,
+            suppressed_documents=floor_outcome.rejected_documents,
+            top_suppressed_relevance=floor_outcome.top_rejected_relevance,
         )
     except IndexedError as e:
         return mcp_error_envelope(e)

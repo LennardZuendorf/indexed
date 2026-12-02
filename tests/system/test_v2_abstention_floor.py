@@ -1,15 +1,18 @@
 """System test: the shipped abstention floor on a **v2** collection.
 
 #397 made an unanswerable query abstain at the shipped defaults: a hit below
-``[core.v1.search] min_relevance`` (0.60, unified relevance) is dropped, so an
-empty answer is distinguishable from a weak one. The nets that pin it are either
-fake engine results (``tests/unit/indexed/mcp/test_search_abstention.py``) or the
-M2 harness, which resolves its own floor explicitly
-(``src/indexed/eval/mixed_scope.py``); every *real* v2 net in the suite runs with
-the floor switched off (the ``no_relevance_floor`` fixture). Nothing therefore
-proved that a v2 collection, at default configuration, actually abstains — and
-v2 is the engine the M2 golden set measures. This net closes that gap on both
-surfaces over one real v2 collection in the global store.
+``[core.v1.search] min_relevance`` (unified relevance) is dropped, so an
+empty answer is distinguishable from a weak one. The number shipped there is
+the real-corpus measurement (``docs/spec/eval/abstention-floor-2026-12-02.md``);
+the M2 harness applies its own frozen 0.60 floor explicitly, so the two are
+allowed to differ. The nets that pin the product floor are either
+fake engine results (``tests/unit/indexed/mcp/test_search_abstention.py``) or
+the M2 harness (``src/indexed/eval/mixed_scope.py``); every *real* v2 net in the
+suite runs with the floor switched off (the ``no_relevance_floor`` fixture).
+Nothing therefore proved that a v2 collection, at default configuration,
+actually abstains — and v2 is the engine the M2 golden set measures. This net
+closes that gap on both surfaces over one real v2 collection in the global
+store.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from typer.testing import CliRunner
 
 from indexed.cli.app import app
 from indexed.config import reload as reload_config
+from indexed.core.v1.config_models import CoreV1SearchConfig
 from tests.conftest import model_available
 
 runner = CliRunner()
@@ -38,6 +42,10 @@ pytestmark = [
 ]
 
 COLLECTION = "files-v2-floor"
+#: The floor the product ships (measured on a real corpus, not the M2 harness's
+#: frozen 0.60). Read from the config so this net asserts "the default abstains"
+#: rather than re-pinning a literal in a second place.
+SHIPPED_FLOOR = CoreV1SearchConfig().min_relevance
 # Deliberately unrelated to the corpus: nothing here should answer a question
 # about refunds, so the only correct answer is "no evidence".
 UNANSWERABLE = "what is the refund policy for annual enterprise plans"
@@ -175,7 +183,7 @@ def test_v2_default_config_abstains_on_an_unanswerable_query(v2_scope: Path) -> 
     assert payload["counts"] == {"documents": 0, "hits": 0}
     assert payload["documents"] == []
     assert payload["abstained"] is True
-    assert payload["min_relevance"] == 0.6
+    assert payload["min_relevance"] == SHIPPED_FLOOR
     # A searchable source answered with nothing, which is not a failure.
     assert [source["status"] for source in payload["sources"]] == ["ok"]
     assert payload["collection_errors"] == []
@@ -196,7 +204,7 @@ def test_v2_answered_query_still_answers(v2_scope: Path) -> None:
 
     assert payload["documents"], "the answered query must keep its evidence"
     assert payload["abstained"] is False
-    assert payload["min_relevance"] == 0.6
+    assert payload["min_relevance"] == SHIPPED_FLOOR
 
 
 def test_mcp_search_on_the_same_v2_scope_abstains(v2_scope: Path) -> None:
@@ -205,4 +213,8 @@ def test_mcp_search_on_the_same_v2_scope_abstains(v2_scope: Path) -> None:
     assert payload["counts"] == {"documents": 0, "hits": 0}
     assert payload["documents"] == []
     assert payload["abstained"] is True
-    assert payload["min_relevance"] == 0.6
+    assert payload["min_relevance"] == SHIPPED_FLOOR
+    # The floor's cost is stated on the MCP surface too: the same three keys the
+    # CLI emits, so a client can tell a refusal from an absence.
+    assert payload["suppressed_hits"] > 0
+    assert payload["top_suppressed_relevance"] < SHIPPED_FLOOR
