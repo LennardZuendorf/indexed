@@ -99,13 +99,19 @@ one implementation, so `index search` and `index search --json` cannot disagree.
 It runs before `build_search_payload`, so `counts`, `sources[].hits` and the
 reference tokens are all computed on what survives.
 
-- `[core.v1.search] min_relevance` (default `0.6`, range 0–1, `0` disables)
-  carries it. `0.60` is `eval/m2/cases.json`'s `abstention_floor`, frozen before
-  the M2 four-variant benchmark ran: the published MRR/hit@5 numbers were
-  measured *with* that floor, so shipping it makes the published configuration
-  the running one. `tests/unit/indexed/mcp/test_search_abstention.py` pins the
-  equality, so a golden-set move cannot silently leave the product default
-  behind.
+- `[core.v1.search] min_relevance` (default `0.45`, range 0–1, `0` disables)
+  carries it. The value is measured on a **real** corpus
+  ([the abstention-floor report](../../eval/abstention-floor-2026-12-02.md)):
+  ten answerable queries against the dogfood scope landed at 0.4714–0.5931 and
+  nine of ten unanswerable ones at ≤ 0.4202, so `0.45` — the midpoint of that
+  gap — keeps every answer while admitting the same single lexical false
+  positive that `0.60` admitted anyway. Until 2026-12-02 the default was `0.60`,
+  pinned to `eval/m2/cases.json`'s `abstention_floor`; on a real corpus that
+  number abstained on **ten of ten** answers, because it was frozen on a
+  synthetic set whose bands sit ~0.05–0.13 higher. The harness keeps its frozen
+  `0.60` and applies it explicitly, so every published M2 number stays
+  comparable with itself; the pin between the two numbers is now a documented
+  divergence instead (`tests/unit/indexed/mcp/test_search_abstention.py`).
 - **What the number is, measured.** With the floor off, the 27-case golden set's
   best unified relevance is 0.5121–1.0828 for the 22 answerable cases and
   0.2472–0.5938 for the 5 unanswerable ones (hybrid, engine 2, re-measured
@@ -113,16 +119,18 @@ reference tokens are all computed on what survives.
   The two ranges **overlap** (0.5938 > 0.5121), so no single absolute floor is a
   classifier: `0.60` — the pre-registered two-decimal value just above the
   unanswerable ceiling (0.5938) — is the lowest floor that leaks no unanswerable
-  case, and it pays for that by abstaining on one answerable case
-  (`code-fail-on-empty`, 0.5121) — exactly the 21/22 = 0.9545 MRR the M2 report
-  publishes. It is a pre-registered policy, not a fitted separator, and the cost
-  is visible here rather than hidden.
+  case *on that corpus*, and it pays for that by abstaining on one answerable
+  case (`code-fail-on-empty`, 0.5121) — exactly the 21/22 = 0.9545 MRR the M2
+  report publishes. It is a pre-registered harness policy, not a fitted
+  separator, and the cost is visible here rather than hidden. The shipped
+  product floor is a separate, lower number, because the same policy applied to
+  real corpora hides their answers instead of their false ones.
 - **The path-dilution limit, fixed in both engines (#397 follow-up, #403).** v1
   files chunks used to reach the embedder with their leading absolute source
   path (plaintext `<path>\n`, code `# <path>\n`), so a short document's vector
   described where the file lived: the same planted needle measured 0.9135 under
-  a 26-character corpus path and 0.5846 under an 80-character one, and `0.60`
-  then abstained on a literal match. The embed call now uses
+  a 26-character corpus path and 0.5846 under an 80-character one, and the
+  then-default `0.60` abstained on a literal match. The embed call now uses
   `indexed.utils.provenance.embedding_text(indexedData, metadata)` — the chunk
   **content** with that one leading path line removed. The stored payload is
   untouched: `indexedData` (and therefore `locator`/`text`/`path`) still carries

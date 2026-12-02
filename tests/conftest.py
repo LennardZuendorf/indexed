@@ -261,9 +261,11 @@ def no_relevance_floor(monkeypatch: pytest.MonkeyPatch):
     """Run a test with the #397 abstention floor disabled.
 
     The floor is a product policy (#397): a hit below `[core.v1.search]
-    min_relevance` (default 0.60, unified relevance) is dropped so an
+    min_relevance` (default 0.45, unified relevance — measured on a real corpus,
+    `docs/spec/eval/abstention-floor-2026-12-02.md`) is dropped so an
     unanswerable query abstains. That policy is exercised end to end by
-    `tests/unit/indexed/mcp/test_search_abstention.py`.
+    `tests/unit/indexed/mcp/test_search_abstention.py` and
+    `tests/system/test_abstention_floor_real_corpus.py`.
 
     Tests that pin *storage, watching, connector or scope plumbing* on tiny
     synthetic corpora opt out here, because their subject is not relevance and
@@ -275,12 +277,10 @@ def no_relevance_floor(monkeypatch: pytest.MonkeyPatch):
     for v2), so a literal match scores the same at any directory depth on both.
     The v2 lifecycle nets therefore run at the shipped floor too. The remaining
     exemptions are not path defects: an off-corpus query in
-    ``test_mcp_storage_parity`` (best hit 0.18 v1 / 0.24 v2), an off-topic
-    ``alpha.txt`` (0.29) and a many-line code chunk (0.55) in
-    ``test_v2_git_aware_search``, and ``test_mcp_watch_freshness`` whose v1 leg
-    sits at the floor boundary on a freshly appended line (its v2 leg clears).
-    Each is an answer that legitimately sits under 0.60, which is the floor
-    working as designed, not a relevance defect to hide.
+    ``test_mcp_storage_parity`` (best hit 0.18 v1 / 0.24 v2) and an off-topic
+    ``alpha.txt`` (0.29) in ``test_v2_git_aware_search``. Each is an answer that
+    legitimately sits under the shipped floor, which is the floor working as
+    designed, not a relevance defect to hide.
     """
     monkeypatch.setenv("INDEXED__CORE__V1__SEARCH__MIN_RELEVANCE", "0")
     reload_config()

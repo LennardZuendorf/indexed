@@ -28,7 +28,7 @@ without inheriting its one unanswerable leak.
 **Decision (#205).** [M2 four-variant ranking benchmark](../../eval/m2-ranking.md)
 measures dense, dense+rerank, hybrid and hybrid+rerank on the same frozen set.
 `hybrid` is the default: it matches the strongest baseline's MRR (0.955, 21/22) at
-229 ms p50 instead of 3443 ms, with no unanswerable leak, and keeps every source
+159 ms p50 instead of 2259 ms, with no unanswerable leak, and keeps every source
 inside the 0.60 top-10 share ceiling. `[core.v2.ranking] mode` is the one switch
 that restores the cosine order; reranking stays opt-in and buys nothing here.
 
@@ -38,13 +38,25 @@ applied by the harness *after* the payload was built; the product applied no
 floor at all, so at the shipped defaults an unanswerable query returned the
 nearest `max_docs` documents as if they answered. The acceptance run at
 `cd81243d` over a three-source scope found exactly that (best relevance 0.18 for
-the negative probe against 0.635–0.812 for the answered one). `0.60` is now the
-product default (`[core.v1.search] min_relevance`), applied where both engines
-converge — in unified relevance, before the payload — and the payload states it:
-`abstained: true` means candidates existed and none cleared the floor, which is
-distinct from "nothing matched" and from a `failed` source. The floor being the
-frozen constant means the published ranking table describes the configuration
-users run.
+the negative probe against 0.635–0.812 for the answered one). A floor was then
+applied where both engines converge — in unified relevance, before the payload —
+and the payload states it: `abstained: true` means candidates existed and none
+cleared the floor, which is distinct from "nothing matched" and from a `failed`
+source. Initially that floor *was* the frozen `0.60`, which made the published
+ranking table describe the configuration users ran.
+
+**Updated 2026-12-02 — the product floor is now `0.45`, measured on a real
+corpus.** The pin to the harness constant stopped being honest the moment the
+product was used on real material: on the dogfood scope (1 071 documents) `0.60`
+abstained on **ten of ten** answerable queries, whose answers sat at
+0.4714–0.5931, while still admitting the one unanswerable query that scored
+0.6432. `0.45` is the midpoint of the measured gap and keeps all ten; the M2
+harness keeps its own frozen `0.60` and applies it explicitly, so the published
+MRR stays comparable with itself. The payload now also carries what the floor
+removed (`suppressed_hits`, `suppressed_documents`, `top_suppressed_relevance`),
+because `abstained: true` alone could not tell a refusal that hid nothing from
+one that hid an answer. Report:
+[abstention floor on a real corpus](../../eval/abstention-floor-2026-12-02.md).
 
 Measured with the floor off over the 27-case golden set (hybrid, engine 2, after
 both engines stopped embedding the source path), the band is **not separable**:

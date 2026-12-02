@@ -11,7 +11,7 @@ wiki pages and 8 source files. Twenty-two cases are answerable, five are
 deliberately unanswerable, and nine are keyed on exact identifiers.
 
 **The strongest current baseline is dense + rerank: pooled hit@5 0.955 and MRR
-0.955 (dense: 0.909 / 0.909), at 3.53 s p50 / 3.99 s p95 and one unanswerable
+0.955 (dense: 0.909 / 0.909), at 2.19 s p50 / 2.37 s p95 and one unanswerable
 leak — that is the number #205 has to beat.**
 
 ## Measurement identity
@@ -39,19 +39,19 @@ floor, the case is recorded as abstained rather than answered by a near-miss.
 
 | Variant | Source | Cases (answerable) | hit@5 | MRR | p50 ms | p95 ms | Unanswerable leaks |
 |---|---|---:|---:|---:|---:|---:|---:|
-| dense | issues | 8 (8) | 1.000 | 1.000 | 237 | 342 | 0 |
-| dense | wiki | 10 (7) | 1.000 | 1.000 | 231 | 372 | 0 |
-| dense | code | 9 (7) | 0.714 | 0.714 | 233 | 261 | 0 |
-| dense+rerank | issues | 8 (8) | 1.000 | 1.000 | 3491 | 3686 | 0 |
-| dense+rerank | wiki | 10 (7) | 1.000 | 1.000 | 3459 | 3889 | 1 |
-| dense+rerank | code | 9 (7) | 0.857 | 0.857 | 3553 | 4247 | 0 |
+| dense | issues | 8 (8) | 1.000 | 1.000 | 151 | 244 | 0 |
+| dense | wiki | 10 (7) | 1.000 | 1.000 | 151 | 184 | 0 |
+| dense | code | 9 (7) | 0.714 | 0.714 | 149 | 161 | 0 |
+| dense+rerank | issues | 8 (8) | 1.000 | 1.000 | 2138 | 2330 | 0 |
+| dense+rerank | wiki | 10 (7) | 1.000 | 1.000 | 2187 | 2288 | 1 |
+| dense+rerank | code | 9 (7) | 0.857 | 0.857 | 2183 | 2600 | 0 |
 
 Pooled over all 22 answerable cases:
 
 | Variant | hit@5 | MRR | p50 ms | p95 ms | Leaks |
 |---|---:|---:|---:|---:|---:|
-| dense | 0.909 | 0.909 | 233 | 342 | 0 |
-| dense+rerank | 0.955 | 0.955 | 3529 | 3990 | 1 |
+| dense | 0.909 | 0.909 | 151 | 184 | 0 |
+| dense+rerank | 0.955 | 0.955 | 2187 | 2374 | 1 |
 
 Exact-identifier slice (nine cases, all answerable): dense 0.889 hit@5 /
 0.889 MRR; dense+rerank 0.889 / 0.889.
@@ -63,8 +63,8 @@ Exact-identifier slice (nine cases, all answerable): dense 0.889 hit@5 /
   (`code-fail-on-empty` at 0.493, `code-hit-rate` at 0.510 — both below the 0.60
   floor). Rerank recovers `code-fail-on-empty` and still abstains on
   `code-hit-rate`.
-- **Rerank buys recall at roughly 15x latency.** It lifts pooled hit@5 by 0.05
-  and recovers the fail-on-empty answer, but p50 rises from 233 ms to 3.53 s
+- **Rerank buys recall at roughly 14x latency.** It lifts pooled hit@5 by 0.05
+  and recovers the fail-on-empty answer, but p50 rises from 151 ms to 2.19 s
   because this harness resolves the cross-encoder per query.
 - **Rerank also promotes a distractor.** The unanswerable Postgres question
   returns the local-first ADR — a document that *denies* using Postgres — as a

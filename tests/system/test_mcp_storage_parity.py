@@ -62,7 +62,7 @@ pytestmark = [
     ),
     # #397: this net pins CLI/MCP storage parity on a mixed synthetic store; its
     # shared query is deliberately absent from both corpora (best hit 0.18 on v1,
-    # 0.24 on v2), so the floor would abstain on each side and the parity
+    # 0.24 on v2), so the shipped floor would abstain on each side and the parity
     # assertion would compare two empty payloads. The floor itself is exercised
     # in tests/unit/indexed/mcp/test_search_abstention.py.
     pytest.mark.usefixtures("no_relevance_floor"),

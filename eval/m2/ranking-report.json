@@ -1,6 +1,6 @@
 {
   "schema": "indexed.eval.m2-report.v1",
-  "generated_at": "2026-12-02T09:20:49+00:00",
+  "generated_at": "2026-12-02T10:01:41+00:00",
   "corpus": {
     "corpus_id": "m2-mixed-project",
     "tree_sha256": "f9c4ef5c61c27abe540cdf1c88fada6ce284be755804650da0486d1352db4a1b",
@@ -38,9 +38,9 @@
       "system": "Linux"
     },
     "indexed_version": "0.0.11.post30+g706324d1a",
-    "indexed_git_rev": "7e43ab66b1d7d079d57cae617d674903f9055357",
+    "indexed_git_rev": "431c398e3c7792b042aff45721a739763c37b206",
     "indexed_worktree_dirty": true,
-    "indexed_source_sha256": "2cff2cde34cdc720e0e6dbc7ca701852a5f235c72a824a7a902b6fc4aad0a270",
+    "indexed_source_sha256": "2d8bd2f5e05abc578b30704e22d721d74c0eee090adec3d76a0b7ef330274ff5",
     "numerical_dependencies": {
       "numpy": "2.4.0",
       "torch": "2.13.0",
@@ -58,8 +58,8 @@
       "hit_rate": 1.0,
       "mrr": 1.0,
       "unanswerable_leaks": 0,
-      "latency_p50_ms": 228.184,
-      "latency_p95_ms": 319.049
+      "latency_p50_ms": 157.963,
+      "latency_p95_ms": 242.167
     },
     {
       "variant": "dense",
@@ -69,8 +69,8 @@
       "hit_rate": 1.0,
       "mrr": 1.0,
       "unanswerable_leaks": 0,
-      "latency_p50_ms": 223.796,
-      "latency_p95_ms": 235.028
+      "latency_p50_ms": 154.757,
+      "latency_p95_ms": 193.696
     },
     {
       "variant": "dense",
@@ -80,8 +80,8 @@
       "hit_rate": 0.7142857142857143,
       "mrr": 0.7142857142857143,
       "unanswerable_leaks": 0,
-      "latency_p50_ms": 223.781,
-      "latency_p95_ms": 259.513
+      "latency_p50_ms": 160.103,
+      "latency_p95_ms": 175.344
     },
     {
       "variant": "dense+rerank",
@@ -91,8 +91,8 @@
       "hit_rate": 1.0,
       "mrr": 1.0,
       "unanswerable_leaks": 0,
-      "latency_p50_ms": 3561.173,
-      "latency_p95_ms": 3952.039
+      "latency_p50_ms": 2244.614,
+      "latency_p95_ms": 2577.773
     },
     {
       "variant": "dense+rerank",
@@ -102,8 +102,8 @@
       "hit_rate": 1.0,
       "mrr": 1.0,
       "unanswerable_leaks": 1,
-      "latency_p50_ms": 3393.783,
-      "latency_p95_ms": 3610.767
+      "latency_p50_ms": 2201.341,
+      "latency_p95_ms": 3073.483
     },
     {
       "variant": "dense+rerank",
@@ -113,8 +113,8 @@
       "hit_rate": 0.8571428571428571,
       "mrr": 0.8571428571428571,
       "unanswerable_leaks": 0,
-      "latency_p50_ms": 2943.352,
-      "latency_p95_ms": 3587.146
+      "latency_p50_ms": 2294.266,
+      "latency_p95_ms": 2773.736
     },
     {
       "variant": "hybrid",
@@ -124,8 +124,8 @@
       "hit_rate": 1.0,
       "mrr": 1.0,
       "unanswerable_leaks": 0,
-      "latency_p50_ms": 234.493,
-      "latency_p95_ms": 283.38
+      "latency_p50_ms": 158.109,
+      "latency_p95_ms": 182.909
     },
     {
       "variant": "hybrid",
@@ -135,8 +135,8 @@
       "hit_rate": 1.0,
       "mrr": 1.0,
       "unanswerable_leaks": 0,
-      "latency_p50_ms": 224.729,
-      "latency_p95_ms": 255.698
+      "latency_p50_ms": 157.119,
+      "latency_p95_ms": 179.9
     },
     {
       "variant": "hybrid",
@@ -146,8 +146,8 @@
       "hit_rate": 0.8571428571428571,
       "mrr": 0.8571428571428571,
       "unanswerable_leaks": 0,
-      "latency_p50_ms": 224.379,
-      "latency_p95_ms": 286.357
+      "latency_p50_ms": 159.121,
+      "latency_p95_ms": 174.478
     },
     {
       "variant": "hybrid+rerank",
@@ -157,8 +157,8 @@
       "hit_rate": 1.0,
       "mrr": 1.0,
       "unanswerable_leaks": 0,
-      "latency_p50_ms": 3192.698,
-      "latency_p95_ms": 3436.123
+      "latency_p50_ms": 2008.366,
+      "latency_p95_ms": 2192.882
     },
     {
       "variant": "hybrid+rerank",
@@ -168,8 +168,8 @@
       "hit_rate": 1.0,
       "mrr": 1.0,
       "unanswerable_leaks": 1,
-      "latency_p50_ms": 3237.184,
-      "latency_p95_ms": 3640.424
+      "latency_p50_ms": 2014.37,
+      "latency_p95_ms": 2112.077
     },
     {
       "variant": "hybrid+rerank",
@@ -179,8 +179,8 @@
       "hit_rate": 0.8571428571428571,
       "mrr": 0.8571428571428571,
       "unanswerable_leaks": 0,
-      "latency_p50_ms": 3312.176,
-      "latency_p95_ms": 4158.904
+      "latency_p50_ms": 2087.627,
+      "latency_p95_ms": 2581.453
     }
   ],
   "pooled": [
@@ -191,8 +191,8 @@
       "hit_rate": 0.9090909090909091,
       "mrr": 0.9090909090909091,
       "unanswerable_leaks": 0,
-      "latency_p50_ms": 225.767,
-      "latency_p95_ms": 259.513
+      "latency_p50_ms": 160.103,
+      "latency_p95_ms": 193.696
     },
     {
       "variant": "dense+rerank",
@@ -201,8 +201,8 @@
       "hit_rate": 0.9545454545454546,
       "mrr": 0.9545454545454546,
       "unanswerable_leaks": 1,
-      "latency_p50_ms": 3442.512,
-      "latency_p95_ms": 3840.466
+      "latency_p50_ms": 2259.562,
+      "latency_p95_ms": 2773.736
     },
     {
       "variant": "hybrid",
@@ -211,8 +211,8 @@
       "hit_rate": 0.9545454545454546,
       "mrr": 0.9545454545454546,
       "unanswerable_leaks": 0,
-      "latency_p50_ms": 228.724,
-      "latency_p95_ms": 283.38
+      "latency_p50_ms": 159.121,
+      "latency_p95_ms": 179.9
     },
     {
       "variant": "hybrid+rerank",
@@ -221,8 +221,8 @@
       "hit_rate": 0.9545454545454546,
       "mrr": 0.9545454545454546,
       "unanswerable_leaks": 1,
-      "latency_p50_ms": 3247.885,
-      "latency_p95_ms": 3640.424
+      "latency_p50_ms": 2047.684,
+      "latency_p95_ms": 2207.976
     }
   ],
   "attribution": [
@@ -332,7 +332,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 319.049,
+      "elapsed_ms": 242.167,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -381,7 +381,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 230.518,
+      "elapsed_ms": 154.587,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -430,7 +430,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 235.902,
+      "elapsed_ms": 154.756,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -479,7 +479,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 213.819,
+      "elapsed_ms": 183.57,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -528,7 +528,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 228.06,
+      "elapsed_ms": 157.963,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -577,7 +577,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 222.744,
+      "elapsed_ms": 156.404,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -626,7 +626,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 244.973,
+      "elapsed_ms": 164.918,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -675,7 +675,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 228.184,
+      "elapsed_ms": 162.917,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -724,7 +724,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 221.039,
+      "elapsed_ms": 183.45,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -773,7 +773,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 223.796,
+      "elapsed_ms": 151.579,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -822,7 +822,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 225.767,
+      "elapsed_ms": 154.757,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -871,7 +871,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 223.671,
+      "elapsed_ms": 150.584,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -920,7 +920,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 233.358,
+      "elapsed_ms": 162.796,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -969,7 +969,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 225.135,
+      "elapsed_ms": 176.655,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -1018,7 +1018,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 226.846,
+      "elapsed_ms": 193.696,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -1067,7 +1067,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 223.781,
+      "elapsed_ms": 175.058,
       "sources_ok": true,
       "top_sources": [
         "m2-code",
@@ -1116,7 +1116,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 222.73,
+      "elapsed_ms": 175.344,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -1165,7 +1165,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 234.292,
+      "elapsed_ms": 160.476,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -1214,7 +1214,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 254.35,
+      "elapsed_ms": 168.102,
       "sources_ok": true,
       "top_sources": [
         "m2-code",
@@ -1263,7 +1263,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 259.513,
+      "elapsed_ms": 151.834,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -1310,7 +1310,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 221.547,
+      "elapsed_ms": 150.804,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -1357,7 +1357,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 204.046,
+      "elapsed_ms": 160.103,
       "sources_ok": true,
       "top_sources": [
         "m2-code",
@@ -1403,7 +1403,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 203.54,
+      "elapsed_ms": 154.34,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -1449,7 +1449,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 197.539,
+      "elapsed_ms": 151.214,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -1494,7 +1494,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 235.028,
+      "elapsed_ms": 163.972,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -1540,7 +1540,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 220.344,
+      "elapsed_ms": 152.139,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -1586,7 +1586,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 226.448,
+      "elapsed_ms": 150.67,
       "sources_ok": true,
       "top_sources": [
         "m2-code",
@@ -1635,7 +1635,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3840.466,
+      "elapsed_ms": 2193.904,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -1675,7 +1675,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3527.123,
+      "elapsed_ms": 2173.034,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -1715,7 +1715,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3628.357,
+      "elapsed_ms": 2272.615,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -1759,7 +1759,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3561.173,
+      "elapsed_ms": 2259.562,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -1804,7 +1804,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3442.512,
+      "elapsed_ms": 2135.471,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -1845,7 +1845,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 2997.288,
+      "elapsed_ms": 2298.653,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -1890,7 +1890,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3952.039,
+      "elapsed_ms": 2577.773,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -1933,7 +1933,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3770.153,
+      "elapsed_ms": 2244.614,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -1976,7 +1976,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3506.367,
+      "elapsed_ms": 2158.197,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -2020,7 +2020,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3543.78,
+      "elapsed_ms": 2197.826,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -2063,7 +2063,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3417.199,
+      "elapsed_ms": 2239.946,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -2103,7 +2103,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3014.547,
+      "elapsed_ms": 2296.653,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -2146,7 +2146,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 2432.677,
+      "elapsed_ms": 3073.483,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -2190,7 +2190,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3610.767,
+      "elapsed_ms": 2143.408,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -2230,7 +2230,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3557.266,
+      "elapsed_ms": 2234.676,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -2275,7 +2275,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 2445.534,
+      "elapsed_ms": 2191.643,
       "sources_ok": true,
       "top_sources": [
         "m2-code",
@@ -2315,7 +2315,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 2749.333,
+      "elapsed_ms": 2288.899,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -2358,7 +2358,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 2943.352,
+      "elapsed_ms": 2452.792,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -2397,7 +2397,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 2499.381,
+      "elapsed_ms": 2284.393,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -2438,7 +2438,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3475.993,
+      "elapsed_ms": 2297.425,
       "sources_ok": true,
       "top_sources": [
         "m2-code",
@@ -2480,7 +2480,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 2790.088,
+      "elapsed_ms": 2290.526,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -2519,7 +2519,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 2999.893,
+      "elapsed_ms": 2773.736,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -2559,7 +2559,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 3373.544,
+      "elapsed_ms": 2187.058,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -2598,7 +2598,7 @@
       "reciprocal_rank": 0.0,
       "leaked": true,
       "abstained": false,
-      "elapsed_ms": 3393.783,
+      "elapsed_ms": 2201.341,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -2639,7 +2639,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 3276.423,
+      "elapsed_ms": 2228.461,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -2682,7 +2682,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 3536.225,
+      "elapsed_ms": 2294.266,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -2724,7 +2724,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 3587.146,
+      "elapsed_ms": 2295.556,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -2768,7 +2768,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 283.38,
+      "elapsed_ms": 162.704,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -2817,7 +2817,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 217.14,
+      "elapsed_ms": 155.876,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -2866,7 +2866,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 247.203,
+      "elapsed_ms": 165.581,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -2915,7 +2915,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 219.421,
+      "elapsed_ms": 158.109,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -2964,7 +2964,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 269.692,
+      "elapsed_ms": 156.165,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -3013,7 +3013,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 213.224,
+      "elapsed_ms": 161.962,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -3062,7 +3062,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 239.083,
+      "elapsed_ms": 182.909,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -3111,7 +3111,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 234.493,
+      "elapsed_ms": 155.613,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -3160,7 +3160,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 254.177,
+      "elapsed_ms": 161.895,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -3209,7 +3209,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 223.43,
+      "elapsed_ms": 157.108,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -3258,7 +3258,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 255.698,
+      "elapsed_ms": 179.9,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -3307,7 +3307,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 239.566,
+      "elapsed_ms": 163.393,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -3356,7 +3356,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 215.531,
+      "elapsed_ms": 154.614,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -3405,7 +3405,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 217.274,
+      "elapsed_ms": 157.119,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -3454,7 +3454,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 224.729,
+      "elapsed_ms": 162.891,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -3503,7 +3503,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 187.348,
+      "elapsed_ms": 157.463,
       "sources_ok": true,
       "top_sources": [
         "m2-code",
@@ -3552,7 +3552,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 198.035,
+      "elapsed_ms": 159.121,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -3600,7 +3600,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 204.548,
+      "elapsed_ms": 162.36,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -3649,7 +3649,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 191.948,
+      "elapsed_ms": 155.212,
       "sources_ok": true,
       "top_sources": [
         "m2-code",
@@ -3698,7 +3698,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 239.197,
+      "elapsed_ms": 174.478,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -3745,7 +3745,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 228.724,
+      "elapsed_ms": 159.841,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -3794,7 +3794,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 244.684,
+      "elapsed_ms": 152.505,
       "sources_ok": true,
       "top_sources": [
         "m2-code",
@@ -3840,7 +3840,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 202.285,
+      "elapsed_ms": 151.593,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -3886,7 +3886,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 233.01,
+      "elapsed_ms": 159.168,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -3930,7 +3930,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 245.194,
+      "elapsed_ms": 156.281,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -3976,7 +3976,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 286.357,
+      "elapsed_ms": 154.154,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -4022,7 +4022,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 224.379,
+      "elapsed_ms": 160.764,
       "sources_ok": true,
       "top_sources": [
         "m2-code",
@@ -4071,7 +4071,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3119.678,
+      "elapsed_ms": 2047.684,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -4112,7 +4112,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3209.318,
+      "elapsed_ms": 1949.022,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -4152,7 +4152,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3436.123,
+      "elapsed_ms": 2167.824,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -4194,7 +4194,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3383.556,
+      "elapsed_ms": 2179.375,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -4236,7 +4236,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 2948.185,
+      "elapsed_ms": 1885.785,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -4277,7 +4277,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3192.698,
+      "elapsed_ms": 2008.366,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -4318,7 +4318,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3409.215,
+      "elapsed_ms": 2192.882,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -4362,7 +4362,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3134.651,
+      "elapsed_ms": 1982.061,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -4407,7 +4407,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3240.3,
+      "elapsed_ms": 2056.227,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -4451,7 +4451,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3236.503,
+      "elapsed_ms": 2108.049,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -4493,7 +4493,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3640.424,
+      "elapsed_ms": 1971.802,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -4533,7 +4533,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3363.76,
+      "elapsed_ms": 2112.077,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -4575,7 +4575,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3051.44,
+      "elapsed_ms": 1897.793,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -4619,7 +4619,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3237.184,
+      "elapsed_ms": 2007.503,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -4658,7 +4658,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3321.084,
+      "elapsed_ms": 2068.183,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -4703,7 +4703,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3266.644,
+      "elapsed_ms": 2044.492,
       "sources_ok": true,
       "top_sources": [
         "m2-code",
@@ -4743,7 +4743,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3315.463,
+      "elapsed_ms": 2087.627,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -4785,7 +4785,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3405.215,
+      "elapsed_ms": 2207.976,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -4826,7 +4826,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3063.12,
+      "elapsed_ms": 2020.742,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -4867,7 +4867,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3313.071,
+      "elapsed_ms": 2039.626,
       "sources_ok": true,
       "top_sources": [
         "m2-code",
@@ -4910,7 +4910,7 @@
       "reciprocal_rank": 1.0,
       "leaked": false,
       "abstained": false,
-      "elapsed_ms": 3312.176,
+      "elapsed_ms": 2154.142,
       "sources_ok": true,
       "top_sources": [
         "m2-issues",
@@ -4949,7 +4949,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 3260.429,
+      "elapsed_ms": 2025.863,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -4989,7 +4989,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 3022.915,
+      "elapsed_ms": 1831.652,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -5029,7 +5029,7 @@
       "reciprocal_rank": 0.0,
       "leaked": true,
       "abstained": false,
-      "elapsed_ms": 3247.885,
+      "elapsed_ms": 2014.37,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -5071,7 +5071,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 3115.319,
+      "elapsed_ms": 2053.785,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -5114,7 +5114,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 3232.465,
+      "elapsed_ms": 2092.901,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",
@@ -5156,7 +5156,7 @@
       "reciprocal_rank": 0.0,
       "leaked": false,
       "abstained": true,
-      "elapsed_ms": 4158.904,
+      "elapsed_ms": 2581.453,
       "sources_ok": true,
       "top_sources": [
         "m2-wiki",

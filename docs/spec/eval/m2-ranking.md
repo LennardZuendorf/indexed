@@ -14,7 +14,7 @@ numbers from another machine.
 
 **The default is `hybrid`: one cross-source order from dense + BM25 fusion. It
 matches the strongest baseline on MRR (0.955, the same 21/22 the cross-encoder
-reaches) at 229 ms p50 / 283 ms p95 — fifteen times cheaper than reranking —
+reaches) at 159 ms p50 / 180 ms p95 — fourteen times cheaper than reranking —
 with zero unanswerable leaks instead of one, and every source inside the top-10
 share ceiling.**
 
@@ -32,31 +32,39 @@ abstention floor (0.60 unified relevance, frozen before any variant ran) and the
 same attribution rule: a case is scored against its own source's slice of the
 scoped list, so a source cannot borrow another source's hit.
 
+> **Harness floor, not the product floor (2026-12-02).** `0.60` is the number
+> this benchmark was frozen on and it stays here, applied explicitly by the
+> harness, so these numbers stay comparable with themselves. The shipped
+> `[core.v1.search] min_relevance` is a different, lower value measured on a real
+> corpus — [`0.45`](abstention-floor-2026-12-02.md) — because `0.60` abstained on
+> ten of ten answerable real-world queries. Read the "unanswerable leaks" column
+> as this configuration's, not the product's.
+
 ## Pooled results (22 answerable cases, 5 unanswerable)
 
 | Variant | hit@5 | MRR | p50 ms | p95 ms | Unanswerable leaks |
 |---|---:|---:|---:|---:|---:|
-| dense | 0.909 | 0.909 | 226 | 260 | 0 |
-| dense+rerank | 0.955 | 0.955 | 3443 | 3840 | 1 |
-| **hybrid** | **0.955** | **0.955** | **229** | **283** | **0** |
-| hybrid+rerank | 0.955 | 0.955 | 3248 | 3640 | 1 |
+| dense | 0.909 | 0.909 | 160 | 194 | 0 |
+| dense+rerank | 0.955 | 0.955 | 2260 | 2774 | 1 |
+| **hybrid** | **0.955** | **0.955** | **159** | **180** | **0** |
+| hybrid+rerank | 0.955 | 0.955 | 2048 | 2208 | 1 |
 
 ## Per variant and per source
 
 | Variant | Source | Cases (answerable) | hit@5 | MRR | p50 ms | p95 ms | Leaks |
 |---|---|---:|---:|---:|---:|---:|---:|
-| dense | issues | 8 (8) | 1.000 | 1.000 | 228 | 319 | 0 |
-| dense | wiki | 10 (7) | 1.000 | 1.000 | 224 | 235 | 0 |
-| dense | code | 9 (7) | 0.714 | 0.714 | 224 | 260 | 0 |
-| dense+rerank | issues | 8 (8) | 1.000 | 1.000 | 3561 | 3952 | 0 |
-| dense+rerank | wiki | 10 (7) | 1.000 | 1.000 | 3394 | 3611 | 1 |
-| dense+rerank | code | 9 (7) | 0.857 | 0.857 | 2943 | 3587 | 0 |
-| hybrid | issues | 8 (8) | 1.000 | 1.000 | 234 | 283 | 0 |
-| hybrid | wiki | 10 (7) | 1.000 | 1.000 | 225 | 256 | 0 |
-| hybrid | code | 9 (7) | 0.857 | 0.857 | 224 | 286 | 0 |
-| hybrid+rerank | issues | 8 (8) | 1.000 | 1.000 | 3193 | 3436 | 0 |
-| hybrid+rerank | wiki | 10 (7) | 1.000 | 1.000 | 3237 | 3640 | 1 |
-| hybrid+rerank | code | 9 (7) | 0.857 | 0.857 | 3312 | 4159 | 0 |
+| dense | issues | 8 (8) | 1.000 | 1.000 | 158 | 242 | 0 |
+| dense | wiki | 10 (7) | 1.000 | 1.000 | 155 | 194 | 0 |
+| dense | code | 9 (7) | 0.714 | 0.714 | 160 | 175 | 0 |
+| dense+rerank | issues | 8 (8) | 1.000 | 1.000 | 2245 | 2578 | 0 |
+| dense+rerank | wiki | 10 (7) | 1.000 | 1.000 | 2201 | 3073 | 1 |
+| dense+rerank | code | 9 (7) | 0.857 | 0.857 | 2294 | 2774 | 0 |
+| hybrid | issues | 8 (8) | 1.000 | 1.000 | 158 | 183 | 0 |
+| hybrid | wiki | 10 (7) | 1.000 | 1.000 | 157 | 180 | 0 |
+| hybrid | code | 9 (7) | 0.857 | 0.857 | 159 | 174 | 0 |
+| hybrid+rerank | issues | 8 (8) | 1.000 | 1.000 | 2008 | 2193 | 0 |
+| hybrid+rerank | wiki | 10 (7) | 1.000 | 1.000 | 2014 | 2112 | 1 |
+| hybrid+rerank | code | 9 (7) | 0.857 | 0.857 | 2088 | 2581 | 0 |
 
 Raw report with every per-case ranking and latency:
 [`ranking-report.json`](../../../eval/m2/ranking-report.json).
