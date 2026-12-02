@@ -19,14 +19,14 @@ with zero unanswerable leaks instead of one, and every source inside the top-10
 share ceiling.**
 
 > **161 ms is a warm-process number (2026-12-02).** On the dogfood scope a real
-> user has (88 wiki pages, ~40 issues, the repo's source: 1 071 documents /
-> 25 486 chunks, far larger than the 24-document corpus below) the same query
-> measured **2.8 s cold** with a warm page cache and **16.4 s cold** after
-> `drop_caches`, against **0.10–0.16 s** for the second search in the same
-> process. Almost all of the cold cost is `import sentence_transformers`
-> (2.58 s warm cache) — not retrieval, and not anything this benchmark times.
-> A one-shot `indexed index search` therefore costs 2.8–16 s on a 4-core box,
-> and more while an `index update` runs: one such search was observed at 75 s.
+> user has (88 wiki pages, ~40 issues, the repo's source: 1 075 documents /
+> 25 226 chunks, far larger than the 24-document corpus below) the same query
+> measured **3.4–3.9 s as a cold one-shot process** on a quiet box and
+> **4.1–6.3 s** under load, against **0.04–0.12 s** for the second search in the
+> same process. Most of the cold cost is `import sentence_transformers`
+> (2.4 s quiet, 6.4 s loaded) — not retrieval, and not anything this benchmark
+> times. With the page cache dropped, or while an `index update` runs, the same
+> command takes 13–16 s and one search was observed at 75 s.
 > Treat 161 ms as steady-state retrieval; use the MCP server, or a process that
 > searches more than once, when per-query latency matters.
 
@@ -260,11 +260,12 @@ because BM25 never saw that filter.
 
 **The 161 ms is not a real-corpus number, and the difference is not small.** It
 is 24 authored documents through an in-process harness. The scope this project
-actually searches is 1 088 documents / 25 226 chunks across three collections;
-there, `indexed index search` takes **4.1–6.3 s as a cold one-shot process** —
-of which ~3.3 s is `torch` + model load, paid once per process — and
-**0.019 s per query once the process is warm** (it was 0.123 s before the
-searcher cache was made process-lifetime). The 161 ms figure prices a query, not
-a user's command; do not quote it as an end-to-end latency.
-[eval/search-latency-2026-12-02](search-latency-2026-12-02.md) has the
-measurement, the machine and the method.
+actually searches is 1 075 documents / 25 226 chunks across three collections;
+there, `indexed index search` takes **3.4–6.3 s as a cold one-shot process** —
+of which 2.4–6.4 s is `import sentence_transformers` (load-dependent), paid once
+per process — and **0.04–0.12 s per query once the process is warm** (it was
+0.08–0.15 s before the searcher cache was made process-lifetime; the wall clock
+barely moves at this corpus size, the redundant index opens are the defect).
+The 161 ms figure prices a query, not a user's command; do not quote it as an
+end-to-end latency. [eval/search-latency-2026-12-02](search-latency-2026-12-02.md)
+has the measurement, the machine and the method.

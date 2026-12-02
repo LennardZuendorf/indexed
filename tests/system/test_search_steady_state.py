@@ -1,14 +1,15 @@
 """System test: a second search in one process must not reload the index.
 
 A sub-session searching the real dogfood scope (wiki + issues + this repo's
-source, 1 071 documents / 25 486 chunks) reported **75.2 s** for one
+source, 1 075 documents / 25 226 chunks) reported **75.2 s** for one
 ``indexed index search`` against a published 161 ms p50. It does not reproduce
-on an idle process: measured on this box the same command is 2.8 s cold with a
-warm page cache, 16.4 s cold after ``drop_caches``, and 0.10-0.16 s for a second
-search in the same process. The 75 s reading overlapped a concurrent
+on an idle process: measured on this box the same command is 3.4-3.9 s cold on a
+quiet box, 13-16 s cold under a concurrent ``index update``, and 0.04-0.08 s for
+a second search in the same process. The 75 s reading overlapped a concurrent
 ``indexed index update code`` that had been running for 80+ s — cold start is
-95% ``import sentence_transformers`` (2.58 s warm cache, 16.4 s cold here), so a
-CPU- and cache-starved box stretches a one-off cost into a timeout.
+mostly ``import sentence_transformers`` (2.4 s of a 3.0 s run quiet, 6.4 s of
+7.3 s at load 11), so a CPU- and cache-starved box stretches a one-off cost into
+a timeout.
 
 What the measurement did expose is the mechanism by which a fast search becomes
 a batch job: ``engine.search`` routed to the functional wrapper, which built a
@@ -18,18 +19,18 @@ a batch job: ``engine.search`` routed to the functional wrapper, which built a
 document mapping — so it was created and thrown away inside a single query.
 Every search re-ran ``faiss.read_index`` and re-parsed
 ``index_document_mapping.json`` for every collection in scope. On the dogfood
-scope that is 3 index reads per query: ~70 ms hidden by the OS page cache at
-25k chunks, but linear in corpus size, and the MCP server answers *many* queries
-from one process.
+scope that is 3 index reads per query: tens of milliseconds hidden by the OS
+page cache at 25k chunks, but linear in corpus size, and the MCP server answers
+*many* queries from one process.
 
-Measured on this box, dogfood scope, one process, same query, functional path
-(``core.engine.search`` with three collections):
+Measured on this box, dogfood scope, one process, same query, through the CLI
+(``indexed --log-level ERROR search --json`` twice in one interpreter):
 
 =========================  ========  ========  ========  ========
                             call 1    call 2    call 3    FAISS reads
 =========================  ========  ========  ========  ========
-before (per-call service)   10.54s    0.146s    0.217s    3 per call
-after  (process service)     3.87s    0.126s    0.149s    3 in total
+before (per-call service)   2.722s    0.083s    0.079s    3 per call
+after  (process service)    2.566s    0.052s    0.052s    3 in total
 =========================  ========  ========  ========  ========
 
 What this net pins, on the frozen real corpus the repo already ships
@@ -82,7 +83,7 @@ COLLECTION = "real-corpus-steady-state"
 QUERY = "how do I tell an abstention from a search that matched nothing"
 
 #: The stated bound for a warm second search. The measured steady state on the
-#: 25k-chunk dogfood scope is 0.019 s in-process; 2 s is deliberately loose so
+#: 25k-chunk dogfood scope is 0.04-0.08 s in-process; 2 s is deliberately loose so
 #: a slow CI box does not flake, and it still fails a rerun of the 75 s report.
 SECOND_SEARCH_BUDGET_S = 2.0
 

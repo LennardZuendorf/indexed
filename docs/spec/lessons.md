@@ -30,10 +30,15 @@ Accumulated mistakes and earned defaults. Read at session start.
   *not ranked*; `issues` surfaced on 3 of 6 dogfood queries and its best hit missed the 0.45
   floor by 0.0012. Print the payload before blaming the collection.
 - **A benchmark on authored documents does not price the command a user runs.** M2's 161 ms is a
-  24-document warm-process *query*; the same scope as a user's cold CLI call is 4-7 s on
-  1 088 documents, of which **~87 % is `import sentence_transformers`** (6.36 s of a 7.27 s
-  process) and 0.21 s is the weights. The weights are cheap; `torch` is not. Quote both numbers
-  or neither.
+  24-document warm-process *query*; the same scope as a user's cold CLI call is 3.4-6.3 s on
+  1 075 documents, of which **~80-87 % is `import sentence_transformers`** (2.4 s of a 3.0 s
+  process quiet, 6.4 s of 7.3 s at load 11) and 0.1-0.2 s is the weights. The weights are cheap;
+  `torch` is not. Quote both numbers or neither.
+- **Measure the scope the CLI resolves, not the facade's default.** `core.engine.search(configs=None)`
+  enumerates *every* collection on disk — 14 here, including test fixtures — while the CLI resolves
+  the three named in `indexed.toml`. A phase split through the facade timed 14 collections and
+  looked like a slow search (1.4 s) when the CLI's first search is 0.28 s. Go through the entry
+  point the user runs (or pass the same configs), and say which one you measured.
 - **A cold-start reading made under load is not a retrieval measurement.** A reported 75 s search
   overlapped a background `index update`; the same search is 2.8 s cold on a quiet box and 13-16 s
   under one concurrent embedding job, with the retrieval itself ~0.05 s per collection. Before
