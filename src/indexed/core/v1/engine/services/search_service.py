@@ -8,7 +8,10 @@ and caching of search indexes for optimal performance.
 
 import errno
 import json
+import os
 import re
+import threading
+from collections import OrderedDict
 from typing import List, Optional, Dict, Any
 from loguru import logger
 
@@ -20,6 +23,64 @@ from indexed.core.v1.engine.factories.search_collection_factory import (
     create_collection_searcher,
 )
 from indexed.core.v1.config_models import get_default_collections_path
+
+# One `SearchService` per collections root, for the life of the process.
+# A searcher holds an mmapped FAISS index and a parsed document mapping, and
+# rebuilding them is the only search cost that grows with the corpus. The MCP
+# server answers many queries from one process and the spec says it reuses the
+# same SearchService as the CLI (tech/app/app-mcp-server.md); building a service
+# per call throws that cache away inside a single query. Thread-safe because
+# MCP runs each search in its own worker thread (mcp/tools.py asyncio.to_thread).
+#
+# Bounded: the MCP server may be asked about several repositories (per-request
+# scope), and each service pins every index it has opened. Four stores is more
+# than a session touches at once; the oldest is dropped rather than held
+# forever.
+_SERVICE_CACHE_MAX = 4
+_service_cache: "OrderedDict[str, SearchService]" = OrderedDict()
+_service_cache_lock = threading.Lock()
+
+
+def _resolve_collections_path(collections_path: Optional[str]) -> str:
+    """Resolve the store root a service belongs to (the cache key)."""
+    return collections_path or str(get_default_collections_path())
+
+
+def _default_service(collections_path: Optional[str] = None) -> "SearchService":
+    """Return the process-lifetime service for this store, creating it once."""
+    resolved = _resolve_collections_path(collections_path)
+    with _service_cache_lock:
+        service = _service_cache.get(resolved)
+        if service is None:
+            service = SearchService(collections_path=resolved)
+            _service_cache[resolved] = service
+            while len(_service_cache) > _SERVICE_CACHE_MAX:
+                _service_cache.popitem(last=False)
+        else:
+            _service_cache.move_to_end(resolved)
+        return service
+
+
+def _reset_service_cache() -> None:
+    """Drop every cached service (tests, and any caller that must start cold)."""
+    with _service_cache_lock:
+        _service_cache.clear()
+
+
+def _index_stamp(collections_path: str, collection_name: str) -> Optional[tuple]:
+    """Cheap change-detector for one collection's on-disk index.
+
+    A cached searcher keeps an mmapped FAISS index and a parsed document
+    mapping; `index create`/`index update` replace both. Every write rewrites
+    `manifest.json`, so its (mtime_ns, size) notices a rebuild without reading
+    the index itself — one stat per collection instead of a full reload.
+    """
+    try:
+        stat = os.stat(os.path.join(collections_path, collection_name, "manifest.json"))
+    except OSError:
+        return None
+    return (stat.st_mtime_ns, stat.st_size)
+
 
 # When a score threshold is active, request this many times `max_docs` from
 # the searcher so filtered-out slots can be backfilled from the next-best
@@ -57,7 +118,11 @@ class SearchService:
             collections_path: Optional path for collections storage.
                              Defaults to resolved path from storage config.
         """
-        self._searcher_cache: Dict[str, Any] = {}
+        self._searcher_cache: Dict[tuple, Any] = {}
+        # MCP answers concurrent requests in worker threads (asyncio.to_thread),
+        # and the service is now shared between them: the cache is guarded so
+        # two first-time queries cannot build the same searcher twice.
+        self._searcher_lock = threading.Lock()
         self._collections_path = collections_path or str(get_default_collections_path())
         self._persister = DiskPersister(base_path=self._collections_path)
 
@@ -74,15 +139,34 @@ class SearchService:
         Note:
             This method implements caching - subsequent calls for the same collection
             and index combination will return cached instances without reloading.
+            A searcher is dropped when its collection's manifest changes, so a
+            rebuilt index is never served from a stale searcher.
         """
-        cache_key = f"{collection_name}:{index_name}"
-        if cache_key not in self._searcher_cache:
-            self._searcher_cache[cache_key] = create_collection_searcher(
+        stamp = _index_stamp(self._collections_path, collection_name)
+        cache_key = (collection_name, index_name, stamp)
+        with self._searcher_lock:
+            searcher = self._searcher_cache.get(cache_key)
+            if searcher is not None:
+                return searcher
+
+            # The rebuilt collection supersedes its predecessor: dropping the
+            # old entries keeps a long-lived process from pinning every past
+            # generation of the same index in memory.
+            stale = [
+                k
+                for k in self._searcher_cache
+                if k[0] == collection_name and k[1] == index_name
+            ]
+            for key in stale:
+                del self._searcher_cache[key]
+
+            searcher = create_collection_searcher(
                 collection_name=collection_name,
                 index_name=index_name,
                 collections_path=self._collections_path,
             )
-        return self._searcher_cache[cache_key]
+            self._searcher_cache[cache_key] = searcher
+            return searcher
 
     def _discover_collections(self) -> List[str]:
         """Discover all available collections by scanning the data directory.
@@ -345,9 +429,11 @@ def search(
 ) -> Dict[str, Any]:
     """Functional wrapper around SearchService for one-shot CLI usage.
 
-    This function provides a stateless interface to the search functionality,
-    suitable for command-line tools and simple scripts that don't need to
-    maintain searcher caches across multiple queries.
+    The service — and its searcher cache — is process-lifetime, keyed by
+    collections root: a one-shot CLI call pays the load once and exits, while a
+    long-lived MCP server stops re-reading the whole index on every request
+    (tech/app/app-mcp-server.md). Tests can start cold via
+    :func:`_reset_service_cache`.
 
     Args:
         query (str): Text query to search for.
@@ -372,10 +458,7 @@ def search(
         >>> results = search("python programming", max_docs=3, score_threshold=1.5)
         >>> print(f"Searched {len(results)} collections")
     """
-    # Stateless per-call service — no module-level singleton (foundation/9).
-    # SearchService still caches loaded FAISS searchers for the life of the
-    # instance; a long-lived server should hold its own SearchService.
-    service = SearchService(collections_path=collections_path)
+    service = _default_service(collections_path)
     return service.search(
         query=query,
         configs=configs,
