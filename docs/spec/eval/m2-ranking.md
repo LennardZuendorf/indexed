@@ -1,11 +1,11 @@
 ---
 type: report
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # M2 four-variant cross-source ranking benchmark
 
-Measured 2026-11-30 on this box (arm64, Linux 6.12, Python 3.13.5, 4 CPU) over the
+Measured 2026-12-02 on this box (arm64, Linux 6.12, Python 3.13.5, 4 CPU) over the
 held-out M2 golden set: 27 cases on one project scope with three source types —
 8 recorded GitHub issue fixtures, 8 Markdown wiki pages and 8 source files, 22
 answerable, 5 deliberately unanswerable. The corpus is the one `#204` froze
@@ -14,7 +14,7 @@ numbers from another machine.
 
 **The default is `hybrid`: one cross-source order from dense + BM25 fusion. It
 matches the strongest baseline on MRR (0.955, the same 21/22 the cross-encoder
-reaches) at 161 ms p50 / 272 ms p95 — fourteen times cheaper than reranking —
+reaches) at 229 ms p50 / 283 ms p95 — fifteen times cheaper than reranking —
 with zero unanswerable leaks instead of one, and every source inside the top-10
 share ceiling.**
 
@@ -36,27 +36,27 @@ scoped list, so a source cannot borrow another source's hit.
 
 | Variant | hit@5 | MRR | p50 ms | p95 ms | Unanswerable leaks |
 |---|---:|---:|---:|---:|---:|
-| dense | 0.864 | 0.864 | 163 | 249 | 0 |
-| dense+rerank | 0.955 | 0.955 | 2255 | 2986 | 1 |
-| **hybrid** | **0.955** | **0.955** | **161** | **272** | **0** |
-| hybrid+rerank | 0.955 | 0.955 | 2065 | 2224 | 1 |
+| dense | 0.909 | 0.909 | 226 | 260 | 0 |
+| dense+rerank | 0.955 | 0.955 | 3443 | 3840 | 1 |
+| **hybrid** | **0.955** | **0.955** | **229** | **283** | **0** |
+| hybrid+rerank | 0.955 | 0.955 | 3248 | 3640 | 1 |
 
 ## Per variant and per source
 
 | Variant | Source | Cases (answerable) | hit@5 | MRR | p50 ms | p95 ms | Leaks |
 |---|---|---:|---:|---:|---:|---:|---:|
-| dense | issues | 8 (8) | 1.000 | 1.000 | 164 | 256 | 0 |
-| dense | wiki | 10 (7) | 1.000 | 1.000 | 162 | 191 | 0 |
-| dense | code | 9 (7) | 0.571 | 0.571 | 160 | 227 | 0 |
-| dense+rerank | issues | 8 (8) | 1.000 | 1.000 | 2208 | 2401 | 0 |
-| dense+rerank | wiki | 10 (7) | 1.000 | 1.000 | 2249 | 2337 | 1 |
-| dense+rerank | code | 9 (7) | 0.857 | 0.857 | 2342 | 3063 | 0 |
-| hybrid | issues | 8 (8) | 1.000 | 1.000 | 161 | 175 | 0 |
-| hybrid | wiki | 10 (7) | 1.000 | 1.000 | 160 | 425 | 0 |
-| hybrid | code | 9 (7) | 0.857 | 0.857 | 162 | 272 | 0 |
-| hybrid+rerank | issues | 8 (8) | 1.000 | 1.000 | 2070 | 2193 | 0 |
-| hybrid+rerank | wiki | 10 (7) | 1.000 | 1.000 | 2010 | 2224 | 1 |
-| hybrid+rerank | code | 9 (7) | 0.857 | 0.857 | 2065 | 2877 | 0 |
+| dense | issues | 8 (8) | 1.000 | 1.000 | 228 | 319 | 0 |
+| dense | wiki | 10 (7) | 1.000 | 1.000 | 224 | 235 | 0 |
+| dense | code | 9 (7) | 0.714 | 0.714 | 224 | 260 | 0 |
+| dense+rerank | issues | 8 (8) | 1.000 | 1.000 | 3561 | 3952 | 0 |
+| dense+rerank | wiki | 10 (7) | 1.000 | 1.000 | 3394 | 3611 | 1 |
+| dense+rerank | code | 9 (7) | 0.857 | 0.857 | 2943 | 3587 | 0 |
+| hybrid | issues | 8 (8) | 1.000 | 1.000 | 234 | 283 | 0 |
+| hybrid | wiki | 10 (7) | 1.000 | 1.000 | 225 | 256 | 0 |
+| hybrid | code | 9 (7) | 0.857 | 0.857 | 224 | 286 | 0 |
+| hybrid+rerank | issues | 8 (8) | 1.000 | 1.000 | 3193 | 3436 | 0 |
+| hybrid+rerank | wiki | 10 (7) | 1.000 | 1.000 | 3237 | 3640 | 1 |
+| hybrid+rerank | code | 9 (7) | 0.857 | 0.857 | 3312 | 4159 | 0 |
 
 Raw report with every per-case ranking and latency:
 [`ranking-report.json`](../../../eval/m2/ranking-report.json).
@@ -69,10 +69,10 @@ share. The report refuses to be written above it.
 
 | Variant | issues | wiki | code | Worst single case |
 |---|---:|---:|---:|---:|
-| dense | 0.289 | 0.356 | 0.356 | 0.80 (code) |
+| dense | 0.296 | 0.359 | 0.344 | 0.80 (code) |
 | dense+rerank | 0.274 | 0.389 | 0.337 | 0.70 (code) |
-| hybrid | 0.296 | 0.359 | 0.344 | 0.80 (code) |
-| hybrid+rerank | 0.289 | 0.407 | 0.304 | 0.70 (code) |
+| hybrid | 0.304 | 0.359 | 0.337 | 0.80 (code) |
+| hybrid+rerank | 0.278 | 0.389 | 0.333 | 0.70 (code) |
 
 Every variant is inside the ceiling on the mean, and no variant is a code
 retriever in disguise or an issue-text pile-up. The worst single case shows the
@@ -82,27 +82,28 @@ that source — the order is not biased, the question is.
 
 ## What the benchmark found
 
-1. **Ranking was never dense's problem; calibration was.** At document level,
+1. **Ranking was never dense's problem; calibration was.** With the floor off,
    dense already puts the answer first in 22 of 22 slices. What it loses is the
-   floor gate: three `code` answers sit below 0.60 (`code-hit-rate` 0.506,
-   `code-fail-on-empty` 0.540, `code-default-batch-size` 0.597) and are abstained.
-   That is the whole 0.864 vs 0.955 gap.
-2. **Lexical evidence repairs two of the three, and only where the user
-   quoted an identifier.** Every one of the nine identifier-keyed cases quotes
-   its identifier in backticks; none of the five unanswerable probes quotes
+   floor gate: two `code` answers sit below 0.60 (`code-hit-rate` 0.510,
+   `code-fail-on-empty` 0.493) and are abstained. That is the whole 0.909 vs
+   0.955 gap.
+2. **Lexical evidence repairs one of the two, and only where the user quoted an
+   identifier.** Every one of the nine identifier-keyed cases quotes its
+   identifier in backticks; none of the five unanswerable probes quotes
    anything. A verbatim quoted-identifier match is therefore evidence *about the
-   question*, and it lifts `code-hit-rate` and `code-default-batch-size` over the
-   floor. A generic lexical bonus cannot do this job: the unanswerable
-   code probe (`unans-prometheus`) puts *the same file* the `hit_rate` question
-   needs at a *higher* cosine (0.574 vs 0.506). No query-relative or
-   BM25-weight scheme separates those two; only the quoted-token rule does.
+   question*, and it lifts `code-hit-rate` over the floor (0.510 → 0.679); the
+   fusion term also lifts `code-default-batch-size` further (0.632 → 0.802).
+   A generic lexical bonus cannot do this job: the unanswerable code probe
+   (`unans-prometheus`) puts *the same file* the `hit_rate` question needs at a
+   *higher* cosine (0.574 vs 0.510). No query-relative or BM25-weight scheme
+   separates those two; only the quoted-token rule does.
 3. **Reranking buys nothing here and costs everything.** `hybrid+rerank` scores
-   exactly the same as `hybrid` (0.955) for 13x the latency and re-introduces the
+   exactly the same as `hybrid` (0.955) for 14x the latency and re-introduces the
    Postgres leak the baseline already documented — the cross-encoder rescores the
    ADR that *denies* using Postgres into a top hit. Rerank stays available; it is
    not the default.
 4. **The residual miss is honest.** `code-fail-on-empty` ("How does the CLI return
-   a non-zero exit…") has no quoted identifier, sits at cosine 0.540 and stays
+   a non-zero exit…") has no quoted identifier, sits at cosine 0.493 and stays
    abstained under the frozen floor. Its nearest false positive (0.574) is a
    *stronger* semantic match, so no score-only rule that respects the floor can
    recover it. The report pays that cost openly instead of lowering the floor to
@@ -112,7 +113,8 @@ that source — the order is not biased, the question is.
 
 Hybrid relevance is `cosine + LEXICAL_TIE_BREAK · rrf_share + IDENTIFIER_BONUS ·
 identifier`. Both constants were fixed before the four-variant run and then
-checked for sensitivity on the same held-out set:
+checked for sensitivity on the same held-out set; the sweep was repeated on the
+content-only vectors (#403) and reproduces this table exactly:
 
 | LEXICAL_TIE_BREAK | IDENTIFIER_BONUS | MRR | hit@5 | Leaks |
 |---:|---:|---:|---:|---:|
@@ -125,14 +127,16 @@ checked for sensitivity on the same held-out set:
 | 0.10 | 0.15 | 1.000 | 1.000 | **2** |
 
 - `LEXICAL_TIE_BREAK = 0.02` is the largest round value below the measured leak
-  threshold: at 0.03 the closest negative probe already crosses the floor. Above
+  threshold: at 0.03 the closest negative probe (`unans-prometheus`, cosine
+  0.574 — 0.026 below the floor) already crosses it. Above
   0.10 the fusion buys a perfect MRR by answering three questions it should
   abstain. The weight is bounded because the abstention floor is an absolute
   measurement and a rank-fusion term is not.
 - `IDENTIFIER_BONUS = 0.15` is the smallest value with margin on both sides:
   0.05 recovers nothing (0.909), 0.10 clears the floor, 0.15 leaves the weakest
-  identifier answer a 0.056 margin over the floor — twice the 0.026 by which the
-  closest negative probe sits under it.
+  identifier-keyed answer (`code-hit-rate`, cosine 0.510) a 0.060 margin over the
+  floor — more than twice the 0.026 by which the closest negative probe sits
+  under it.
 
 ## The rule that made hybrid the default
 
@@ -140,8 +144,8 @@ checked for sensitivity on the same held-out set:
 > published baseline's MRR, (b) keeps p95 below the rerank baseline's p50, (c)
 > leaks no unanswerable probe, and (d) keeps every source inside the 0.60
 > top-10 share ceiling. `hybrid` is the only variant that satisfies all four; it
-> ties on (a) at 0.955, wins (b) by 13x, wins (c) 0 vs 1, and passes (d) at
-> 0.344 maximum mean share.
+> ties on (a) at 0.955, wins (b) by 14x, wins (c) 0 vs 1, and passes (d) at
+> 0.337 maximum mean share.
 
 `[core.v2.ranking] mode = "hybrid"` is the product default from this measurement;
 `mode = "dense"` restores the pre-#205 order. The committed retrieval-eval

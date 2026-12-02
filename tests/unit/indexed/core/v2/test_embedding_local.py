@@ -220,6 +220,51 @@ def test_is_model_cached_uses_active_revision(
 
 
 # --------------------------------------------------------------------------
+# Content-only embedding (#403, model-free)
+# --------------------------------------------------------------------------
+
+
+class _RecordingEmbed:
+    """Minimal embed model double: records texts, returns a fixed vector."""
+
+    def __init__(self) -> None:
+        self.texts: list[str] = []
+
+    def get_text_embedding_batch(self, texts: list[str]) -> list[list[float]]:
+        self.texts.extend(texts)
+        return [[0.5, 0.5] for _ in texts]
+
+
+def test_embed_content_only_strips_the_path_but_leaves_the_payload() -> None:
+    from llama_index.core.schema import TextNode
+
+    path = "/very/deep/corpus/late.txt"
+    node = TextNode(text=f"{path}\nThe penguin survey.\n", metadata={"file_path": path})
+    relative = TextNode(text="late.txt", metadata={})
+    model = _RecordingEmbed()
+
+    local.embed_content_only([node, relative], model)
+
+    # The vector sees content only; the stored text (the product payload) does not move.
+    assert model.texts == ["The penguin survey.\n", "late.txt"]
+    assert node.text == f"{path}\nThe penguin survey.\n"
+    assert node.embedding == [0.5, 0.5]
+    assert relative.embedding == [0.5, 0.5]
+
+
+def test_embed_content_only_skips_nodes_that_already_have_a_vector() -> None:
+    from llama_index.core.schema import TextNode
+
+    node = TextNode(text="content", embedding=[0.1, 0.9])
+    model = _RecordingEmbed()
+
+    local.embed_content_only([node], model)
+
+    assert model.texts == []
+    assert node.embedding == [0.1, 0.9]
+
+
+# --------------------------------------------------------------------------
 # Real-model tests (gated on the cached embedding model)
 # --------------------------------------------------------------------------
 

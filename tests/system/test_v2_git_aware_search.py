@@ -23,8 +23,11 @@ pytestmark = [
         not model_available(),
         reason="Embedding model not cached (requires all-MiniLM-L6-v2)",
     ),
-    # #397: this net pins git-aware retrieval on synthetic corpora; the
-    # abstention floor is exercised in
+    # #397: this net pins git-aware retrieval on synthetic corpora; two of its
+    # asserted answers legitimately score under the 0.60 floor — `alpha.txt` is
+    # off-topic for the walrus query (0.29) and the "walrus section" code chunk
+    # scores 0.55 — so the floor would hide exactly the plumbing evidence the
+    # net asserts. The floor itself is exercised in
     # tests/unit/indexed/mcp/test_search_abstention.py.
     pytest.mark.usefixtures("no_relevance_floor"),
 ]
