@@ -402,6 +402,60 @@ def test_a_document_whose_every_hit_is_suppressed_is_counted_as_lost() -> None:
     assert outcome.abstained is True
 
 
+def test_a_document_hidden_by_the_floor_and_empty_text_is_counted_once() -> None:
+    """The counter and the payload must apply one keep rule.
+
+    A document can hold a hit that clears the floor but carries no text — the
+    payload skips it — beside a hit the floor removed. The document vanishes
+    either way, and it is counted as floor-suppressed exactly when the floor
+    removed at least one of its hits, so `counts.documents` plus
+    `suppressed_documents` never disagrees with what the payload shows.
+    """
+    raw = {
+        "wiki": {
+            "collectionName": "wiki",
+            "sourceType": "localFiles",
+            "results": [
+                {
+                    "id": "empty-text.md",
+                    "url": "file:///repo/wiki/empty-text.md",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 1,
+                            "score": 0.377,
+                            "content": {"indexedData": "", "metadata": {}},
+                        },
+                        {
+                            "chunkNumber": 2,
+                            "score": 1.6392,
+                            "content": {
+                                "indexedData": "below the floor",
+                                "metadata": {},
+                            },
+                        },
+                    ],
+                }
+            ],
+        }
+    }
+
+    outcome = apply_relevance_floor(raw, 0.6)
+
+    assert outcome.rejected_hits == 1
+    assert outcome.rejected_documents == 1
+    payload = build_search_payload(
+        outcome.results,
+        QUERY,
+        min_relevance=0.6,
+        abstained=outcome.abstained,
+        suppressed_hits=outcome.rejected_hits,
+        suppressed_documents=outcome.rejected_documents,
+        top_suppressed_relevance=outcome.top_rejected_relevance,
+    )
+    assert payload["documents"] == []
+    assert payload["suppressed_documents"] == 1
+
+
 def test_a_disabled_floor_reports_no_cost_and_no_floor() -> None:
     """With the floor off nothing was withheld, so neither the floor nor its
     cost may appear — the pre-#397 shape stays exactly as it was."""

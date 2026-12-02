@@ -86,6 +86,11 @@ def real_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     monkeypatch.setenv("TQDM_DISABLE", "1")
+    # A developer who exported a floor override (e.g. `0` from a
+    # `no_relevance_floor` experiment) would otherwise move the floor this net
+    # is about; the default is the subject, so clear the environment's claim on
+    # it before the config is reloaded.
+    monkeypatch.delenv("INDEXED__CORE__V1__SEARCH__MIN_RELEVANCE", raising=False)
     monkeypatch.setattr(Path, "home", lambda: home)
     reload_config()
 

@@ -92,5 +92,5 @@ Rules the shape encodes — each one exists because the old flat payload got it 
   over the candidates this search's output caps let through, so they describe
   the answer given, not the whole corpus. `0` disables the floor and emits none
   of the five keys. Reference:
-  [search-output.md](../../reference/search-output.md#abstention--nothing-cleared-the-floor);
-  measurement: [abstention-floor-2026-12-02.md](../eval/abstention-floor-2026-12-02.md).
+  [search-output.md](../../../reference/search-output.md#abstention--nothing-cleared-the-floor);
+  measurement: [abstention-floor-2026-12-02.md](../../eval/abstention-floor-2026-12-02.md).

@@ -117,6 +117,7 @@ def apply_relevance_floor(
         documents = []
         for document in collection_data.get("results", []) or []:
             kept_chunks = []
+            rejected_in_document = 0
             for chunk in document.get("matchedChunks", []) or []:
                 candidates += 1
                 raw_score = float(chunk.get("score", 0.0) or 0.0)
@@ -125,11 +126,23 @@ def apply_relevance_floor(
                     kept_chunks.append(chunk)
                 else:
                     rejected += 1
+                    rejected_in_document += 1
                     if top_rejected is None or relevance > top_rejected:
                         top_rejected = relevance
             if kept_chunks:
                 documents.append({**document, "matchedChunks": kept_chunks})
-            elif document.get("matchedChunks"):
+            # A document counts as suppressed when the payload will not show it
+            # AND the floor removed at least one of its hits. The empty-text
+            # check mirrors the payload's own keep rule (`build_search_payload`
+            # skips a chunk with no text), so the two rules cannot disagree: a
+            # document whose only emittable-looking hit carries no text vanishes
+            # for that reason, not because of the floor, and is not counted.
+            emittable = (
+                any(chunk_parts(chunk)[0] for chunk in kept_chunks)
+                if kept_chunks
+                else False
+            )
+            if not emittable and rejected_in_document:
                 rejected_documents += 1
         filtered[collection_name] = {**collection_data, "results": documents}
     return FloorOutcome(

@@ -97,7 +97,7 @@ something the fusion depth decides.
 ## Bounds, not knobs
 
 Both constants are published with the measurement that bounds them
-([M2 ranking report](../eval/m2-ranking.md)): `LEXICAL_TIE_BREAK = 0.02` is the
+([M2 ranking report](../../eval/m2-ranking.md)): `LEXICAL_TIE_BREAK = 0.02` is the
 largest round value that leaves the closest negative probe under the harness's
 `0.60` floor (0.03 already leaks), and `IDENTIFIER_BONUS = 0.15` is the smallest
 value with a margin wider than that probe's. Changing either without re-running
@@ -105,7 +105,7 @@ value with a margin wider than that probe's. Changing either without re-running
 mode the report exists to prevent.
 
 The *product* floor is a different number — `0.45`, measured on a real corpus
-([abstention-floor report](../eval/abstention-floor-2026-12-02.md)) — and these
+([abstention-floor report](../../eval/abstention-floor-2026-12-02.md)) — and these
 two bounds are stated against the harness's `0.60` because that is the corpus
 they were derived on. They keep doing their jobs at the product floor (the
 tie-break still decides near-ties; the identifier bonus still rewards verbatim
