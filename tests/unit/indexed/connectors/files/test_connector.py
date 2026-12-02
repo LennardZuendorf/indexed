@@ -1,9 +1,12 @@
 """Basic tests for FileSystem connector."""
 
 import tempfile
+from pathlib import Path
+
 import pytest
 from indexed.connectors.files.connector import FileSystemConnector
 from indexed.connectors.files.files_document_reader import FilesDocumentReader
+from indexed.protocols import Manifest
 
 
 pytestmark = pytest.mark.connectors  # Mark all tests in this file as connector tests
@@ -38,6 +41,58 @@ def test_filesystem_connector_invalid_path():
     """Test FileSystemConnector raises error for non-existent path."""
     with pytest.raises(ValueError, match="Path does not exist"):
         FileSystemConnector(path="/non/existent/path")
+
+
+def test_exclude_patterns_prune_the_scan():
+    """`exclude_patterns` is honoured, not just stored (CLI `--exclude`)."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = Path(tmpdir)
+        (root / "src").mkdir()
+        (root / "src" / "keep.py").write_text("keep")
+        (root / ".worktrees" / "wt-1").mkdir(parents=True)
+        (root / ".worktrees" / "wt-1" / "copy.py").write_text("copy")
+
+        connector = FileSystemConnector(path=tmpdir, exclude_patterns=[r"\.worktrees/"])
+
+        paths = [Path(p).name for p in connector.reader._iter_file_paths()]
+        assert paths == ["keep.py"]
+
+
+def test_exclude_patterns_are_persisted_for_update():
+    """The reader block carries the pattern, so `from_manifest` can replay it."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        connector = FileSystemConnector(path=tmpdir, exclude_patterns=[r"\.worktrees/"])
+
+        reader_block = connector.reader.get_reader_details()
+        assert reader_block["excludePatterns"] == [r"\.worktrees/"]
+
+
+def test_exclude_patterns_round_trip_through_a_manifest():
+    """A rebuilt connector excludes the same tree an `update` would scan."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = Path(tmpdir)
+        (root / "src").mkdir()
+        (root / "src" / "keep.py").write_text("keep")
+        (root / "build" / "out").mkdir(parents=True)
+        (root / "build" / "out" / "artifact.py").write_text("artifact")
+
+        connector = FileSystemConnector(path=tmpdir, exclude_patterns=["build/"])
+        manifest = Manifest.from_disk(
+            {
+                "collectionName": "c",
+                "updatedTime": "2026-12-02T00:00:00Z",
+                "lastModifiedDocumentTime": "2026-12-02T00:00:00Z",
+                "numberOfDocuments": 0,
+                "numberOfChunks": 0,
+                "reader": connector.reader.get_reader_details(),
+                "indexers": [],
+            }
+        )
+
+        run = FileSystemConnector.from_manifest(manifest, object(), storage_path=tmpdir)
+
+        paths = [Path(p).name for p in run.reader._iter_file_paths()]  # type: ignore[attr-defined]
+        assert paths == ["keep.py"]
 
 
 def test_filesystem_connector_config_spec():

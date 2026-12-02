@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-02
 applies: "src/indexed/connectors/**"
 ---
 
@@ -18,6 +18,7 @@ create-time and update-time blocks, so adding an option without persisting it fa
 | `type` | constant `localFiles` | dispatch |
 | `basePath` | `path` (absolute, normalized) | yes (required) |
 | `includePatterns` | `include_patterns` (`!` negations kept) | yes |
+| `excludePatterns` | `exclude_patterns` (CLI `--exclude`) | yes |
 | `failFast` | `fail_fast` | yes |
 | `respectGitignore` | `respect_gitignore` | yes |
 | `excludedDirs` | `excluded_dirs` (defaults to `DEFAULT_EXCLUDED_DIRS`) | yes |
@@ -32,3 +33,10 @@ with an `auto` fallback while nothing wrote it, so every update lost an explicit
 `content_hash`/`mtime`/`none`. `codeChunking` was written nowhere and the flag never reached
 `ParsingModule`; `false` now routes code extensions through the plaintext parser instead of
 `CodeChunker` (see [tech/parsing](../parsing/README.md)).
+
+Decision (2026-12-02): `excludePatterns` is **read, applied and persisted**. `--exclude` was accepted,
+validated and overlaid onto `sources.files.exclude_patterns`, but `FileSystemConfig` had no such field,
+so the pattern died at config binding and the collection indexed the identical tree with and without
+the flag — silently. It is now a `FileSystemConfig` field threaded into the reader, written back here,
+and read again by `from_manifest`, so `create` and `update` exclude the same tree. Matching semantics
+live in [connectors-files-traversal](connectors-files-traversal.md).
