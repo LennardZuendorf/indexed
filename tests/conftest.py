@@ -261,9 +261,11 @@ def no_relevance_floor(monkeypatch: pytest.MonkeyPatch):
     """Run a test with the #397 abstention floor disabled.
 
     The floor is a product policy (#397): a hit below `[core.v1.search]
-    min_relevance` (default 0.60, unified relevance) is dropped so an
+    min_relevance` (default 0.45, unified relevance — measured on a real corpus,
+    `docs/spec/eval/abstention-floor-2026-12-02.md`) is dropped so an
     unanswerable query abstains. That policy is exercised end to end by
-    `tests/unit/indexed/mcp/test_search_abstention.py`.
+    `tests/unit/indexed/mcp/test_search_abstention.py` and
+    `tests/system/test_abstention_floor_real_corpus.py`.
 
     Tests that pin *storage, watching, connector or scope plumbing* on tiny
     synthetic corpora opt out here, because their subject is not relevance and

@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-29
+updated: 2026-12-02
 applies: ["src/indexed/mcp/**", src/indexed/protocols/results.py, src/indexed/core/result_identity.py, src/indexed/cli/knowledge/commands/search_render.py]
 ---
 
@@ -81,3 +81,16 @@ Rules the shape encodes — each one exists because the old flat payload got it 
 - **The `--simple-output` alias and `--json` emit the same payload.** New fields
   are additive only; existing keys keep their names, types and meaning, so a
   consumer that predates #109 keeps working unchanged.
+- **A floor is stated with its cost.** When `[core.v1.search] min_relevance`
+  applies, the payload carries `min_relevance` and `abstained` (since #397) and,
+  since the real-corpus measurement, `suppressed_hits`, `suppressed_documents`
+  and `top_suppressed_relevance`: how many hits the floor removed, how many
+  documents lost every hit, and the best relevance among the removed ones.
+  `abstained: true` alone cannot tell a well-calibrated refusal from the answer
+  sitting one band down — the shipped `0.60` produced exactly the second case on
+  a real corpus (ten of ten answerable queries refused). The counts are computed
+  over the candidates this search's output caps let through, so they describe
+  the answer given, not the whole corpus. `0` disables the floor and emits none
+  of the five keys. Reference:
+  [search-output.md](../../reference/search-output.md#abstention--nothing-cleared-the-floor);
+  measurement: [abstention-floor-2026-12-02.md](../eval/abstention-floor-2026-12-02.md).

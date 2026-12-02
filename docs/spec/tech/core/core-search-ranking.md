@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-01
+updated: 2026-12-02
 applies: "src/indexed/core/v2/retrieval.py, src/indexed/core/v2/lexical.py"
 ---
 
@@ -68,11 +68,12 @@ the fused score stays on the cosine scale.
 the fused list **after** it is scored (each collection keeps its top
 `max_chunks`): they decide what a caller is shown, never what a hit is worth.
 
-That is what makes `unified_relevance`, and with it the 0.60 floor's verdict, a
-property of (query, scope) instead of (query, scope, limit). The pool used to be
-`max_chunks × collections`, so asking for more results admitted more rivals into
-the RRF lists and could lift a document across the floor. Measured on this
-repo's `docs/` collection (206 documents, hybrid default):
+That is what makes `unified_relevance`, and with it the abstention floor's
+verdict, a property of (query, scope) instead of (query, scope, limit). The pool
+used to be `max_chunks × collections`, so asking for more results admitted more
+rivals into the RRF lists and could lift a document across the floor. Measured
+on this repo's `docs/` collection (206 documents, hybrid default) against the
+harness's frozen `0.60` floor:
 
 | query | document | at `--limit 1` | at `--limit 2` |
 |---|---|---:|---:|
@@ -97,11 +98,20 @@ something the fusion depth decides.
 
 Both constants are published with the measurement that bounds them
 ([M2 ranking report](../eval/m2-ranking.md)): `LEXICAL_TIE_BREAK = 0.02` is the
-largest round value that leaves the closest negative probe under the 0.60 floor
-(0.03 already leaks), and `IDENTIFIER_BONUS = 0.15` is the smallest value with a
-margin wider than that probe's. Changing either without re-running
+largest round value that leaves the closest negative probe under the harness's
+`0.60` floor (0.03 already leaks), and `IDENTIFIER_BONUS = 0.15` is the smallest
+value with a margin wider than that probe's. Changing either without re-running
 `scripts/measure_m2_ranking.py` moves the default on vibes, which is the failure
 mode the report exists to prevent.
+
+The *product* floor is a different number — `0.45`, measured on a real corpus
+([abstention-floor report](../eval/abstention-floor-2026-12-02.md)) — and these
+two bounds are stated against the harness's `0.60` because that is the corpus
+they were derived on. They keep doing their jobs at the product floor (the
+tie-break still decides near-ties; the identifier bonus still rewards verbatim
+evidence), but on an M2-shaped corpus the lower product floor admits negative
+probes that the harness floor rejects. That trade is deliberate and is why the
+published M2 numbers are labelled harness-only.
 
 ## Costs and limits
 

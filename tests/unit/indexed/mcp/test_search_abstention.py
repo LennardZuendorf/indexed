@@ -336,17 +336,123 @@ def test_floor_uses_unified_relevance_not_raw_score() -> None:
     ]
 
 
+def test_the_cost_of_the_floor_is_reported() -> None:
+    """An abstention must say how much evidence it hid (#: the 0.6 cliff).
+
+    ``abstained: true`` alone cannot tell a well-calibrated refusal (everything
+    far away) from a miscalibrated one (the answer was the next band down).
+    The payload carries the count of hits the floor removed and the best
+    relevance among them, so a consumer can read the second case as "the floor
+    was the reason, and here is how close it was".
+    """
+    outcome = apply_relevance_floor(RAW_WEAK, 0.45)
+
+    payload = build_search_payload(
+        outcome.results,
+        QUERY,
+        min_relevance=0.45,
+        abstained=outcome.abstained,
+        suppressed_hits=outcome.rejected_hits,
+        suppressed_documents=outcome.rejected_documents,
+        top_suppressed_relevance=outcome.top_rejected_relevance,
+    )
+
+    # RAW_WEAK holds two documents (one hit each) at relevance 0.1804 / 0.0217.
+    assert payload["abstained"] is True
+    assert payload["counts"] == {"documents": 0, "hits": 0}
+    assert payload["suppressed_hits"] == 2
+    assert payload["suppressed_documents"] == 2
+    assert payload["top_suppressed_relevance"] == 0.1804
+
+
+def test_a_partial_floor_reports_both_what_it_kept_and_what_it_dropped() -> None:
+    """The cost is stated on an answered search too, not only on an abstention."""
+    outcome = apply_relevance_floor(RAW_MIXED, 0.6)
+
+    # RAW_MIXED: one document, two chunks — 0.8115 kept, 0.1804 dropped. The
+    # document survives on its strong chunk, so no document is lost here.
+    assert outcome.rejected_hits == 1
+    assert outcome.rejected_documents == 0
+
+    payload = build_search_payload(
+        outcome.results,
+        QUERY,
+        min_relevance=0.6,
+        abstained=outcome.abstained,
+        suppressed_hits=outcome.rejected_hits,
+        suppressed_documents=outcome.rejected_documents,
+        top_suppressed_relevance=outcome.top_rejected_relevance,
+    )
+
+    assert payload["abstained"] is False
+    assert payload["counts"]["documents"] == 1
+    assert payload["suppressed_hits"] == 1
+    assert payload["suppressed_documents"] == 0
+    assert payload["top_suppressed_relevance"] == 0.1804
+
+
+def test_a_document_whose_every_hit_is_suppressed_is_counted_as_lost() -> None:
+    """Documents are counted separately: a whole document can vanish, and the
+    payload says so rather than leaving the reader to subtract."""
+    outcome = apply_relevance_floor(RAW_MIXED, 0.9)
+
+    assert outcome.rejected_hits == 2
+    assert outcome.rejected_documents == 1
+    assert outcome.top_rejected_relevance == 0.8115
+    assert outcome.abstained is True
+
+
+def test_a_disabled_floor_reports_no_cost_and_no_floor() -> None:
+    """With the floor off nothing was withheld, so neither the floor nor its
+    cost may appear — the pre-#397 shape stays exactly as it was."""
+    outcome = apply_relevance_floor(RAW_MIXED, 0)
+
+    payload = build_search_payload(
+        outcome.results,
+        QUERY,
+        min_relevance=None,
+        abstained=outcome.abstained,
+        suppressed_hits=outcome.rejected_hits,
+        suppressed_documents=outcome.rejected_documents,
+        top_suppressed_relevance=outcome.top_rejected_relevance,
+    )
+
+    assert "min_relevance" not in payload
+    assert "abstained" not in payload
+    assert "suppressed_hits" not in payload
+    assert "suppressed_documents" not in payload
+    assert "top_suppressed_relevance" not in payload
+
+
 # --- configuration default ----------------------------------------------------
 
 
-def test_default_min_relevance_is_the_frozen_golden_floor() -> None:
-    """The default is the M2 golden set's pre-registered abstention floor, not a
-    number picked to make today's tests pass. If the frozen set moves, this
-    fails and the product default has to be re-justified."""
+def test_product_default_is_measured_on_a_real_corpus_not_the_frozen_harness_floor() -> (
+    None
+):
+    """The product default and the M2 floor are two different numbers, on purpose.
+
+    Until the real-corpus measurement (``docs/spec/eval/abstention-floor-2026-12-02.md``)
+    the shipped default was pinned to ``eval/m2/cases.json``'s
+    ``abstention_floor``, so one number decided two different judgments. On the
+    M2 synthetic corpus that floor leaks no unanswerable probe; on a real
+    corpus (the dogfood scope: wiki + GitHub issues + this repo) it abstained on
+    ten of ten answerable queries, because real relevance bands sit ~0.05-0.13
+    lower. The harness keeps its frozen constant and applies it itself
+    (``indexed.eval.mixed_scope`` passes ``golden.abstention_floor`` explicitly),
+    so the published MRR stays comparable; the product default is the measured
+    real-corpus value. If either moves, this fails and both have to be
+    re-justified.
+    """
     cases = Path(__file__).resolve().parents[4] / "eval" / "m2" / "cases.json"
     frozen = json.loads(cases.read_text(encoding="utf-8"))["abstention_floor"]
 
-    assert CoreV1SearchConfig().min_relevance == frozen == 0.6
+    # The harness's own constant is frozen before any variant ran.
+    assert frozen == 0.6
+    # The product default is the midpoint of the measured real-corpus gap
+    # (strongest non-answer 0.4202, weakest answer 0.4714).
+    assert CoreV1SearchConfig().min_relevance == 0.45
+    assert CoreV1SearchConfig().min_relevance < frozen
 
 
 def test_min_relevance_bounds() -> None:
@@ -410,7 +516,8 @@ def test_cli_json_abstains_on_an_unanswerable_query(monkeypatch) -> None:
     assert payload["documents"] == []
     assert payload["counts"] == {"documents": 0, "hits": 0}
     assert payload["abstained"] is True
-    assert payload["min_relevance"] == 0.6
+    # The payload states the floor actually applied — the configured default.
+    assert payload["min_relevance"] == CoreV1SearchConfig().min_relevance
     assert payload["collection_errors"] == []
     assert [source["status"] for source in payload["sources"]] == ["ok", "ok"]
 
@@ -455,7 +562,10 @@ def _mock_search_config(**overrides: Any) -> MagicMock:
     cfg.max_docs = 10
     cfg.max_chunks = 30
     cfg.score_threshold = None
-    cfg.min_relevance = 0.6
+    # The shipped default, not a literal: this mock stands in for the resolved
+    # config, so tests that compare the CLI with the MCP surface agree on the
+    # floor only when both read the same number (the real default).
+    cfg.min_relevance = CoreV1SearchConfig().min_relevance
     cfg.include_full_text = False
     cfg.include_all_chunks = False
     cfg.include_matched_chunks = True
@@ -583,7 +693,7 @@ def test_mcp_search_without_the_argument_keeps_the_configured_floor(
     )
 
     assert payload["counts"]["hits"] == 1
-    assert payload["min_relevance"] == 0.6
+    assert payload["min_relevance"] == CoreV1SearchConfig().min_relevance
     assert payload["abstained"] is False
 
 
