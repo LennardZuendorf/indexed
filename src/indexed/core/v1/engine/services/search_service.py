@@ -42,8 +42,13 @@ _service_cache_lock = threading.Lock()
 
 
 def _resolve_collections_path(collections_path: Optional[str]) -> str:
-    """Resolve the store root a service belongs to (the cache key)."""
-    return collections_path or str(get_default_collections_path())
+    """Resolve the store root a service belongs to (the cache key).
+
+    Absolute, so the key and the service agree on one location: a relative
+    ``collections_path`` reused after a working-directory change must not hand
+    back a service built against the old directory.
+    """
+    return os.path.realpath(collections_path or str(get_default_collections_path()))
 
 
 def _default_service(collections_path: Optional[str] = None) -> "SearchService":

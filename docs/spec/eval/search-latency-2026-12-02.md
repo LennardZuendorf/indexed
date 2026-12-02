@@ -137,8 +137,8 @@ report now says so.
 ## Reproduce
 
 ```bash
-# cold one-shot, three times, on the real scope
-for i in 1 2 3; do time indexed index search "How does an MCP request \
+# cold one-shot, three times, on the real scope (from the project root)
+for i in 1 2 3; do time uv run indexed index search "How does an MCP request \
   get its collection scope" --json > /dev/null; done
 
 # the phase split: import vs weights vs search, in one fresh process

@@ -10,27 +10,33 @@ applies: "src/indexed/core/**"
 
 **Target:** <1s for 10K–100K docs. **Actual:** ~800ms (10K), ~1.5s (100K) — the
 design budget. Measured real-scope numbers are in
-[eval/search-latency-2026-12-02](../eval/search-latency-2026-12-02.md).
+[eval/search-latency-2026-12-02](../../eval/search-latency-2026-12-02.md).
 
 Optimizations: searcher caching (reuse loaded FAISS indexes), memory-mapped indexes,
 batch query embedding.
 
 **The searcher cache is process-lifetime.** The functional `search()` wrapper in
 `core/v1/engine/services/search_service.py` keeps one `SearchService` per
-collections root for the life of the process, so a long-lived MCP server reuses
-the loaded FAISS index and the parsed document mapping across requests instead
-of rebuilding them per query. A searcher is dropped when its collection's
-`manifest.json` changes (mtime_ns + size), so a rebuilt index is never served
-stale. Per-query cost that is linear in corpus size is a defect, not a tuning
-knob: on the 1 088-document dogfood scope this took the warm path from 3 FAISS
-opens per query to 3 in total.
+collections root, so a long-lived MCP server reuses the loaded FAISS index and
+the parsed document mapping across requests instead of rebuilding them per
+query. A searcher is dropped when its collection's `manifest.json` changes
+(mtime_ns + size), so a rebuilt index is never served stale. Per-query cost that
+is linear in corpus size is a defect, not a tuning knob: on the 1 088-document
+dogfood scope this took the warm path from 3 FAISS opens per query to 3 in
+total.
+
+Retention is **bounded to four collections roots, least-recently-used first out**
+(a per-request-scoped MCP server may be asked about several repositories). A
+fifth root evicts the oldest service, so searching an evicted root again reloads
+its indexes — the cache saves the reload for the roots a session actually works
+in, it does not promise to hold every root forever.
 
 **The one-shot CLI's cost is the import, not the search.** In a fresh process on
 the real scope, `import sentence_transformers` (torch + transformers + sklearn +
 accelerate) is ~6.4 s of a ~7.3 s run, the weights load in 0.21 s and the
 retrieval itself is ~0.05 s per collection. A `<1s` startup therefore means not
 importing `torch` on the search path, not making retrieval faster. Measurements
-and the full split: [eval/search-latency-2026-12-02](../eval/search-latency-2026-12-02.md).
+and the full split: [eval/search-latency-2026-12-02](../../eval/search-latency-2026-12-02.md).
 
 
 ## Memory

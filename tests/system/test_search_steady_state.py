@@ -68,6 +68,7 @@ from tests.conftest import model_available
 runner = CliRunner()
 
 pytestmark = [
+    pytest.mark.slow,
     pytest.mark.skipif(
         not model_available(),
         reason="Embedding model not cached (requires all-MiniLM-L6-v2)",

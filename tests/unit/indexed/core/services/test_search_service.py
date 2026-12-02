@@ -461,6 +461,30 @@ class TestProcessLifetimeSearcherReuse:
         assert first is second
         assert mock_factory.call_count == 1
 
+    @patch("indexed.core.v1.engine.services.search_service.SearchService")
+    def test_a_relative_store_path_does_not_leak_across_directories(
+        self, mock_service_cls, tmp_path, monkeypatch
+    ):
+        """A relative path must key on the absolute root, not the raw string.
+
+        `search()` accepts a relative `collections_path`; the key is that string.
+        A process that changes directory and asks for the same relative value
+        must not get back a service whose persister is rooted in the old one.
+        """
+        mock_service_cls.return_value.search.return_value = {}
+        (tmp_path / "one").mkdir()
+        (tmp_path / "two").mkdir()
+
+        monkeypatch.chdir(tmp_path / "one")
+        search("q", collections_path=".")
+        monkeypatch.chdir(tmp_path / "two")
+        search("q", collections_path=".")
+
+        assert mock_service_cls.call_count == 2, (
+            "a relative collections_path reused after a chdir handed back the "
+            "service built against the previous directory"
+        )
+
     @patch("indexed.core.v1.engine.services.search_service.create_collection_searcher")
     def test_rebuilt_index_invalidates_the_cached_searcher(
         self, mock_factory, tmp_path
