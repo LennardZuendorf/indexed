@@ -84,6 +84,7 @@ class FilesDocumentReader:
         change_tracking: ChangeStrategy = "auto",
         code_chunking: bool = True,
         excluded_paths: Iterable[str | Path] | None = None,
+        exclude_patterns: list[str] | None = None,
     ) -> None:
         # Stored expanded + absolute so a later `update` from a different
         # CWD still reads the originally intended directory (foundation/6b
@@ -106,10 +107,15 @@ class FilesDocumentReader:
         self._excluded_paths = self._normalize_excluded_paths(excluded_paths)
 
         # Split include_patterns into positive and negative (! prefix) at init.
+        # `exclude_patterns` (CLI `--exclude`) joins the negative list: both are
+        # "skip this path" patterns and share one matcher.
         positive = [p for p in self.include_patterns if not p.startswith("!")]
         negative = [p[1:] for p in self.include_patterns if p.startswith("!")]
+        self.exclude_patterns = list(exclude_patterns or [])
         self.compiled_include_patterns = [self._compile(p) for p in positive]
-        self._compiled_exclude_patterns = [self._compile(p) for p in negative]
+        self._compiled_exclude_patterns = [
+            self._compile(p) for p in negative + self.exclude_patterns
+        ]
 
         # Lazy-init parsing module on first use
         self._parsing: ParsingModule | None = None
@@ -235,6 +241,7 @@ class FilesDocumentReader:
             "type": "localFiles",
             "basePath": self.base_path,
             "includePatterns": self.include_patterns,
+            "excludePatterns": list(self.exclude_patterns),
             "failFast": self.fail_fast,
             "respectGitignore": self._respect_gitignore,
             "excludedDirs": list(self._excluded_dirs),
@@ -331,10 +338,33 @@ class FilesDocumentReader:
             pattern.fullmatch(file_path) for pattern in self.compiled_include_patterns
         )
 
-    def _is_file_negated(self, file_path: str) -> bool:
-        """Return True if the file matches any negation (!) pattern."""
+    def _matches_exclusion_patterns(self, candidates: Iterable[str]) -> bool:
+        """True if any exclusion/negation pattern fullmatches a candidate."""
         return any(
-            pattern.fullmatch(file_path) for pattern in self._compiled_exclude_patterns
+            pattern.fullmatch(candidate)
+            for pattern in self._compiled_exclude_patterns
+            for candidate in candidates
+        )
+
+    def _is_file_negated(self, file_path: str) -> bool:
+        """True if the path matches a negation (!) or ``--exclude`` pattern.
+
+        A pattern matches the base-relative POSIX path *or* any ancestor
+        directory with a trailing ``/`` — so naming a directory
+        (``\\.worktrees/``) drops its whole subtree, not just a file pattern that
+        spells out every descendant.
+        """
+        parts = Path(file_path).parts
+        return self._matches_exclusion_patterns(
+            ["/".join(parts)]
+            + ["/".join(parts[:i]) + "/" for i in range(1, len(parts))]
+        )
+
+    def _is_dir_excluded_by_pattern(self, dir_path: Path) -> bool:
+        """True if a directory itself matches an exclusion pattern."""
+        parts = dir_path.relative_to(self.base_path).parts
+        return self._matches_exclusion_patterns(
+            ["/".join(parts[:i]) + "/" for i in range(1, len(parts) + 1)]
         )
 
     def _is_dir_pruned(
@@ -344,6 +374,8 @@ class FilesDocumentReader:
         if self._is_excluded_path(dir_path):
             return True
         if dir_path.name in self._excluded_dirs:
+            return True
+        if self._is_dir_excluded_by_pattern(dir_path):
             return True
         if not self._respect_gitignore:
             return False

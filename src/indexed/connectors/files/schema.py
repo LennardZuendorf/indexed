@@ -48,6 +48,14 @@ class FileSystemConfig(BaseModel):
     fail_fast: bool = Field(
         default=False, description="Stop indexing on first error (yes/no)"
     )
+    exclude_patterns: List[str] = Field(
+        default_factory=list,
+        description=(
+            "Patterns (regex or glob) for files or directories to exclude. A pattern "
+            "matches the base-relative path, or an ancestor directory with a trailing "
+            "'/', so '\\.worktrees/' drops that whole subtree."
+        ),
+    )
 
     # New fields for upgraded connector
     change_tracking: Literal["auto", "git", "content_hash", "mtime", "none"] = Field(
