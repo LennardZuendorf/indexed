@@ -26,7 +26,10 @@ from ...utils.simple_output import is_simple_output, print_json
 from ...utils.logging import is_verbose_mode
 from ...utils.progress_bar import create_phased_progress, build_progress_title
 from ...utils.context_managers import NoOpContext
-from ...utils.storage_info import display_storage_mode_for_command
+from ...utils.storage_info import (
+    display_storage_mode_for_command,
+    report_selection_notices,
+)
 
 app = typer.Typer(help="Remove collections")
 
@@ -143,8 +146,13 @@ def remove(
     setup_root_logger_svc = this_module.setup_root_logger
 
     mode_override = ctx.obj.get("mode_override") if ctx.obj else None
-    cli_ctx = resolve_collections_context(mode_override=mode_override)
+    # A store command resolves its definition permissively: an entry the store
+    # cannot serve yet is a bootstrap step, not a refusal (#344 follow-up).
+    cli_ctx = resolve_collections_context(
+        mode_override=mode_override, strict_selection=False
+    )
     collections_path = str(cli_ctx.collections_path)
+    report_selection_notices(cli_ctx)
 
     # Pass an explicit --engine through so removing a wrong-engine collection
     # raises EngineMismatchError (R2); omit when unset (v1 behavior unchanged).
@@ -159,7 +167,7 @@ def remove(
 
     # Display storage mode indicator (not in verbose/simple mode, to keep logs clean)
     if not is_verbose_mode() and not simple:
-        display_storage_mode_for_command(console)
+        display_storage_mode_for_command(console, strict_selection=False)
 
     # Fetch all collections to validate
     all_collections = inspect_svc(collections_path=collections_path)

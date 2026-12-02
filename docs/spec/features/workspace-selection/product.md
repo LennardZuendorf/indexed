@@ -3,7 +3,7 @@ type: feature-product
 feature: workspace-selection
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-11-26
+updated: 2026-12-02
 ---
 
 # Feature: Workspace Selection — Product
@@ -43,8 +43,9 @@ repository search the same collections without any per-clone setup.
   store, and it never silently narrows to nothing. *(Amended 2026-11-26 by
   [project-search](../project-search/product.md) R4: for `index search` a
   reference that no longer resolves is reported per source in the payload —
-  named, with its remedy — while the other sources still answer; every other
-  command keeps the fatal error. Broken files stay fatal everywhere.)*
+  named, with its remedy — while the other sources still answer.)*
+  *(Amended 2026-12-02: the file itself stays fatal everywhere; a reference the
+  store does not serve is fatal only for the language server. See R6.)*
 - **R4 — Absence means no scope.** A directory with no definition behaves
   exactly as before: every collection in the resolved store is searched. A
   user who never writes the file loses nothing.
@@ -52,6 +53,22 @@ repository search the same collections without any per-clone setup.
   collection outside the selection still runs (this is a default scope, not an
   access boundary — see #229's non-goal) and prints one warning line, so the
   wider scope is never silent.
+- **R6 — Absence is a bootstrap state, never a lock.** A committed definition
+  names the collections the repository *will* search, and a second clone's store
+  does not hold them yet. The commands that act on the store — `index create`,
+  `update`, `remove`, `watch`, `migrate` and `inspect` — therefore run anyway, and
+  each entry the store cannot serve is reported as one line naming the remedy
+  (`indexed index create <source> --collection <name>`). Nothing is silent: a
+  command must never present a scope narrower than the file as if it were whole.
+  `index search` keeps naming the missing entry per source (R3's 2026-11-26
+  amendment). `init` and the language server keep failing loudly on an entry the
+  store lacks (R3), because neither can print a per-entry notice; `index create`
+  is the command that makes their next run succeed. **Names bootstrap; stable ids
+  do not** — an id binds one store's registry record, so a definition that must
+  travel between machines lists names (which `use` accepts by design) or is
+  written by `indexed storage migrate` on that machine. No second file, marker or
+  hidden state records "expected absent" — the store's contents *are* that
+  record. A malformed file stays fatal on every path.
 
 ## Non-goals
 

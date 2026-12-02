@@ -15,7 +15,19 @@ exception or as the bracketed text going missing from the captured output.
 
 from __future__ import annotations
 
+import pytest
 from rich.console import Console as RichConsole
+
+
+@pytest.fixture(autouse=True)
+def _outside_a_workspace_definition(tmp_path, monkeypatch):
+    """Render from a directory with no ``indexed.toml``.
+
+    This repository commits its own definition at the root (#405) and `init`
+    resolves it strictly; the tests here are about markup safety, not about
+    inheriting the developer's scope.
+    """
+    monkeypatch.chdir(tmp_path)
 
 
 class TestRenderUserText:

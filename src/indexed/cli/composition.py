@@ -225,11 +225,16 @@ def resolve_collections_context(
 ) -> CliContext:
     """The one storage resolver for CLI, LSP and MCP.
 
-    ``strict_selection=False`` turns a definition entry whose collection has
-    vanished into ``selection.unresolved`` data instead of raising — the search
-    surfaces pass it, because a dead source must be *named* in the payload while
-    the other sources still answer (#340 R4). Every other command keeps the
-    fail-closed default.
+    ``strict_selection=False`` turns a definition entry the store cannot serve
+    into ``selection.unresolved`` data instead of raising. Two kinds of caller
+    pass it, for the same reason — an absent collection must be *named*, not
+    fatal: the search surfaces, where a dead source is reported in the payload
+    while the others answer (#340 R4), and the commands that act on the store
+    itself (`index create`/`update`/`remove`/`watch`/`migrate`/`inspect`/`init`),
+    where creating the collection is precisely the fix (#344 follow-up). Those
+    commands then print the entry's reason via ``report_selection_notices``.
+    The fail-closed default stays for the language server, which has no channel
+    for a per-source notice.
     """
     # A non-None mode_override forces a fresh ConfigService (via reload()) so a
     # runtime global→local switch is honored; get_config() otherwise reuses the

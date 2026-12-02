@@ -3,7 +3,7 @@ type: feature-tech
 feature: workspace-selection
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-11-26
+updated: 2026-12-02
 ---
 
 # Feature: Workspace Selection — Tech
@@ -80,19 +80,71 @@ stdout. Each command that owns an output stream decides where the line goes:
 
 ## Fail-closed rules (R3)
 
-`WorkspaceSelectionError` (a `StorageError`) for each of:
+The **file** is fatal on every path — `WorkspaceSelectionError` (a `StorageError`)
+for each of:
 
 - file unreadable, not valid TOML, or not a table;
 - `version` missing or not `1`;
 - `[collections].use` missing, empty, or not a list of non-empty strings;
-- an entry that resolves to no registry record (deleted, or never registered);
-- two entries resolving to the same collection;
-- a resolved collection whose data directory is absent from the store
-  (registered but moved or deleted).
+- two entries resolving to the same collection.
+
+A **resolved entry the store does not serve** (the collection is absent,
+registered but moved, or deleted), and a stable id the shared registry does not
+know, follow the same rule: fatal only where nothing can report them —
+`load_selection(strict=True)`, which today is `indexed lsp`. Every other consumer
+resolves with `strict=False` and gets the entry back as `UnresolvedEntry` data,
+because silently dropping it would narrow the scope without saying so:
+
+| Consumer | How the absence surfaces |
+|---|---|
+| `index search`, `index expand`, MCP tools | per source in the payload, `sources[].status = "missing"` (#340 R4) |
+| `index create`/`update`/`remove`/`watch`/`migrate`/`inspect` | one `report_selection_notices` line naming the entry and its remedy |
+| `index lsp`, `index init` | the fatal `WorkspaceSelectionError` above — neither has a per-entry notice channel (#340 review: `init` must not print "Setup complete" past a broken selection) |
 
 Every message names the definition file, the offending entry, and the remedy
-(`indexed collection list` for the store's real names and ids). Errors propagate:
-there is no fallback to an unfiltered store and no fallback to an empty result.
+(`indexed index create <source> --collection <name>` first, then
+`indexed index inspect` for the store's real names and ids — there is no
+`indexed collection list`). Errors propagate: there is no fallback to an
+unfiltered store and no fallback to an empty result. A malformed definition
+never degrades into a wider or narrower scope.
+
+## Bootstrap (R6, 2026-12-02)
+
+Absence is the state the store commands exist to change, so refusing them is a
+deadlock: a fresh clone's committed `indexed.toml` names collections that clone
+has never built, and `index create` — the one command that could build them — was
+itself refused by the resolution that ran before its body.
+
+The rule is one line of policy, not a second file: **the definition is a
+declaration of intent, and the store's contents are its state.** Those commands
+pass `strict_selection=False` to `resolve_collections_context` and
+`display_storage_mode_for_command`, then print `report_selection_notices`
+(`cli/utils/storage_info.py`), which emits `CliContext.warnings` plus each
+`selection.unresolved` reason — `print_warning` on the console, or `typer.echo(...,
+err=True)` under `--simple-output` where stdout is a parseable envelope. Nothing
+records "expected absent": once `index create` lands the collection, the next
+resolution finds it and reports nothing.
+
+Two consequences worth naming:
+
+- `index create`'s post-create notice compares against `selection.scope` (the
+  *intended* names), not `selection.names` (the resolved ones). Creating a
+  collection the definition already lists is exactly the bootstrap, so it is in
+  scope the moment it exists.
+- **A stable id is not bootstrappable, and that is deliberate.** `use` accepts an
+  id or a name, and an id binds one store's registry record: `index create` has
+  no id input, and a freshly created collection gets a fresh id, so no command can
+  make an unknown id resolve. Its notice says exactly that and names the two real
+  remedies (list the collection by name, or let `indexed storage migrate` write
+  the id here). A definition meant to travel between machines uses names today;
+  making ids portable across stores is a separate mechanism, not a second
+  bootstrap channel bolted onto this one.
+- `index lsp` and `index init` keep `strict=True`: neither has a per-entry notice
+  channel (a language server cannot report a per-source gap, and `init` must not
+  print "Setup complete" past a broken selection — #340 review). They fail
+  loudly on an entry the store lacks; `index create` is what makes their next run
+  succeed.
+
 
 ## Where the selection is applied
 
@@ -103,14 +155,14 @@ there is no fallback to an unfiltered store and no fallback to an empty result.
   selection (R1/R2 take effect here), in definition order. A selected collection
   the store no longer serves is named in the payload's `sources` (status
   `missing`), with the other selected sources still answering — see
-  [project-search](../project-search/tech.md). Resolution itself still fails
-  closed: `load_selection(strict=True)` (LSP, storage) raises for such an entry,
-  and a malformed definition raises on every path.
+  [project-search](../project-search/tech.md). A malformed definition raises on
+  every path.
 - `indexed search --collection NAME` outside the selection warns and proceeds
   (R5).
 - `indexed index create` does **not** edit the definition (a committed file is
   not a command's to rewrite). The collection lands in the global store, so the
-  command warns that the new collection is not yet in the repository's scope.
+  command warns that the new collection is not yet in the repository's scope —
+  unless the definition already names it, which is the bootstrap (R6).
 - `KnowledgeBackend` (`indexed.lsp`) takes `selected_names` and filters
   `statuses()`, so `workspace/symbol`, hover and diagnostics see the same scope
   as the CLI.

@@ -469,6 +469,10 @@ class TestUpdateCommand:
         cli_ctx.collections_path = Path("/workspace/.indexed/data/collections")
         cli_ctx.caches_path = Path("/workspace/.indexed/data/caches")
         cli_ctx.connector_registry = {}
+        # The resolver's notices are DATA on the context; a store command reads
+        # both fields, so a bare Mock is not a CliContext (#344 follow-up).
+        cli_ctx.warnings = ()
+        cli_ctx.selection = None
         mock_resolve_ctx.return_value = cli_ctx
 
         s1 = Mock(name="outline-a")

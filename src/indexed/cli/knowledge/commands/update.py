@@ -129,7 +129,11 @@ def update(
     from indexed.cli.composition import resolve_collections_context
 
     mode_override = ctx.obj.get("mode_override") if ctx.obj else None
-    cli_ctx = resolve_collections_context(mode_override=mode_override)
+    # A store command resolves its definition permissively: an entry the store
+    # cannot serve yet is a bootstrap step, not a refusal (#344 follow-up).
+    cli_ctx = resolve_collections_context(
+        mode_override=mode_override, strict_selection=False
+    )
     update_wiring = wiring_kwargs_for_update(cli_ctx)
     # Pass an explicit --engine through the facade so updating a wrong-engine
     # collection raises EngineMismatchError (R2); omit when unset (v1 unchanged).
@@ -152,7 +156,13 @@ def update(
     if not is_verbose_mode() and not simple:
         from ...utils.storage_info import display_storage_mode_for_command
 
-        display_storage_mode_for_command(console)
+        display_storage_mode_for_command(console, strict_selection=False)
+
+    # An entry the store cannot serve yet is reported, then the update runs:
+    # `update` cannot create a collection, but refusing it helps nobody.
+    from ...utils.storage_info import report_selection_notices
+
+    report_selection_notices(cli_ctx)
 
     # Resolve collections + capture before-state (thin command: parse + delegate)
     collections_to_update = svc.resolve_collections_to_update(

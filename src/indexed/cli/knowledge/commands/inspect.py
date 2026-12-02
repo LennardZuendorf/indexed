@@ -12,6 +12,7 @@ from rich.markup import escape
 
 from ...utils.console import console
 from ...utils.simple_output import is_simple_output, print_json
+from ...utils.storage_info import report_selection_notices
 from ...utils.components import (
     create_info_card,
     create_detail_card,
@@ -321,8 +322,13 @@ def inspect_collections(
     engine_descriptors_svc = this_module.engine_descriptors
 
     mode_override = ctx.obj.get("mode_override") if ctx.obj else None
-    cli_ctx = resolve_collections_context(mode_override=mode_override)
+    # A store command resolves its definition permissively: an entry the store
+    # cannot serve yet is a bootstrap step, not a refusal (#344 follow-up).
+    cli_ctx = resolve_collections_context(
+        mode_override=mode_override, strict_selection=False
+    )
     collections_path = str(cli_ctx.collections_path)
+    report_selection_notices(cli_ctx)
 
     # Pass an explicit --engine through so the facade raises on a wrong engine
     # (R2); omit when unset so v1 behavior is unchanged.

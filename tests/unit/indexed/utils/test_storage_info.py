@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 import pytest
 from rich.console import Console
 
@@ -11,6 +11,12 @@ from indexed.cli.utils.storage_info import (
     get_storage_indicator,
     print_storage_info,
     get_storage_mode_and_reason,
+    report_selection_notices,
+)
+from indexed.config.workspace_selection import (
+    SelectedCollection,
+    UnresolvedEntry,
+    WorkspaceSelection,
 )
 
 
@@ -304,16 +310,20 @@ class TestGetStorageModeAndReason:
 class TestDisplayStorageModeForCommand:
     """Test display_storage_mode_for_command function."""
 
-    def _resolved_context(self):
+    def _resolved_context(self, mode: str = "global"):
         from types import SimpleNamespace
 
         config_service = Mock()
-        config_service.load_raw.return_value = {}
+        config_service.load_raw.return_value = (
+            {} if mode == "global" else {"storage": {"mode": "local"}}
+        )
         config_service.get_workspace_preference.return_value = None
         return SimpleNamespace(
-            mode="global",
+            mode=mode,
             collections_path=Path("/tmp/collections"),
             config_service=config_service,
+            warnings=(),
+            selection=None,
         )
 
     def _call_display(self, monkeypatch, *, strict_selection):
@@ -342,7 +352,7 @@ class TestDisplayStorageModeForCommand:
     def test_display_resolves_the_workspace_definition_strictly_by_default(
         self, monkeypatch
     ):
-        """Every command keeps the fail-closed default; only search opts out."""
+        """The default stays fail-closed; search and the store commands opt out."""
         calls = self._call_display(monkeypatch, strict_selection=None)
 
         assert calls["strict_selection"] is True
@@ -352,72 +362,47 @@ class TestDisplayStorageModeForCommand:
 
         assert calls["strict_selection"] is False
 
-    def test_display_calls_print_storage_info(self):
+    def test_display_calls_print_storage_info(self, monkeypatch):
         from indexed.cli.utils.storage_info import display_storage_mode_for_command
 
         mock_console = Mock(spec=Console)
+        # Resolve against a stated context: the display tests are not about
+        # `indexed.toml`, and the repo itself carries one.
+        monkeypatch.setattr(
+            "indexed.cli.composition.resolve_collections_context",
+            lambda **kwargs: self._resolved_context(),
+        )
+        monkeypatch.setattr("indexed.config.has_local_config", lambda _w: False)
+        monkeypatch.setattr(
+            "indexed.config.get_global_root", lambda: Path.home() / ".indexed"
+        )
+        monkeypatch.setattr(
+            "indexed.config.get_local_root", lambda _w: Path.cwd() / ".indexed"
+        )
 
-        with patch("indexed.config.ConfigService") as mock_cs:
-            mock_instance = Mock()
-            mock_instance.resolve_storage_mode.return_value = "global"
-            mock_instance.load_raw.return_value = {}
-            mock_instance.get_workspace_preference.return_value = None
-            mock_cs.instance.return_value = mock_instance
+        display_storage_mode_for_command(mock_console)
 
-            with patch("indexed.config.has_local_config", return_value=False):
-                with patch(
-                    "indexed.config.get_global_root",
-                    return_value=Path.home() / ".indexed",
-                ):
-                    with patch(
-                        "indexed.config.get_local_root",
-                        return_value=Path.cwd() / ".indexed",
-                    ):
-                        # typer.get_current_context is imported locally; patch the module attr
-                        import typer as _typer
+        assert mock_console.print.called
 
-                        with patch.object(
-                            _typer,
-                            "get_current_context",
-                            create=True,
-                            return_value=None,
-                        ):
-                            display_storage_mode_for_command(mock_console)
-
-                            assert mock_console.print.called
-
-    def test_display_local_mode(self):
+    def test_display_local_mode(self, monkeypatch):
         from indexed.cli.utils.storage_info import display_storage_mode_for_command
 
         mock_console = Mock(spec=Console)
+        monkeypatch.setattr(
+            "indexed.cli.composition.resolve_collections_context",
+            lambda **kwargs: self._resolved_context(mode="local"),
+        )
+        monkeypatch.setattr("indexed.config.has_local_config", lambda _w: True)
+        monkeypatch.setattr(
+            "indexed.config.get_global_root", lambda: Path.home() / ".indexed"
+        )
+        monkeypatch.setattr(
+            "indexed.config.get_local_root", lambda _w: Path.cwd() / ".indexed"
+        )
 
-        with patch("indexed.config.ConfigService") as mock_cs:
-            mock_instance = Mock()
-            mock_instance.resolve_storage_mode.return_value = "local"
-            mock_instance.load_raw.return_value = {"storage": {"mode": "local"}}
-            mock_instance.get_workspace_preference.return_value = None
-            mock_cs.instance.return_value = mock_instance
+        display_storage_mode_for_command(mock_console)
 
-            with patch("indexed.config.has_local_config", return_value=True):
-                with patch(
-                    "indexed.config.get_local_root",
-                    return_value=Path.cwd() / ".indexed",
-                ):
-                    with patch(
-                        "indexed.config.get_global_root",
-                        return_value=Path.home() / ".indexed",
-                    ):
-                        import typer as _typer
-
-                        with patch.object(
-                            _typer,
-                            "get_current_context",
-                            create=True,
-                            return_value=None,
-                        ):
-                            display_storage_mode_for_command(mock_console)
-
-                            assert mock_console.print.called
+        assert mock_console.print.called
 
 
 class TestEdgeCases:
@@ -495,3 +480,83 @@ class TestEdgeCases:
         assert len(result) == 2
         assert isinstance(result[0], str)
         assert isinstance(result[1], str)
+
+
+class TestReportSelectionNotices:
+    """The store commands' one-line report of a scope the store cannot serve.
+
+    Absence is tolerated by those commands (a bootstrap step, not a lock), so
+    this reporter is the only thing that keeps the tolerance from being silent —
+    hence its own tests rather than only the end-to-end ones.
+    """
+
+    @staticmethod
+    def _context(tmp_path, *, warnings=(), unresolved=()):
+        selection = WorkspaceSelection(
+            path=tmp_path / "indexed.toml",
+            root=tmp_path,
+            collections=(SelectedCollection(name="present", position=0),),
+            unresolved=tuple(unresolved),
+        )
+        return SimpleNamespace(
+            mode="global",
+            collections_path=tmp_path / "collections",
+            config_service=Mock(),
+            warnings=tuple(warnings),
+            selection=selection,
+        )
+
+    def test_nothing_to_report_prints_nothing(self, tmp_path, monkeypatch):
+        printed: list[str] = []
+        monkeypatch.setattr(
+            "indexed.cli.utils.components.print_warning", printed.append
+        )
+
+        report_selection_notices(self._context(tmp_path))
+
+        assert printed == []
+
+    def test_unresolved_entry_is_reported_with_its_remedy(self, tmp_path, monkeypatch):
+        entry = UnresolvedEntry(
+            entry="ghost", name="ghost", reason="create 'ghost' first", position=1
+        )
+        printed: list[str] = []
+        monkeypatch.setattr(
+            "indexed.cli.utils.components.print_warning", printed.append
+        )
+
+        report_selection_notices(self._context(tmp_path, unresolved=[entry]))
+
+        assert printed == ["create 'ghost' first"]
+
+    def test_resolver_warnings_are_reported_too(self, tmp_path, monkeypatch):
+        printed: list[str] = []
+        monkeypatch.setattr(
+            "indexed.cli.utils.components.print_warning", printed.append
+        )
+
+        report_selection_notices(
+            self._context(tmp_path, warnings=["--local is ignored: x"])
+        )
+
+        assert printed == ["--local is ignored: x"]
+
+    def test_simple_output_sends_notices_to_stderr(self, tmp_path, monkeypatch):
+        """Under ``--simple-output`` stdout stays a parseable envelope."""
+        echoed: list[tuple[str, bool]] = []
+        monkeypatch.setattr(
+            "typer.echo",
+            lambda message, **kwargs: echoed.append(
+                (message, kwargs.get("err", False))
+            ),
+        )
+        monkeypatch.setattr(
+            "indexed.cli.utils.simple_output.is_simple_output", lambda: True
+        )
+        entry = UnresolvedEntry(
+            entry="ghost", name="ghost", reason="no ghost yet", position=0
+        )
+
+        report_selection_notices(self._context(tmp_path, unresolved=[entry]))
+
+        assert echoed == [("no ghost yet", True)]

@@ -74,12 +74,15 @@ class TestConnectorImportChain:
 class TestInitCommandImportChain:
     """The init command must work without parsing being available."""
 
-    def test_init_skip_model_succeeds(self):
+    def test_init_skip_model_succeeds(self, tmp_path, monkeypatch):
         """indexed init --skip-model should not require parsing at all."""
         from typer.testing import CliRunner
 
         from indexed.cli.app import app
 
+        # Not from this repository's root: it commits its own definition (#405)
+        # and `init` resolves it strictly, which is not what this test is about.
+        monkeypatch.chdir(tmp_path)
         runner = CliRunner()
 
         with patch(

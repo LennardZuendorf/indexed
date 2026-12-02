@@ -1812,7 +1812,7 @@ class TestStorageIndicatorOrdering:
 
         call_order: list[str] = []
 
-        def track_display(console_arg):
+        def track_display(console_arg, **kwargs):
             call_order.append("indicator")
 
         def track_print(*args, **kwargs):
