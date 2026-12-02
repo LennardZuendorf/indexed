@@ -557,7 +557,8 @@ the remedy); `indexed lsp` and `indexed init` fail loudly instead, because
 neither can report a per-entry gap. `index create` never edits the file: a
 collection created in a repo with a definition warns that it is outside the scope
 until you list it — unless the definition already names it, which is exactly the
-bootstrap.
+bootstrap. Names are what travel: a stable id binds one machine's registry
+record, so a definition meant for other clones lists names (`use` accepts both).
 
 The older `./.indexed/collections.json` pointer is deprecated and read-only; it
 keeps working with one warning naming `indexed.toml`, and is removed in the next

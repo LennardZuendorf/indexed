@@ -244,8 +244,11 @@ def resolve_entries(
             if record is None:
                 reason = (
                     f"Workspace definition '{path}' selects collection id '{entry}', "
-                    "which the shared registry does not know. Run `indexed index "
-                    "inspect` in this project for the ids it can select."
+                    "which the shared registry does not know. An id binds one store's "
+                    "record, so no command can create it: list the collection by name "
+                    "instead (create it with `indexed index create <source> "
+                    "--collection <name>`, or let `indexed storage migrate` write the "
+                    "id). `indexed index inspect` shows what this store serves."
                 )
                 if strict:
                     raise WorkspaceSelectionError(reason)

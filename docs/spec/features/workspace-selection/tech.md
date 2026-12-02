@@ -131,6 +131,14 @@ Two consequences worth naming:
   *intended* names), not `selection.names` (the resolved ones). Creating a
   collection the definition already lists is exactly the bootstrap, so it is in
   scope the moment it exists.
+- **A stable id is not bootstrappable, and that is deliberate.** `use` accepts an
+  id or a name, and an id binds one store's registry record: `index create` has
+  no id input, and a freshly created collection gets a fresh id, so no command can
+  make an unknown id resolve. Its notice says exactly that and names the two real
+  remedies (list the collection by name, or let `indexed storage migrate` write
+  the id here). A definition meant to travel between machines uses names today;
+  making ids portable across stores is a separate mechanism, not a second
+  bootstrap channel bolted onto this one.
 - `index lsp` and `index init` keep `strict=True`: neither has a per-entry notice
   channel (a language server cannot report a per-source gap, and `init` must not
   print "Setup complete" past a broken selection — #340 review). They fail

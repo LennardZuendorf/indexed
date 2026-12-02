@@ -63,7 +63,10 @@ repository search the same collections without any per-clone setup.
   `index search` keeps naming the missing entry per source (R3's 2026-11-26
   amendment). `init` and the language server keep failing loudly on an entry the
   store lacks (R3), because neither can print a per-entry notice; `index create`
-  is the command that makes their next run succeed. No second file, marker or
+  is the command that makes their next run succeed. **Names bootstrap; stable ids
+  do not** — an id binds one store's registry record, so a definition that must
+  travel between machines lists names (which `use` accepts by design) or is
+  written by `indexed storage migrate` on that machine. No second file, marker or
   hidden state records "expected absent" — the store's contents *are* that
   record. A malformed file stays fatal on every path.
 
