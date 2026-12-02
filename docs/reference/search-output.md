@@ -10,7 +10,9 @@ MCP results have no process exit code, so read `schema` directly.
 - `schema: "indexed.search/1"` → the success shape below.
 - `schema` **and** `abstained: true` → nothing in the scope cleared the
   relevance floor. A healthy non-answer: `documents: []`, `counts.hits: 0`, every
-  healthy source still `ok`, exit 0. See [Abstention](#abstention--nothing-cleared-the-floor).
+  healthy source still `ok`, exit 0. `suppressed_hits` and its neighbours say how
+  much the floor removed, so a near-miss refusal is visible as one. See
+  [Abstention](#abstention--nothing-cleared-the-floor).
 - no `schema`, an `error` string instead → the request failed. A failed request
   never reads as "nothing matched".
 
@@ -172,8 +174,11 @@ re-rank and freshness are all off by default, so none of them appears in it.
 | `collection_errors` | object[] | Always present, `[]` when every request was carried out as asked. Each entry is `{"collection": "<name>", "error": "<message>"}` and means **something was not done as asked** — which is not the same as "this collection failed". Read `collections` to tell the two states apart: a collection that **failed** is absent from `collections` and contributes no documents; a collection whose requested Git option was **skipped** is in `collections` with its documents present, just unfiltered/unranked (see [Requests that were not carried out](#requests-that-were-not-carried-out)). Entries are per request-not-applied, so one collection can have more than one. CLI collections with readable status but no indexers also appear here when other collections are searched. The CLI resolves `collections` through status, so a collection with an unreadable manifest is omitted from both arrays. MCP `search` enumerates every collection directory, so a collection it cannot search is reported here; `search_collection` checks status first and returns a top-level error for a present but unusable named collection (see Failures). |
 | `sources` | object[] | One entry per collection the request meant to search — the `indexed.toml` selection's scope, or the single name given to `--collection` — in that order. It is always present and always a superset of `collections`. Each entry is `{collection, source_type?, status, documents?, hits?, error?}` — `hits` only on `ok`, `error` on every non-`ok` entry, naming the source and the remedy and mirrored into `collection_errors`. `status` is `ok`, `empty`, `missing`, `unusable` or `failed`, and the verdict does not depend on a workspace selection: an undeclared collection whose opened index holds no vectors is `empty` too. This is how "three sources were meant to answer, one did not" becomes visible; before it, a dead source was indistinguishable from a corpus that never had it. See [`sources[]`](#sources-did-every-source-answer). |
 | `documents` | object[] | Matched documents, best first. A document's position reflects its **best** hit; full-precision ties keep discovery order. Ranking happens before output scores are rounded. |
-| `min_relevance` | number, optional | The relevance floor this search applied, in unified relevance (`relevance`, 0–1). Present **only when a floor was configured**; omitted when it is disabled (`0`), which restores the pre-#397 shape. Default `0.6` from `[core.v1.search] min_relevance`. `--min-relevance` (CLI) and the `min_relevance` kwarg (MCP, see [MCP parameters](#mcp-parameters)) override it for one call; `0` disables it. The value is always the **effective** floor — the one applied — so a consumer cannot tell which surface set it, and does not need to. See [Abstention](#abstention--nothing-cleared-the-floor). |
+| `min_relevance` | number, optional | The relevance floor this search applied, in unified relevance (`relevance`, 0–1). Present **only when a floor was configured**; omitted when it is disabled (`0`), which restores the pre-#397 shape. Default `0.45` from `[core.v1.search] min_relevance` — measured on a real corpus, not on the synthetic M2 golden set (see [Abstention](#abstention--nothing-cleared-the-floor)). `--min-relevance` (CLI) and the `min_relevance` kwarg (MCP, see [MCP parameters](#mcp-parameters)) override it for one call; `0` disables it. The value is always the **effective** floor — the one applied — so a consumer cannot tell which surface set it, and does not need to. |
 | `abstained` | bool, optional | Present exactly with `min_relevance`. `true` means candidates were retrieved but none cleared the floor — a healthy "nothing here answers this". `false` with `documents: []` means nothing matched at all, and a source that failed is still a `failed` source in `collection_errors`. |
+| `suppressed_hits` | int, optional | Present exactly with `min_relevance`. How many hits this search's candidates lost to the floor. `0` means the floor removed nothing. Read together with `abstained`: it is the difference between a refusal that hid nothing and one that hid an answer. |
+| `suppressed_documents` | int, optional | Present exactly with `min_relevance`. How many documents lost **every** hit and therefore vanished from `documents`. `suppressed_hits` can be larger; this is the count of whole documents lost. |
+| `top_suppressed_relevance` | number, optional | Present exactly with `min_relevance`, and only when at least one hit was suppressed. The best `relevance` among the removed hits, rounded like any other relevance. A refusal at `0.44` against a `0.45` floor is a near miss; a refusal at `0.20` is a well-calibrated "this corpus does not answer this question". |
 | `freshness` | object[], optional | One verdict per successfully searched collection, present **only** when freshness was requested (`include_freshness` / `--freshness`). Omitted — not `[]` — otherwise. See [`freshness[]`](#freshness). |
 
 ### `sources[]` — did every source answer?
@@ -209,26 +214,40 @@ A search that finds candidates but none that clear the relevance floor returns
 an **abstention**, not the nearest documents. That is a healthy answer, not an
 error: `documents: []`, `counts.hits: 0`, every source that answered still `ok`,
 no `collection_errors` when the whole scope is healthy, exit 0. The payload says
-which floor decided it (`min_relevance`) and whether candidates were rejected by
-it (`abstained`).
+which floor decided it (`min_relevance`), whether candidates were rejected by it
+(`abstained`), and — so the verdict can be judged rather than trusted —
+**how much the floor removed** (`suppressed_hits`, `suppressed_documents`,
+`top_suppressed_relevance`).
 
 It is a threshold decision, not a verdict on the corpus: an abstention means
-*no candidate cleared `min_relevance`*. A document that would have answered the
-question can sit just below the floor — the default is calibrated to leak no
-unanswerable case on the published golden set, and it pays for that with exactly
-that kind of weak answer.
+*no candidate cleared `min_relevance`*. The default is `0.45`, chosen from a
+measurement over a real corpus — ten answerable and ten unanswerable queries
+against the dogfood scope (a wiki, GitHub issues and this repository, 1 071
+documents) — not from the synthetic M2 golden set, whose bands sit ~0.05–0.13
+higher. The full distributions and the cost of every candidate floor are in
+[the abstention-floor report](../spec/eval/abstention-floor-2026-12-02.md). Two
+facts from it matter to a consumer:
 
-Three readings are deliberately different:
+- On that corpus every answerable query landed at `0.47–0.59` and nine of ten
+  unanswerable ones at `≤ 0.42`; the shipped `0.60` therefore abstained on **ten
+  of ten** real answers while still admitting the one unanswerable query that
+  scored `0.64`. `0.45` is the midpoint of the measured gap.
+- The distributions overlap, so the floor is a **policy knob, not a
+  classifier**. A refusal is not proof that the answer is absent, and the three
+  `suppressed_*` keys are how the payload says so.
+
+Four readings are deliberately different:
 
 | Payload | Meaning |
 |---|---|
-| `abstained: true` | Candidates existed; none cleared `min_relevance`. A threshold decision, not "the corpus is empty": the sources answered, the evidence was too weak. |
-| `abstained: false` + `documents: []` | Nothing matched at all: no candidate reached the engine for this query, or every collection was empty. |
+| `abstained: true` with `suppressed_hits` > 0 | Candidates existed; none cleared `min_relevance`. A threshold decision, not "the corpus is empty": the sources answered, the evidence was below the bar. `top_suppressed_relevance` says how far below — the closest thing the floor hid. |
+| `abstained: false` + `documents: []` + `suppressed_hits: 0` | Nothing matched at all: no candidate reached the engine for this query, or every collection was empty. |
+| `abstained: false` + documents, `suppressed_hits` > 0 | Answered, but the floor trimmed the tail. The kept rows are what cleared it; the count says how much of the retrieved evidence did not. |
 | A source with `status: failed` / `empty` / `missing` / `unusable` | A source did not answer. It is never re-labelled as an abstention; it keeps its `error` and its `collection_errors` entry. |
 
 Captured from a real three-source run (`github` issues, a Markdown wiki and
-code), not authored by hand — `abstained` and `min_relevance` are the last two
-keys, after `documents`:
+code — the dogfood scope, all three `ok`), not authored by hand — the floor and
+its cost are the last four keys, after `documents`:
 
 ```bash
 indexed index search "what is the refund policy for annual enterprise plans" --json
@@ -243,59 +262,92 @@ indexed index search "what is the refund policy for annual enterprise plans" --j
     "hits": 0
   },
   "collections": [
-    "gh-issues",
     "wiki",
+    "issues",
     "code"
   ],
   "collection_errors": [],
   "sources": [
     {
-      "collection": "gh-issues",
-      "source_type": "github",
-      "status": "ok",
-      "documents": 3,
-      "hits": 0
-    },
-    {
       "collection": "wiki",
       "source_type": "localFiles",
       "status": "ok",
-      "documents": 3,
+      "documents": 182,
+      "hits": 0
+    },
+    {
+      "collection": "issues",
+      "source_type": "github",
+      "status": "ok",
+      "documents": 35,
       "hits": 0
     },
     {
       "collection": "code",
       "source_type": "localFiles",
       "status": "ok",
-      "documents": 3,
+      "documents": 854,
       "hits": 0
     }
   ],
   "documents": [],
   "abstained": true,
-  "min_relevance": 0.6
+  "min_relevance": 0.45,
+  "suppressed_hits": 90,
+  "suppressed_documents": 30,
+  "top_suppressed_relevance": 0.4026
 }
 ```
 
-Note that `collections` still lists all three sources and `sources[].documents`
-still counts the documents each one holds: the scope was searched, the corpus is
-not empty, and nothing in it was close enough to answer. That is the difference
-between "I looked and found nothing" and `{"error": ...}`.
+Note that `collections` still lists all three sources, `sources[].documents`
+still counts the documents each one holds, and `suppressed_hits: 90` names the
+evidence the floor removed: the scope was searched, the corpus is not empty, and
+nothing in it was close enough to answer (best `0.4026`, against a `0.45` floor —
+a well-calibrated refusal). That is the difference between "I looked and found
+nothing" and `{"error": ...}`, and now also between "the answer was far away"
+and "the answer was one band down".
+
+The same scope, the same command, a query with an answer in it:
+
+```console
+$ indexed index search "the out-of-process system test times out when watching is enabled" --json --limit 6
+  counts:    {"documents": 13, "hits": 22}
+  floor:     0.45, abstained: false, suppressed_hits: 34, suppressed_documents: 5
+  issues    0.5885  #358            https://github.com/LennardZuendorf/indexed/issues/358
+  code      0.5465  test_watch.py
+  wiki      0.5269  #358's real racer was the tool thread
+$ indexed index search "the out-of-process system test times out when watching is enabled" --json --limit 6 --min-relevance 0.6
+  counts:    {"documents": 0, "hits": 0}
+  floor:     0.6, abstained: true, suppressed_hits: 56, top_suppressed_relevance: 0.5885
+```
+
+At the old default the second call is what a caller got: an unqualified "no
+results" over an issue, a test and a wiki page that all answer the question.
 
 `min_relevance` is compared against each hit's `relevance` (unified relevance,
 0–1 — see [What `score_kind` changes about `relevance`](#what-score_kind-changes-about-relevance)),
 so one configured number means one thing across v1 (squared-L2) and v2
-(cosine/hybrid) collections. It defaults to `0.6` from
+(cosine/hybrid) collections. It defaults to `0.45` from
 `[core.v1.search] min_relevance`; `--min-relevance` (CLI) and the
 `min_relevance` kwarg (MCP `search`/`search_collection`) override it for one
 call, and `0` disables **this** filter — the engine-level `score_threshold` (v1
 squared-L2 / v2 cosine) still applies if it is configured, so disabling the
 floor does not resurrect candidates that filter already removed. With no
 engine-level floor either, `0` restores the pre-abstention shape: no
-`min_relevance`, no `abstained`, and the nearest documents returned again.
-The human CLI view obeys the same floor (it prints one line naming it instead of
-listing the rejected hits), so `index search` and `index search --json` never
-disagree.
+`min_relevance`, no `abstained`, no `suppressed_*`, and the nearest documents
+returned again.
+The human CLI view obeys the same floor and states the same cost — it prints one
+line naming the floor and the hits the floor removed instead of listing the
+rejected hits (`No result cleared the relevance floor (0.45); 90 hits from 30
+documents were below it (best 0.40). …`), so `index search` and
+`index search --json` never disagree.
+
+**The M2 benchmark's floor is a different number and stays where it was.**
+`eval/m2/cases.json` keeps `abstention_floor: 0.6` and the harness applies it
+explicitly, so the published ranking numbers remain comparable with themselves;
+the product default is no longer pinned to it. See the report's
+[divergence section](../spec/eval/abstention-floor-2026-12-02.md#one-constant-cannot-serve-both-corpora--so-the-two-constants-diverge)
+for why one constant cannot serve both corpora.
 
 ## Document object
 
@@ -506,7 +558,7 @@ none changes its shape.
 
 | kwarg | Type | Effect | Omitted means |
 |---|---|---|---|
-| `min_relevance` | `number` | Relevance floor for this call, in unified relevance (0–1). Overrides `[core.v1.search] min_relevance`; `0` disables it and returns every nearest neighbour. | The configured default, `[core.v1.search] min_relevance` (shipped as `0.6`). |
+| `min_relevance` | `number` | Relevance floor for this call, in unified relevance (0–1). Overrides `[core.v1.search] min_relevance`; `0` disables it and returns every nearest neighbour. | The configured default, `[core.v1.search] min_relevance` (shipped as `0.45`). |
 | `changed_since` | `string` | Keep only files changed since this git ref, tag or commit, including uncommitted and untracked changes. | **No filter** — the whole collection is searched. |
 | `git_provenance` | `bool` | Adds the document [`git` block](#document-git-block). | The configured default, `[core.v1.search] git_provenance`. |
 | `git_line_blame` | `bool` | Adds the hit [`git` block](#hit-git-block). | The configured default, `[core.v1.search] git_line_blame`. |
@@ -602,9 +654,10 @@ JSON and branch on `schema`; an error body has no success schema. In a success
 payload, inspect `collection_errors` for requests that were not carried out and
 `collections` to see what was searched. Empty `documents` with non-empty
 `collections` means nothing matched in those collections — and `abstained: true`
-says *why*: candidates were retrieved and none cleared the relevance floor, as
-opposed to `abstained: false` (or no marker, when the floor is disabled), which
-means the search found nothing at all. Empty `collections`
+says *why*: candidates were retrieved and none cleared the relevance floor, with
+`top_suppressed_relevance` saying how close the best of them was, as opposed to
+`abstained: false` (or no marker, when the floor is disabled), which means the
+search found nothing at all. Empty `collections`
 means no collection was searched; inspect `collection_errors` to distinguish an
 empty store from all searches failing. A collection that appears in **both**
 arrays was searched — the entry says a requested option was not applied to it, so

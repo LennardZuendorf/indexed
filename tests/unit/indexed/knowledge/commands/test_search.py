@@ -18,6 +18,7 @@ from typer.testing import CliRunner
 
 from indexed.cli.knowledge.commands import search as search_cmd
 from indexed.cli.knowledge.commands import search_render
+from indexed.core.v1.config_models import CoreV1SearchConfig
 
 pytestmark = pytest.mark.unit
 
@@ -2796,5 +2797,7 @@ class TestWorkspaceSelectionScope:
         assert seen == []
         assert payload["documents"] == []
         assert [source["status"] for source in payload["sources"]] == ["missing"]
-        assert payload["min_relevance"] == 0.6
+        # The effective floor, not a literal: no search ran, so the scope states
+        # the configured default it would have applied.
+        assert payload["min_relevance"] == CoreV1SearchConfig().min_relevance
         assert payload["abstained"] is False
