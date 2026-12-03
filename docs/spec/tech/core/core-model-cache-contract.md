@@ -53,5 +53,16 @@ snapshot has no export (INFO — the ordinary case for a repository that publish
 none) or the export will not load (WARNING, carrying the exception). A fallback
 is never silent, because a silently-failing optimisation is worse than none.
 The runtime lives in `utils/` because `core.v1` and `core.v2` may not import each
-other. A cache populated before this rule carries no `onnx/` directory and keeps
-the torch backend until it is re-acquired (`indexed init --force`).
+other.
+
+**Shipping a pre-fetch is not shipping an upgrade.** A cache populated before
+the export joined the load set carries no `onnx/` directory, and
+`is_model_cached` (rightly) short-circuits `ensure_model` — so that install would
+keep the torch price on every one-shot search forever. `ensure_onnx_export`
+completes such a cache with one targeted fetch of `onnx/model.onnx`, called from
+`ensure_model`'s cached path and from `indexed init` even when the weights are
+cached. It is best-effort and never raises: `HF_HUB_OFFLINE`, a corrupt cache
+(`_resolve_snapshot_path` disagreeing with the predicate) or a repository that
+publishes no export all leave the torch backend in place with an INFO line
+saying so. `--force` is now only for repairing a broken download, not for
+acquiring the export.
