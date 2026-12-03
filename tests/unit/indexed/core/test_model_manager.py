@@ -965,9 +965,7 @@ class TestLoadModel:
         assert result is mock_model
         load_model.cache_clear()
 
-    def test_download_lands_on_the_onnx_backend_when_the_export_landed(
-        self, tmp_path
-    ):
+    def test_download_lands_on_the_onnx_backend_when_the_export_landed(self, tmp_path):
         """A fresh install fetches the export, so the download path is fast too."""
         from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
 
