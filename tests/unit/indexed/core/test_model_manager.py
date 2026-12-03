@@ -965,6 +965,38 @@ class TestLoadModel:
         assert result is mock_model
         load_model.cache_clear()
 
+    def test_download_lands_on_the_onnx_backend_when_the_export_landed(
+        self, tmp_path
+    ):
+        """A fresh install fetches the export, so the download path is fast too."""
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
+
+        load_model.cache_clear()
+        snapshot = tmp_path / "snapshot"
+        (snapshot / "onnx").mkdir(parents=True)
+        (snapshot / "onnx" / "model.onnx").write_bytes(b"\x00")
+        onnx_model = MagicMock()
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_model",
+                return_value=str(snapshot),
+            ),
+            patch(
+                "indexed.utils.onnx_embedding.OnnxEmbeddingModel",
+                return_value=onnx_model,
+            ),
+            patch("sentence_transformers.SentenceTransformer") as mock_torch,
+        ):
+            result = load_model("all-MiniLM-L6-v2")
+
+        mock_torch.assert_not_called()
+        assert result is onnx_model
+        load_model.cache_clear()
+
     def test_download_failure_is_actionable(self, tmp_path):
         """Uncached download failure: bounded retry + one actionable error."""
         import indexed.core.model_acquisition as ma

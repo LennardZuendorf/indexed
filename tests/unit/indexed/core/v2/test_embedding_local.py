@@ -179,6 +179,30 @@ def test_build_falls_back_to_torch_when_the_onnx_export_will_not_load(
     assert captured["model_name"] == MODEL  # the torch path really ran
 
 
+def test_active_snapshot_resolution_branches(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """``_active_snapshot`` mirrors the hub's refs/main resolution, or nothing."""
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
+    assert local._active_snapshot(MODEL) is None  # no snapshots dir at all
+
+    snap = _cached_snapshot_without_onnx(tmp_path)
+    assert local._active_snapshot(MODEL) == snap  # no refs/main → first snapshot
+
+    empty_cache = tmp_path / "empty"
+    monkeypatch.setenv("HF_HUB_CACHE", str(empty_cache))
+    (empty_cache / f"models--{MODEL.replace('/', '--')}" / "snapshots").mkdir(
+        parents=True
+    )
+    assert local._active_snapshot(MODEL) is None  # snapshots dir, no revisions
+
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
+    refs_dir = snap.parent.parent / "refs"
+    refs_dir.mkdir(parents=True, exist_ok=True)
+    (refs_dir / "main").write_text("revision-that-is-not-there\n")
+    assert local._active_snapshot(MODEL) is None  # dangling refs/main target
+
+
 def test_build_goes_online_when_cache_partial(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
