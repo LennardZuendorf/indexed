@@ -1,13 +1,14 @@
 ---
 type: tech
-updated: 2026-11-22
-applies: "src/indexed/core/**"
+updated: 2026-12-03
+applies: "src/indexed/core/**, src/indexed/utils/onnx_embedding.py"
 ---
 
 # Model cache contract
 
 **Files:** `src/indexed/core/v1/engine/indexes/embeddings/model_manager.py`,
-`src/indexed/core/v2/embedding/local.py`, `src/indexed/core/model_acquisition.py`
+`src/indexed/core/v2/embedding/local.py`, `src/indexed/core/v2/embedding/onnx.py`,
+`src/indexed/utils/onnx_embedding.py`, `src/indexed/core/model_acquisition.py`
 
 The embedding model lives in the shared HF hub cache (`HF_HUB_CACHE` >
 `HF_HOME/hub` > `~/.cache/huggingface/hub`, `models--<org>--<name>/snapshots/<rev>/`).
@@ -28,11 +29,29 @@ config-only residue can never be reported as a false cached success. refs/main
 names the active revision; with none, the first weights-bearing snapshot wins.
 
 **Pre-download is the load set, not the repository.** `ensure_model` passes
-`_MODEL_ALLOW_PATTERNS` to `snapshot_download` — safetensors weights, the
-tokenizer artifacts, the sentence-transformers module payloads and the
-model/ST configs — because the unfiltered repository also publishes ONNX,
-OpenVINO, TF, Rust and torch-`.bin` variants no Indexed path loads (measured
-2026-11-16 on a clean `HF_HOME`: 889 MB for the full snapshot vs 88 MB for this
-set, which is exactly what a first `index create` downloads). The ONNX export
-is never required: v2 embeds through LlamaIndex/torch, and v1 attempts ONNX
-from the cached snapshot and falls back to torch.
+`_MODEL_ALLOW_PATTERNS` to `snapshot_download` — safetensors weights, the fp32
+ONNX export (`onnx/model.onnx`), the tokenizer artifacts, the
+sentence-transformers module payloads and the model/ST configs — because the
+unfiltered repository also publishes OpenVINO, TF, Rust, quantised-ONNX and
+torch-`.bin` variants no Indexed path loads (measured 2026-11-16 on a clean
+`HF_HOME`: 889 MB for the full snapshot vs 88 MB for the torch-only set). The
+export is on the list because it is no longer optional: the set is ~178 MB — the
+88 MB of weights plus the 90 MB export — and the export is what a first search
+actually runs.
+
+**ONNX is the backend; torch is the fallback.** A CLI search is one process per
+invocation, so the embedder's *import* is the product's latency:
+`import sentence_transformers` costs 2.3 s with a warm page cache and 16–34 s
+cold, out of a 2.8–16 s first search, while `onnxruntime` + `tokenizers` import
+in 63 ms. `utils/onnx_embedding.OnnxEmbeddingModel` runs the same graph and
+reproduces the torch vectors to 1.8e-7 max abs difference (identical ranking on
+the parity fixture), so swapping it changes no stored or query vector in any way
+that matters. Both engines prefer it — v1's `load_model` and core.v2's
+`build_embed_model` load `<snapshot>/onnx/model.onnx` through onnxruntime, and
+fall back to `SentenceTransformer` / `HuggingFaceEmbedding` only when the
+snapshot has no export (INFO — the ordinary case for a repository that publishes
+none) or the export will not load (WARNING, carrying the exception). A fallback
+is never silent, because a silently-failing optimisation is worse than none.
+The runtime lives in `utils/` because `core.v1` and `core.v2` may not import each
+other. A cache populated before this rule carries no `onnx/` directory and keeps
+the torch backend until it is re-acquired (`indexed init --force`).

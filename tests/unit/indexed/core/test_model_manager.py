@@ -330,15 +330,18 @@ def _allow_patterns() -> list[str]:
 
 
 # Every path a first `index create` puts in a clean HF cache for
-# sentence-transformers/all-MiniLM-L6-v2 (measured 2026-11-16: 88 MB total),
-# plus the pooling config that lives one level down. `indexed init` exists to
-# leave exactly this cache behind — not the 889 MB full repository snapshot.
+# sentence-transformers/all-MiniLM-L6-v2, plus the pooling config that lives
+# one level down. `indexed init` exists to leave exactly this cache behind —
+# not the 889 MB full repository snapshot. The fp32 ONNX export is on the list
+# because the embedder now loads it PREFERENTIALLY (no torch import), so the
+# set is ~178 MB: the 88 MB of torch weights plus the 90 MB export.
 _MEASURED_LOADED_FILES = (
     "1_Pooling/config.json",
     "config.json",
     "config_sentence_transformers.json",
     "model.safetensors",
     "modules.json",
+    "onnx/model.onnx",
     "sentence_bert_config.json",
     "special_tokens_map.json",
     "tokenizer.json",
@@ -370,7 +373,6 @@ _MODULE_PAYLOADS = (
 
 # Runtime variants in the same repository that no Indexed code path loads.
 _UNUSED_VARIANTS = (
-    "onnx/model.onnx",
     "onnx/model_qint8_avx512.onnx",
     "openvino/openvino_model.xml",
     "tf_model.h5",
@@ -396,7 +398,7 @@ class TestDownloadAllowPatterns:
         assert missing == []
 
     def test_excludes_runtime_variants_nobody_loads(self):
-        """ONNX / OpenVINO / TF / Rust / torch-.bin variants stay out."""
+        """OpenVINO / TF / Rust / torch-.bin variants stay out."""
         leaked = [f for f in _UNUSED_VARIANTS if _matches_any(f, _allow_patterns())]
         assert leaked == []
 
@@ -810,31 +812,98 @@ class TestLoadModel:
                 # Loads the VALIDATED snapshot path (not the repo id), offline.
                 args, kwargs = mock_cls.call_args
                 assert args[0].endswith("abc123deadbeef")
-                assert kwargs == {"local_files_only": True, "backend": "onnx"}
+                assert kwargs == {"local_files_only": True}
                 mock_cls.assert_called_once()
                 assert result is mock_model
 
-    def test_falls_back_to_default_backend_when_onnx_fails(self, tmp_path):
+    def test_prefers_the_onnx_export_over_torch(self, tmp_path):
+        """The fast backend is chosen whenever the snapshot ships an export."""
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
+
+        load_model.cache_clear()
+        repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        snap = repo / "snapshots" / "abc123deadbeef"
+        (snap / "onnx").mkdir()
+        (snap / "onnx" / "model.onnx").write_bytes(b"\x00")
+        onnx_model = MagicMock()
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            patch(
+                "indexed.utils.onnx_embedding.OnnxEmbeddingModel",
+                return_value=onnx_model,
+            ) as mock_onnx,
+            patch("sentence_transformers.SentenceTransformer") as mock_torch,
+        ):
+            result = load_model("all-MiniLM-L6-v2")
+
+        mock_onnx.assert_called_once_with(str(snap))
+        mock_torch.assert_not_called()  # torch is never even imported for this
+        assert result is onnx_model
+        load_model.cache_clear()
+
+    def test_falls_back_to_torch_when_the_onnx_export_will_not_load(
+        self, tmp_path, caplog
+    ):
+        """A broken export is a LOUD fallback, never a swallowed optimisation."""
+        import logging
+
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
+
+        load_model.cache_clear()
+        repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        snap = repo / "snapshots" / "abc123deadbeef"
+        (snap / "onnx").mkdir()
+        (snap / "onnx" / "model.onnx").write_bytes(b"\x00")
+        mock_model = MagicMock()
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            patch(
+                "indexed.utils.onnx_embedding.OnnxEmbeddingModel",
+                side_effect=RuntimeError("graph is not a valid model"),
+            ),
+            patch(
+                "sentence_transformers.SentenceTransformer",
+                return_value=mock_model,
+            ),
+            caplog.at_level(logging.WARNING),
+        ):
+            result = load_model("all-MiniLM-L6-v2")
+
+        assert "graph is not a valid model" in caplog.text
+        assert "using the torch backend" in caplog.text
+        assert result is mock_model
+        load_model.cache_clear()
+
+    def test_logs_the_reason_when_the_snapshot_has_no_onnx_export(
+        self, tmp_path, caplog
+    ):
+        import logging
+
         from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
 
         load_model.cache_clear()
         _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
-        mock_model = MagicMock()
-        with patch(
-            "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
-            return_value=tmp_path,
-        ):
-            with patch(
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            patch(
                 "sentence_transformers.SentenceTransformer",
-                side_effect=[RuntimeError("ONNX not available"), mock_model],
-            ) as mock_cls:
-                result = load_model("all-MiniLM-L6-v2")
-                assert mock_cls.call_count == 2
-                # Second call falls back to default backend on the same snapshot
-                args, kwargs = mock_cls.call_args
-                assert args[0].endswith("abc123deadbeef")
-                assert kwargs == {"local_files_only": True}
-                assert result is mock_model
+                return_value=MagicMock(),
+            ),
+            caplog.at_level(logging.INFO),
+        ):
+            load_model("all-MiniLM-L6-v2")
+
+        assert "No ONNX export" in caplog.text
+        load_model.cache_clear()
 
     def test_loads_the_weighted_snapshot_not_config_only_residue(self, tmp_path):
         """Loader snapshot must equal the one the cache predicate approved."""
@@ -868,24 +937,63 @@ class TestLoadModel:
 
         load_model.cache_clear()
         mock_model = MagicMock()
-        with patch(
-            "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
-            return_value=tmp_path,
-        ):
-            with patch(
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_model",
+                return_value=str(tmp_path / "snapshot"),
+            ),
+            patch(
                 "sentence_transformers.SentenceTransformer",
                 return_value=mock_model,
-            ) as mock_cls:
-                import logging
+            ) as mock_cls,
+        ):
+            import logging
 
-                with caplog.at_level(logging.WARNING):
-                    load_model("not-cached-model")
-                assert "not found in cache" in caplog.text
-                # First attempts ONNX backend for download too
-                mock_cls.assert_called_once_with(
-                    "sentence-transformers/not-cached-model",
-                    backend="onnx",
-                )
+            with caplog.at_level(logging.WARNING):
+                result = load_model("not-cached-model")
+
+        assert "not found in cache" in caplog.text
+        # The download goes through `ensure_model` (the allow-listed file set),
+        # so a fresh install gets the ONNX export too.
+        mock_cls.assert_called_once_with(
+            str(tmp_path / "snapshot"), local_files_only=True
+        )
+        assert result is mock_model
+        load_model.cache_clear()
+
+    def test_download_lands_on_the_onnx_backend_when_the_export_landed(self, tmp_path):
+        """A fresh install fetches the export, so the download path is fast too."""
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
+
+        load_model.cache_clear()
+        snapshot = tmp_path / "snapshot"
+        (snapshot / "onnx").mkdir(parents=True)
+        (snapshot / "onnx" / "model.onnx").write_bytes(b"\x00")
+        onnx_model = MagicMock()
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_model",
+                return_value=str(snapshot),
+            ),
+            patch(
+                "indexed.utils.onnx_embedding.OnnxEmbeddingModel",
+                return_value=onnx_model,
+            ),
+            patch("sentence_transformers.SentenceTransformer") as mock_torch,
+        ):
+            result = load_model("all-MiniLM-L6-v2")
+
+        mock_torch.assert_not_called()
+        assert result is onnx_model
+        load_model.cache_clear()
 
     def test_download_failure_is_actionable(self, tmp_path):
         """Uncached download failure: bounded retry + one actionable error."""
@@ -900,7 +1008,7 @@ class TestLoadModel:
                 return_value=tmp_path,
             ),
             patch(
-                "sentence_transformers.SentenceTransformer",
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_model",
                 side_effect=ConnectionError("Failed to resolve 'huggingface.co'"),
             ),
             patch.object(ma, "_sleep", lambda s: None),
