@@ -153,9 +153,10 @@ def _build_onnx_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding |
     WARNING so the slow path is never invisible.
 
     Two cases keep torch on purpose: a pipeline the export does not reproduce
-    (``onnx_embedding.pipeline_check`` — a Dense head or non-mean pooling would
-    change the model's vectors) and a graph that will not load (one forced
-    re-fetch first, since an interrupted export is invisible to local checks).
+    exactly (``onnx_embedding.pipeline_check`` — weighted-mean pooling, a GELU or
+    residual head, a head published only as ``pytorch_model.bin``) and a graph
+    that will not load (one forced re-fetch first, since an interrupted export is
+    invisible to local checks). A Dense head is reproduced in numpy.
     """
     snapshot = _active_snapshot(config.model_name)
     if snapshot is None:

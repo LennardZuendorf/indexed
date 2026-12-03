@@ -55,6 +55,34 @@ because a silently-failing optimisation is worse than none.
 The runtime lives in `utils/` because `core.v1` and `core.v2` may not import each
 other.
 
+**The export is the Transformer; the pipeline behind it is the repository's.**
+`modules.json` names what runs after the graph, and the runtime applies those
+modules in numpy instead of assuming mean pooling: `Pooling` (mean, cls, max,
+mean/sqrt(len), and any concatenation of them in sentence-transformers' own
+order), a `Dense` head (`x @ W.T + b` plus its configured activation, weights
+read from the module's own `model.safetensors`), and `Normalize`. The Dense head
+is the reason this exists: distiluse is 768→512, so refusing the export left
+every Dense-head user paying the 2.3 s torch import on every search forever while
+`indexed init` fetched an export nothing could use. On the real distiluse
+snapshot the two backends agree to 1.4e-7 max abs difference, cosine 1.0,
+identical norms and identical ranking, at the head's 512 dimensions — measured,
+not assumed. What the runtime cannot reproduce exactly is refused rather than
+approximated, and that model keeps torch: weighted-mean/last-token pooling,
+prompt-exclusive pooling, a residual or GELU head, a head published only as
+`pytorch_model.bin` (reading it would import torch), a registry out of pipeline
+order, or shapes that disagree with their config. `pipeline_check` answers
+"refused or not" without loading a head — it reads the safetensors *header* for
+shapes — so the check stays cheap on the load path.
+
+**The runtime copies the caller's defaults, not just the maths.** ST's
+`encode(normalize_embeddings=False)` is its default, and v1 relies on it: a model
+that ships `Normalize` is normalised by its own pipeline, while distiluse (no
+`Normalize` module) must not be normalised behind the caller's back. core.v2
+configures `HuggingFaceEmbedding(normalize=True)`, so its ONNX wrapper asks for
+normalisation explicitly. One runtime, two documented contracts — never a silent
+third vector space.
+
+
 **Shipping a pre-fetch is not shipping an upgrade.** A cache populated before
 the export joined the load set carries no `onnx/` directory, and
 `is_model_cached` (rightly) short-circuits `ensure_model` — so that install would

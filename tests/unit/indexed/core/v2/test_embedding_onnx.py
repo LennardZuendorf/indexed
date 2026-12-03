@@ -23,8 +23,10 @@ class _FakeRuntime:
     def __init__(self) -> None:
         self.single: list[str] = []
         self.batches: list[list[str]] = []
+        self.kwargs: list[dict[str, Any]] = []
 
-    def encode(self, sentences: Any) -> Any:
+    def encode(self, sentences: Any, **kwargs: Any) -> Any:
+        self.kwargs.append(kwargs)
         if isinstance(sentences, str):
             self.single.append(sentences)
             return np.array([0.6, 0.8], dtype=np.float32)
@@ -76,3 +78,14 @@ def test_model_name_and_batch_size_reach_the_embedding_contract(embed_model) -> 
 
     assert model.model_name == "all-MiniLM-L6-v2"
     assert model.embed_batch_size == 32
+
+
+def test_every_entry_point_asks_for_normalised_vectors(embed_model) -> None:
+    """v2's torch path is ``HuggingFaceEmbedding(normalize=True)``; match it."""
+    model, runtime = embed_model
+
+    model._get_text_embedding("first")
+    model._get_text_embeddings(["second", "third"])
+    model._get_query_embedding("fourth")
+
+    assert runtime.kwargs == [{"normalize_embeddings": True}] * 3

@@ -1556,7 +1556,7 @@ class TestOnnxExportSelfHeal:
         load_model.cache_clear()
 
     def test_a_pipeline_the_export_cannot_reproduce_keeps_torch(self, tmp_path, caplog):
-        """A Dense head means the export is NOT a drop-in: never fetched, never used."""
+        """Weighted-mean pooling is NOT a drop-in: never fetched, never used."""
         import logging
 
         from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
@@ -1568,8 +1568,20 @@ class TestOnnxExportSelfHeal:
             json.dumps(
                 [
                     {"path": "", "type": "sentence_transformers.models.Transformer"},
-                    {"path": "2_Dense", "type": "sentence_transformers.models.Dense"},
+                    {
+                        "path": "1_Pooling",
+                        "type": "sentence_transformers.models.Pooling",
+                    },
                 ]
+            )
+        )
+        (snap / "1_Pooling").mkdir()
+        (snap / "1_Pooling" / "config.json").write_text(
+            json.dumps(
+                {
+                    "word_embedding_dimension": 384,
+                    "pooling_mode_weightedmean_tokens": True,
+                }
             )
         )
         st_module, st_cls = _fake_sentence_transformers()
