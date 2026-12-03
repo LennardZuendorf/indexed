@@ -3,10 +3,11 @@
 Provides search and inspect capabilities for document collections via MCP tools and resources.
 Uses FastMCP server lifespan for configuration initialization.
 
-No response-caching middleware is registered: the searcher cache in
-``SearchService`` already provides the latency win, and a TTL cache here would
-serve stale results (including cached error envelopes) for up to an hour after
-a re-index (foundation/6 E9).
+No response-caching middleware is registered: the process-lifetime searcher
+cache in ``SearchService`` already keeps the FAISS index and document mapping
+loaded across requests, and a TTL cache here would serve stale results
+(including cached error envelopes) for up to an hour after a re-index
+(foundation/6 E9).
 """
 
 from contextlib import asynccontextmanager
