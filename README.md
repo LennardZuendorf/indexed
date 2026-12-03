@@ -428,16 +428,18 @@ and fetches the default embedding model into the HuggingFace cache:
 indexed init
 ```
 
-`indexed init` fetches only the files the embedder loads — the safetensors
-weights, the tokenizer, and the configs the sentence-transformers modules read —
-about 88 MB on a clean cache. It does not fetch the repository's other exports
-(ONNX, OpenVINO, TF, the torch `.bin`), so setup stays bounded to the model files
-that loading actually reads. It is idempotent.
+`indexed init` fetches only the files the embedder loads — the ONNX export it
+runs by default, the safetensors weights it falls back to, the tokenizer, and the
+configs the sentence-transformers modules read — about 178 MB on a clean cache.
+It does not fetch the repository's other exports (OpenVINO, TF, the quantised
+ONNX, the torch `.bin`), so setup stays bounded to the model files that loading
+actually reads. It is idempotent.
 
 Skipping it is safe, and it defers nothing beyond that download: the first
-`index create` fetches the same ~88 MB at that moment instead. Neither path ever
+`index create` fetches the same ~178 MB at that moment instead. Neither path ever
 pulls the whole repository, and after that one download every command reads the
-cache and works offline.
+cache and works offline. A cache from an older release has no ONNX export and
+keeps the slower torch backend until `indexed init --force` re-acquires it.
 
 <details>
 <summary>Alternative: run without installing</summary>
