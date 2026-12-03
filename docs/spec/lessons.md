@@ -40,6 +40,15 @@ Accumulated mistakes and earned defaults. Read at session start.
   `core.v2 ↛ core.v1`, so it lives in `utils/` (`onnx_embedding.py`) and both
   load it; the alternative — duplicating ~120 lines of model plumbing — is how
   two engines drift apart.
+- **A file added to the pre-fetch list reaches fresh installs only.** The export
+  went into `_MODEL_ALLOW_PATTERNS`, so `indexed init` on a clean machine got it —
+  and every existing cache kept the 3.2 s torch search, because `is_model_cached`
+  short-circuits `ensure_model` and `--force` (a 178 MB re-download) was the only
+  way out. When a pre-fetch becomes a dependency, ship the *upgrade* with it:
+  detect the missing file and fetch just that one, from the command users already
+  run, and let offline / corrupt / repo-publishes-none keep the old backend with
+  an INFO line instead of failing.
+**Tags:** performance, embeddings, downloads
 
 ## A cache owned by a per-call object does not exist (2026-12-02)
 

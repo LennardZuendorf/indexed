@@ -69,6 +69,7 @@ _REEXPORTS: dict[str, str] = {
     "DEFAULT_INDEXER": "indexed.core.v1.constants",
     "DEFAULT_MODEL": "indexed.core.v1.engine.indexes.embeddings.model_manager",
     "ensure_model": "indexed.core.v1.engine.indexes.embeddings.model_manager",
+    "ensure_onnx_export": "indexed.core.v1.engine.indexes.embeddings.model_manager",
     "get_cache_info": "indexed.core.v1.engine.indexes.embeddings.model_manager",
     "is_model_cached": "indexed.core.v1.engine.indexes.embeddings.model_manager",
 }
@@ -96,6 +97,7 @@ if TYPE_CHECKING:  # help type-checkers/IDEs see the re-exported names
     from indexed.core.v1.engine.indexes.embeddings.model_manager import (  # noqa: F401
         DEFAULT_MODEL,
         ensure_model,
+        ensure_onnx_export,
         get_cache_info,
         is_model_cached,
     )
