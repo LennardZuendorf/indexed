@@ -508,7 +508,9 @@ class TestEnsureModel:
         # what `ensure_model` completes an older cache with, so its absence
         # would make this test reach for the network.
         (repo / "snapshots" / "abc123deadbeef" / "onnx").mkdir()
-        (repo / "snapshots" / "abc123deadbeef" / "onnx" / "model.onnx").write_bytes(b"x")
+        (repo / "snapshots" / "abc123deadbeef" / "onnx" / "model.onnx").write_bytes(
+            b"x"
+        )
         with patch(
             "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
             return_value=tmp_path,
@@ -836,9 +838,14 @@ class TestEnsureOnnxExport:
             "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
             return_value=tmp_path,
         ):
-            with patch("huggingface_hub.snapshot_download", side_effect=fake_download) as dl:
+            with patch(
+                "huggingface_hub.snapshot_download", side_effect=fake_download
+            ) as dl:
                 assert ensure_onnx_export("all-MiniLM-L6-v2") is True
-        assert dl.call_args.kwargs["allow_patterns"] == ["onnx/model.onnx", "model.onnx"]
+        assert dl.call_args.kwargs["allow_patterns"] == [
+            "onnx/model.onnx",
+            "model.onnx",
+        ]
 
     def test_offline_missing_export_is_not_a_failure(self, tmp_path, monkeypatch):
         from indexed.core.v1.engine.indexes.embeddings.model_manager import (

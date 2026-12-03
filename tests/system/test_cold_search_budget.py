@@ -173,7 +173,9 @@ def _torch_payload(monkeypatch: pytest.MonkeyPatch) -> dict:
 
     monkeypatch.setattr(onnx_encoder, "find_onnx_snapshot", lambda snapshot: None)
     model_manager.load_model.cache_clear()
-    result = CliRunner().invoke(app, ["--log-level", "ERROR", "search", QUERY, "--json"])
+    result = CliRunner().invoke(
+        app, ["--log-level", "ERROR", "search", QUERY, "--json"]
+    )
     assert result.exit_code == 0, result.stdout + result.stderr
     return json.loads(result.stdout)
 

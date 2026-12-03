@@ -56,7 +56,9 @@ def _snapshot(
 
     pipeline = [_TRANSFORMER, _POOLING, _NORMALIZE] if modules is None else modules
     (root / "modules.json").write_text(
-        json.dumps([{"idx": i, "path": "", "type": name} for i, name in enumerate(pipeline)]),
+        json.dumps(
+            [{"idx": i, "path": "", "type": name} for i, name in enumerate(pipeline)]
+        ),
         encoding="utf-8",
     )
     pooling_dir = root / "1_Pooling"
@@ -103,7 +105,12 @@ def test_extra_module_before_the_pooler_is_refused(tmp_path: Path) -> None:
     """A Dense head (or any module after the encoder) changes the vector."""
     snapshot = _snapshot(
         tmp_path / "snap",
-        modules=[_TRANSFORMER, _POOLING, "sentence_transformers.models.Dense", _NORMALIZE],
+        modules=[
+            _TRANSFORMER,
+            _POOLING,
+            "sentence_transformers.models.Dense",
+            _NORMALIZE,
+        ],
     )
 
     assert find_onnx_snapshot(snapshot) is None

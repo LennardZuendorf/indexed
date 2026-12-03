@@ -396,7 +396,9 @@ def ensure_onnx_export(model_name: str = DEFAULT_MODEL) -> bool:
     if _snapshot_onnx_export(snapshot) is not None:
         return True
     if os.environ.get("HF_HUB_OFFLINE"):
-        logger.debug(f"HF_HUB_OFFLINE set: not fetching the ONNX export of '{model_name}'.")
+        logger.debug(
+            f"HF_HUB_OFFLINE set: not fetching the ONNX export of '{model_name}'."
+        )
         return False
     try:
         from huggingface_hub import snapshot_download
@@ -412,12 +414,16 @@ def ensure_onnx_export(model_name: str = DEFAULT_MODEL) -> bool:
     if _snapshot_onnx_export(Path(_resolve_snapshot_path(model_name))) is None:
         logger.debug(f"'{model_name}' publishes no ONNX export; searches use torch.")
         return False
-    logger.info(f"ONNX export of '{model_name}' cached: searches skip the torch import.")
+    logger.info(
+        f"ONNX export of '{model_name}' cached: searches skip the torch import."
+    )
     return True
 
 
 @lru_cache(maxsize=4)
-def load_model(model_name: str = DEFAULT_MODEL) -> "SentenceTransformer | OnnxTextEncoder":
+def load_model(
+    model_name: str = DEFAULT_MODEL,
+) -> "SentenceTransformer | OnnxTextEncoder":
     """Load an embedding model, leveraging the HuggingFace cache.
 
     Loading strategy:

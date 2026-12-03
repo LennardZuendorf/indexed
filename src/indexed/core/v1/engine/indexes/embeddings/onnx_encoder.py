@@ -255,7 +255,10 @@ class OnnxTextEncoder:
             return self._np.empty((0, self._dimension), dtype=self._np.float32)
 
         vectors = self._np.vstack(
-            [self._encode_batch(texts[i : i + batch_size]) for i in range(0, len(texts), batch_size)]
+            [
+                self._encode_batch(texts[i : i + batch_size])
+                for i in range(0, len(texts), batch_size)
+            ]
         )
         return vectors[0] if single else vectors
 
