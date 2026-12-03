@@ -46,8 +46,11 @@ indexed index search "your query" --json
 ```
 
 **What the first run downloads.** Indexed fetches the embedding model
-`sentence-transformers/all-MiniLM-L6-v2` — about 88 MB of weights and tokenizer —
-into the HuggingFace cache (`~/.cache/huggingface`, override with `HF_HOME`).
+`sentence-transformers/all-MiniLM-L6-v2` into the HuggingFace cache
+(`~/.cache/huggingface`, override with `HF_HOME`) — about 180 MB: the 88 MB of
+safetensors weights plus the 90 MB fp32 ONNX export that lets a one-shot
+`indexed search` skip importing torch (search starts in ~0.6 s instead of
+~3.2 s).
 Skipping `indexed init` only moves that download into the first `index create`;
 after that every command reads from the cache and works offline
 (`HF_HUB_OFFLINE=1`).
@@ -429,13 +432,15 @@ indexed init
 ```
 
 `indexed init` fetches only the files the embedder loads — the safetensors
-weights, the tokenizer, and the configs the sentence-transformers modules read —
-about 88 MB on a clean cache. It does not fetch the repository's other exports
-(ONNX, OpenVINO, TF, the torch `.bin`), so setup stays bounded to the model files
-that loading actually reads. It is idempotent.
+weights, the fp32 ONNX export, the tokenizer, and the configs the
+sentence-transformers modules read — about 180 MB on a clean cache. It does not
+fetch the repository's other exports (OpenVINO, TF, Rust, the int8-quantized
+ONNX graphs, the torch `.bin`), so setup stays bounded to the files that loading
+actually reads. Running it on an older install completes the cache with the ONNX
+export if it is missing. It is idempotent.
 
 Skipping it is safe, and it defers nothing beyond that download: the first
-`index create` fetches the same ~88 MB at that moment instead. Neither path ever
+`index create` fetches the same ~180 MB at that moment instead. Neither path ever
 pulls the whole repository, and after that one download every command reads the
 cache and works offline.
 
@@ -464,7 +469,7 @@ uv run indexed --help
 
 ```bash
 # Setup
-indexed init                              # one-time model fetch (~88 MB) + data dirs
+indexed init                              # one-time model fetch (~180 MB) + data dirs
 
 # Create collections (Jira/Confluence auto-detect Cloud vs Server from --url)
 indexed index create files --collection my-project --path ./src

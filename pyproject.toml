@@ -51,6 +51,9 @@ dependencies = [
     "faiss-cpu>=1.15.1",
     "sentence-transformers>=5.7.0",
     "onnxruntime>=1.28.0",
+    # Query-time tokenization without importing torch: onnxruntime + tokenizers
+    # answer one query in ~0.09 s of imports against torch's 2.4-6.4 s.
+    "tokenizers>=0.23.3",
     "orjson>=3.11.9",
     # connectors
     "requests>=2.34.2",

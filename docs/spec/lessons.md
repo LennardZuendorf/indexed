@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # Lessons Learned
@@ -2928,3 +2928,53 @@ And make the choice *visible in the payload*: a refusal must carry what it hid
 (`suppressed_hits`, `suppressed_documents`, `top_suppressed_relevance`), or a
 consumer cannot tell a well-calibrated refusal from an answer one band down.
 **Tags:** search, honesty, defaults, evaluation
+
+## An import paid for one call is a candidate for the upstream's own graph (2026-12-03)
+
+- **When the cost is an import, replacing the import beats optimising the work.** A
+  one-shot `indexed search` spent 2.4-6.4 s importing torch + transformers + sklearn to
+  run one 384-dim forward pass. The model repository already publishes the same weights
+  as `onnx/model.onnx`; running that graph on `onnxruntime` + `tokenizers` costs 0.09 s
+  of imports and produces the same vectors. Look for a serialised graph before
+  considering a daemon — a daemon is a lifecycle, a graph is a file.
+- **"Close enough" vectors are a silent ranking change.** Pin the substitute against the
+  original on real inputs and publish the delta (here 1.5e-7 max absolute, cosine 1.0),
+  and pin it end-to-end as well: a system test that compares *ranked document ids*
+  between the two pipelines catches what a vector test cannot. Quantised graphs (~4x
+  smaller) are a different product decision, not an optimisation — they change results.
+- **The substitute must refuse what it cannot reproduce, structurally.** The ONNX graph
+  stops at `last_hidden_state`, so any pipeline with a different pooler or an extra
+  module (`Dense`, `WeightedLayerPooling`) is not reproducible here. `find_onnx_snapshot`
+  returns `None` for those and the torch path serves the request at the old price. An
+  approximation that "usually" matches would be worse than slow.
+- **Verify a cold-start fix in a fresh interpreter.** An in-process benchmark inherits the
+  already-imported framework and measures nothing; the gate has to be a subprocess.
+**Tags:** performance, embeddings, verification
+
+## `tokenizers.Tokenizer.from_file` restores the padding it was saved with (2026-12-03)
+
+- **A tokenizer file round-trips its own configuration.** `tokenizer.json` for
+  all-MiniLM-L6-v2 was saved with `padding: {length: 128}`, so a freshly loaded
+  `Tokenizer.encode()` returned 128 ids for *every* string — a text of 10 tokens and one of
+  200 read the same length, which is exactly the signal a token-count / over-window guard
+  reads. A "correct" tokenizer silently answered a constant.
+- **Reset the sequence settings you do not want, explicitly.** After `from_file`, call
+  `no_padding()` / `no_truncation()` (or `enable_truncation(...)` deliberately) on every
+  handle you keep, and keep the counting handle separate from the encoding handle so one
+  cannot inherit the other's settings.
+- **Assert ids, not just vectors.** Vector comparison hides a padding difference (masked
+  mean pooling ignores pads); comparing `encode(text)` to the HF tokenizer id-for-id is
+  what catches it.
+**Tags:** tokenizers, embeddings, testing
+
+## Adding to the pre-download set is a product decision with a number (2026-12-03)
+
+- **The allow-list is a load set, and every addition needs its size and its payoff.**
+  Pre-fetching the fp32 ONNX export doubles the model download (88 MB -> ~180 MB) to make
+  every one-shot search 5x faster; that is worth stating in the README, in the module
+  comment and in the report, not burying in a filter list.
+- **Make the absence non-fatal and the upgrade path automatic.** A cache from before the
+  export existed must keep working (torch fallback) and must be completable by the command
+  users already run for models (`indexed init`), not by a new one. Completing a cache is a
+  targeted fetch of the one missing file, guarded by `HF_HUB_OFFLINE`, and never an error.
+**Tags:** packaging, downloads, defaults

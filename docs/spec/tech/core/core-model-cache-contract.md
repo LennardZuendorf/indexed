@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-03
 applies: "src/indexed/core/**"
 ---
 
@@ -28,11 +28,22 @@ config-only residue can never be reported as a false cached success. refs/main
 names the active revision; with none, the first weights-bearing snapshot wins.
 
 **Pre-download is the load set, not the repository.** `ensure_model` passes
-`_MODEL_ALLOW_PATTERNS` to `snapshot_download` — safetensors weights, the
-tokenizer artifacts, the sentence-transformers module payloads and the
-model/ST configs — because the unfiltered repository also publishes ONNX,
-OpenVINO, TF, Rust and torch-`.bin` variants no Indexed path loads (measured
-2026-11-16 on a clean `HF_HOME`: 889 MB for the full snapshot vs 88 MB for this
-set, which is exactly what a first `index create` downloads). The ONNX export
-is never required: v2 embeds through LlamaIndex/torch, and v1 attempts ONNX
-from the cached snapshot and falls back to torch.
+`_MODEL_ALLOW_PATTERNS` to `snapshot_download` — safetensors weights, the fp32
+ONNX export, the tokenizer artifacts, the sentence-transformers module payloads
+and the model/ST configs — because the unfiltered repository also publishes
+OpenVINO, TF, Rust, int8-quantized and torch-`.bin` variants no Indexed path
+loads (measured 2026-11-16 on a clean `HF_HOME`: 889 MB for the full snapshot).
+The set costs ~180 MB: 88 MB of weights plus the 90 MB fp32 export.
+
+**The ONNX export is pre-fetched because it is a search-path dependency now.**
+v1's `load_model` returns `onnx_encoder.OnnxTextEncoder` whenever the snapshot
+holds a reproducible export, and that class never imports torch — the whole
+point of a one-shot `indexed search` (2.4-6.4 s of import for one forward pass
+becomes ~0.09 s; see
+[eval/search-latency-2026-12-02](../../eval/search-latency-2026-12-02.md)).
+`ensure_onnx_export` completes an older cache that predates the export: it is
+called from `ensure_model` (so `indexed init` fixes an existing install) and is
+best-effort — offline, or a repository that publishes no export, still loads
+through torch. Quantized exports are deliberately not used: they are smaller and
+faster but produce different vectors, so ranking would change. v2 embeds through
+LlamaIndex/torch and does not take this path.

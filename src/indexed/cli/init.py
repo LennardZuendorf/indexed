@@ -57,6 +57,7 @@ def init(
     from indexed.core.facade_config import (
         DEFAULT_MODEL,
         ensure_model,
+        ensure_onnx_export,
         get_cache_info,
         is_model_cached,
     )
@@ -99,6 +100,10 @@ def init(
         elif is_model_cached(model_name) and not force:
             progress.start_phase("Download embedding model")
             progress.log(f"{model_name} already cached")
+            # Complete a cache from before the ONNX export was pre-fetched:
+            # without it every one-shot search pays a 2.4-6.4 s torch import.
+            # Best-effort — a cache that is not loadable is `ensure_model`'s problem.
+            ensure_onnx_export(model_name)
             progress.finish_phase("Download embedding model")
         else:
             action = "Re-downloading" if force else "Downloading"

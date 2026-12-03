@@ -1,6 +1,6 @@
 ---
 type: report
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # Search latency on the real dogfood scope
@@ -62,6 +62,9 @@ an embedding backend that does not import `torch` (the ONNX weights are not
 shipped in the model snapshot, so the ONNX path fails today) or a long-lived
 process that pays the import once. Do not read this report as "cold start is
 fine".
+
+*Fixed on 2026-12-03 by the ONNX export — see
+[the follow-up](#2026-12-03-the-cold-start-is-gone-torch-never-loads) below.*
 
 ## The per-query defect this did expose
 
@@ -182,3 +185,59 @@ cwd `/workspace`), counting `DiskPersister.read_faiss_index` and
 (14 on this box, including test fixtures), while the CLI resolves the three in
 `/workspace/indexed.toml`. A phase split taken through the facade therefore
 times a different, larger scope.
+
+## 2026-12-03: the cold start is gone, torch never loads
+
+The report above ended on "needs an embedding backend that does not import
+`torch`, or a long-lived process that pays the import once". The first one
+shipped: `core/v1/.../embeddings/onnx_encoder.py` runs the model repository's
+own `onnx/model.onnx` (fp32) on `onnxruntime` + `tokenizers`, and `load_model`
+returns it whenever the cached snapshot holds a pipeline it can reproduce
+exactly (Transformer → mean Pooling → Normalize). Nothing in the query path
+imports `torch`, `transformers` or `sentence_transformers`.
+
+Same box, same command, same scope (1 075 documents / 25 226 chunks), one fresh
+interpreter per run, after the change:
+
+| what | wall clock |
+|---|---|
+| cold one-shot CLI, 3 runs | **0.664 s / 0.549 s / 0.543 s** (median 0.55 s; 0.54-0.77 s across repeated sets) |
+| `--json` payload | **byte-identical** to the torch run (`sha256 c4a48dc9…`, 12 documents) |
+
+Import cost of what replaced the framework, measured in a fresh process:
+`numpy` 0.036 s + `tokenizers` 0.004 s + `onnxruntime` 0.026 s + `faiss` 0.022 s
+= **0.088 s**, against 2.185 s for `sentence_transformers` (of which `torch` is
+0.539 s, `sklearn` 0.30 s, `transformers` the rest).
+
+**The vectors are the same vectors, not similar ones.** ONNX mean-pools over the
+attention mask and L2-normalizes; against `SentenceTransformer.encode` on the
+same snapshot the maximum absolute difference is **1.5e-7** over a sample
+(cosine 1.0, per-row max 1.2-1.5e-7), and token ids match the transformers
+tokenizer exactly. Two nets pin it: a unit test compares the vectors, and
+`tests/system/test_cold_search_budget.py` compares the **ranked document ids** of
+a subprocess search against the torch pipeline's on the frozen real corpus — so
+a faster encoder that ranks differently fails rather than ships.
+
+**What it costs.** The fp32 export is 90 MB on top of the 88 MB of safetensors,
+so `indexed init` now pre-fetches ~180 MB instead of ~88 MB. Quantized exports
+exist (`onnx/model_qint8_*`, ~23 MB) and are deliberately not used: they are
+smaller and faster but produce different vectors, which is the one thing this
+change must not do. The refusal is structural — `find_onnx_snapshot` returns
+`None` for any pipeline this encoder cannot reproduce (a CLS or max pooler, a
+`Dense` head), and the torch path serves that request at the old price.
+
+**Existing caches are completed, not left slow.** `ensure_onnx_export` fetches
+just the export when a cache predates it, and `indexed init` calls it even when
+the weights are already cached — an install from before this change gets the
+fast path by running the command it already documents for model downloads. A
+box with no export (offline, or a model repository that publishes none) keeps
+working through torch.
+
+**The acceptance net.** `tests/system/test_cold_search_budget.py` invokes the
+real CLI in a fresh interpreter (subprocess, never `CliRunner`) against
+`tests/fixtures/abstention-floor-corpus/` and asserts a median under 1.5 s. On
+the pre-change tree it measures **3.54 / 3.66 / 4.09 s** and fails; on this tree
+it passes at 0.5-0.8 s. The bound is stated for this machine class (arm64, 4
+vCPU, 8 GB, warm page cache, no competing job) — corpus size does not move the
+number, which is why a 5-document fixture is a fair measurement of a
+1 075-document command.

@@ -29,6 +29,8 @@ from indexed.utils.logger import enforce_third_party_policy
 if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
 
+    from indexed.core.v1.engine.indexes.embeddings.onnx_encoder import OnnxTextEncoder
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "all-MiniLM-L6-v2"
@@ -61,14 +63,24 @@ _TOKENIZER_FILES = (
     "vocab.txt",
 )
 
-# The files the embedder actually loads for the default backend: safetensors
-# weights, the tokenizer, the sentence-transformers module payloads and the
-# model/ST configs. Without an allow-list `snapshot_download` also fetches the
-# ONNX, OpenVINO, TF, Rust and torch-`.bin` variants nobody loads — a 889 MB
-# cache to get the 88 MB this list covers (a first `index create` downloads
-# exactly these). The ONNX export is an optional acceleration that both
-# engines survive without, so it is not pre-fetched: `load_model` attempts it
-# from the cached snapshot and falls back to torch.
+#: Where a model repository keeps its ONNX export, relative to the snapshot.
+#: `onnx/model.onnx` is the sentence-transformers convention; a bare
+#: `model.onnx` is what an export tool writes at the root.
+_ONNX_EXPORT_FILES = ("onnx/model.onnx", "model.onnx")
+
+# The files the embedder loads: safetensors weights (the torch pipeline), the
+# ONNX export (the torch-free query pipeline — see onnx_encoder.py), the
+# tokenizer, the sentence-transformers module payloads and the model/ST
+# configs. Without an allow-list `snapshot_download` also fetches the
+# OpenVINO, TF, Rust, int8-quantized and torch-`.bin` variants nobody loads — a
+# 889 MB cache where this list needs ~180 MB (88 MB of weights plus the 90 MB
+# fp32 export).
+#
+# The fp32 ONNX export is pre-fetched deliberately, at the cost of doubling the
+# default download to ~180 MB: a one-shot `indexed search` that lacks it pays
+# 2.4-6.4 s importing torch for one forward pass, against ~0.09 s to import
+# onnxruntime + tokenizers instead (docs/spec/eval/search-latency-2026-12-02.md).
+# Quantized exports are not pre-fetched — they would change the vectors.
 #
 # Module directories are named per model (`1_Pooling`, `2_Dense`, ...), so the
 # list matches their payload shapes rather than one model's layout: a Dense
@@ -84,6 +96,7 @@ _MODEL_ALLOW_PATTERNS = [
     "special_tokens_map.json",
     "tokenizer_config.json",
     *_TOKENIZER_FILES,
+    *_ONNX_EXPORT_FILES,
     "*/config.json",
     "*/model.safetensors",
     "*/pytorch_model.bin",
@@ -225,6 +238,11 @@ def describe_cache_state(model_name: str = DEFAULT_MODEL) -> str:
 def ensure_model(model_name: str = DEFAULT_MODEL, force: bool = False) -> str:
     """Ensure a model is present in the HuggingFace cache.
 
+    "Present" means everything the search path can use: the safetensors weights
+    (the torch pipeline) and, when the repository publishes one, the ONNX
+    export (the torch-free query path — see :mod:`.onnx_encoder`). A cache from
+    before the export was pre-fetched is completed here rather than left slow.
+
     If already cached and force=False, returns immediately (no network call).
     If not cached or force=True, downloads via huggingface_hub — the
     embedder's own file set (``_MODEL_ALLOW_PATTERNS``), not the whole
@@ -236,7 +254,9 @@ def ensure_model(model_name: str = DEFAULT_MODEL, force: bool = False) -> str:
     """
     if not force and is_model_cached(model_name):
         logger.info(f"Model '{model_name}' found in HuggingFace cache.")
-        return _resolve_snapshot_path(model_name)
+        snapshot = _resolve_snapshot_path(model_name)
+        ensure_onnx_export(model_name)
+        return snapshot
 
     logger.info(f"Downloading model '{model_name}' to HuggingFace cache...")
 
@@ -315,6 +335,14 @@ def ensure_model(model_name: str = DEFAULT_MODEL, force: bool = False) -> str:
         )
 
     logger.info(f"Model cached at: {snapshot}")
+    # The allow-list above includes the export, and the full-snapshot fallback
+    # would carry it too, so this is a local check — no second download for a
+    # repository that names its export differently.
+    if _snapshot_onnx_export(Path(snapshot)) is None:
+        logger.debug(
+            f"'{model_name}' publishes no ONNX export under "
+            f"{_ONNX_EXPORT_FILES}; searches use torch."
+        )
     return str(snapshot)
 
 
@@ -335,43 +363,98 @@ def _resolve_snapshot_path(model_name: str) -> str:
     return str(snapshot)
 
 
-def _has_onnx_model(model_name: str) -> bool:
-    """Check if an ONNX-exported model exists in the HF cache."""
-    model_dir = _hf_cache_model_dir(model_name)
-    snapshots_dir = model_dir / "snapshots"
-    if not snapshots_dir.exists():
+def _snapshot_onnx_export(snapshot: Path) -> Path | None:
+    """The ONNX graph inside ``snapshot``, if the repository published one."""
+    for name in _ONNX_EXPORT_FILES:
+        candidate = snapshot / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def ensure_onnx_export(model_name: str = DEFAULT_MODEL) -> bool:
+    """Make sure a cached model's ONNX export is on disk.
+
+    The one-shot CLI is torch-free only when this file is present
+    (:mod:`.onnx_encoder`), so ``indexed init`` completes a cache that
+    predates the export instead of leaving every search at the torch price.
+
+    Best-effort by design: offline, or a repository that publishes no export,
+    keeps working through the torch pipeline — this returns without raising.
+
+    Returns:
+        True when an ONNX export is on disk afterwards.
+    """
+    if not is_model_cached(model_name):
         return False
-    for snapshot in snapshots_dir.iterdir():
-        if snapshot.is_dir():
-            onnx_dir = snapshot / "onnx"
-            if onnx_dir.exists() and any(onnx_dir.glob("*.onnx")):
-                return True
-            if any(snapshot.glob("*.onnx")):
-                return True
-    return False
+    try:
+        snapshot = Path(_resolve_snapshot_path(model_name))
+    except FileNotFoundError:
+        # `is_model_cached` said yes and selection disagrees: a corrupt cache.
+        # Repairing that is `ensure_model`'s job, not this best-effort check's.
+        return False
+    if _snapshot_onnx_export(snapshot) is not None:
+        return True
+    if os.environ.get("HF_HUB_OFFLINE"):
+        logger.debug(f"HF_HUB_OFFLINE set: not fetching the ONNX export of '{model_name}'.")
+        return False
+    try:
+        from huggingface_hub import snapshot_download
+
+        enforce_third_party_policy("huggingface_hub")
+        snapshot_download(
+            repo_id=_model_repo_id(model_name),
+            allow_patterns=list(_ONNX_EXPORT_FILES),
+        )
+    except Exception as exc:  # noqa: BLE001 - an absent export is not an error
+        logger.debug(f"No ONNX export for '{model_name}' ({exc}); searches use torch.")
+        return False
+    if _snapshot_onnx_export(Path(_resolve_snapshot_path(model_name))) is None:
+        logger.debug(f"'{model_name}' publishes no ONNX export; searches use torch.")
+        return False
+    logger.info(f"ONNX export of '{model_name}' cached: searches skip the torch import.")
+    return True
 
 
 @lru_cache(maxsize=4)
-def load_model(model_name: str = DEFAULT_MODEL) -> SentenceTransformer:
+def load_model(model_name: str = DEFAULT_MODEL) -> "SentenceTransformer | OnnxTextEncoder":
     """Load an embedding model, leveraging the HuggingFace cache.
 
     Loading strategy:
-    1. Try ONNX backend first (faster inference, no PyTorch import needed)
-    2. If ONNX unavailable, fall back to default PyTorch backend
+    1. A cached snapshot with an ONNX export loads through
+       :class:`OnnxTextEncoder` — no ``torch`` import at all for a one-shot
+       ``indexed search`` (see :mod:`.onnx_encoder`)
+    2. Otherwise the SentenceTransformer pipeline, ONNX backend first if the
+       library can use it, then the default PyTorch backend
     3. If model is in HF cache -> load with local_files_only=True (no network)
     4. If not cached -> warn user, download, cache for next time
 
     The model is cached in memory (lru_cache) for the process lifetime.
     """
+    from indexed.core.v1.engine.indexes.embeddings.onnx_encoder import (
+        load_onnx_encoder,
+    )
+
+    repo_id = _model_repo_id(model_name)
+    cached = is_model_cached(model_name)
+    cache_dir = _get_hf_cache_dir()
+
+    # Torch-free path. Checked before importing sentence_transformers, which is
+    # the whole point: that import is 2.4-6.4 s and a one-shot CLI only needs
+    # one forward pass. Falls through to the framework when the snapshot has no
+    # ONNX export (the default: the acquisition filter does not pre-fetch it).
+    if cached:
+        snapshot = _resolve_snapshot_path(model_name)
+        encoder = load_onnx_encoder(snapshot)
+        if encoder is not None:
+            logger.debug(f"Loaded '{model_name}' through onnxruntime (no torch).")
+            return encoder
+
     from sentence_transformers import SentenceTransformer
 
     # SentenceTransformers pulls huggingface_hub in, which reconfigures its own
     # logger at import — re-assert the policy before it can log (#211).
     enforce_third_party_policy("huggingface_hub")
-
-    repo_id = _model_repo_id(model_name)
-    cached = is_model_cached(model_name)
-    cache_dir = _get_hf_cache_dir()
 
     # Try ONNX backend for faster inference (avoids heavy PyTorch overhead)
     if cached:
