@@ -1,12 +1,45 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## The process model decides where the latency lives (2026-12-03)
+
+- **A benchmark that loops in-process cannot see a per-invocation cost, so a
+  green board says nothing about a one-process CLI.** Every search test and the
+  published benchmark paid `import sentence_transformers` once and then measured
+  ~100 ms calls; the CLI pays it on *every* `indexed search`, and the product's
+  real first search was 2.8 s warm-cache and 16.4 s cold. Before optimising or
+  trusting a latency number, name the process model (long-lived server vs one
+  process per call) — the same code is fine in one and 40× the work in the other.
+- **A lazy import is not an optimisation for the command that always takes that
+  path.** `load_model` already imported inside the function; `search` is exactly
+  the caller that reaches it. Deferring the import only helps commands that never
+  embed, so it cannot fix a cold *search*. Measure where the time goes before
+  picking a mechanism: here 95% of the first search was one import.
+- **An "optimisation attempt that always fails" is a defect, not a safety net.**
+  `SentenceTransformer(backend="onnx")` was tried on every load, could not work
+  (no `optimum`, and torch is imported by `sentence_transformers` regardless),
+  and swallowed its own exception at DEBUG. A fallback must (a) not be on the
+  path when it cannot work, or (b) log the reason at INFO for the ordinary
+  absence and WARNING with the exception for a real fault. Silent is the one
+  option that costs every user and tells nobody.
+- **Replacing a runtime needs a parity net, not a speed net.** The ONNX backend
+  reproduces the torch vectors to 1.8e-7 and ranks every pair identically, so the
+  swap touches stored and query vectors; pin that in a test that compares the two
+  runtimes on real texts, otherwise "faster" can drift into "different" with
+  nothing red. A faster embedding is only a win if it is the *same* embedding.
+- **A dependency shared by two engines both of which are forbidden to import the
+  other belongs in the lowest layer, not in whichever engine needed it first.**
+  v1's embedder could not host the ONNX runtime without violating
+  `core.v2 ↛ core.v1`, so it lives in `utils/` (`onnx_embedding.py`) and both
+  load it; the alternative — duplicating ~120 lines of model plumbing — is how
+  two engines drift apart.
 
 ## A cache owned by a per-call object does not exist (2026-12-02)
 

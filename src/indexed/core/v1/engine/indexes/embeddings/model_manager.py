@@ -17,17 +17,24 @@ import logging
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from indexed.core.errors import ModelAcquisitionError
 from indexed.core.model_acquisition import (
     acquire_with_retry,
     local_load_error,
 )
+from indexed.utils import onnx_embedding
 from indexed.utils.logger import enforce_third_party_policy
 
 if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
+
+    from indexed.utils.onnx_embedding import (
+        OnnxEmbeddingModel,
+    )
+
+    EmbeddingModel = SentenceTransformer | OnnxEmbeddingModel
 
 logger = logging.getLogger(__name__)
 
@@ -63,12 +70,13 @@ _TOKENIZER_FILES = (
 
 # The files the embedder actually loads for the default backend: safetensors
 # weights, the tokenizer, the sentence-transformers module payloads and the
-# model/ST configs. Without an allow-list `snapshot_download` also fetches the
-# ONNX, OpenVINO, TF, Rust and torch-`.bin` variants nobody loads — a 889 MB
-# cache to get the 88 MB this list covers (a first `index create` downloads
-# exactly these). The ONNX export is an optional acceleration that both
-# engines survive without, so it is not pre-fetched: `load_model` attempts it
-# from the cached snapshot and falls back to torch.
+# model/ST configs — plus the ONNX export, which is the *preferred* backend
+# rather than an optional acceleration (`load_model` loads it instead of
+# importing torch at all; a CLI search is one process, so that import is the
+# product's latency). The fp32 export is ~90 MB on top of the ~88 MB of weights
+# above, and it is what makes a v1 CLI search ~0.6 s instead of ~3.7 s. Without
+# an allow-list `snapshot_download` also fetches the OpenVINO, TF, Rust and
+# torch-`.bin` variants nobody loads (889 MB for the default model).
 #
 # Module directories are named per model (`1_Pooling`, `2_Dense`, ...), so the
 # list matches their payload shapes rather than one model's layout: a Dense
@@ -80,6 +88,8 @@ _MODEL_ALLOW_PATTERNS = [
     "config_sentence_transformers.json",
     "model.safetensors",
     "modules.json",
+    "onnx/model.onnx",
+    "onnx/model.onnx_data",
     "sentence_bert_config.json",
     "special_tokens_map.json",
     "tokenizer_config.json",
@@ -335,66 +345,76 @@ def _resolve_snapshot_path(model_name: str) -> str:
     return str(snapshot)
 
 
-def _has_onnx_model(model_name: str) -> bool:
-    """Check if an ONNX-exported model exists in the HF cache."""
-    model_dir = _hf_cache_model_dir(model_name)
-    snapshots_dir = model_dir / "snapshots"
-    if not snapshots_dir.exists():
-        return False
-    for snapshot in snapshots_dir.iterdir():
-        if snapshot.is_dir():
-            onnx_dir = snapshot / "onnx"
-            if onnx_dir.exists() and any(onnx_dir.glob("*.onnx")):
-                return True
-            if any(snapshot.glob("*.onnx")):
-                return True
-    return False
+def _load_onnx_backend(model_name: str, snapshot: str) -> OnnxEmbeddingModel | None:
+    """The torch-free embedder when ``snapshot`` ships a usable ONNX export.
+
+    Torch is the wrong default for a CLI search: one process per query, and
+    ``import sentence_transformers`` costs 2.3 s warm / tens of seconds cold
+    out of a ~2.8 s first search. The ONNX backend reproduces the same vectors
+    (1.8e-7 max abs difference) for a 63 ms import.
+
+    A missing graph is the ordinary case for a repository with no ONNX export
+    and is logged at INFO; a graph that exists but will not load is a real
+    fault and is logged at WARNING with its exception. Neither is ever a
+    silently-swallowed optimisation attempt (#t_8435cd02).
+    """
+    graph = onnx_embedding.graph_path(snapshot)
+    if not graph.is_file():
+        logger.info(
+            f"No ONNX export for '{model_name}' in the cached snapshot; "
+            f"using the torch backend."
+        )
+        return None
+    try:
+        from indexed.utils.onnx_embedding import (
+            OnnxEmbeddingModel as _OnnxEmbeddingModel,
+        )
+
+        return _OnnxEmbeddingModel(snapshot)
+    except Exception as exc:  # noqa: BLE001 — any load fault falls back to torch
+        logger.warning(
+            f"ONNX backend for '{model_name}' failed to load ({exc}); "
+            f"using the torch backend."
+        )
+        return None
 
 
 @lru_cache(maxsize=4)
-def load_model(model_name: str = DEFAULT_MODEL) -> SentenceTransformer:
+def load_model(model_name: str = DEFAULT_MODEL) -> EmbeddingModel:
     """Load an embedding model, leveraging the HuggingFace cache.
 
     Loading strategy:
-    1. Try ONNX backend first (faster inference, no PyTorch import needed)
-    2. If ONNX unavailable, fall back to default PyTorch backend
+    1. ONNX backend when the cached snapshot ships an export — no torch import
+    2. Otherwise the default PyTorch backend
     3. If model is in HF cache -> load with local_files_only=True (no network)
     4. If not cached -> warn user, download, cache for next time
 
     The model is cached in memory (lru_cache) for the process lifetime.
     """
-    from sentence_transformers import SentenceTransformer
-
-    # SentenceTransformers pulls huggingface_hub in, which reconfigures its own
-    # logger at import — re-assert the policy before it can log (#211).
-    enforce_third_party_policy("huggingface_hub")
-
-    repo_id = _model_repo_id(model_name)
     cached = is_model_cached(model_name)
     cache_dir = _get_hf_cache_dir()
 
-    # Try ONNX backend for faster inference (avoids heavy PyTorch overhead)
     if cached:
         # Load the exact snapshot the cache predicate validated (not the repo
         # id) so "cached" and "loaded" can never diverge, and so an offline
         # load never depends on the Hub resolving refs/main again.
         snapshot = _resolve_snapshot_path(model_name)
+
+        onnx_backend = _load_onnx_backend(model_name, snapshot)
+        if onnx_backend is not None:
+            return onnx_backend
+
+        # `sentence_transformers` is imported here, not at module scope: it
+        # pulls torch and costs more than the search it enables.
+        from sentence_transformers import SentenceTransformer
+
+        # SentenceTransformers pulls huggingface_hub in, which reconfigures its
+        # own logger at import — re-assert the policy before it can log (#211).
+        enforce_third_party_policy("huggingface_hub")
+
         logger.debug(f"Loading '{model_name}' from HuggingFace cache (offline).")
         try:
-            try:
-                model = SentenceTransformer(
-                    snapshot,
-                    local_files_only=True,
-                    backend="onnx",
-                )
-                logger.debug(f"Loaded '{model_name}' with ONNX backend.")
-                return model
-            except Exception as e:
-                logger.debug(
-                    f"ONNX backend unavailable for '{model_name}' ({e}), "
-                    f"falling back to default backend."
-                )
-                return SentenceTransformer(snapshot, local_files_only=True)
+            return SentenceTransformer(snapshot, local_files_only=True)
         except Exception as exc:
             # Cache predicate said "cached" and the offline load still failed:
             # a corrupt/incomplete snapshot, never a network problem.
@@ -410,13 +430,19 @@ def load_model(model_name: str = DEFAULT_MODEL) -> SentenceTransformer:
         f"Downloading now (run 'indexed init' to pre-download models)."
     )
 
-    def _download_and_load() -> SentenceTransformer:
-        try:
-            model = SentenceTransformer(repo_id, backend="onnx")
-            logger.debug(f"Downloaded and loaded '{model_name}' with ONNX backend.")
-            return model
-        except Exception:
-            return SentenceTransformer(repo_id)
+    def _download_and_load() -> Any:
+        # `ensure_model` downloads the embedder's own file set (the allow-list,
+        # which now includes the ONNX export) rather than a full repository
+        # snapshot, so a fresh install lands on the fast backend too.
+        snapshot = ensure_model(model_name)
+        onnx_backend = _load_onnx_backend(model_name, snapshot)
+        if onnx_backend is not None:
+            return onnx_backend
+
+        from sentence_transformers import SentenceTransformer
+
+        enforce_third_party_policy("huggingface_hub")
+        return SentenceTransformer(snapshot, local_files_only=True)
 
     return acquire_with_retry(
         _download_and_load,
