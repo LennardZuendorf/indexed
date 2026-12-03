@@ -21,6 +21,7 @@ import logging
 import os
 import re
 import socket
+import threading
 import time
 from pathlib import Path
 from typing import Callable, TypeVar
@@ -222,16 +223,33 @@ def _offline_declared() -> bool:
 
 
 def _hub_reachable() -> bool:
-    """A single bounded TCP connect to the Hub endpoint (``HF_ENDPOINT`` aware)."""
+    """A bounded TCP connect to the Hub endpoint (``HF_ENDPOINT`` aware).
+
+    The deadline covers DNS *and* the connect: ``create_connection`` applies its
+    timeout per resolved address and resolves without one, so a slow resolver or
+    several dropped attempts can exceed the budget on their own. The probe runs
+    in a daemon thread and is abandoned at the deadline — it holds no lock and
+    the process is about to choose a backend, not to wait.
+    """
     endpoint = os.environ.get("HF_ENDPOINT") or "https://huggingface.co"
     parsed = urlparse(endpoint if "//" in endpoint else f"https://{endpoint}")
     host = parsed.hostname or "huggingface.co"
     port = parsed.port or (443 if parsed.scheme != "http" else 80)
-    try:
-        with socket.create_connection((host, port), timeout=HUB_PROBE_TIMEOUT_SECONDS):
-            return True
-    except OSError:
-        return False
+    reached: list[bool] = []
+
+    def probe() -> None:
+        try:
+            with socket.create_connection(
+                (host, port), timeout=HUB_PROBE_TIMEOUT_SECONDS
+            ):
+                reached.append(True)
+        except OSError:
+            reached.append(False)
+
+    worker = threading.Thread(target=probe, name="hub-probe", daemon=True)
+    worker.start()
+    worker.join(HUB_PROBE_TIMEOUT_SECONDS)
+    return bool(reached and reached[0])
 
 
 def _miss_recorded(root: Path) -> bool:

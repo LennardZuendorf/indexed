@@ -1,5 +1,7 @@
 """Unit tests for the bounded, categorized model-acquisition seam."""
 
+import socket
+
 import pytest
 
 from indexed.core import model_acquisition as ma
@@ -262,3 +264,44 @@ class TestFetchOnnxExport:
         assert outcome == ma.ONNX_ABSENT
         assert "publishes no ONNX export" in caplog.text
         assert (snap / ".indexed-no-onnx").exists()
+
+
+class TestHubProbeDeadline:
+    """One deadline for resolution *and* connect — never per resolved address."""
+
+    def test_a_hung_probe_returns_within_the_deadline(self, monkeypatch):
+        import time
+
+        monkeypatch.setattr(ma, "HUB_PROBE_TIMEOUT_SECONDS", 0.05)
+
+        def hang(*args, **kwargs):
+            time.sleep(2.0)  # DNS or a black-holed connect
+            raise OSError("never reached")
+
+        monkeypatch.setattr(socket, "create_connection", hang)
+        started = time.perf_counter()
+        assert ma._hub_reachable() is False
+        assert time.perf_counter() - started < 0.5  # deadline, not the hang
+
+    def test_a_reachable_endpoint_is_true(self, monkeypatch):
+        class _Conn:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        monkeypatch.setattr(socket, "create_connection", lambda *a, **k: _Conn())
+        assert ma._hub_reachable() is True
+
+    def test_the_probe_honours_hf_endpoint(self, monkeypatch):
+        seen: list[tuple[str, int]] = []
+        monkeypatch.setenv("HF_ENDPOINT", "http://localhost:8080")
+
+        def record(address, timeout=None):
+            seen.append(address)
+            raise OSError("refused")
+
+        monkeypatch.setattr(socket, "create_connection", record)
+        assert ma._hub_reachable() is False
+        assert seen == [("localhost", 8080)]
