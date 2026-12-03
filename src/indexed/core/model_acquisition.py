@@ -29,6 +29,7 @@ from urllib.parse import urlparse
 from loguru import logger
 
 from indexed.core.errors import ModelAcquisitionError
+from indexed.utils.logger import enforce_third_party_policy
 from indexed.utils.onnx_embedding import graph_path
 from indexed.utils.retry import is_transient_http_error
 
@@ -43,7 +44,7 @@ MISSING = "missing"
 CORRUPT = "corrupt"
 UNKNOWN = "unknown"
 
-#: Outcomes of :func:`ensure_onnx_export`; every caller reports one of them.
+#: Outcomes of :func:`fetch_onnx_export`; every caller reports one of them.
 ONNX_PRESENT = "present"  # the export is in the snapshot
 ONNX_FETCHED = "fetched"  # it was missing and the top-up landed it
 ONNX_ABSENT = "absent"  # the repository publishes no such file
@@ -255,7 +256,7 @@ def _clear_miss(root: Path) -> None:
         pass
 
 
-def ensure_onnx_export(
+def fetch_onnx_export(
     snapshot: str | Path, *, model_name: str, repo_id: str, force: bool = False
 ) -> str:
     """Fetch ONLY the ONNX export into an already-cached snapshot.
@@ -288,7 +289,10 @@ def ensure_onnx_export(
         return ONNX_SKIPPED
     if not force and _miss_recorded(root):
         return ONNX_SKIPPED
-    if not _hub_reachable():
+    if not force and not _hub_reachable():
+        # The implicit path bounds its own cost; an explicit repair
+        # (``indexed init``, ``force=True``) dials the Hub and lets the client
+        # report, exactly as the full download path already does.
         _record_miss(root)
         _log.info(
             "Could not fetch the ONNX export for '%s' (Hub unreachable); the "
@@ -299,6 +303,10 @@ def ensure_onnx_export(
 
     try:
         from huggingface_hub import snapshot_download
+
+        # The import reconfigures HF's own logger; re-assert the policy or its
+        # notice prints twice (#211), same as every other Hub call site.
+        enforce_third_party_policy("huggingface_hub")
 
         # Pinned to the cached revision: an unpinned call would fetch `main`'s
         # export into a NEW snapshot and move `refs/main` there, where the
@@ -413,7 +421,7 @@ __all__ = [
     "acquire_with_retry",
     "categorize",
     "cause_summary",
-    "ensure_onnx_export",
+    "fetch_onnx_export",
     "is_retryable",
     "local_load_error",
     "redact",

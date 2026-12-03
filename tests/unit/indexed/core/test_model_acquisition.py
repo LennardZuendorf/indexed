@@ -167,7 +167,7 @@ class TestModelAcquisitionError:
         assert "indexed init" in message
 
 
-class TestEnsureOnnxExport:
+class TestFetchOnnxExport:
     """The one-file top-up: present / offline / fetched, and what it records."""
 
     def _snapshot(self, tmp_path):
@@ -184,7 +184,7 @@ class TestEnsureOnnxExport:
 
         monkeypatch.setattr(ma, "_hub_reachable", no_network)
         assert (
-            ma.ensure_onnx_export(snap, model_name="m", repo_id="org/m")
+            ma.fetch_onnx_export(snap, model_name="m", repo_id="org/m")
             == ma.ONNX_PRESENT
         )
 
@@ -198,7 +198,7 @@ class TestEnsureOnnxExport:
         monkeypatch.setenv("HF_HUB_OFFLINE", "1")
 
         with caplog.at_level(logging.INFO):
-            outcome = ma.ensure_onnx_export(snap, model_name="m", repo_id="org/m")
+            outcome = ma.fetch_onnx_export(snap, model_name="m", repo_id="org/m")
 
         assert outcome == ma.ONNX_SKIPPED
         assert "offline mode is set" in caplog.text
@@ -225,7 +225,7 @@ class TestEnsureOnnxExport:
         monkeypatch.setattr("huggingface_hub.snapshot_download", fake_download)
         monkeypatch.setattr(ma, "_hub_reachable", lambda: True)
 
-        outcome = ma.ensure_onnx_export(snap, model_name="m", repo_id="org/m")
+        outcome = ma.fetch_onnx_export(snap, model_name="m", repo_id="org/m")
 
         assert outcome == ma.ONNX_FETCHED
         assert seen["repo_id"] == "org/m"
@@ -241,7 +241,7 @@ class TestEnsureOnnxExport:
         )
 
         assert (
-            ma.ensure_onnx_export(snap, model_name="m", repo_id="org/m")
+            ma.fetch_onnx_export(snap, model_name="m", repo_id="org/m")
             == ma.ONNX_SKIPPED
         )
 
@@ -257,7 +257,7 @@ class TestEnsureOnnxExport:
         monkeypatch.setattr("huggingface_hub.snapshot_download", lambda **kw: str(snap))
 
         with caplog.at_level(logging.INFO):
-            outcome = ma.ensure_onnx_export(snap, model_name="m", repo_id="org/m")
+            outcome = ma.fetch_onnx_export(snap, model_name="m", repo_id="org/m")
 
         assert outcome == ma.ONNX_ABSENT
         assert "publishes no ONNX export" in caplog.text

@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Sequence
 from indexed.core.model_acquisition import (
     ONNX_PRESENT,
     acquire_with_retry,
-    ensure_onnx_export,
+    fetch_onnx_export,
     local_load_error,
 )
 from indexed.utils.logger import enforce_third_party_policy
@@ -140,13 +140,13 @@ def _build_onnx_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding |
     A cache that predates the export (or one v1's older allow-list populated)
     keeps the torch backend forever without help, so the miss path tops up the
     export alone before choosing — best-effort, single attempt, never raising
-    (see ``ensure_onnx_export``). A repository that publishes none, or a host
+    (see ``fetch_onnx_export``). A repository that publishes none, or a host
     that cannot reach the Hub, still gets a working torch model, named at
     WARNING so the slow path is never invisible.
     """
     snapshot = _active_snapshot(config.model_name)
     if snapshot is not None and not (snapshot / "onnx" / "model.onnx").is_file():
-        top_up = ensure_onnx_export(
+        top_up = fetch_onnx_export(
             snapshot,
             model_name=config.model_name,
             repo_id=_model_repo_id(config.model_name),
@@ -246,7 +246,7 @@ def build_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding":
     # the next process is a search that must not (#t_5ee25884).
     snapshot = _active_snapshot(config.model_name)
     if snapshot is not None:
-        ensure_onnx_export(
+        fetch_onnx_export(
             snapshot,
             model_name=config.model_name,
             repo_id=_model_repo_id(config.model_name),

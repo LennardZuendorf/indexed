@@ -438,8 +438,9 @@ actually reads. It is idempotent.
 Skipping it is safe, and it defers nothing beyond that download: the first
 `index create` fetches the same ~178 MB at that moment instead. Neither path ever
 pulls the whole repository, and after that one download every command reads the
-cache and works offline. A cache from an older release has no ONNX export and
-keeps the slower torch backend until `indexed init --force` re-acquires it.
+cache and works offline. A cache from an older release has no ONNX export:
+re-running `indexed init` fetches just that one file (90 MB) and switches the
+search path over — no `--force`, no weight re-download.
 
 <details>
 <summary>Alternative: run without installing</summary>

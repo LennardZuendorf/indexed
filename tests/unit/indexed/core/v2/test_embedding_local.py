@@ -98,7 +98,7 @@ def _no_export_in_repo(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     from indexed.core.model_acquisition import ONNX_ABSENT
 
-    monkeypatch.setattr(local, "ensure_onnx_export", lambda *a, **k: ONNX_ABSENT)
+    monkeypatch.setattr(local, "fetch_onnx_export", lambda *a, **k: ONNX_ABSENT)
 
 
 def test_build_passes_explicit_model_and_normalize(

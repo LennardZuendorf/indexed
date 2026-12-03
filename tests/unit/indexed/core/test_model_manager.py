@@ -438,14 +438,26 @@ def _repo_publishes_no_export():
 
     Every synthetic cache below holds weights but no ``onnx/`` directory, so
     the miss path would otherwise reach the Hub. This stub is the answer a
-    repository without an export gives — the case unit tests must stay in.
+    repository without an export gives — the case unit tests must stay in. Both
+    seams are patched: `ensure_model` calls the model-level wrapper,
+    `_load_onnx_backend` the snapshot-level fetch.
     """
+    import contextlib
+
     import indexed.core.model_acquisition as ma
 
-    return patch(
-        "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_onnx_export",
-        return_value=ma.ONNX_ABSENT,
+    target = "indexed.core.v1.engine.indexes.embeddings.model_manager"
+    stack = contextlib.ExitStack()
+    stack.enter_context(patch(f"{target}.ensure_onnx_export", return_value=False))
+    stack.enter_context(
+        patch(f"{target}.fetch_onnx_export", return_value=ma.ONNX_ABSENT)
     )
+    return stack
+
+
+def _hub_answers():
+    """The bounded Hub probe succeeds; only ``snapshot_download`` is faked."""
+    return patch("indexed.core.model_acquisition._hub_reachable", return_value=True)
 
 
 def _weighted_snapshot(base: Path, model_name: str = "all-MiniLM-L6-v2") -> Path:
@@ -814,6 +826,165 @@ class TestEnsureModel:
         first, second = (call.kwargs for call in mock_dl.call_args_list)
         assert first["allow_patterns"] == _allow_patterns()
         assert "allow_patterns" not in second
+
+
+class TestEnsureOnnxExport:
+    """Completing an older cache with the export, without a --force re-download.
+
+    The fetch itself (allow-list, revision pin, miss marker, probe) is unit-
+    tested in ``test_model_acquisition.py``; these pin the model-level wrapper
+    and the ``ensure_model`` cached path that `indexed init` runs.
+    """
+
+    def test_true_when_the_export_is_already_there(self, tmp_path):
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import (
+            ensure_onnx_export,
+        )
+
+        repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        (repo / "snapshots" / "abc123deadbeef" / "onnx").mkdir()
+        (repo / "snapshots" / "abc123deadbeef" / "onnx" / "model.onnx").write_bytes(
+            b"x"
+        )
+        with patch(
+            "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+            return_value=tmp_path,
+        ):
+            with patch("huggingface_hub.snapshot_download") as mock_dl:
+                assert ensure_onnx_export("all-MiniLM-L6-v2") is True
+            mock_dl.assert_not_called()
+
+    def test_fetches_only_the_export_when_missing(self, tmp_path):
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import (
+            ensure_onnx_export,
+        )
+
+        repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        snapshot = repo / "snapshots" / "abc123deadbeef"
+
+        def fake_download(*, repo_id, allow_patterns, revision):  # noqa: ANN001, ARG001
+            (snapshot / "onnx").mkdir(exist_ok=True)
+            (snapshot / "onnx" / "model.onnx").write_bytes(b"x")
+            return str(snapshot)
+
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            _hub_answers(),
+            patch("huggingface_hub.snapshot_download", side_effect=fake_download) as dl,
+        ):
+            assert ensure_onnx_export("all-MiniLM-L6-v2") is True
+
+        # Never the weights: the cache already holds them.
+        assert dl.call_args.kwargs["allow_patterns"] == _EXPORT_ONLY_PATTERNS
+
+    def test_offline_does_not_reach_for_the_network(self, tmp_path, monkeypatch):
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import (
+            ensure_onnx_export,
+        )
+
+        _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+        with patch(
+            "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+            return_value=tmp_path,
+        ):
+            with patch("huggingface_hub.snapshot_download") as mock_dl:
+                assert ensure_onnx_export("all-MiniLM-L6-v2") is False
+            mock_dl.assert_not_called()
+
+    def test_repository_without_an_export_stays_on_torch(self, tmp_path):
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import (
+            ensure_onnx_export,
+        )
+
+        repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            _hub_answers(),
+            # The download itself succeeds; the repo simply has no export to give.
+            patch(
+                "huggingface_hub.snapshot_download",
+                return_value=str(repo / "snapshots" / "abc123deadbeef"),
+            ),
+        ):
+            assert ensure_onnx_export("all-MiniLM-L6-v2") is False
+
+    def test_a_failed_fetch_is_not_an_error(self, tmp_path):
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import (
+            ensure_onnx_export,
+        )
+
+        _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            _hub_answers(),
+            patch(
+                "huggingface_hub.snapshot_download",
+                side_effect=OSError("connection reset"),
+            ),
+        ):
+            assert ensure_onnx_export("all-MiniLM-L6-v2") is False
+
+    def test_uncached_model_has_nothing_to_complete(self, tmp_path):
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import (
+            ensure_onnx_export,
+        )
+
+        with patch(
+            "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+            return_value=tmp_path / "empty",
+        ):
+            assert ensure_onnx_export("all-MiniLM-L6-v2") is False
+
+    def test_a_corrupt_cache_is_left_to_ensure_model(self):
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import (
+            ensure_onnx_export,
+        )
+
+        with patch(
+            "indexed.core.v1.engine.indexes.embeddings.model_manager.is_model_cached",
+            return_value=True,
+        ):
+            with patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._resolve_snapshot_path",
+                side_effect=FileNotFoundError("no valid snapshot"),
+            ):
+                assert ensure_onnx_export("all-MiniLM-L6-v2") is False
+
+    def test_ensure_model_completes_a_cached_model(self, tmp_path):
+        """The cached path of ``ensure_model`` (what `indexed init` runs)."""
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import ensure_model
+
+        repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        snapshot = repo / "snapshots" / "abc123deadbeef"
+
+        def fake_download(*, repo_id, allow_patterns, revision):  # noqa: ANN001, ARG001
+            (snapshot / "onnx").mkdir(exist_ok=True)
+            (snapshot / "onnx" / "model.onnx").write_bytes(b"x")
+            return str(snapshot)
+
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            _hub_answers(),
+            patch("huggingface_hub.snapshot_download", side_effect=fake_download) as dl,
+        ):
+            assert "abc123deadbeef" in ensure_model("all-MiniLM-L6-v2")
+
+        # The weights were already cached: only the export was fetched.
+        assert dl.call_count == 1
+        assert dl.call_args.kwargs["allow_patterns"] == _EXPORT_ONLY_PATTERNS
 
 
 class TestLoadModel:

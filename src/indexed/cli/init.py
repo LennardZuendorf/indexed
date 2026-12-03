@@ -57,6 +57,7 @@ def init(
     from indexed.core.facade_config import (
         DEFAULT_MODEL,
         ensure_model,
+        ensure_onnx_export,
         get_cache_info,
         is_model_cached,
     )
@@ -98,12 +99,11 @@ def init(
             progress.finish_phase("Download embedding model")
         elif is_model_cached(model_name) and not force:
             progress.start_phase("Download embedding model")
-            # Cached is not the same as complete: a cache that predates the
-            # ONNX export keeps the slow torch backend until the export lands,
-            # so init tops up that one file instead of demanding --force and a
-            # re-download of the whole set (#t_5ee25884).
-            ensure_model(model_name)
             progress.log(f"{model_name} already cached")
+            # Complete a cache from before the ONNX export was pre-fetched:
+            # without it this install keeps paying the torch import on every
+            # one-shot search, and `--force` was the only remedy.
+            ensure_onnx_export(model_name)
             progress.finish_phase("Download embedding model")
         else:
             action = "Re-downloading" if force else "Downloading"

@@ -21,9 +21,10 @@ from typing import TYPE_CHECKING, Any
 
 from indexed.core.errors import ModelAcquisitionError
 from indexed.core.model_acquisition import (
+    ONNX_FETCHED,
     ONNX_PRESENT,
     acquire_with_retry,
-    ensure_onnx_export,
+    fetch_onnx_export,
     local_load_error,
 )
 from indexed.utils import onnx_embedding
@@ -237,7 +238,13 @@ def describe_cache_state(model_name: str = DEFAULT_MODEL) -> str:
 def ensure_model(model_name: str = DEFAULT_MODEL, force: bool = False) -> str:
     """Ensure a model is present in the HuggingFace cache.
 
-    If already cached and force=False, returns immediately (no network call).
+    "Present" means the file set the search path can use: the ONNX export and
+    the safetensors weights. A cache from before the export was pre-fetched is
+    *completed* with a targeted fetch here — without it every one-shot search
+    on that install keeps paying the torch import, and `--force` (a full
+    re-download) was the only way out.
+
+    If already cached and force=False, the weights are never re-downloaded.
     If not cached or force=True, downloads via huggingface_hub — the
     embedder's own file set (``_MODEL_ALLOW_PATTERNS``), not the whole
     repository with every runtime variant — and then proves that set is
@@ -249,15 +256,10 @@ def ensure_model(model_name: str = DEFAULT_MODEL, force: bool = False) -> str:
     if not force and is_model_cached(model_name):
         logger.info(f"Model '{model_name}' found in HuggingFace cache.")
         snapshot = _resolve_snapshot_path(model_name)
-        # `indexed init` is the explicit repair command, so it tops up the
-        # export a pre-existing cache lacks instead of telling the user to run
-        # --force and re-download the whole ~178 MB set (#t_5ee25884).
-        ensure_onnx_export(
-            snapshot,
-            model_name=model_name,
-            repo_id=_model_repo_id(model_name),
-            force=True,
-        )
+        # `indexed init` is the explicit repair command, so it completes the
+        # export a pre-existing cache lacks instead of demanding --force and a
+        # re-download of the whole ~178 MB set (#t_5ee25884).
+        ensure_onnx_export(model_name)
         return snapshot
 
     logger.info(f"Downloading model '{model_name}' to HuggingFace cache...")
@@ -340,6 +342,42 @@ def ensure_model(model_name: str = DEFAULT_MODEL, force: bool = False) -> str:
     return str(snapshot)
 
 
+def ensure_onnx_export(model_name: str = DEFAULT_MODEL) -> bool:
+    """Fetch the ONNX export for an already-cached model, if it is missing.
+
+    `ensure_model` pre-fetches the export alongside the weights, but a cache
+    written by an older release holds only the weights — and `is_model_cached`
+    short-circuits the download path, so that install would keep paying
+    ``import sentence_transformers`` on every one-shot search forever. This
+    completes it with one targeted fetch of the missing file (90 MB) instead of
+    the ``--force`` full re-download (178 MB) that was the only way out.
+
+    Best-effort by contract: offline, a corrupt cache, or a repository that
+    publishes no export all keep working through the torch backend. Nothing
+    here raises. An explicit call always retries — `indexed init` must not wait
+    out the miss TTL the implicit search path records
+    (``model_acquisition.ONNX_MISS_TTL_SECONDS``).
+
+    Returns:
+        True when an ONNX export is on disk afterwards.
+    """
+    if not is_model_cached(model_name):
+        return False
+    try:
+        snapshot = _resolve_snapshot_path(model_name)
+    except FileNotFoundError:
+        # `is_model_cached` said yes and selection disagrees: a corrupt cache.
+        # Repairing that is `ensure_model`'s job (`--force`), not this check's.
+        return False
+    outcome = fetch_onnx_export(
+        snapshot,
+        model_name=model_name,
+        repo_id=_model_repo_id(model_name),
+        force=True,
+    )
+    return outcome in (ONNX_PRESENT, ONNX_FETCHED)
+
+
 def _resolve_snapshot_path(model_name: str) -> str:
     """Resolve the weights-bearing snapshot that ``is_model_cached`` validated.
 
@@ -377,7 +415,7 @@ def _load_onnx_backend(model_name: str, snapshot: str) -> OnnxEmbeddingModel | N
     (#t_8435cd02, #t_5ee25884).
     """
     if not onnx_embedding.graph_path(snapshot).is_file():
-        top_up = ensure_onnx_export(
+        top_up = fetch_onnx_export(
             snapshot, model_name=model_name, repo_id=_model_repo_id(model_name)
         )
     else:

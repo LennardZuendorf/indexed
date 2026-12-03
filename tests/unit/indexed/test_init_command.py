@@ -156,9 +156,9 @@ class TestInitCommand:
                 return_value=True,
             ),
             patch(
-                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_model",
-                return_value="/tmp/hf/snap",
-            ) as mock_ensure,
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_onnx_export",
+                return_value=True,
+            ) as mock_export,
             patch(
                 "indexed.core.v1.engine.indexes.embeddings.model_manager.get_cache_info",
                 return_value={
@@ -174,7 +174,7 @@ class TestInitCommand:
             assert r1.exit_code == 0
             assert r2.exit_code == 0
         # Cached, but still asked for the export top-up (no re-download).
-        assert mock_ensure.call_count == 2
+        assert mock_export.call_count == 2
 
     def test_setup_complete_message_shown(self):
         """The success panel 'Setup complete!' should always appear."""

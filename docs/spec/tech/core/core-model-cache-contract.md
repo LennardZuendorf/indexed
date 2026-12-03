@@ -55,25 +55,32 @@ because a silently-failing optimisation is worse than none.
 The runtime lives in `utils/` because `core.v1` and `core.v2` may not import each
 other.
 
-**The export self-heals, one file at a time.** A cache that predates the export
-rule, or one a torch-only download left behind (core.v2's first `create` goes
-through transformers, not through the allow-list), holds weights but no
-`onnx/model.onnx`; without help it pays the torch import on every query forever,
-and the only remedy used to be `indexed init --force` re-downloading the whole
-~178 MB set. So the backend-selection miss path calls
-`model_acquisition.ensure_onnx_export`: ONE `snapshot_download` restricted to
-`ONNX_EXPORT_PATTERNS` (`onnx/model.onnx`, `onnx/model.onnx_data`) — never the
-weights the cache already holds — pinned to the cached revision so the Hub cannot
-move `refs/main` onto a snapshot that has the export but not the weights. It is
-best-effort: a single attempt behind a bounded TCP probe of the Hub (the client
-retries a refused connection five times with backoff — measured 27 s on a dead
-network), never an exception, never a re-download; an unreachable Hub is logged
-at INFO with the torch backend left working. `ensure_model` runs the same top-up
-in its cached branch — forcing past a recorded miss, because an explicit
-`indexed init` is the repair command — so plain `indexed init` fixes a
-pre-existing cache; core.v2 runs it after its own download, so a first `create`
-leaves the cache export-ready for the next search. A miss — the repository
-publishes none, or no route to it — is stamped next to the snapshot
+**Shipping a pre-fetch is not shipping an upgrade.** A cache populated before
+the export joined the load set carries no `onnx/` directory, and
+`is_model_cached` (rightly) short-circuits `ensure_model` — so that install would
+keep the torch price on every one-shot search forever. `ensure_onnx_export`
+(and the snapshot-level `model_acquisition.fetch_onnx_export` beneath it)
+completes such a cache with one targeted fetch of the export, called from
+`ensure_model`'s cached path and from `indexed init` even when the weights are
+cached. `--force` is now only for repairing a broken download.
+
+**The export self-heals on the path that pays for it, one file at a time.** The
+miss that costs the user is the *search*, and a user who never re-runs `init`
+would never reach the repair — so the backend-selection path does it too: v1's
+`_load_onnx_backend` and core.v2's `_build_onnx_embed_model` (which also covers a
+cache a torch-only download left behind — core.v2's first `create` goes through
+transformers, not through the allow-list, and v2 runs the same top-up after it,
+so the next search is export-ready). The fetch is ONE `snapshot_download`
+restricted to `ONNX_EXPORT_PATTERNS` (`onnx/model.onnx`, `onnx/model.onnx_data`)
+— never the weights the cache already holds — pinned to the cached revision so
+the Hub cannot move `refs/main` onto a snapshot that has the export but not the
+weights. It is best-effort: a single attempt behind a bounded TCP probe of the
+Hub (the client retries a refused connection five times with backoff — measured
+27 s on a dead network), never an exception, never a re-download; an unreachable
+Hub is logged at INFO with the torch backend left working. An explicit call
+(`indexed init` via `ensure_onnx_export`) forces past a recorded miss, because
+that command is the repair; the implicit search path waits it out. A miss — the
+repository publishes none, or no route to it — is stamped next to the snapshot
 (`.indexed-no-onnx`, 6 h) because a CLI search is a fresh process and nothing in
 memory lasts; offline mode (`HF_HUB_OFFLINE` / `TRANSFORMERS_OFFLINE`) is never
 stamped. `get_cache_info` reports `onnx_export` per model (shown on
