@@ -406,7 +406,7 @@ def _load_onnx_backend(model_name: str, snapshot: str) -> OnnxEmbeddingModel | N
     A cache that predates the export (or a torch-only download) used to keep
     the torch backend until ``indexed init --force`` re-fetched everything, so
     the miss path tops up the export alone before choosing a backend; that is
-    best-effort and never raises (see ``ensure_onnx_export``).
+    best-effort and never raises (see ``fetch_onnx_export``).
 
     A missing graph after the top-up is the ordinary case for a repository with
     no ONNX export and is logged at WARNING (the slow path must not be
