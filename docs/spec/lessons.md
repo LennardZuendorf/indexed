@@ -40,6 +40,22 @@ Accumulated mistakes and earned defaults. Read at session start.
   `core.v2 ↛ core.v1`, so it lives in `utils/` (`onnx_embedding.py`) and both
   load it; the alternative — duplicating ~120 lines of model plumbing — is how
   two engines drift apart.
+- **Adding a file to a download allow-list is not a migration.** Every cache
+  populated before `onnx/model.onnx` joined `_MODEL_ALLOW_PATTERNS` stayed valid
+  but slow, and only a `--force` (178 MB) could change that: the code that
+  fetches a newly-required artifact must also fetch it into caches that already
+  satisfy the old predicate. Test it from a weights-only cache, not from a clean
+  one — a clean install never exercises the upgrade path.
+- **A best-effort fetch on a per-call path needs a pin and a memory.** The
+  top-up runs inside a one-process search, so it (a) passes the cached
+  snapshot's revision — an unpinned `snapshot_download` writes `main`'s file into
+  a NEW snapshot and moves `refs/main` there, where the weights the cache
+  predicate needs are missing, turning a 90 MB repair into a full re-download —
+  and (b) records a miss next to the snapshot (TTL), because nothing in memory
+  survives to the next invocation and a repo with no export would otherwise pay
+  an HTTP probe per search. Prove the allow-list excludes the weights in a test
+  that asserts the pattern list, and stub the fetch in every synthetic-cache
+  test: an unstubbed one downloads 90 MB from the real Hub and still passes.
 
 ## A cache owned by a per-call object does not exist (2026-12-02)
 

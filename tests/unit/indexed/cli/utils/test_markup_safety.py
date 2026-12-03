@@ -273,6 +273,10 @@ class TestInitModelNameSafety:
                 return_value=True,
             ),
             patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_model",
+                return_value="/tmp/hf/m",
+            ),
+            patch(
                 "indexed.core.v1.engine.indexes.embeddings.model_manager.get_cache_info",
                 return_value={
                     "cache_dir": "/tmp/hf/cache[x]",

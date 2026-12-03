@@ -29,7 +29,12 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Sequence
 
-from indexed.core.model_acquisition import acquire_with_retry, local_load_error
+from indexed.core.model_acquisition import (
+    ONNX_PRESENT,
+    acquire_with_retry,
+    ensure_onnx_export,
+    local_load_error,
+)
 from indexed.utils.logger import enforce_third_party_policy
 
 if TYPE_CHECKING:
@@ -124,13 +129,34 @@ def _active_snapshot(model_name: str) -> Path | None:
     return None
 
 
+def _model_repo_id(model_name: str) -> str:
+    """The Hub repo id for ``model_name`` (short names are sentence-transformers')."""
+    return model_name if "/" in model_name else f"{_ST_ORG}/{model_name}"
+
+
 def _build_onnx_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding | None":
-    """The torch-free embedder when the cached snapshot ships an ONNX export."""
+    """The torch-free embedder when the cached snapshot ships an ONNX export.
+
+    A cache that predates the export (or one v1's older allow-list populated)
+    keeps the torch backend forever without help, so the miss path tops up the
+    export alone before choosing — best-effort, single attempt, never raising
+    (see ``ensure_onnx_export``). A repository that publishes none, or a host
+    that cannot reach the Hub, still gets a working torch model, named at
+    WARNING so the slow path is never invisible.
+    """
     snapshot = _active_snapshot(config.model_name)
+    if snapshot is not None and not (snapshot / "onnx" / "model.onnx").is_file():
+        top_up = ensure_onnx_export(
+            snapshot,
+            model_name=config.model_name,
+            repo_id=_model_repo_id(config.model_name),
+        )
+    else:
+        top_up = ONNX_PRESENT
     if snapshot is None or not (snapshot / "onnx" / "model.onnx").is_file():
-        logger.info(
-            f"No ONNX export for '{config.model_name}' in the cached snapshot; "
-            f"using the torch backend."
+        logger.warning(
+            f"torch backend: no ONNX export for '{config.model_name}' in this "
+            f"cache (top-up {top_up}); run 'indexed init' to fetch the export."
         )
         return None
     try:
@@ -207,13 +233,25 @@ def build_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding":
     # Not cached: a first run downloads, bounded + categorized so an
     # unreachable Hub or a gated/missing repo yields ONE actionable error
     # instead of transformers' misleading "no file named pytorch_model.bin".
-    return acquire_with_retry(
+    model = acquire_with_retry(
         _build,
         model_name=config.model_name,
         action="download",
         cache_dir=cache_dir,
         cache_state=lambda: _cache_state(config.model_name),
     )
+    # That download is transformers' file set, which carries no ONNX export, so
+    # without this a first `create` would leave every later search on the torch
+    # backend. Fetch the export now: this command already waits for a model, and
+    # the next process is a search that must not (#t_5ee25884).
+    snapshot = _active_snapshot(config.model_name)
+    if snapshot is not None:
+        ensure_onnx_export(
+            snapshot,
+            model_name=config.model_name,
+            repo_id=_model_repo_id(config.model_name),
+        )
+    return model
 
 
 def probe_dimension(embed_model: "BaseEmbedding") -> int:

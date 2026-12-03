@@ -98,6 +98,11 @@ def init(
             progress.finish_phase("Download embedding model")
         elif is_model_cached(model_name) and not force:
             progress.start_phase("Download embedding model")
+            # Cached is not the same as complete: a cache that predates the
+            # ONNX export keeps the slow torch backend until the export lands,
+            # so init tops up that one file instead of demanding --force and a
+            # re-download of the whole set (#t_5ee25884).
+            ensure_model(model_name)
             progress.log(f"{model_name} already cached")
             progress.finish_phase("Download embedding model")
         else:
@@ -125,11 +130,13 @@ def init(
     # label/dim styling is the app's own intentional markup and stays as-is.
     if info["models"]:
         for m in info["models"]:
+            backend = "onnx" if m.get("onnx_export") else "torch (no ONNX export)"
             console.print(
                 Text.assemble(
                     Text.from_markup(f"  [{label}]{'Model':<10}[/{label}]"),
                     render_user_text(m["name"]),
                     Text.from_markup(f"  [{dim}]{m['size_mb']} MB[/{dim}]"),
+                    Text.from_markup(f"  [{dim}]{backend}[/{dim}]"),
                 )
             )
     console.print(
