@@ -411,28 +411,54 @@ def _load_onnx_backend(model_name: str, snapshot: str) -> OnnxEmbeddingModel | N
     A missing graph after the top-up is the ordinary case for a repository with
     no ONNX export and is logged at WARNING (the slow path must not be
     invisible); a graph that exists but will not load is a real fault, also
-    WARNING, with its exception. Neither is a silently-swallowed attempt
-    (#t_8435cd02, #t_5ee25884).
+    WARNING, with its exception — after one forced re-fetch, because an
+    interrupted export (`model.onnx` without `model.onnx_data`) is invisible to
+    any local check. And a repository whose own ``modules.json`` names a
+    pipeline this runtime does not reproduce (a Dense head, non-mean pooling)
+    keeps torch on purpose: the export carries the Transformer only, so using it
+    would silently change that model's vectors. None of these is a
+    silently-swallowed attempt (#t_8435cd02, #t_5ee25884).
     """
+    compatible, reason = onnx_embedding.pipeline_check(snapshot)
+    if not compatible:
+        logger.warning(
+            f"torch backend: '{model_name}' is not ONNX-compatible ({reason}); "
+            f"the ONNX backend would change its vectors."
+        )
+        return None
+
     if not onnx_embedding.graph_path(snapshot).is_file():
         top_up = fetch_onnx_export(
             snapshot, model_name=model_name, repo_id=_model_repo_id(model_name)
         )
-    else:
-        top_up = ONNX_PRESENT
-    if not onnx_embedding.graph_path(snapshot).is_file():
-        logger.warning(
-            f"torch backend: no ONNX export for '{model_name}' in this cache "
-            f"(top-up {top_up}); run 'indexed init' to fetch the export."
-        )
-        return None
-    try:
-        from indexed.utils.onnx_embedding import (
-            OnnxEmbeddingModel as _OnnxEmbeddingModel,
-        )
+        if not onnx_embedding.graph_path(snapshot).is_file():
+            logger.warning(
+                f"torch backend: no ONNX export for '{model_name}' in this cache "
+                f"(top-up {top_up}); run 'indexed init' to fetch the export."
+            )
+            return None
 
+    from indexed.utils.onnx_embedding import (
+        OnnxEmbeddingModel as _OnnxEmbeddingModel,
+    )
+
+    try:
         return _OnnxEmbeddingModel(snapshot)
     except Exception as exc:  # noqa: BLE001 — any load fault falls back to torch
+        # A graph that is present but will not load is usually an interrupted
+        # export (`model.onnx` landed, `model.onnx_data` did not), which no
+        # local check can see: re-fetch once, retry once, then stay on torch.
+        repaired = fetch_onnx_export(
+            snapshot,
+            model_name=model_name,
+            repo_id=_model_repo_id(model_name),
+            repair=True,
+        )
+        if repaired == ONNX_FETCHED:
+            try:
+                return _OnnxEmbeddingModel(snapshot)
+            except Exception:  # noqa: BLE001 - the retry was the last chance
+                pass
         logger.warning(
             f"ONNX backend for '{model_name}' failed to load ({exc}); "
             f"using the torch backend."

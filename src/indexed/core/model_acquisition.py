@@ -275,7 +275,12 @@ def _clear_miss(root: Path) -> None:
 
 
 def fetch_onnx_export(
-    snapshot: str | Path, *, model_name: str, repo_id: str, force: bool = False
+    snapshot: str | Path,
+    *,
+    model_name: str,
+    repo_id: str,
+    force: bool = False,
+    repair: bool = False,
 ) -> str:
     """Fetch ONLY the ONNX export into an already-cached snapshot.
 
@@ -293,21 +298,24 @@ def fetch_onnx_export(
     ``ONNX_MISS_TTL_SECONDS``. Offline mode is never stamped: that is the user's
     declaration, not the repository's answer. ``force`` ignores a recorded miss —
     ``indexed init`` is the explicit repair command and must be able to retry
-    now, while the implicit search path waits out the TTL.
+    now, while the implicit search path waits out the TTL. ``repair`` re-fetches
+    even when the graph is on disk, for the one case a local check cannot see:
+    an interrupted export that left ``model.onnx`` without its
+    ``model.onnx_data`` sidecar, which only a failed load reveals.
 
     Returns one of the ``ONNX_*`` outcome constants for the caller to report.
     """
     root = Path(snapshot)
-    if graph_path(root).is_file():
+    if graph_path(root).is_file() and not repair:
         return ONNX_PRESENT
     if _offline_declared():
         _log.info(
             "Not fetching the ONNX export for '%s': offline mode is set.", model_name
         )
         return ONNX_SKIPPED
-    if not force and _miss_recorded(root):
+    if not force and not repair and _miss_recorded(root):
         return ONNX_SKIPPED
-    if not force and not _hub_reachable():
+    if not force and not repair and not _hub_reachable():
         # The implicit path bounds its own cost; an explicit repair
         # (``indexed init``, ``force=True``) dials the Hub and lets the client
         # report, exactly as the full download path already does.

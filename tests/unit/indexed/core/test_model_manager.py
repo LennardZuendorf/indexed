@@ -1510,6 +1510,86 @@ class TestOnnxExportSelfHeal:
         assert "Hub unreachable" in caplog.text
         load_model.cache_clear()
 
+    def test_a_present_but_unloadable_export_is_refetched_once(self, tmp_path):
+        """An interrupted export (graph without its sidecar) repairs on load."""
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
+
+        load_model.cache_clear()
+        repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        snap = repo / "snapshots" / "abc123deadbeef"
+        (snap / "onnx").mkdir()
+        (snap / "onnx" / "model.onnx").write_bytes(b"\x00")  # sidecar never landed
+
+        onnx_model = MagicMock()
+        attempts: list[str] = []
+
+        def flaky(snapshot):
+            attempts.append(snapshot)
+            if len(attempts) == 1:
+                raise RuntimeError("Can't load file: model.onnx_data not found")
+            return onnx_model
+
+        def repair(snapshot, **kwargs):
+            assert kwargs["repair"] is True  # a present graph is re-fetched
+            (snap / "onnx" / "model.onnx_data").write_bytes(b"\x00")
+            return "fetched"
+
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.fetch_onnx_export",
+                side_effect=repair,
+            ) as mock_fetch,
+            patch("indexed.utils.onnx_embedding.OnnxEmbeddingModel", side_effect=flaky),
+            patch.dict(
+                sys.modules, {"sentence_transformers": _fake_sentence_transformers()[0]}
+            ),
+        ):
+            result = load_model("all-MiniLM-L6-v2")
+
+        assert result is onnx_model
+        assert mock_fetch.call_count == 1
+        assert len(attempts) == 2  # failed once, retried after the repair
+        load_model.cache_clear()
+
+    def test_a_pipeline_the_export_cannot_reproduce_keeps_torch(self, tmp_path, caplog):
+        """A Dense head means the export is NOT a drop-in: never fetched, never used."""
+        import logging
+
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
+
+        load_model.cache_clear()
+        repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        snap = repo / "snapshots" / "abc123deadbeef"
+        (snap / "modules.json").write_text(
+            json.dumps(
+                [
+                    {"path": "", "type": "sentence_transformers.models.Transformer"},
+                    {"path": "2_Dense", "type": "sentence_transformers.models.Dense"},
+                ]
+            )
+        )
+        st_module, st_cls = _fake_sentence_transformers()
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            patch("indexed.core.model_acquisition._hub_reachable", return_value=True),
+            patch("huggingface_hub.snapshot_download") as mock_dl,
+            patch.dict(sys.modules, {"sentence_transformers": st_module}),
+            caplog.at_level(logging.WARNING),
+        ):
+            load_model("all-MiniLM-L6-v2")
+
+        st_cls.assert_called_once()  # torch, as before this change
+        mock_dl.assert_not_called()  # and nothing was downloaded for it
+        assert "not ONNX-compatible" in caplog.text
+        load_model.cache_clear()
+
     def test_the_cache_report_names_the_missing_export(self, tmp_path):
         """`get_cache_info` (the init/inspect surface) says which backend a cache gets."""
         from indexed.core.v1.engine.indexes.embeddings.model_manager import (

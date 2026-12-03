@@ -52,8 +52,8 @@ class TestInitCommand:
                 return_value=True,
             ),
             patch(
-                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_model",
-                return_value="/tmp/hf/m",
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_onnx_export",
+                return_value=True,
             ),
             patch(
                 "indexed.core.v1.engine.indexes.embeddings.model_manager.get_cache_info",
@@ -184,8 +184,8 @@ class TestInitCommand:
                 return_value=True,
             ),
             patch(
-                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_model",
-                return_value="/tmp/hf/snap",
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_onnx_export",
+                return_value=True,
             ),
             patch(
                 "indexed.core.v1.engine.indexes.embeddings.model_manager.get_cache_info",

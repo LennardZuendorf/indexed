@@ -169,6 +169,50 @@ def _read_json(path: Path) -> dict:
         return {}
 
 
+#: The only sentence-transformers modules this runtime reproduces: the export
+#: carries the Transformer, and the code below applies mean pooling + L2
+#: normalisation. A Dense head (distiluse), CLS/max pooling or any other module
+#: changes the vector space, so running such a graph would silently emit
+#: different vectors from the torch path.
+_VECTOR_PRESERVING_MODULES = ("Pooling", "Normalize")
+_OTHER_POOLING_MODES = (
+    "pooling_mode_cls_token",
+    "pooling_mode_max_tokens",
+    "pooling_mode_mean_sqrt_len_tokens",
+)
+
+
+def pipeline_check(snapshot: str | Path) -> tuple[bool, str]:
+    """Whether ``snapshot``'s pipeline is exactly what this runtime reproduces.
+
+    Returns ``(True, "")`` when the export is a drop-in replacement, or
+    ``(False, reason)`` when the repository's own ``modules.json`` names a
+    module (or pooling mode) the graph does not include. A cache that already
+    ran the torch pipeline must never be switched to a backend that would
+    change its stored and query vectors (#t_5ee25884 review).
+    """
+    root = Path(snapshot)
+    modules = _read_json(root / "modules.json")
+    if not isinstance(modules, list):  # not a sentence-transformers repo
+        return True, ""
+    for entry in modules:
+        if not isinstance(entry, dict):
+            continue
+        path = str(entry.get("path") or "").strip("/")
+        kind = str(entry.get("type") or "").rsplit(".", 1)[-1]
+        if not path:  # the root Transformer module: the graph itself
+            continue
+        if kind not in _VECTOR_PRESERVING_MODULES:
+            return False, f"'{path}' is a {kind or 'unknown'} module"
+        if kind == "Pooling":
+            config = _read_json(root / path / "config.json")
+            if not config.get("pooling_mode_mean_tokens"):
+                return False, f"'{path}' does not use mean pooling"
+            if any(config.get(key) for key in _OTHER_POOLING_MODES):
+                return False, f"'{path}' combines pooling strategies"
+    return True, ""
+
+
 def _read_max_seq_length(root: Path) -> int:
     """The model's real token window, the value the chunkers size against."""
     for name in ("sentence_bert_config.json", "config.json"):
