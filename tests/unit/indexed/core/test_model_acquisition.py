@@ -1,5 +1,7 @@
 """Unit tests for the bounded, categorized model-acquisition seam."""
 
+import socket
+
 import pytest
 
 from indexed.core import model_acquisition as ma
@@ -165,3 +167,141 @@ class TestModelAcquisitionError:
         assert "not cached" in message
         assert "3 attempts" in message
         assert "indexed init" in message
+
+
+class TestFetchOnnxExport:
+    """The one-file top-up: present / offline / fetched, and what it records."""
+
+    def _snapshot(self, tmp_path):
+        snap = tmp_path / "snapshots" / "rev1"
+        (snap / "onnx").mkdir(parents=True)
+        return snap
+
+    def test_present_needs_no_network(self, tmp_path, monkeypatch):
+        snap = self._snapshot(tmp_path)
+        (snap / "onnx" / "model.onnx").write_bytes(b"\x00")
+
+        def no_network(*args, **kwargs):
+            raise AssertionError("the network must not be touched")
+
+        monkeypatch.setattr(ma, "_hub_reachable", no_network)
+        assert (
+            ma.fetch_onnx_export(snap, model_name="m", repo_id="org/m")
+            == ma.ONNX_PRESENT
+        )
+
+    def test_offline_mode_is_not_recorded_as_a_repository_answer(
+        self, tmp_path, monkeypatch, caplog
+    ):
+        """HF_HUB_OFFLINE is the user's declaration, so no miss marker is left."""
+        import logging
+
+        snap = self._snapshot(tmp_path)
+        monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+
+        with caplog.at_level(logging.INFO):
+            outcome = ma.fetch_onnx_export(snap, model_name="m", repo_id="org/m")
+
+        assert outcome == ma.ONNX_SKIPPED
+        assert "offline mode is set" in caplog.text
+        assert not (snap / ".indexed-no-onnx").exists()
+
+    def test_fetched_lands_in_the_cached_snapshot_and_clears_the_marker(
+        self, tmp_path, monkeypatch
+    ):
+        import os
+        import time
+
+        snap = self._snapshot(tmp_path)
+        marker = snap / ".indexed-no-onnx"
+        marker.touch()  # an earlier miss, now past its TTL
+        stale = time.time() - ma.ONNX_MISS_TTL_SECONDS - 60
+        os.utime(marker, (stale, stale))
+        seen: dict[str, object] = {}
+
+        def fake_download(**kwargs):
+            seen.update(kwargs)
+            (snap / "onnx" / "model.onnx").write_bytes(b"\x00")
+            return str(snap)
+
+        monkeypatch.setattr("huggingface_hub.snapshot_download", fake_download)
+        monkeypatch.setattr(ma, "_hub_reachable", lambda: True)
+
+        outcome = ma.fetch_onnx_export(snap, model_name="m", repo_id="org/m")
+
+        assert outcome == ma.ONNX_FETCHED
+        assert seen["repo_id"] == "org/m"
+        assert seen["revision"] == "rev1"  # pinned: never move refs/main
+        assert seen["allow_patterns"] == list(ma.ONNX_EXPORT_PATTERNS)
+        assert not (snap / ".indexed-no-onnx").exists()
+
+    def test_a_recent_miss_is_not_probed_again(self, tmp_path, monkeypatch):
+        snap = self._snapshot(tmp_path)
+        (snap / ".indexed-no-onnx").touch()
+        monkeypatch.setattr(
+            ma, "_hub_reachable", lambda: pytest.fail("a fresh miss must not probe")
+        )
+
+        assert (
+            ma.fetch_onnx_export(snap, model_name="m", repo_id="org/m")
+            == ma.ONNX_SKIPPED
+        )
+
+    def test_the_repository_publishing_none_is_recorded_as_absent(
+        self, tmp_path, monkeypatch, caplog
+    ):
+        """The export is optional: a repo without one must not be an error."""
+        import logging
+
+        snap = self._snapshot(tmp_path)
+        (snap / "onnx").rmdir()
+        monkeypatch.setattr(ma, "_hub_reachable", lambda: True)
+        monkeypatch.setattr("huggingface_hub.snapshot_download", lambda **kw: str(snap))
+
+        with caplog.at_level(logging.INFO):
+            outcome = ma.fetch_onnx_export(snap, model_name="m", repo_id="org/m")
+
+        assert outcome == ma.ONNX_ABSENT
+        assert "publishes no ONNX export" in caplog.text
+        assert (snap / ".indexed-no-onnx").exists()
+
+
+class TestHubProbeDeadline:
+    """One deadline for resolution *and* connect — never per resolved address."""
+
+    def test_a_hung_probe_returns_within_the_deadline(self, monkeypatch):
+        import time
+
+        monkeypatch.setattr(ma, "HUB_PROBE_TIMEOUT_SECONDS", 0.05)
+
+        def hang(*args, **kwargs):
+            time.sleep(2.0)  # DNS or a black-holed connect
+            raise OSError("never reached")
+
+        monkeypatch.setattr(socket, "create_connection", hang)
+        started = time.perf_counter()
+        assert ma._hub_reachable() is False
+        assert time.perf_counter() - started < 0.5  # deadline, not the hang
+
+    def test_a_reachable_endpoint_is_true(self, monkeypatch):
+        class _Conn:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        monkeypatch.setattr(socket, "create_connection", lambda *a, **k: _Conn())
+        assert ma._hub_reachable() is True
+
+    def test_the_probe_honours_hf_endpoint(self, monkeypatch):
+        seen: list[tuple[str, int]] = []
+        monkeypatch.setenv("HF_ENDPOINT", "http://localhost:8080")
+
+        def record(address, timeout=None):
+            seen.append(address)
+            raise OSError("refused")
+
+        monkeypatch.setattr(socket, "create_connection", record)
+        assert ma._hub_reachable() is False
+        assert seen == [("localhost", 8080)]

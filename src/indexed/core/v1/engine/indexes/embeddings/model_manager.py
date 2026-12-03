@@ -21,7 +21,10 @@ from typing import TYPE_CHECKING, Any
 
 from indexed.core.errors import ModelAcquisitionError
 from indexed.core.model_acquisition import (
+    ONNX_FETCHED,
+    ONNX_PRESENT,
     acquire_with_retry,
+    fetch_onnx_export,
     local_load_error,
 )
 from indexed.utils import onnx_embedding
@@ -253,6 +256,9 @@ def ensure_model(model_name: str = DEFAULT_MODEL, force: bool = False) -> str:
     if not force and is_model_cached(model_name):
         logger.info(f"Model '{model_name}' found in HuggingFace cache.")
         snapshot = _resolve_snapshot_path(model_name)
+        # `indexed init` is the explicit repair command, so it completes the
+        # export a pre-existing cache lacks instead of demanding --force and a
+        # re-download of the whole ~178 MB set (#t_5ee25884).
         ensure_onnx_export(model_name)
         return snapshot
 
@@ -348,7 +354,9 @@ def ensure_onnx_export(model_name: str = DEFAULT_MODEL) -> bool:
 
     Best-effort by contract: offline, a corrupt cache, or a repository that
     publishes no export all keep working through the torch backend. Nothing
-    here raises.
+    here raises. An explicit call always retries — `indexed init` must not wait
+    out the miss TTL the implicit search path records
+    (``model_acquisition.ONNX_MISS_TTL_SECONDS``).
 
     Returns:
         True when an ONNX export is on disk afterwards.
@@ -356,45 +364,18 @@ def ensure_onnx_export(model_name: str = DEFAULT_MODEL) -> bool:
     if not is_model_cached(model_name):
         return False
     try:
-        snapshot = Path(_resolve_snapshot_path(model_name))
+        snapshot = _resolve_snapshot_path(model_name)
     except FileNotFoundError:
         # `is_model_cached` said yes and selection disagrees: a corrupt cache.
         # Repairing that is `ensure_model`'s job (`--force`), not this check's.
         return False
-    graph = onnx_embedding.graph_path(snapshot)
-    if graph.is_file():
-        return True
-    if os.environ.get("HF_HUB_OFFLINE"):
-        logger.info(
-            f"HF_HUB_OFFLINE is set: not fetching the ONNX export of "
-            f"'{model_name}'; searches use the torch backend."
-        )
-        return False
-    try:
-        from huggingface_hub import snapshot_download
-
-        # The repo-relative path the loader looks for ("onnx/model.onnx"),
-        # taken from the same helper so the fetch and the load cannot drift.
-        allow_patterns = [onnx_embedding.graph_path("").as_posix()]
-        enforce_third_party_policy("huggingface_hub")
-        snapshot_download(
-            repo_id=_model_repo_id(model_name), allow_patterns=allow_patterns
-        )
-    except Exception as exc:  # noqa: BLE001 — an absent export is not an error
-        logger.info(
-            f"Could not fetch the ONNX export of '{model_name}' ({exc}); "
-            f"searches use the torch backend."
-        )
-        return False
-    if not onnx_embedding.graph_path(_resolve_snapshot_path(model_name)).is_file():
-        logger.info(
-            f"'{model_name}' publishes no ONNX export; searches use the torch backend."
-        )
-        return False
-    logger.info(
-        f"ONNX export of '{model_name}' cached: one-shot searches skip the torch import."
+    outcome = fetch_onnx_export(
+        snapshot,
+        model_name=model_name,
+        repo_id=_model_repo_id(model_name),
+        force=True,
     )
-    return True
+    return outcome in (ONNX_PRESENT, ONNX_FETCHED)
 
 
 def _resolve_snapshot_path(model_name: str) -> str:
@@ -422,25 +403,62 @@ def _load_onnx_backend(model_name: str, snapshot: str) -> OnnxEmbeddingModel | N
     out of a ~2.8 s first search. The ONNX backend reproduces the same vectors
     (1.8e-7 max abs difference) for a 63 ms import.
 
-    A missing graph is the ordinary case for a repository with no ONNX export
-    and is logged at INFO; a graph that exists but will not load is a real
-    fault and is logged at WARNING with its exception. Neither is ever a
-    silently-swallowed optimisation attempt (#t_8435cd02).
+    A cache that predates the export (or a torch-only download) used to keep
+    the torch backend until ``indexed init --force`` re-fetched everything, so
+    the miss path tops up the export alone before choosing a backend; that is
+    best-effort and never raises (see ``fetch_onnx_export``).
+
+    A missing graph after the top-up is the ordinary case for a repository with
+    no ONNX export and is logged at WARNING (the slow path must not be
+    invisible); a graph that exists but will not load is a real fault, also
+    WARNING, with its exception — after one forced re-fetch, because an
+    interrupted export (`model.onnx` without `model.onnx_data`) is invisible to
+    any local check. And a repository whose own ``modules.json`` names a
+    pipeline this runtime does not reproduce (a Dense head, non-mean pooling)
+    keeps torch on purpose: the export carries the Transformer only, so using it
+    would silently change that model's vectors. None of these is a
+    silently-swallowed attempt (#t_8435cd02, #t_5ee25884).
     """
-    graph = onnx_embedding.graph_path(snapshot)
-    if not graph.is_file():
-        logger.info(
-            f"No ONNX export for '{model_name}' in the cached snapshot; "
-            f"using the torch backend."
+    compatible, reason = onnx_embedding.pipeline_check(snapshot)
+    if not compatible:
+        logger.warning(
+            f"torch backend: '{model_name}' is not ONNX-compatible ({reason}); "
+            f"the ONNX backend would change its vectors."
         )
         return None
-    try:
-        from indexed.utils.onnx_embedding import (
-            OnnxEmbeddingModel as _OnnxEmbeddingModel,
-        )
 
+    if not onnx_embedding.graph_path(snapshot).is_file():
+        top_up = fetch_onnx_export(
+            snapshot, model_name=model_name, repo_id=_model_repo_id(model_name)
+        )
+        if not onnx_embedding.graph_path(snapshot).is_file():
+            logger.warning(
+                f"torch backend: no ONNX export for '{model_name}' in this cache "
+                f"(top-up {top_up}); run 'indexed init' to fetch the export."
+            )
+            return None
+
+    from indexed.utils.onnx_embedding import (
+        OnnxEmbeddingModel as _OnnxEmbeddingModel,
+    )
+
+    try:
         return _OnnxEmbeddingModel(snapshot)
     except Exception as exc:  # noqa: BLE001 — any load fault falls back to torch
+        # A graph that is present but will not load is usually an interrupted
+        # export (`model.onnx` landed, `model.onnx_data` did not), which no
+        # local check can see: re-fetch once, retry once, then stay on torch.
+        repaired = fetch_onnx_export(
+            snapshot,
+            model_name=model_name,
+            repo_id=_model_repo_id(model_name),
+            repair=True,
+        )
+        if repaired == ONNX_FETCHED:
+            try:
+                return _OnnxEmbeddingModel(snapshot)
+            except Exception:  # noqa: BLE001 - the retry was the last chance
+                pass
         logger.warning(
             f"ONNX backend for '{model_name}' failed to load ({exc}); "
             f"using the torch backend."
@@ -543,6 +561,7 @@ def get_cache_info() -> dict:
                 repo.repo_id.startswith(f"{_ST_ORG}/")
                 or repo.repo_id in SUPPORTED_MODELS
             ):
+                snapshot = _select_cached_snapshot(repo.repo_id)
                 models.append(
                     {
                         "name": repo.repo_id,
@@ -550,6 +569,10 @@ def get_cache_info() -> dict:
                         "revisions": len(repo.revisions),
                         "last_modified": repo.last_modified,
                         "path": str(repo.repo_path),
+                        # Which backend a search actually gets: a cache without
+                        # the export silently pays the torch import per query.
+                        "onnx_export": snapshot is not None
+                        and onnx_embedding.graph_path(snapshot).is_file(),
                     }
                 )
 
@@ -565,6 +588,7 @@ def get_cache_info() -> dict:
         for name in SUPPORTED_MODELS:
             if is_model_cached(name):
                 model_dir = _hf_cache_model_dir(name)
+                snapshot = _select_cached_snapshot(name)
                 size = sum(
                     f.stat().st_size
                     for f in model_dir.rglob("*")
@@ -575,6 +599,8 @@ def get_cache_info() -> dict:
                         "name": f"{_ST_ORG}/{name}",
                         "size_mb": round(size, 1),
                         "path": str(model_dir),
+                        "onnx_export": snapshot is not None
+                        and onnx_embedding.graph_path(snapshot).is_file(),
                     }
                 )
         return {

@@ -29,8 +29,14 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Sequence
 
-from indexed.core.model_acquisition import acquire_with_retry, local_load_error
+from indexed.core.model_acquisition import (
+    ONNX_FETCHED,
+    acquire_with_retry,
+    fetch_onnx_export,
+    local_load_error,
+)
 from indexed.utils.logger import enforce_third_party_policy
+from indexed.utils.onnx_embedding import pipeline_check
 
 if TYPE_CHECKING:
     from llama_index.core.base.embeddings.base import BaseEmbedding
@@ -108,8 +114,14 @@ def _cache_state(model_name: str) -> str:
 
 
 def _active_snapshot(model_name: str) -> Path | None:
-    """The snapshot the Hub resolves for ``model_name`` (``refs/main`` first)."""
-    repo_id = model_name if "/" in model_name else f"{_ST_ORG}/{model_name}"
+    """The snapshot the Hub resolves for ``model_name`` (``refs/main`` first).
+
+    With no ``refs/main`` the *weights-bearing* snapshot wins, exactly as v1's
+    ``_select_cached_snapshot`` decides — otherwise a config-only residue would
+    be the snapshot the predicate accepted, the export is fetched into it, and
+    the load still finds nothing.
+    """
+    repo_id = _model_repo_id(model_name)
     model_dir = _hf_hub_cache_dir() / f"models--{repo_id.replace('/', '--')}"
     snapshots = model_dir / "snapshots"
     if not snapshots.is_dir():
@@ -118,28 +130,84 @@ def _active_snapshot(model_name: str) -> Path | None:
     if refs_main.exists():
         active = snapshots / refs_main.read_text().strip()
         return active if active.is_dir() else None
-    for snapshot in sorted(snapshots.iterdir()):
-        if snapshot.is_dir():
+    candidates = [path for path in sorted(snapshots.iterdir()) if path.is_dir()]
+    for snapshot in candidates:
+        if any((snapshot / w).exists() for w in _WEIGHT_FILES):
             return snapshot
-    return None
+    return candidates[0] if candidates else None
+
+
+def _model_repo_id(model_name: str) -> str:
+    """The Hub repo id for ``model_name`` (short names are sentence-transformers')."""
+    return model_name if "/" in model_name else f"{_ST_ORG}/{model_name}"
 
 
 def _build_onnx_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding | None":
-    """The torch-free embedder when the cached snapshot ships an ONNX export."""
+    """The torch-free embedder when the cached snapshot ships a usable export.
+
+    A cache that predates the export (or one v1's older allow-list populated)
+    keeps the torch backend forever without help, so the miss path tops up the
+    export alone before choosing — best-effort, single attempt, never raising
+    (see ``fetch_onnx_export``). A repository that publishes none, or a host
+    that cannot reach the Hub, still gets a working torch model, named at
+    WARNING so the slow path is never invisible.
+
+    Two cases keep torch on purpose: a pipeline the export does not reproduce
+    (``onnx_embedding.pipeline_check`` — a Dense head or non-mean pooling would
+    change the model's vectors) and a graph that will not load (one forced
+    re-fetch first, since an interrupted export is invisible to local checks).
+    """
     snapshot = _active_snapshot(config.model_name)
-    if snapshot is None or not (snapshot / "onnx" / "model.onnx").is_file():
-        logger.info(
-            f"No ONNX export for '{config.model_name}' in the cached snapshot; "
-            f"using the torch backend."
+    if snapshot is None:
+        logger.warning(
+            f"torch backend: no ONNX export for '{config.model_name}' in this "
+            f"cache (no snapshot); run 'indexed init' to fetch the export."
         )
         return None
-    try:
-        from indexed.core.v2.embedding.onnx import OnnxSnapshotEmbedding
 
+    compatible, reason = pipeline_check(snapshot)
+    if not compatible:
+        logger.warning(
+            f"torch backend: '{config.model_name}' is not ONNX-compatible "
+            f"({reason}); the ONNX backend would change its vectors."
+        )
+        return None
+
+    graph = snapshot / "onnx" / "model.onnx"
+    if not graph.is_file():
+        top_up = fetch_onnx_export(
+            snapshot,
+            model_name=config.model_name,
+            repo_id=_model_repo_id(config.model_name),
+        )
+        if not graph.is_file():
+            logger.warning(
+                f"torch backend: no ONNX export for '{config.model_name}' in this "
+                f"cache (top-up {top_up}); run 'indexed init' to fetch the export."
+            )
+            return None
+
+    from indexed.core.v2.embedding.onnx import OnnxSnapshotEmbedding
+
+    def load() -> "BaseEmbedding":
         return OnnxSnapshotEmbedding(
             snapshot, config.model_name, embed_batch_size=config.batch_size
         )
+
+    try:
+        return load()
     except Exception as exc:  # noqa: BLE001 — any load fault falls back to torch
+        repaired = fetch_onnx_export(
+            snapshot,
+            model_name=config.model_name,
+            repo_id=_model_repo_id(config.model_name),
+            repair=True,
+        )
+        if repaired == ONNX_FETCHED:
+            try:
+                return load()
+            except Exception:  # noqa: BLE001 - the retry was the last chance
+                pass
         logger.warning(
             f"ONNX backend for '{config.model_name}' failed to load ({exc}); "
             f"using the torch backend."
@@ -207,13 +275,25 @@ def build_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding":
     # Not cached: a first run downloads, bounded + categorized so an
     # unreachable Hub or a gated/missing repo yields ONE actionable error
     # instead of transformers' misleading "no file named pytorch_model.bin".
-    return acquire_with_retry(
+    model = acquire_with_retry(
         _build,
         model_name=config.model_name,
         action="download",
         cache_dir=cache_dir,
         cache_state=lambda: _cache_state(config.model_name),
     )
+    # That download is transformers' file set, which carries no ONNX export, so
+    # without this a first `create` would leave every later search on the torch
+    # backend. Fetch the export now: this command already waits for a model, and
+    # the next process is a search that must not (#t_5ee25884).
+    snapshot = _active_snapshot(config.model_name)
+    if snapshot is not None:
+        fetch_onnx_export(
+            snapshot,
+            model_name=config.model_name,
+            repo_id=_model_repo_id(config.model_name),
+        )
+    return model
 
 
 def probe_dimension(embed_model: "BaseEmbedding") -> int:

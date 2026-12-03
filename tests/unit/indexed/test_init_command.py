@@ -46,21 +46,27 @@ class TestInitCommand:
         assert "--skip-model" in clean
 
     def test_skips_download_when_cached(self):
-        with patch(
-            "indexed.core.v1.engine.indexes.embeddings.model_manager.is_model_cached",
-            return_value=True,
-        ):
-            with patch(
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.is_model_cached",
+                return_value=True,
+            ),
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_onnx_export",
+                return_value=True,
+            ),
+            patch(
                 "indexed.core.v1.engine.indexes.embeddings.model_manager.get_cache_info",
                 return_value={
                     "cache_dir": "/tmp/hf",
                     "models": [{"name": "st/m", "size_mb": 80, "path": "/tmp/hf/m"}],
                     "total_size_mb": 80,
                 },
-            ):
-                result = runner.invoke(_get_app(), ["init"])
-                assert result.exit_code == 0
-                assert "already" in result.output.lower()
+            ),
+        ):
+            result = runner.invoke(_get_app(), ["init"])
+            assert result.exit_code == 0
+            assert "already" in result.output.lower()
 
     def test_downloads_when_not_cached(self):
         with patch(
@@ -144,41 +150,55 @@ class TestInitCommand:
                     mock_dl.assert_called_once_with("all-mpnet-base-v2", force=False)
 
     def test_idempotent(self):
-        with patch(
-            "indexed.core.v1.engine.indexes.embeddings.model_manager.is_model_cached",
-            return_value=True,
-        ):
-            with patch(
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.is_model_cached",
+                return_value=True,
+            ),
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_onnx_export",
+                return_value=True,
+            ) as mock_export,
+            patch(
                 "indexed.core.v1.engine.indexes.embeddings.model_manager.get_cache_info",
                 return_value={
                     "cache_dir": "/tmp/hf",
                     "models": [{"name": "st/m", "size_mb": 80, "path": "/p"}],
                     "total_size_mb": 80,
                 },
-            ):
-                app = _get_app()
-                r1 = runner.invoke(app, ["init"])
-                r2 = runner.invoke(app, ["init"])
-                assert r1.exit_code == 0
-                assert r2.exit_code == 0
+            ),
+        ):
+            app = _get_app()
+            r1 = runner.invoke(app, ["init"])
+            r2 = runner.invoke(app, ["init"])
+            assert r1.exit_code == 0
+            assert r2.exit_code == 0
+        # Cached, but still asked for the export top-up (no re-download).
+        assert mock_export.call_count == 2
 
     def test_setup_complete_message_shown(self):
         """The success panel 'Setup complete!' should always appear."""
-        with patch(
-            "indexed.core.v1.engine.indexes.embeddings.model_manager.is_model_cached",
-            return_value=True,
-        ):
-            with patch(
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.is_model_cached",
+                return_value=True,
+            ),
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_onnx_export",
+                return_value=True,
+            ),
+            patch(
                 "indexed.core.v1.engine.indexes.embeddings.model_manager.get_cache_info",
                 return_value={
                     "cache_dir": "/tmp/hf",
                     "models": [{"name": "st/m", "size_mb": 80, "path": "/tmp/hf/m"}],
                     "total_size_mb": 80,
                 },
-            ):
-                result = runner.invoke(_get_app(), ["init"])
-                assert result.exit_code == 0
-                assert "Setup complete" in result.output
+            ),
+        ):
+            result = runner.invoke(_get_app(), ["init"])
+            assert result.exit_code == 0
+            assert "Setup complete" in result.output
 
     def test_failure_exits_nonzero_without_setup_complete(self):
         """An acquisition failure must not print success or exit 0."""
