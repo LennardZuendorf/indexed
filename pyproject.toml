@@ -51,6 +51,10 @@ dependencies = [
     "faiss-cpu>=1.15.1",
     "sentence-transformers>=5.7.0",
     "onnxruntime>=1.28.0",
+    # The torch-free backend reads a `Dense` head's weights straight out of the
+    # module's safetensors file; importing it directly makes that a declared
+    # dependency instead of a transitive one.
+    "safetensors>=0.8.0",
     "orjson>=3.11.9",
     # connectors
     "requests>=2.34.2",
