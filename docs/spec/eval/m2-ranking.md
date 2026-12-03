@@ -18,6 +18,19 @@ reaches) at 159 ms p50 / 180 ms p95 — fourteen times cheaper than reranking �
 with zero unanswerable leaks instead of one, and every source inside the top-10
 share ceiling.**
 
+> **161 ms is a warm-process number (2026-12-02).** On the dogfood scope a real
+> user has (88 wiki pages, ~40 issues, the repo's source: 1 075 documents /
+> 25 226 chunks, far larger than the 24-document corpus below) the same query
+> measured **3.4–3.9 s as a cold one-shot process** on a quiet box and
+> **4.1–6.3 s** under load, against **0.04–0.12 s** for the second search in the
+> same process. Most of the cold cost is `import sentence_transformers`
+> (2.4 s quiet, 6.4 s loaded) — not retrieval, and not anything this benchmark
+> times. Saturating the 4 vCPUs took the cold command to 4.8 s; a cold page cache
+> took it to 16.4 s, and 13 s was observed while an `index update` ran. The
+> original report was 75 s under that same overlap.
+> Treat 161 ms as steady-state retrieval; use the MCP server, or a process that
+> searches more than once, when per-query latency matters.
+
 ## The four variants
 
 | Variant | What it does |
@@ -249,3 +262,15 @@ rebuilt per process from the scope's chunks — cheap at 24 documents, and the
 obvious thing to persist first if a collection grows past a few thousand chunks.
 Lexical candidates are not admitted when a `changed_since` git filter is active,
 because BM25 never saw that filter.
+
+**The 161 ms is not a real-corpus number, and the difference is not small.** It
+is 24 authored documents through an in-process harness. The scope this project
+actually searches is 1 075 documents / 25 226 chunks across three collections;
+there, `indexed index search` takes **3.4–6.3 s as a cold one-shot process** —
+of which 2.4–6.4 s is `import sentence_transformers` (load-dependent), paid once
+per process — and **0.04–0.12 s per query once the process is warm** (it was
+0.08–0.15 s before the searcher cache was made process-lifetime; the wall clock
+barely moves at this corpus size, the redundant index opens are the defect).
+The 161 ms figure prices a query, not a user's command; do not quote it as an
+end-to-end latency. [eval/search-latency-2026-12-02](search-latency-2026-12-02.md)
+has the measurement, the machine and the method.

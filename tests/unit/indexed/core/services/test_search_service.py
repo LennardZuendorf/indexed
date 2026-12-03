@@ -324,9 +324,19 @@ class TestDiscoverCollectionsFailsLoud:
 class TestSearchFunctionalInterface:
     """Test functional search interface."""
 
+    def setup_method(self):
+        from indexed.core.v1.engine.services import search_service
+
+        search_service._reset_service_cache()
+
+    def teardown_method(self):
+        from indexed.core.v1.engine.services import search_service
+
+        search_service._reset_service_cache()
+
     @patch("indexed.core.v1.engine.services.search_service.SearchService")
     def test_search_function_delegates_to_service(self, mock_service_cls):
-        """Test that search function delegates to a per-call service."""
+        """Test that search function delegates every argument to the service."""
         mock_service = mock_service_cls.return_value
         mock_service.search.return_value = {"test": "result"}
 
@@ -382,3 +392,129 @@ class TestSearchFunctionalInterface:
             include_all_chunks=False,
             include_matched_chunks=False,
         )
+
+
+class TestProcessLifetimeSearcherReuse:
+    """A long-lived process must not reload the index on every query.
+
+    The MCP server answers many queries from one process and the spec says it
+    "reuses the same SearchService as the CLI" (tech/app/app-mcp-server.md).
+    A ``SearchService`` holds the only real cache — searcher instances carrying
+    an mmapped FAISS index and a parsed document mapping. If the functional
+    wrapper builds a new service per call, that cache is created and thrown away
+    inside one query and every search re-reads the whole index. On the 25k-chunk
+    dogfood scope that is ~0.1 s hidden by the OS page cache; it grows linearly
+    with the corpus, which is what turns a fast search into a batch job.
+    """
+
+    def setup_method(self):
+        from indexed.core.v1.engine.services import search_service
+
+        # Pre-fix code has no process cache at all: nothing to reset, and the
+        # test below must fail on the assertion rather than on a missing helper.
+        reset = getattr(search_service, "_reset_service_cache", None)
+        if reset is not None:
+            reset()
+
+    def teardown_method(self):
+        from indexed.core.v1.engine.services import search_service
+
+        reset = getattr(search_service, "_reset_service_cache", None)
+        if reset is not None:
+            reset()
+
+    @patch("indexed.core.v1.engine.services.search_service.SearchService")
+    def test_second_search_reuses_the_same_service(self, mock_service_cls):
+        """One process, one store: build the service once, not per query."""
+        mock_service_cls.return_value.search.return_value = {}
+
+        search("first query", collections_path="/tmp/store-a")
+        search("second query", collections_path="/tmp/store-a")
+
+        assert mock_service_cls.call_count == 1, (
+            "a second search rebuilt SearchService, so its searcher cache — and "
+            "the whole index reload — is paid again on every query"
+        )
+
+    @patch("indexed.core.v1.engine.services.search_service.SearchService")
+    def test_different_store_gets_its_own_service(self, mock_service_cls):
+        """The cache is per collections root: two stores must not share one."""
+        mock_service_cls.return_value.search.return_value = {}
+
+        search("q", collections_path="/tmp/store-a")
+        search("q", collections_path="/tmp/store-b")
+
+        assert mock_service_cls.call_count == 2
+
+    @patch("indexed.core.v1.engine.services.search_service.create_collection_searcher")
+    def test_searcher_is_reused_across_separate_searches(self, mock_factory):
+        """The searcher — not just the service — must survive between queries."""
+        from indexed.core.v1.engine.services import search_service
+
+        first = search_service._default_service("/tmp/store-a")._get_searcher(
+            "wiki", "idx"
+        )
+        second = search_service._default_service("/tmp/store-a")._get_searcher(
+            "wiki", "idx"
+        )
+
+        assert first is second
+        assert mock_factory.call_count == 1
+
+    @patch("indexed.core.v1.engine.services.search_service.SearchService")
+    def test_a_relative_store_path_does_not_leak_across_directories(
+        self, mock_service_cls, tmp_path, monkeypatch
+    ):
+        """A relative path must key on the absolute root, not the raw string.
+
+        `search()` accepts a relative `collections_path`; the key is that string.
+        A process that changes directory and asks for the same relative value
+        must not get back a service whose persister is rooted in the old one.
+        """
+        mock_service_cls.return_value.search.return_value = {}
+        (tmp_path / "one").mkdir()
+        (tmp_path / "two").mkdir()
+
+        monkeypatch.chdir(tmp_path / "one")
+        search("q", collections_path=".")
+        monkeypatch.chdir(tmp_path / "two")
+        search("q", collections_path=".")
+
+        assert mock_service_cls.call_count == 2, (
+            "a relative collections_path reused after a chdir handed back the "
+            "service built against the previous directory"
+        )
+
+    @patch("indexed.core.v1.engine.services.search_service.create_collection_searcher")
+    def test_rebuilt_index_invalidates_the_cached_searcher(
+        self, mock_factory, tmp_path
+    ):
+        """`index update` rewrites the manifest: serve the new index, not the old."""
+        from indexed.core.v1.engine.services import search_service
+
+        collection = tmp_path / "wiki"
+        collection.mkdir()
+        manifest = collection / "manifest.json"
+        manifest.write_text("{}")
+
+        service = search_service._default_service(str(tmp_path))
+        service._get_searcher("wiki", "idx")
+        assert mock_factory.call_count == 1
+
+        # A write replaces the manifest — that is the rebuild signal.
+        manifest.write_text('{"documentCount": 2}')
+        service._get_searcher("wiki", "idx")
+
+        assert mock_factory.call_count == 2, "a rewritten index kept serving stale data"
+
+    @patch("indexed.core.v1.engine.services.search_service.SearchService")
+    def test_service_cache_is_bounded(self, mock_service_cls):
+        """A server asked about many repositories must not pin every index."""
+        from indexed.core.v1.engine.services import search_service
+
+        for i in range(search_service._SERVICE_CACHE_MAX + 2):
+            search("q", collections_path=f"/tmp/store-{i}")
+
+        assert len(search_service._service_cache) == search_service._SERVICE_CACHE_MAX
+        # The oldest store is the one dropped.
+        assert "/tmp/store-0" not in search_service._service_cache
