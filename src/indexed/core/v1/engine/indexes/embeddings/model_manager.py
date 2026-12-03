@@ -235,7 +235,13 @@ def describe_cache_state(model_name: str = DEFAULT_MODEL) -> str:
 def ensure_model(model_name: str = DEFAULT_MODEL, force: bool = False) -> str:
     """Ensure a model is present in the HuggingFace cache.
 
-    If already cached and force=False, returns immediately (no network call).
+    "Present" means the file set the search path can use: the ONNX export and
+    the safetensors weights. A cache from before the export was pre-fetched is
+    *completed* with a targeted fetch here — without it every one-shot search
+    on that install keeps paying the torch import, and `--force` (a full
+    re-download) was the only way out.
+
+    If already cached and force=False, the weights are never re-downloaded.
     If not cached or force=True, downloads via huggingface_hub — the
     embedder's own file set (``_MODEL_ALLOW_PATTERNS``), not the whole
     repository with every runtime variant — and then proves that set is
@@ -246,7 +252,9 @@ def ensure_model(model_name: str = DEFAULT_MODEL, force: bool = False) -> str:
     """
     if not force and is_model_cached(model_name):
         logger.info(f"Model '{model_name}' found in HuggingFace cache.")
-        return _resolve_snapshot_path(model_name)
+        snapshot = _resolve_snapshot_path(model_name)
+        ensure_onnx_export(model_name)
+        return snapshot
 
     logger.info(f"Downloading model '{model_name}' to HuggingFace cache...")
 
@@ -326,6 +334,67 @@ def ensure_model(model_name: str = DEFAULT_MODEL, force: bool = False) -> str:
 
     logger.info(f"Model cached at: {snapshot}")
     return str(snapshot)
+
+
+def ensure_onnx_export(model_name: str = DEFAULT_MODEL) -> bool:
+    """Fetch the ONNX export for an already-cached model, if it is missing.
+
+    `ensure_model` pre-fetches the export alongside the weights, but a cache
+    written by an older release holds only the weights — and `is_model_cached`
+    short-circuits the download path, so that install would keep paying
+    ``import sentence_transformers`` on every one-shot search forever. This
+    completes it with one targeted fetch of the missing file (90 MB) instead of
+    the ``--force`` full re-download (178 MB) that was the only way out.
+
+    Best-effort by contract: offline, a corrupt cache, or a repository that
+    publishes no export all keep working through the torch backend. Nothing
+    here raises.
+
+    Returns:
+        True when an ONNX export is on disk afterwards.
+    """
+    if not is_model_cached(model_name):
+        return False
+    try:
+        snapshot = Path(_resolve_snapshot_path(model_name))
+    except FileNotFoundError:
+        # `is_model_cached` said yes and selection disagrees: a corrupt cache.
+        # Repairing that is `ensure_model`'s job (`--force`), not this check's.
+        return False
+    graph = onnx_embedding.graph_path(snapshot)
+    if graph.is_file():
+        return True
+    if os.environ.get("HF_HUB_OFFLINE"):
+        logger.info(
+            f"HF_HUB_OFFLINE is set: not fetching the ONNX export of "
+            f"'{model_name}'; searches use the torch backend."
+        )
+        return False
+    try:
+        from huggingface_hub import snapshot_download
+
+        # The repo-relative path the loader looks for ("onnx/model.onnx"),
+        # taken from the same helper so the fetch and the load cannot drift.
+        allow_patterns = [onnx_embedding.graph_path("").as_posix()]
+        enforce_third_party_policy("huggingface_hub")
+        snapshot_download(
+            repo_id=_model_repo_id(model_name), allow_patterns=allow_patterns
+        )
+    except Exception as exc:  # noqa: BLE001 — an absent export is not an error
+        logger.info(
+            f"Could not fetch the ONNX export of '{model_name}' ({exc}); "
+            f"searches use the torch backend."
+        )
+        return False
+    if not onnx_embedding.graph_path(_resolve_snapshot_path(model_name)).is_file():
+        logger.info(
+            f"'{model_name}' publishes no ONNX export; searches use the torch backend."
+        )
+        return False
+    logger.info(
+        f"ONNX export of '{model_name}' cached: one-shot searches skip the torch import."
+    )
+    return True
 
 
 def _resolve_snapshot_path(model_name: str) -> str:
