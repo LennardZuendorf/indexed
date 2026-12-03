@@ -414,10 +414,12 @@ def _load_onnx_backend(model_name: str, snapshot: str) -> OnnxEmbeddingModel | N
     WARNING, with its exception — after one forced re-fetch, because an
     interrupted export (`model.onnx` without `model.onnx_data`) is invisible to
     any local check. And a repository whose own ``modules.json`` names a
-    pipeline this runtime does not reproduce (a Dense head, non-mean pooling)
-    keeps torch on purpose: the export carries the Transformer only, so using it
-    would silently change that model's vectors. None of these is a
-    silently-swallowed attempt (#t_8435cd02, #t_5ee25884).
+    pipeline this runtime does not reproduce exactly (weighted-mean pooling, a
+    GELU or residual head, a head published only as ``pytorch_model.bin``) keeps
+    torch on purpose: the export carries the Transformer only, so approximating
+    those modules would silently change that model's vectors. A Dense head is
+    reproduced in numpy, not a reason to refuse. None of these is a
+    silently-swallowed attempt (#t_8435cd02, #t_5ee25884, #t_e6fd8d20).
     """
     compatible, reason = onnx_embedding.pipeline_check(snapshot)
     if not compatible:

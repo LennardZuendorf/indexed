@@ -34,6 +34,22 @@ Accumulated mistakes and earned defaults. Read at session start.
   swap touches stored and query vectors; pin that in a test that compares the two
   runtimes on real texts, otherwise "faster" can drift into "different" with
   nothing red. A faster embedding is only a win if it is the *same* embedding.
+- **A backend that reproduces half the model is a backend for half the models.**
+  The ONNX export carries the Transformer only; pooling, a Dense head and
+  Normalize are the repository's `modules.json`. Assuming mean pooling looked
+  safe — every supported model pools by mean — and quietly excluded every
+  Dense-head model (distiluse, LaBSE) from the fast path, where nobody notices
+  because the torch fallback works and only the stopwatch suffers. Reproduce the
+  declared modules in numpy, refuse what cannot be reproduced *exactly*
+  (weighted-mean pooling, a GELU head, a `.bin`-only head), and put the parity
+  net on the interesting shape: the head, not the graph.
+- **A drop-in runtime must copy the caller's defaults, not just the arithmetic.**
+  `SentenceTransformer.encode(normalize_embeddings=False)` and
+  `HuggingFaceEmbedding(normalize=True)` are two different contracts over the
+  same snapshot; one shared runtime served both with its own `True` default,
+  which is invisible on models that ship a `Normalize` module and wrong on every
+  model that does not — a vector space the parity net only catches if it runs on
+  a pipeline without that module.
 - **A dependency shared by two engines both of which are forbidden to import the
   other belongs in the lowest layer, not in whichever engine needed it first.**
   v1's embedder could not host the ONNX runtime without violating

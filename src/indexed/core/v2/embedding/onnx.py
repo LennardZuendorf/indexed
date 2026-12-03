@@ -24,6 +24,12 @@ from indexed.utils.onnx_embedding import OnnxEmbeddingModel
 
 __all__ = ["OnnxSnapshotEmbedding"]
 
+#: core.v2's torch path is ``HuggingFaceEmbedding(normalize=True)`` (see
+#: ``local.py``), so the ONNX path must normalise too — for a repository with a
+#: ``Normalize`` module the pipeline already did it, and for one without (a
+#: Dense head) this is what keeps the two backends on the same vectors.
+_NORMALIZE = True
+
 
 class OnnxSnapshotEmbedding(BaseEmbedding):
     """A snapshot's ONNX export, served through LlamaIndex's embed contract."""
@@ -43,13 +49,13 @@ class OnnxSnapshotEmbedding(BaseEmbedding):
         self._model = OnnxEmbeddingModel(snapshot)
 
     def _get_query_embedding(self, query: str) -> list[float]:
-        return self._model.encode(query).tolist()
+        return self._model.encode(query, normalize_embeddings=_NORMALIZE).tolist()
 
     async def _aget_query_embedding(self, query: str) -> list[float]:
         return self._get_query_embedding(query)
 
     def _get_text_embedding(self, text: str) -> list[float]:
-        return self._model.encode(text).tolist()
+        return self._model.encode(text, normalize_embeddings=_NORMALIZE).tolist()
 
     def _get_text_embeddings(self, texts: list[str]) -> list[list[float]]:
-        return self._model.encode(list(texts)).tolist()
+        return self._model.encode(list(texts), normalize_embeddings=_NORMALIZE).tolist()
