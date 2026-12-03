@@ -17,13 +17,21 @@ secrets are redacted from any cause text carried into a message or log.
 
 from __future__ import annotations
 
+import logging
+import os
 import re
+import socket
+import threading
 import time
+from pathlib import Path
 from typing import Callable, TypeVar
+from urllib.parse import urlparse
 
 from loguru import logger
 
 from indexed.core.errors import ModelAcquisitionError
+from indexed.utils.logger import enforce_third_party_policy
+from indexed.utils.onnx_embedding import graph_path
 from indexed.utils.retry import is_transient_http_error
 
 T = TypeVar("T")
@@ -36,6 +44,30 @@ MISSING = "missing"
 #: A local cache that is present but cannot be read/loaded (re-download needed).
 CORRUPT = "corrupt"
 UNKNOWN = "unknown"
+
+#: Outcomes of :func:`fetch_onnx_export`; every caller reports one of them.
+ONNX_PRESENT = "present"  # the export is in the snapshot
+ONNX_FETCHED = "fetched"  # it was missing and the top-up landed it
+ONNX_ABSENT = "absent"  # the repository publishes no such file
+ONNX_UNREACHABLE = "unreachable"  # network/deploy failure; nothing landed
+ONNX_SKIPPED = "skipped"  # offline mode, or a miss already recorded
+
+#: The export the fast backend runs, and nothing else: a cache that already
+#: holds the ~88 MB of weights must not re-fetch them to gain the graph.
+ONNX_EXPORT_PATTERNS = ("onnx/model.onnx", "onnx/model.onnx_data")
+
+#: A miss is remembered for a while, so a repository that publishes no export
+#: (or a host with no route to the Hub) pays one probe per TTL instead of one
+#: per search — a CLI search is a fresh process, so nothing else lasts.
+ONNX_MISS_TTL_SECONDS = 6 * 60 * 60
+_ONNX_MISS_MARKER = ".indexed-no-onnx"
+_OFFLINE_ENV = ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE")
+
+#: A bounded TCP probe of the Hub (honouring ``HF_ENDPOINT`` mirrors) before the
+#: top-up: the Hub client retries a refused connection five times with backoff,
+#: which measured 27 s on a dead network — a search cannot pay that for an
+#: optimisation it can live without.
+HUB_PROBE_TIMEOUT_SECONDS = 2.0
 
 #: Documented retry budget for one acquisition attempt (see module docstring).
 MAX_ATTEMPTS = 3
@@ -177,6 +209,169 @@ def local_load_error(
     )
 
 
+# The top-up outcome is a user-facing line, so it goes through this module's
+# stdlib logger (the channel the CLI and `caplog` already see) while the retry
+# timeline above stays on loguru at DEBUG.
+_log = logging.getLogger(__name__)
+
+
+def _offline_declared() -> bool:
+    return any(
+        os.environ.get(name, "").strip().lower() in {"1", "true", "yes"}
+        for name in _OFFLINE_ENV
+    )
+
+
+def _hub_reachable() -> bool:
+    """A bounded TCP connect to the Hub endpoint (``HF_ENDPOINT`` aware).
+
+    The deadline covers DNS *and* the connect: ``create_connection`` applies its
+    timeout per resolved address and resolves without one, so a slow resolver or
+    several dropped attempts can exceed the budget on their own. The probe runs
+    in a daemon thread and is abandoned at the deadline — it holds no lock and
+    the process is about to choose a backend, not to wait.
+    """
+    endpoint = os.environ.get("HF_ENDPOINT") or "https://huggingface.co"
+    parsed = urlparse(endpoint if "//" in endpoint else f"https://{endpoint}")
+    host = parsed.hostname or "huggingface.co"
+    port = parsed.port or (443 if parsed.scheme != "http" else 80)
+    reached: list[bool] = []
+
+    def probe() -> None:
+        try:
+            with socket.create_connection(
+                (host, port), timeout=HUB_PROBE_TIMEOUT_SECONDS
+            ):
+                reached.append(True)
+        except OSError:
+            reached.append(False)
+
+    worker = threading.Thread(target=probe, name="hub-probe", daemon=True)
+    worker.start()
+    worker.join(HUB_PROBE_TIMEOUT_SECONDS)
+    return bool(reached and reached[0])
+
+
+def _miss_recorded(root: Path) -> bool:
+    try:
+        age = time.time() - (root / _ONNX_MISS_MARKER).stat().st_mtime
+    except OSError:
+        return False
+    return age < ONNX_MISS_TTL_SECONDS
+
+
+def _record_miss(root: Path) -> None:
+    try:
+        (root / _ONNX_MISS_MARKER).touch()
+    except OSError:
+        pass  # a read-only cache cannot be stamped; the probe just repeats
+
+
+def _clear_miss(root: Path) -> None:
+    try:
+        (root / _ONNX_MISS_MARKER).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def fetch_onnx_export(
+    snapshot: str | Path,
+    *,
+    model_name: str,
+    repo_id: str,
+    force: bool = False,
+    repair: bool = False,
+) -> str:
+    """Fetch ONLY the ONNX export into an already-cached snapshot.
+
+    The export is what makes a CLI search fast (no ``import
+    sentence_transformers``), so a cache that predates it — or one a torch-only
+    download left behind — must heal without re-acquiring the whole ~178 MB set
+    ``indexed init --force`` would: one ``snapshot_download`` restricted to
+    ``ONNX_EXPORT_PATTERNS``, one attempt behind a bounded reachability probe (a
+    search must not sit through a retry budget), and never an exception. An
+    unreachable Hub leaves the torch backend working and says so at INFO.
+
+    A miss — no such file in the repository, or no route to it — is stamped next
+    to the snapshot so the next process does not pay the probe again (a CLI
+    search is a fresh process, so nothing in memory lasts); see
+    ``ONNX_MISS_TTL_SECONDS``. Offline mode is never stamped: that is the user's
+    declaration, not the repository's answer. ``force`` ignores a recorded miss —
+    ``indexed init`` is the explicit repair command and must be able to retry
+    now, while the implicit search path waits out the TTL. ``repair`` re-fetches
+    even when the graph is on disk, for the one case a local check cannot see:
+    an interrupted export that left ``model.onnx`` without its
+    ``model.onnx_data`` sidecar, which only a failed load reveals.
+
+    Returns one of the ``ONNX_*`` outcome constants for the caller to report.
+    """
+    root = Path(snapshot)
+    if graph_path(root).is_file() and not repair:
+        return ONNX_PRESENT
+    if _offline_declared():
+        _log.info(
+            "Not fetching the ONNX export for '%s': offline mode is set.", model_name
+        )
+        return ONNX_SKIPPED
+    if not force and not repair and _miss_recorded(root):
+        return ONNX_SKIPPED
+    if not force and not repair and not _hub_reachable():
+        # The implicit path bounds its own cost; an explicit repair
+        # (``indexed init``, ``force=True``) dials the Hub and lets the client
+        # report, exactly as the full download path already does.
+        _record_miss(root)
+        _log.info(
+            "Could not fetch the ONNX export for '%s' (Hub unreachable); the "
+            "torch backend stays in service.",
+            model_name,
+        )
+        return ONNX_UNREACHABLE
+
+    try:
+        from huggingface_hub import snapshot_download
+
+        # The import reconfigures HF's own logger; re-assert the policy or its
+        # notice prints twice (#211), same as every other Hub call site.
+        enforce_third_party_policy("huggingface_hub")
+
+        # Pinned to the cached revision: an unpinned call would fetch `main`'s
+        # export into a NEW snapshot and move `refs/main` there, where the
+        # weights the cache predicate needs are missing (a full re-download at
+        # the next search). Pinned, the file lands in the snapshot we load.
+        snapshot_download(
+            repo_id=repo_id,
+            allow_patterns=list(ONNX_EXPORT_PATTERNS),
+            revision=root.name,
+        )
+    except Exception as exc:  # noqa: BLE001 - a top-up may never break a load
+        _record_miss(root)
+        _log.info(
+            "Could not fetch the ONNX export for '%s' (%s); the torch backend "
+            "stays in service.",
+            model_name,
+            cause_summary(exc),
+        )
+        return ONNX_UNREACHABLE
+
+    if not graph_path(root).is_file():
+        _record_miss(root)
+        _log.info(
+            "Repository '%s' publishes no ONNX export (%s).",
+            repo_id,
+            ", ".join(ONNX_EXPORT_PATTERNS),
+        )
+        return ONNX_ABSENT
+
+    _clear_miss(root)
+    _log.info(
+        "Fetched the ONNX export for '%s' (%s); searches no longer pay the "
+        "torch import.",
+        model_name,
+        ", ".join(ONNX_EXPORT_PATTERNS),
+    )
+    return ONNX_FETCHED
+
+
 def acquire_with_retry(
     func: Callable[[], T],
     *,
@@ -239,12 +434,20 @@ __all__ = [
     "MAX_ATTEMPTS",
     "MISSING",
     "NETWORK",
+    "ONNX_ABSENT",
+    "ONNX_EXPORT_PATTERNS",
+    "ONNX_FETCHED",
+    "ONNX_MISS_TTL_SECONDS",
+    "ONNX_PRESENT",
+    "ONNX_SKIPPED",
+    "ONNX_UNREACHABLE",
     "RATE_LIMIT",
     "UNKNOWN",
     "acquisition_error",
     "acquire_with_retry",
     "categorize",
     "cause_summary",
+    "fetch_onnx_export",
     "is_retryable",
     "local_load_error",
     "redact",

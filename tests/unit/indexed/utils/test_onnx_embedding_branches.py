@@ -27,6 +27,58 @@ def test_graph_path_points_at_the_snapshot_export(tmp_path: Path) -> None:
     assert onnx_embedding.graph_path(tmp_path) == tmp_path / "onnx" / "model.onnx"
 
 
+def _pipeline_snapshot(tmp_path: Path, modules: list[dict]) -> Path:
+    (tmp_path / "modules.json").write_text(json.dumps(modules))
+    return tmp_path
+
+
+def _module(path: str, kind: str) -> dict:
+    return {"path": path, "type": f"sentence_transformers.models.{kind}"}
+
+
+def test_pipeline_check_accepts_the_mean_pooling_pipeline(tmp_path: Path) -> None:
+    """The default model's own registry: Transformer + mean Pooling + Normalize."""
+    snap = _pipeline_snapshot(
+        tmp_path,
+        [
+            _module("", "Transformer"),
+            _module("1_Pooling", "Pooling"),
+            _module("2_Normalize", "Normalize"),
+        ],
+    )
+    (snap / "1_Pooling").mkdir()
+    (snap / "1_Pooling" / "config.json").write_text(
+        json.dumps({"pooling_mode_mean_tokens": True})
+    )
+    assert onnx_embedding.pipeline_check(snap) == (True, "")
+
+
+def test_pipeline_check_refuses_a_dense_head(tmp_path: Path) -> None:
+    """distiluse's 768→512 Dense head is not in the export: vectors would move."""
+    snap = _pipeline_snapshot(
+        tmp_path,
+        [_module("", "Transformer"), _module("2_Dense", "Dense")],
+    )
+    ok, reason = onnx_embedding.pipeline_check(snap)
+    assert ok is False
+    assert "Dense" in reason
+
+
+def test_pipeline_check_refuses_non_mean_pooling(tmp_path: Path) -> None:
+    snap = _pipeline_snapshot(tmp_path, [_module("1_Pooling", "Pooling")])
+    (snap / "1_Pooling").mkdir()
+    (snap / "1_Pooling" / "config.json").write_text(
+        json.dumps({"pooling_mode_cls_token": True, "pooling_mode_mean_tokens": True})
+    )
+    ok, reason = onnx_embedding.pipeline_check(snap)
+    assert ok is False
+    assert "pooling" in reason
+
+
+def test_pipeline_check_allows_a_snapshot_without_a_registry(tmp_path: Path) -> None:
+    assert onnx_embedding.pipeline_check(tmp_path) == (True, "")
+
+
 def test_config_reads_fall_back_when_files_are_missing(tmp_path: Path) -> None:
     assert onnx_embedding._read_max_seq_length(tmp_path) == 256
     assert onnx_embedding._read_dimension(tmp_path) == 384

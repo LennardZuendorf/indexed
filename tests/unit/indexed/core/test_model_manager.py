@@ -2,6 +2,8 @@
 
 import fnmatch
 import json
+import sys
+import types
 
 import pytest
 from pathlib import Path
@@ -431,6 +433,33 @@ class TestDownloadAllowPatterns:
         assert all(isinstance(p, str) and p for p in patterns)
 
 
+def _repo_publishes_no_export():
+    """The snapshot's repository ships no ONNX export: the top-up is a no-op.
+
+    Every synthetic cache below holds weights but no ``onnx/`` directory, so
+    the miss path would otherwise reach the Hub. This stub is the answer a
+    repository without an export gives — the case unit tests must stay in. Both
+    seams are patched: `ensure_model` calls the model-level wrapper,
+    `_load_onnx_backend` the snapshot-level fetch.
+    """
+    import contextlib
+
+    import indexed.core.model_acquisition as ma
+
+    target = "indexed.core.v1.engine.indexes.embeddings.model_manager"
+    stack = contextlib.ExitStack()
+    stack.enter_context(patch(f"{target}.ensure_onnx_export", return_value=False))
+    stack.enter_context(
+        patch(f"{target}.fetch_onnx_export", return_value=ma.ONNX_ABSENT)
+    )
+    return stack
+
+
+def _hub_answers():
+    """The bounded Hub probe succeeds; only ``snapshot_download`` is faked."""
+    return patch("indexed.core.model_acquisition._hub_reachable", return_value=True)
+
+
 def _weighted_snapshot(base: Path, model_name: str = "all-MiniLM-L6-v2") -> Path:
     """A bare snapshot holding weights (no refs/main, not under a cache dir)."""
     snap = base / "snapshot" / f"models--sentence-transformers--{model_name}"
@@ -503,12 +532,18 @@ class TestEnsureModel:
         from indexed.core.v1.engine.indexes.embeddings.model_manager import ensure_model
 
         _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
-        with patch(
-            "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
-            return_value=tmp_path,
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            _repo_publishes_no_export(),
+            patch("huggingface_hub.snapshot_download") as mock_dl,
         ):
             path = ensure_model("all-MiniLM-L6-v2", force=False)
-            assert "abc123deadbeef" in path
+
+        assert "abc123deadbeef" in path
+        mock_dl.assert_not_called()  # cached: no re-download of any kind
 
     def test_downloads_when_not_cached(self, tmp_path):
         from indexed.core.v1.engine.indexes.embeddings.model_manager import ensure_model
@@ -794,7 +829,12 @@ class TestEnsureModel:
 
 
 class TestEnsureOnnxExport:
-    """Completing an older cache with the export, without a --force re-download."""
+    """Completing an older cache with the export, without a --force re-download.
+
+    The fetch itself (allow-list, revision pin, miss marker, probe) is unit-
+    tested in ``test_model_acquisition.py``; these pin the model-level wrapper
+    and the ``ensure_model`` cached path that `indexed init` runs.
+    """
 
     def test_true_when_the_export_is_already_there(self, tmp_path):
         from indexed.core.v1.engine.indexes.embeddings.model_manager import (
@@ -822,20 +862,23 @@ class TestEnsureOnnxExport:
         repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
         snapshot = repo / "snapshots" / "abc123deadbeef"
 
-        def fake_download(*, repo_id, allow_patterns):  # noqa: ANN001, ARG001
+        def fake_download(*, repo_id, allow_patterns, revision):  # noqa: ANN001, ARG001
             (snapshot / "onnx").mkdir(exist_ok=True)
             (snapshot / "onnx" / "model.onnx").write_bytes(b"x")
             return str(snapshot)
 
-        with patch(
-            "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
-            return_value=tmp_path,
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            _hub_answers(),
+            patch("huggingface_hub.snapshot_download", side_effect=fake_download) as dl,
         ):
-            with patch(
-                "huggingface_hub.snapshot_download", side_effect=fake_download
-            ) as dl:
-                assert ensure_onnx_export("all-MiniLM-L6-v2") is True
-        assert dl.call_args.kwargs["allow_patterns"] == ["onnx/model.onnx"]
+            assert ensure_onnx_export("all-MiniLM-L6-v2") is True
+
+        # Never the weights: the cache already holds them.
+        assert dl.call_args.kwargs["allow_patterns"] == _EXPORT_ONLY_PATTERNS
 
     def test_offline_does_not_reach_for_the_network(self, tmp_path, monkeypatch):
         from indexed.core.v1.engine.indexes.embeddings.model_manager import (
@@ -858,16 +901,19 @@ class TestEnsureOnnxExport:
         )
 
         repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
-        with patch(
-            "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
-            return_value=tmp_path,
-        ):
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            _hub_answers(),
             # The download itself succeeds; the repo simply has no export to give.
-            with patch(
+            patch(
                 "huggingface_hub.snapshot_download",
                 return_value=str(repo / "snapshots" / "abc123deadbeef"),
-            ):
-                assert ensure_onnx_export("all-MiniLM-L6-v2") is False
+            ),
+        ):
+            assert ensure_onnx_export("all-MiniLM-L6-v2") is False
 
     def test_a_failed_fetch_is_not_an_error(self, tmp_path):
         from indexed.core.v1.engine.indexes.embeddings.model_manager import (
@@ -875,15 +921,18 @@ class TestEnsureOnnxExport:
         )
 
         _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
-        with patch(
-            "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
-            return_value=tmp_path,
-        ):
-            with patch(
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            _hub_answers(),
+            patch(
                 "huggingface_hub.snapshot_download",
                 side_effect=OSError("connection reset"),
-            ):
-                assert ensure_onnx_export("all-MiniLM-L6-v2") is False
+            ),
+        ):
+            assert ensure_onnx_export("all-MiniLM-L6-v2") is False
 
     def test_uncached_model_has_nothing_to_complete(self, tmp_path):
         from indexed.core.v1.engine.indexes.embeddings.model_manager import (
@@ -918,22 +967,24 @@ class TestEnsureOnnxExport:
         repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
         snapshot = repo / "snapshots" / "abc123deadbeef"
 
-        def fake_download(*, repo_id, allow_patterns):  # noqa: ANN001, ARG001
+        def fake_download(*, repo_id, allow_patterns, revision):  # noqa: ANN001, ARG001
             (snapshot / "onnx").mkdir(exist_ok=True)
             (snapshot / "onnx" / "model.onnx").write_bytes(b"x")
             return str(snapshot)
 
-        with patch(
-            "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
-            return_value=tmp_path,
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            _hub_answers(),
+            patch("huggingface_hub.snapshot_download", side_effect=fake_download) as dl,
         ):
-            with patch(
-                "huggingface_hub.snapshot_download", side_effect=fake_download
-            ) as dl:
-                assert "abc123deadbeef" in ensure_model("all-MiniLM-L6-v2")
+            assert "abc123deadbeef" in ensure_model("all-MiniLM-L6-v2")
+
         # The weights were already cached: only the export was fetched.
         assert dl.call_count == 1
-        assert dl.call_args.kwargs["allow_patterns"] == ["onnx/model.onnx"]
+        assert dl.call_args.kwargs["allow_patterns"] == _EXPORT_ONLY_PATTERNS
 
 
 class TestLoadModel:
@@ -943,21 +994,24 @@ class TestLoadModel:
         load_model.cache_clear()
         _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
         mock_model = MagicMock()
-        with patch(
-            "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
-            return_value=tmp_path,
-        ):
-            with patch(
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            _repo_publishes_no_export(),
+            patch(
                 "sentence_transformers.SentenceTransformer",
                 return_value=mock_model,
-            ) as mock_cls:
-                result = load_model("all-MiniLM-L6-v2")
-                # Loads the VALIDATED snapshot path (not the repo id), offline.
-                args, kwargs = mock_cls.call_args
-                assert args[0].endswith("abc123deadbeef")
-                assert kwargs == {"local_files_only": True}
-                mock_cls.assert_called_once()
-                assert result is mock_model
+            ) as mock_cls,
+        ):
+            result = load_model("all-MiniLM-L6-v2")
+            # Loads the VALIDATED snapshot path (not the repo id), offline.
+            args, kwargs = mock_cls.call_args
+            assert args[0].endswith("abc123deadbeef")
+            assert kwargs == {"local_files_only": True}
+            mock_cls.assert_called_once()
+            assert result is mock_model
 
     def test_prefers_the_onnx_export_over_torch(self, tmp_path):
         """The fast backend is chosen whenever the snapshot ships an export."""
@@ -1026,6 +1080,12 @@ class TestLoadModel:
     def test_logs_the_reason_when_the_snapshot_has_no_onnx_export(
         self, tmp_path, caplog
     ):
+        """The slow backend is named at WARNING, with the remedy, once.
+
+        A repository that publishes no export is the ordinary fallback: the
+        top-up answers `absent`, the load stays on torch, and the user is told
+        which backend they got instead of silently paying 3 s per search.
+        """
         import logging
 
         from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
@@ -1037,6 +1097,7 @@ class TestLoadModel:
                 "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
                 return_value=tmp_path,
             ),
+            _repo_publishes_no_export(),
             patch(
                 "sentence_transformers.SentenceTransformer",
                 return_value=MagicMock(),
@@ -1045,7 +1106,8 @@ class TestLoadModel:
         ):
             load_model("all-MiniLM-L6-v2")
 
-        assert "No ONNX export" in caplog.text
+        assert "torch backend: no ONNX export" in caplog.text
+        assert "indexed init" in caplog.text  # the remedy, not just the symptom
         load_model.cache_clear()
 
     def test_loads_the_weighted_snapshot_not_config_only_residue(self, tmp_path):
@@ -1062,18 +1124,21 @@ class TestLoadModel:
         (bbb / "model.safetensors").write_bytes(b"\x00" * 8)
 
         mock_model = MagicMock()
-        with patch(
-            "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
-            return_value=tmp_path,
-        ):
-            with patch(
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            _repo_publishes_no_export(),
+            patch(
                 "sentence_transformers.SentenceTransformer",
                 return_value=mock_model,
-            ) as mock_cls:
-                result = load_model("all-MiniLM-L6-v2")
-                args, _ = mock_cls.call_args
-                assert Path(args[0]).name == "bbb"
-                assert result is mock_model
+            ) as mock_cls,
+        ):
+            result = load_model("all-MiniLM-L6-v2")
+            args, _ = mock_cls.call_args
+            assert Path(args[0]).name == "bbb"
+            assert result is mock_model
 
     def test_warns_and_downloads_when_not_cached(self, tmp_path, caplog):
         from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
@@ -1085,6 +1150,7 @@ class TestLoadModel:
                 "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
                 return_value=tmp_path,
             ),
+            _repo_publishes_no_export(),
             patch(
                 "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_model",
                 return_value=str(tmp_path / "snapshot"),
@@ -1176,6 +1242,7 @@ class TestLoadModel:
                 "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
                 return_value=tmp_path,
             ),
+            _repo_publishes_no_export(),
             patch(
                 "sentence_transformers.SentenceTransformer",
                 side_effect=OSError("broken weights"),
@@ -1194,17 +1261,20 @@ class TestLoadModel:
         load_model.cache_clear()
         _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
         mock_model = MagicMock()
-        with patch(
-            "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
-            return_value=tmp_path,
-        ):
-            with patch(
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            _repo_publishes_no_export(),
+            patch(
                 "sentence_transformers.SentenceTransformer",
                 return_value=mock_model,
-            ):
-                m1 = load_model("all-MiniLM-L6-v2")
-                m2 = load_model("all-MiniLM-L6-v2")
-                assert m1 is m2
+            ),
+        ):
+            m1 = load_model("all-MiniLM-L6-v2")
+            m2 = load_model("all-MiniLM-L6-v2")
+            assert m1 is m2
 
 
 class TestGetCacheInfo:
@@ -1280,3 +1350,264 @@ class TestGetCacheInfo:
             with patch("huggingface_hub.scan_cache_dir", return_value=mock_cache):
                 info = get_cache_info()
                 assert len(info["models"]) == 1
+
+
+#: The only files the self-heal fetches: the export the fast backend runs. The
+#: weights (~88 MB) are already in the cache, so re-fetching them would make the
+#: remedy cost as much as the `init --force` it replaces.
+_EXPORT_ONLY_PATTERNS = ["onnx/model.onnx", "onnx/model.onnx_data"]
+
+
+def _fake_sentence_transformers() -> tuple[types.ModuleType, MagicMock]:
+    """A stand-in ``sentence_transformers`` module.
+
+    Patching ``sentence_transformers.SentenceTransformer`` imports the real
+    module (torch, 2.3 s); a fake module in ``sys.modules`` proves the torch
+    backend was not imported at all, which is the point of the ONNX backend.
+    """
+    module = types.ModuleType("sentence_transformers")
+    cls = MagicMock()
+    module.SentenceTransformer = cls  # type: ignore[attr-defined]
+    return module, cls
+
+
+class TestOnnxExportSelfHeal:
+    """A weights-only cache heals itself into the ONNX backend, once.
+
+    A cache populated before the export rule — or by a torch-only download such
+    as core.v2's first ``create`` — holds weights but no ``onnx/model.onnx``, so
+    every search kept paying ``import sentence_transformers`` until the user ran
+    ``indexed init --force`` and re-downloaded the whole 178 MB set. The miss
+    path now fetches just the export, once, and a host that cannot reach the Hub
+    keeps a working torch backend instead of a broken load.
+    """
+
+    def test_a_weights_only_cache_heals_into_the_onnx_backend(self, tmp_path):
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
+
+        load_model.cache_clear()
+        repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        snap = repo / "snapshots" / "abc123deadbeef"
+        onnx_model = MagicMock()
+
+        def fake_snapshot_download(*, repo_id, allow_patterns, **kwargs):
+            # The top-up writes only the export, exactly as the Hub would.
+            assert repo_id == "sentence-transformers/all-MiniLM-L6-v2"
+            (snap / "onnx").mkdir(exist_ok=True)
+            (snap / "onnx" / "model.onnx").write_bytes(b"\x00")
+            return str(snap)
+
+        st_module, st_cls = _fake_sentence_transformers()
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            patch("indexed.core.model_acquisition._hub_reachable", return_value=True),
+            patch(
+                "huggingface_hub.snapshot_download", side_effect=fake_snapshot_download
+            ) as mock_dl,
+            patch(
+                "indexed.utils.onnx_embedding.OnnxEmbeddingModel",
+                return_value=onnx_model,
+            ),
+            patch.dict(sys.modules, {"sentence_transformers": st_module}),
+        ):
+            first = load_model("all-MiniLM-L6-v2")
+            assert mock_dl.call_args.kwargs["allow_patterns"] == _EXPORT_ONLY_PATTERNS
+            load_model.cache_clear()
+            second = load_model("all-MiniLM-L6-v2")
+
+        st_cls.assert_not_called()  # torch is never imported, let alone built
+        assert first is onnx_model
+        assert second is onnx_model  # the next process needs no network at all
+        assert mock_dl.call_count == 1
+        load_model.cache_clear()
+
+    def test_an_unreachable_network_leaves_the_torch_backend_working(
+        self, tmp_path, caplog
+    ):
+        """The heal is best-effort: one INFO line, one attempt, torch still works."""
+        import logging
+
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
+
+        load_model.cache_clear()
+        _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        torch_model = MagicMock()
+
+        def unreachable(*args, **kwargs):
+            raise ConnectionError("Failed to resolve 'huggingface.co'")
+
+        st_module, st_cls = _fake_sentence_transformers()
+        st_cls.return_value = torch_model
+
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            patch("indexed.core.model_acquisition._hub_reachable", return_value=True),
+            patch(
+                "huggingface_hub.snapshot_download", side_effect=unreachable
+            ) as mock_dl,
+            patch.dict(sys.modules, {"sentence_transformers": st_module}),
+            caplog.at_level(logging.INFO),
+        ):
+            result = load_model("all-MiniLM-L6-v2")
+            load_model.cache_clear()
+            again = load_model("all-MiniLM-L6-v2")
+
+        assert result is torch_model
+        assert again is torch_model
+        # A miss is remembered, so a slow user is not charged a probe per search.
+        assert mock_dl.call_count == 1
+        fetch_lines = [
+            record
+            for record in caplog.records
+            if "Could not fetch the ONNX export" in record.getMessage()
+        ]
+        assert len(fetch_lines) == 1
+        assert fetch_lines[0].levelname == "INFO"
+        assert "torch backend: no ONNX export" in caplog.text  # slow path is named
+        load_model.cache_clear()
+
+    def test_a_dead_hub_is_probed_once_not_retried_per_search(self, tmp_path, caplog):
+        """A search must not pay the Hub client's retry budget for the top-up.
+
+        Measured: an unreachable endpoint cost 27 s on the miss path, because
+        the client retries a refused connection five times. The gate is one
+        bounded TCP probe, and the miss is remembered like any other.
+        """
+        import logging
+
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
+
+        load_model.cache_clear()
+        _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        torch_model = MagicMock()
+        st_module, st_cls = _fake_sentence_transformers()
+        st_cls.return_value = torch_model
+
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            patch(
+                "indexed.core.model_acquisition._hub_reachable", return_value=False
+            ) as probe,
+            patch("huggingface_hub.snapshot_download") as mock_dl,
+            patch.dict(sys.modules, {"sentence_transformers": st_module}),
+            caplog.at_level(logging.INFO),
+        ):
+            assert load_model("all-MiniLM-L6-v2") is torch_model
+            load_model.cache_clear()
+            assert load_model("all-MiniLM-L6-v2") is torch_model
+
+        mock_dl.assert_not_called()  # the dead endpoint is never dialled
+        assert probe.call_count == 1  # and the miss is remembered, not re-probed
+        assert "Hub unreachable" in caplog.text
+        load_model.cache_clear()
+
+    def test_a_present_but_unloadable_export_is_refetched_once(self, tmp_path):
+        """An interrupted export (graph without its sidecar) repairs on load."""
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
+
+        load_model.cache_clear()
+        repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        snap = repo / "snapshots" / "abc123deadbeef"
+        (snap / "onnx").mkdir()
+        (snap / "onnx" / "model.onnx").write_bytes(b"\x00")  # sidecar never landed
+
+        onnx_model = MagicMock()
+        attempts: list[str] = []
+
+        def flaky(snapshot):
+            attempts.append(snapshot)
+            if len(attempts) == 1:
+                raise RuntimeError("Can't load file: model.onnx_data not found")
+            return onnx_model
+
+        def repair(snapshot, **kwargs):
+            assert kwargs["repair"] is True  # a present graph is re-fetched
+            (snap / "onnx" / "model.onnx_data").write_bytes(b"\x00")
+            return "fetched"
+
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager.fetch_onnx_export",
+                side_effect=repair,
+            ) as mock_fetch,
+            patch("indexed.utils.onnx_embedding.OnnxEmbeddingModel", side_effect=flaky),
+            patch.dict(
+                sys.modules, {"sentence_transformers": _fake_sentence_transformers()[0]}
+            ),
+        ):
+            result = load_model("all-MiniLM-L6-v2")
+
+        assert result is onnx_model
+        assert mock_fetch.call_count == 1
+        assert len(attempts) == 2  # failed once, retried after the repair
+        load_model.cache_clear()
+
+    def test_a_pipeline_the_export_cannot_reproduce_keeps_torch(self, tmp_path, caplog):
+        """A Dense head means the export is NOT a drop-in: never fetched, never used."""
+        import logging
+
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
+
+        load_model.cache_clear()
+        repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        snap = repo / "snapshots" / "abc123deadbeef"
+        (snap / "modules.json").write_text(
+            json.dumps(
+                [
+                    {"path": "", "type": "sentence_transformers.models.Transformer"},
+                    {"path": "2_Dense", "type": "sentence_transformers.models.Dense"},
+                ]
+            )
+        )
+        st_module, st_cls = _fake_sentence_transformers()
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            patch("indexed.core.model_acquisition._hub_reachable", return_value=True),
+            patch("huggingface_hub.snapshot_download") as mock_dl,
+            patch.dict(sys.modules, {"sentence_transformers": st_module}),
+            caplog.at_level(logging.WARNING),
+        ):
+            load_model("all-MiniLM-L6-v2")
+
+        st_cls.assert_called_once()  # torch, as before this change
+        mock_dl.assert_not_called()  # and nothing was downloaded for it
+        assert "not ONNX-compatible" in caplog.text
+        load_model.cache_clear()
+
+    def test_the_cache_report_names_the_missing_export(self, tmp_path):
+        """`get_cache_info` (the init/inspect surface) says which backend a cache gets."""
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import (
+            get_cache_info,
+        )
+
+        repo = _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        with (
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+                return_value=tmp_path,
+            ),
+            # Force the manual fallback: the assertion is about the field, not scan.
+            patch("huggingface_hub.scan_cache_dir", side_effect=OSError("no scan")),
+        ):
+            assert get_cache_info()["models"][0]["onnx_export"] is False
+            (repo / "snapshots" / "abc123deadbeef" / "onnx").mkdir()
+            (repo / "snapshots" / "abc123deadbeef" / "onnx" / "model.onnx").write_bytes(
+                b"\x00"
+            )
+            assert get_cache_info()["models"][0]["onnx_export"] is True

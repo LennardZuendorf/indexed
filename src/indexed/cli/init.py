@@ -130,11 +130,13 @@ def init(
     # label/dim styling is the app's own intentional markup and stays as-is.
     if info["models"]:
         for m in info["models"]:
+            backend = "onnx" if m.get("onnx_export") else "torch (no ONNX export)"
             console.print(
                 Text.assemble(
                     Text.from_markup(f"  [{label}]{'Model':<10}[/{label}]"),
                     render_user_text(m["name"]),
                     Text.from_markup(f"  [{dim}]{m['size_mb']} MB[/{dim}]"),
+                    Text.from_markup(f"  [{dim}]{backend}[/{dim}]"),
                 )
             )
     console.print(

@@ -48,6 +48,21 @@ Accumulated mistakes and earned defaults. Read at session start.
   detect the missing file and fetch just that one, from the command users already
   run, and let offline / corrupt / repo-publishes-none keep the old backend with
   an INFO line instead of failing.
+- **A repair that only one command can reach leaves the user slow anyway.** The
+  top-up in `indexed init` fixes the cache only for people who re-run `init`;
+  the search path is where the cost is actually paid, so `load_model` /
+  `build_embed_model` must be able to heal it too. Test it from a weights-only
+  cache — a clean install never exercises the upgrade path.
+- **A best-effort fetch on a per-call path needs a pin, a budget and a memory.**
+  It runs inside a one-process search, so it (a) passes the cached snapshot's
+  revision — an unpinned `snapshot_download` writes `main`'s file into a NEW
+  snapshot and moves `refs/main` there, where the weights the cache predicate
+  needs are missing, turning a 90 MB repair into a full re-download; (b) probes
+  the endpoint with one bounded TCP connect first — the Hub client retried a
+  refused connection five times and cost a search **27 s** on a dead network;
+  and (c) records a miss next to the snapshot (TTL) because nothing in memory
+  survives to the next invocation. Stub the fetch in every synthetic-cache test:
+  an unstubbed one downloads 90 MB from the real Hub and still passes.
 **Tags:** performance, embeddings, downloads
 
 ## A cache owned by a per-call object does not exist (2026-12-02)

@@ -68,6 +68,13 @@ def _patch_fake(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
 # --------------------------------------------------------------------------
 
 
+def _hub_reachable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Hub answers the bounded probe (the network itself is never dialled)."""
+    import indexed.core.model_acquisition as ma
+
+    monkeypatch.setattr(ma, "_hub_reachable", lambda: True)
+
+
 def _cached_snapshot_without_onnx(tmp_path: Path) -> Path:
     """A weights-bearing snapshot with no ONNX export (the torch-fallback case)."""
     snap = _hub_snapshot(tmp_path, "rev-cached")
@@ -82,18 +89,127 @@ def _cached_snapshot_with_onnx(tmp_path: Path) -> Path:
     return snap
 
 
+def _no_export_in_repo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The snapshot's repository ships no ONNX export: the top-up is a no-op.
+
+    The synthetic caches here hold weights but no ``onnx/`` directory, so the
+    miss path would otherwise reach the Hub; this is the answer a repository
+    without an export gives — the case these wiring tests stay in.
+    """
+    from indexed.core.model_acquisition import ONNX_ABSENT
+
+    monkeypatch.setattr(local, "fetch_onnx_export", lambda *a, **k: ONNX_ABSENT)
+
+
 def test_build_passes_explicit_model_and_normalize(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog
 ) -> None:
+    import logging
+
     monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
     _cached_snapshot_without_onnx(tmp_path)
+    _no_export_in_repo(monkeypatch)
     captured = _patch_fake(monkeypatch)
 
-    local.build_embed_model(CoreV2EmbeddingConfig())
+    with caplog.at_level(logging.WARNING):
+        local.build_embed_model(CoreV2EmbeddingConfig())
 
     assert captured["model_name"] == MODEL  # explicit — not the integration default
     assert captured["embed_batch_size"] == 32
     assert captured["normalize"] is True
+    # The slow backend is named, with its remedy, never silently chosen.
+    assert "torch backend: no ONNX export" in caplog.text
+    assert "indexed init" in caplog.text
+
+
+def test_build_heals_a_weights_only_cache_into_the_onnx_backend(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A cache that predates the export is topped up, not re-downloaded."""
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
+    snap = _cached_snapshot_without_onnx(tmp_path)
+    captured = _patch_fake(monkeypatch)  # must never be constructed
+    _hub_reachable(monkeypatch)
+
+    calls: list[dict[str, object]] = []
+
+    def fake_snapshot_download(
+        *, repo_id: str, allow_patterns: list[str], revision: str | None = None, **_
+    ) -> str:
+        calls.append(
+            {"repo_id": repo_id, "allow_patterns": allow_patterns, "revision": revision}
+        )
+        (snap / "onnx").mkdir()
+        (snap / "onnx" / "model.onnx").write_bytes(b"\x00")
+        return str(snap)
+
+    monkeypatch.setattr("huggingface_hub.snapshot_download", fake_snapshot_download)
+
+    import indexed.core.v2.embedding.onnx as onnx_module
+
+    built: dict[str, object] = {}
+
+    class _FakeOnnxEmbed(_FakeEmbed):
+        def __init__(self, snapshot: object, model_name: str, **kwargs: object) -> None:
+            super().__init__()
+            built.update(snapshot=snapshot, model_name=model_name)
+
+    monkeypatch.setattr(onnx_module, "OnnxSnapshotEmbedding", _FakeOnnxEmbed)
+
+    model = local.build_embed_model(CoreV2EmbeddingConfig())
+
+    assert isinstance(model, _FakeOnnxEmbed)
+    assert captured == {}  # torch is never constructed, let alone imported
+    assert calls == [
+        {
+            "repo_id": MODEL,
+            "allow_patterns": ["onnx/model.onnx", "onnx/model.onnx_data"],
+            "revision": "rev-cached",
+        }
+    ]
+
+
+def test_a_first_download_lands_the_export_for_the_next_search(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """core.v2's own download is torch-only: the create tops the export up.
+
+    Without this, a first ``index create`` leaves a cache that every later
+    search builds from with torch — the 2.3 s import per query.
+    """
+    import llama_index.embeddings.huggingface as hf
+
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
+    snap = _hub_snapshot(tmp_path, "rev-downloaded")
+    _hub_reachable(monkeypatch)
+
+    def download(**kwargs: object) -> _FakeEmbed:
+        (snap / "model.safetensors").write_bytes(b"\x00" * 8)  # weights, no export
+        return _FakeEmbed(**kwargs)
+
+    monkeypatch.setattr(hf, "HuggingFaceEmbedding", download)
+
+    calls: list[dict[str, object]] = []
+
+    def fake_snapshot_download(
+        *, repo_id: str, allow_patterns: list[str], revision: str | None = None, **_
+    ) -> str:
+        calls.append({"repo_id": repo_id, "allow_patterns": allow_patterns})
+        (snap / "onnx").mkdir()
+        (snap / "onnx" / "model.onnx").write_bytes(b"\x00")
+        return str(snap)
+
+    monkeypatch.setattr("huggingface_hub.snapshot_download", fake_snapshot_download)
+
+    local.build_embed_model(CoreV2EmbeddingConfig())
+
+    assert calls == [
+        {
+            "repo_id": MODEL,
+            "allow_patterns": ["onnx/model.onnx", "onnx/model.onnx_data"],
+        }
+    ]
+    assert (snap / "onnx" / "model.onnx").is_file()  # next search is export-ready
 
 
 def test_build_uses_shared_hf_hub_cache_not_llamaindex_dir(
@@ -102,6 +218,7 @@ def test_build_uses_shared_hf_hub_cache_not_llamaindex_dir(
     cache = tmp_path / "hub"
     monkeypatch.setenv("HF_HUB_CACHE", str(cache))
     _cached_snapshot_without_onnx(cache)
+    _no_export_in_repo(monkeypatch)
     captured = _patch_fake(monkeypatch)
 
     local.build_embed_model(CoreV2EmbeddingConfig())
@@ -117,6 +234,7 @@ def test_build_local_files_only_tracks_cache_state(
     # Cached → local_files_only True (forbids the network etag probe).
     monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
     _cached_snapshot_without_onnx(tmp_path)
+    _no_export_in_repo(monkeypatch)
     captured = _patch_fake(monkeypatch)
     local.build_embed_model(CoreV2EmbeddingConfig())
     assert captured["local_files_only"] is True
