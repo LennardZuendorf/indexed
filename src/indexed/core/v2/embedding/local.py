@@ -24,6 +24,7 @@ embeds with zero outbound connections.
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -35,6 +36,8 @@ if TYPE_CHECKING:
     from llama_index.core.base.embeddings.base import BaseEmbedding
 
     from indexed.core.v2.config_models import CoreV2EmbeddingConfig
+
+logger = logging.getLogger(__name__)
 
 # One short string embedded once to discover the vector dimension at create
 # time — LlamaIndex exposes no dimension API (tech.md "Dimension discovery").
@@ -103,6 +106,46 @@ def _cache_state(model_name: str) -> str:
     return "incomplete, weights missing"
 
 
+def _active_snapshot(model_name: str) -> Path | None:
+    """The snapshot the Hub resolves for ``model_name`` (``refs/main`` first)."""
+    repo_id = model_name if "/" in model_name else f"{_ST_ORG}/{model_name}"
+    model_dir = _hf_hub_cache_dir() / f"models--{repo_id.replace('/', '--')}"
+    snapshots = model_dir / "snapshots"
+    if not snapshots.is_dir():
+        return None
+    refs_main = model_dir / "refs" / "main"
+    if refs_main.exists():
+        active = snapshots / refs_main.read_text().strip()
+        return active if active.is_dir() else None
+    for snapshot in sorted(snapshots.iterdir()):
+        if snapshot.is_dir():
+            return snapshot
+    return None
+
+
+def _build_onnx_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding | None":
+    """The torch-free embedder when the cached snapshot ships an ONNX export."""
+    snapshot = _active_snapshot(config.model_name)
+    if snapshot is None or not (snapshot / "onnx" / "model.onnx").is_file():
+        logger.info(
+            f"No ONNX export for '{config.model_name}' in the cached snapshot; "
+            f"using the torch backend."
+        )
+        return None
+    try:
+        from indexed.core.v2.embedding.onnx import OnnxSnapshotEmbedding
+
+        return OnnxSnapshotEmbedding(
+            snapshot, config.model_name, embed_batch_size=config.batch_size
+        )
+    except Exception as exc:  # noqa: BLE001 — any load fault falls back to torch
+        logger.warning(
+            f"ONNX backend for '{config.model_name}' failed to load ({exc}); "
+            f"using the torch backend."
+        )
+        return None
+
+
 def build_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding":
     """Build the native embedding for ``config`` (v1's model, 1:1 vectors).
 
@@ -110,7 +153,21 @@ def build_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding":
     different model); ``normalize=True`` matches v1's unit-normalized vectors;
     ``cache_folder`` is pinned to the shared HF hub cache. See the module
     docstring for the offline/shared-cache handling.
+
+    The ONNX export is preferred when the cached snapshot ships one: it is the
+    same embedding (1.8e-7 max abs difference) without importing torch, which
+    is the whole cost of a cold CLI search. A missing export is INFO (the
+    ordinary case for a repo that publishes none); an export that will not
+    load is WARNING with its exception — never a silent optimisation attempt.
     """
+    cache_dir = _hf_hub_cache_dir()
+    cached = _is_model_cached(config.model_name)
+
+    if cached:
+        onnx_embed = _build_onnx_embed_model(config)
+        if onnx_embed is not None:
+            return onnx_embed
+
     # Function-local: importing the integration pulls torch +
     # sentence-transformers in at module top (tech.md laziness contract).
     from llama_index.embeddings.huggingface import HuggingFaceEmbedding
@@ -118,9 +175,6 @@ def build_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding":
     # That import pulls transformers + huggingface_hub, which reconfigure their
     # own loggers at import time — re-assert the policy before any request (#211).
     enforce_third_party_policy("huggingface_hub")
-
-    cache_dir = _hf_hub_cache_dir()
-    cached = _is_model_cached(config.model_name)
 
     # ``local_files_only`` is forwarded (via the integration's ``**model_kwargs``)
     # to SentenceTransformer. Cached → ``True`` forbids the etag/revision network

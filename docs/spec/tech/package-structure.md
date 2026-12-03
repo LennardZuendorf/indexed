@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-03
 applies: "src/indexed/**"
 ---
 
@@ -19,7 +19,8 @@ indexed/
 │   ├── config/                # Config management (ConfigService singleton)
 │   ├── parsing/               # Shared parsing module (Docling, tree-sitter)
 │   ├── protocols/             # Typed contracts + connector protocols — the leaf
-│   └── utils/                 # Shared utilities (logging, retry, batching, provenance)
+│   └── utils/                 # Shared utilities (logging, retry, batching, provenance,
+│                              #   the torch-free ONNX model runtime both engines load)
 └── tests/                     # Test suite
 ```
 
