@@ -447,8 +447,8 @@ def load_model(
 
     # Torch-free path. Checked before importing sentence_transformers, which is
     # the whole point: that import is 2.4-6.4 s and a one-shot CLI only needs
-    # one forward pass. Falls through to the framework when the snapshot has no
-    # ONNX export (the default: the acquisition filter does not pre-fetch it).
+    # one forward pass. A cache that predates the export (or a repository that
+    # publishes none) falls through to the framework at the old price.
     if cached:
         snapshot = _resolve_snapshot_path(model_name)
         encoder = load_onnx_encoder(snapshot)

@@ -890,8 +890,57 @@ class TestEnsureOnnxExport:
         ):
             assert ensure_onnx_export("all-MiniLM-L6-v2") is False
 
+    def test_corrupt_cache_is_not_repaired_here(self):
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import (
+            ensure_onnx_export,
+        )
+
+        with patch(
+            "indexed.core.v1.engine.indexes.embeddings.model_manager.is_model_cached",
+            return_value=True,
+        ):
+            with patch(
+                "indexed.core.v1.engine.indexes.embeddings.model_manager._resolve_snapshot_path",
+                side_effect=FileNotFoundError("no valid snapshot"),
+            ):
+                assert ensure_onnx_export("all-MiniLM-L6-v2") is False
+
+    def test_a_failed_fetch_is_not_an_error(self, tmp_path):
+        from indexed.core.v1.engine.indexes.embeddings.model_manager import (
+            ensure_onnx_export,
+        )
+
+        _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        with patch(
+            "indexed.core.v1.engine.indexes.embeddings.model_manager._get_hf_cache_dir",
+            return_value=tmp_path,
+        ):
+            with patch(
+                "huggingface_hub.snapshot_download",
+                side_effect=OSError("connection reset"),
+            ):
+                assert ensure_onnx_export("all-MiniLM-L6-v2") is False
+
 
 class TestLoadModel:
+    def test_prefers_the_torch_free_encoder_when_the_export_is_usable(self, tmp_path):
+        from indexed.core.v1.engine.indexes.embeddings import model_manager
+
+        model_manager.load_model.cache_clear()
+        _make_hf_cache_structure(tmp_path, "all-MiniLM-L6-v2")
+        sentinel = object()
+        with (
+            patch.object(model_manager, "_get_hf_cache_dir", return_value=tmp_path),
+            patch(
+                "indexed.core.v1.engine.indexes.embeddings.onnx_encoder.load_onnx_encoder",
+                return_value=sentinel,
+            ),
+            patch("sentence_transformers.SentenceTransformer") as torch_model,
+        ):
+            assert model_manager.load_model("all-MiniLM-L6-v2") is sentinel
+            torch_model.assert_not_called()
+        model_manager.load_model.cache_clear()
+
     def test_loads_with_local_files_only_when_cached(self, tmp_path):
         from indexed.core.v1.engine.indexes.embeddings.model_manager import load_model
 

@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -159,6 +160,216 @@ def test_tokenizer_shim_unwraps_encoding_ids() -> None:
 
     shim.reset_sequence_settings()
     assert tokenizer.padding_dropped and tokenizer.truncation_dropped
+
+
+# -- the encoder's own surface, with a fake graph (no model, no torch) -------
+
+
+class _FakeEncoding:
+    def __init__(self, ids: list[int]) -> None:
+        self.ids = ids
+        self.attention_mask = [1] * len(ids)
+
+
+class _FakeTokenizer:
+    """Deterministic token ids: one per character, bracketed by specials."""
+
+    truncation: int | None = None
+    padding_dropped = False
+    truncation_dropped = False
+
+    @classmethod
+    def from_file(cls, path: str) -> "_FakeTokenizer":  # noqa: ARG003
+        return cls()
+
+    def enable_truncation(self, max_length: int) -> None:
+        self.truncation = max_length
+
+    def no_padding(self) -> None:
+        self.padding_dropped = True
+
+    def no_truncation(self) -> None:
+        self.truncation_dropped = True
+
+    def encode(self, text: str, add_special_tokens: bool = True) -> _FakeEncoding:
+        body = [ord(char) % 5 + 2 for char in text]
+        return _FakeEncoding(([101] + body + [102]) if add_special_tokens else body)
+
+    def encode_batch(self, texts: list[str]) -> list[_FakeEncoding]:
+        return [self.encode(text) for text in texts]
+
+    def decode(self, ids: list[int]) -> str:
+        return ",".join(str(i) for i in ids)
+
+
+class _FakeSession:
+    """Stands in for the ONNX graph: one hot per position, pad marked in dim 3."""
+
+    calls: list[dict] = []
+    inputs = ["input_ids", "attention_mask", "token_type_ids"]
+    shape = ["batch_size", "sequence_length", 4]
+
+    def __init__(self, path: str, providers=None) -> None:  # noqa: ARG002
+        self.path = path
+        _FakeSession.calls = []
+
+    def get_inputs(self):
+        return [SimpleNamespace(name=name) for name in self.inputs]
+
+    def get_outputs(self):
+        return [SimpleNamespace(shape=self.shape)]
+
+    def run(self, output_names, feeds):  # noqa: ANN001, ARG002
+        import numpy as np
+
+        _FakeSession.calls.append(feeds)
+        ids = feeds["input_ids"]
+        embeddings = np.zeros((*ids.shape, 4), dtype=np.float32)
+        embeddings[..., 0] = (ids != 0).astype(np.float32)  # a real token
+        embeddings[..., 3] = (ids == 0).astype(np.float32)  # padding
+        return [embeddings]
+
+
+@pytest.fixture
+def fake_encoder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """An ``OnnxTextEncoder`` over a synthetic snapshot and a fake graph."""
+    import tokenizers
+
+    from indexed.core.v1.engine.indexes.embeddings import onnx_encoder
+
+    snapshot = _snapshot(tmp_path / "snap")
+    (snapshot / "tokenizer.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(tokenizers.Tokenizer, "from_file", _FakeTokenizer.from_file)
+    monkeypatch.setattr("onnxruntime.InferenceSession", _FakeSession)
+    return onnx_encoder.OnnxTextEncoder(snapshot)
+
+
+def test_encoder_pools_over_the_mask_and_normalizes(fake_encoder) -> None:
+    """Padding is excluded from the mean (its marker lives in dim 3) and the
+    result is unit length — the two things ``SentenceTransformer`` does after
+    the graph."""
+    import numpy as np
+
+    vector = fake_encoder.encode("hello")
+    assert vector.shape == (4,)
+    assert np.isclose(np.linalg.norm(vector), 1.0, atol=1e-6)
+    assert vector[3] == pytest.approx(0.0, abs=1e-6), "padding leaked into the pool"
+
+
+def test_encoder_batches_and_pads_rows_independently(fake_encoder) -> None:
+    import numpy as np
+
+    vectors = fake_encoder.encode(["a", "a much longer text"], batch_size=8)
+    assert vectors.shape == (2, 4)
+
+    single = fake_encoder.encode("a")
+    assert single.shape == (4,)
+    assert np.allclose(vectors[0], single, atol=1e-6)
+
+
+def test_encoder_splits_large_inputs_into_batches(fake_encoder) -> None:
+    fake_encoder.encode(["one", "two", "three"], batch_size=1)
+    assert len(_FakeSession.calls) == 3, "batch_size must bound each graph call"
+
+
+def test_encoder_returns_a_shaped_empty_batch(fake_encoder) -> None:
+    empty = fake_encoder.encode([])
+    assert empty.shape == (0, 4)
+
+
+def test_encoder_reports_its_contract(fake_encoder) -> None:
+    assert fake_encoder.max_seq_length == 256
+    assert fake_encoder.get_embedding_dimension() == 4
+    assert fake_encoder.embedding_dimension == 4
+    assert fake_encoder.tokenizer.encode("hi") == [
+        101,
+        ord("h") % 5 + 2,
+        ord("i") % 5 + 2,
+        102,
+    ]
+
+
+def test_encoder_feeds_token_type_ids_only_when_the_graph_asks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import tokenizers
+
+    from indexed.core.v1.engine.indexes.embeddings import onnx_encoder
+
+    class _WithoutTokenTypes(_FakeSession):
+        inputs = ["input_ids", "attention_mask"]
+
+    snapshot = _snapshot(tmp_path / "snap")
+    (snapshot / "tokenizer.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(tokenizers.Tokenizer, "from_file", _FakeTokenizer.from_file)
+    monkeypatch.setattr("onnxruntime.InferenceSession", _WithoutTokenTypes)
+
+    encoder = onnx_encoder.OnnxTextEncoder(snapshot)
+    encoder.encode("hi")
+
+    assert set(_FakeSession.calls[-1]) == {"input_ids", "attention_mask"}
+
+
+def test_encoder_rejects_a_snapshot_without_a_tokenizer(tmp_path: Path) -> None:
+    snapshot = _snapshot(tmp_path / "snap")
+
+    with pytest.raises(ValueError, match="tokenizer.json"):
+        OnnxTextEncoder(snapshot)
+
+
+def test_dimension_falls_back_to_the_pooler_config_when_the_graph_is_dynamic(
+    tmp_path: Path,
+) -> None:
+    from indexed.core.v1.engine.indexes.embeddings.onnx_encoder import (
+        _embedding_dimension,
+    )
+
+    snapshot = _snapshot(tmp_path / "snap")
+    # A dynamic last axis (a string, not an int) means the graph does not say;
+    # the pooler config's word_embedding_dimension does.
+    assert _embedding_dimension(snapshot, ["batch_size", "sequence_length", "d"]) == 384
+
+
+def test_dimension_raises_when_nothing_declares_it(tmp_path: Path) -> None:
+    from indexed.core.v1.engine.indexes.embeddings.onnx_encoder import (
+        _embedding_dimension,
+    )
+
+    snapshot = _snapshot(tmp_path / "snap")
+    (snapshot / "1_Pooling" / "config.json").write_text("{}", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="embedding dimension"):
+        _embedding_dimension(snapshot, [])
+
+
+def test_module_registry_entries_must_be_objects_with_a_type(tmp_path: Path) -> None:
+    snapshot = _snapshot(tmp_path / "snap")
+    (snapshot / "modules.json").write_text(
+        json.dumps(["Transformer"]), encoding="utf-8"
+    )
+    assert find_onnx_snapshot(snapshot) is None
+
+    (snapshot / "modules.json").write_text(json.dumps([{"path": ""}]), encoding="utf-8")
+    assert find_onnx_snapshot(snapshot) is None
+
+
+def test_pooling_config_that_is_not_an_object_is_refused(tmp_path: Path) -> None:
+    snapshot = _snapshot(tmp_path / "snap")
+    (snapshot / "1_Pooling" / "config.json").write_text("[]", encoding="utf-8")
+
+    assert find_onnx_snapshot(snapshot) is None
+
+
+def test_default_window_when_the_snapshot_does_not_declare_one(tmp_path: Path) -> None:
+    from indexed.core.v1.engine.indexes.embeddings.onnx_encoder import (
+        DEFAULT_MAX_SEQ_LENGTH,
+        _max_seq_length,
+    )
+
+    snapshot = _snapshot(tmp_path / "snap")
+    (snapshot / "sentence_bert_config.json").unlink()
+
+    assert _max_seq_length(snapshot) == DEFAULT_MAX_SEQ_LENGTH
 
 
 # -- agreement with the torch pipeline (needs the cached model) --------------
