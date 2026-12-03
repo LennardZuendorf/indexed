@@ -80,14 +80,21 @@ def _snapshot_with_weights(tmp_path: Path) -> Path:
 
 
 def _seed_cached_model(cache_root: Path) -> None:
-    """Populate a HF cache the weights-aware predicate accepts."""
+    """Populate a HF cache the weights-aware predicate accepts.
+
+    Complete means what the product needs today: the weights, and the fp32 ONNX
+    export the torch-free query path runs. A cache without the export is
+    *upgradable* rather than complete — `ensure_model` completes it with one
+    targeted fetch (see ``test_an_older_cache_fetches_only_the_export``).
+    """
     repo = cache_root / "models--sentence-transformers--all-MiniLM-L6-v2"
     (repo / "blobs").mkdir(parents=True)
     (repo / "refs").mkdir(parents=True)
     snap = repo / "snapshots" / "deadbeef"
-    snap.mkdir(parents=True)
+    (snap / "onnx").mkdir(parents=True)
     (snap / "config.json").write_text("{}")
     (snap / "model.safetensors").write_bytes(b"\x00" * 256)
+    (snap / "onnx" / "model.onnx").write_bytes(b"\x00" * 64)
     (repo / "refs" / "main").write_text("deadbeef")
 
 
@@ -161,5 +168,33 @@ class TestNoticeCount:
         ensure_model(MODEL)
 
         err = capsys.readouterr().err
-        assert calls == [], "a cached model must not call the Hub"
+        assert calls == [], "a complete cache must not call the Hub"
         assert NOTICE_BODY not in err
+
+    def test_an_older_cache_fetches_only_the_export(
+        self, capsys, tmp_path, monkeypatch
+    ):
+        """A cache from before the ONNX export is completed, once, not re-seeded."""
+        cache_root = tmp_path / "hub"
+        monkeypatch.setenv("HF_HUB_CACHE", str(cache_root))
+        _seed_cached_model(cache_root)
+        (
+            cache_root
+            / "models--sentence-transformers--all-MiniLM-L6-v2"
+            / "snapshots"
+            / "deadbeef"
+            / "onnx"
+            / "model.onnx"
+        ).unlink()
+        calls: list[str] = []
+        _fake_hub_call(monkeypatch, _snapshot_with_weights(tmp_path), calls)
+
+        bootstrap_logging("WARNING")
+
+        ensure_model(MODEL)
+
+        err = capsys.readouterr().err
+        assert calls == ["sentence-transformers/all-MiniLM-L6-v2"], (
+            "exactly one targeted fetch for the missing export"
+        )
+        assert err.count(NOTICE_BODY) == 1, f"expected one notice, got:\n{err}"
