@@ -39,14 +39,22 @@ GRAMMAR_OVERRIDES: dict[str, str] = {
     ".tsx": "tsx",
 }
 
-# Line prefixes that start a comment in the languages this chunker parses
-# (python, typescript/javascript, java, rust, go, c, cpp). A block comment's
-# continuation lines start with "*", which is deliberately absent: Python's
-# starred-assignment form (`*rest, last = it`) starts with the same character,
-# so treating it as a comment would fold real code. Under-recognising a block
-# comment only means it is not folded, which is the safe direction.
-# Only used to recognise a comment-only run — see `_is_comment_only`.
-COMMENT_MARKERS: tuple[str, ...] = ("#", "//", "/*")
+# Line prefixes that start a comment, per language — `#` is a comment in
+# python but a preprocessor directive in c/cpp, and typescript uses it for
+# private fields. Block-comment continuation lines start with "*", which is
+# handled by the block state in `_is_comment_only`, never as a line prefix:
+# Python's starred-assignment form (`*rest, last = it`) starts with the same
+# character, so a bare "*" marker would fold real code.
+COMMENT_MARKERS: dict[str, tuple[str, ...]] = {
+    "python": ("#",),
+    "typescript": ("//", "/*"),
+    "javascript": ("//", "/*"),
+    "java": ("//", "/*"),
+    "rust": ("//", "/*"),
+    "go": ("//", "/*"),
+    "c": ("//", "/*"),
+    "cpp": ("//", "/*"),
+}
 
 SEMANTIC_NODES: dict[str, frozenset[str]] = {
     "python": frozenset(
@@ -85,26 +93,45 @@ SEMANTIC_NODES: dict[str, frozenset[str]] = {
 }
 
 
-def _is_comment_only(text: str) -> bool:
-    """True when every non-blank line of *text* is a comment.
+def _is_comment_only(text: str, language: str) -> bool:
+    """True when every non-blank line of *text* is part of a comment.
 
     Used to recognise a section separator or banner: it contributes no
     assertion of its own, only a topic word that made it a strong vector
-    when embedded alone.
+    when embedded alone. A block comment is tracked line by line, so its
+    unprefixed continuation lines (` * ...`, ` */`) count as comment too.
     """
+    markers = COMMENT_MARKERS.get(language, ())
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    if not lines:
+    if not markers or not lines:
         return False
-    return all(line.startswith(COMMENT_MARKERS) for line in lines)
+
+    in_block = False
+    for line in lines:
+        if in_block:
+            _, closed, rest = line.partition("*/")
+            if closed:
+                in_block = False
+                if rest.strip():
+                    return False
+            continue
+        if not line.startswith(markers):
+            return False
+        if line.startswith("/*"):
+            _, closed, rest = line.partition("*/")
+            if closed and rest.strip():
+                return False
+            in_block = not closed
+    return True
 
 
-def _is_decoration(text: str) -> bool:
+def _is_decoration(text: str, language: str) -> bool:
     """True for a comment run that carries no words at all — `# --------`.
 
     Such a run says nothing even in context, so embedding it only adds a
     vector made of punctuation.
     """
-    return _is_comment_only(text) and not any(char.isalnum() for char in text)
+    return _is_comment_only(text, language) and not any(char.isalnum() for char in text)
 
 
 def _get_language(lang_name: str, grammar_name: str | None = None) -> Any:
@@ -325,9 +352,9 @@ class CodeChunker:
             pending.clear()
 
         for chunk in chunks:
-            if _is_decoration(chunk.text):
+            if _is_decoration(chunk.text, language):
                 continue
-            if not _is_comment_only(chunk.text):
+            if not _is_comment_only(chunk.text, language):
                 if pending and folded:
                     merged = "\n".join(c.text for c in pending) + "\n" + chunk.text
                     node_type = cast(

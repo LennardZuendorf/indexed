@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from indexed.parsing._model_window import count_tokens
-from indexed.parsing.code_chunker import CodeChunker
+from indexed.parsing.code_chunker import CodeChunker, _is_comment_only
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures"
 
@@ -308,6 +308,62 @@ class TestSeparatorRunsAreNotChunks:
         assert chunks[0].metadata.get("node_type") == "accumulated"
         assert chunks[0].metadata["start_line"] == 0
         assert "def f" not in chunks[0].text
+
+    def test_block_comment_is_folded_across_continuation_lines(self, tmp_path: Path):
+        """A C block comment's continuation lines start with `*`.
+
+        Recognising only prefixed lines would leave `/*\\n * banner\\n */`
+        standalone — the same near-pure vector, one language over.
+        """
+        chunker = CodeChunker(max_tokens=512)
+        f = tmp_path / "block.c"
+        f.write_text(
+            "int alpha(void) { return 1; }\n\n"
+            "/*\n"
+            " * the floor itself\n"
+            " */\n\n"
+            "int beta(void) { return 2; }\n"
+        )
+
+        chunks = chunker.chunk_file(f)
+
+        holder = next((ch for ch in chunks if "the floor itself" in ch.text), None)
+        assert holder is not None, (
+            f"the block comment text was lost: {[ch.text for ch in chunks]}"
+        )
+        assert holder.metadata.get("node_type") != "accumulated", (
+            "a block comment was emitted as its own chunk: "
+            f"{[ch.text for ch in chunks if ch.metadata.get('node_type') == 'accumulated']}"
+        )
+        assert "int beta" in holder.text
+        assert holder.text.index("the floor itself") < holder.text.index("int beta")
+
+    def test_preprocessor_directives_are_not_comments(self, tmp_path: Path):
+        """`#include` is code in C, not a comment.
+
+        Treating every `#` line as a comment is a Python-only reading; under
+        it a preprocessor block would be folded into the function that
+        follows and the span would start at the `#include`.
+        """
+        assert _is_comment_only("# note", "python")
+        assert not _is_comment_only("#include <stdio.h>", "c")
+
+        chunker = CodeChunker(max_tokens=512)
+        f = tmp_path / "pre.c"
+        f.write_text(
+            "int alpha(void) { return 1; }\n\n"
+            "#include <stdio.h>\n"
+            "#include <stdlib.h>\n\n"
+            "int beta(void) { return 2; }\n"
+        )
+
+        chunks = chunker.chunk_file(f)
+
+        beta = next(ch for ch in chunks if "int beta" in ch.text)
+        assert "#include" not in beta.text, (
+            "preprocessor directives were folded into the next chunk as if "
+            f"they were comments: {beta.text!r}"
+        )
 
     def test_separator_over_budget_is_not_folded(self, tmp_path: Path):
         """Folding must never push a chunk past the token budget."""
