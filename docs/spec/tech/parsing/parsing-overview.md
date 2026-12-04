@@ -30,4 +30,3 @@ costs each existing collection one full re-chunk (on v1, one re-embed) on its ne
 `index update`; not bumping costs them the fix permanently, since change tracking
 sees untouched files and skips them. A collection with no recorded marker counts
 as a different generation, so upgrades heal themselves.
-
