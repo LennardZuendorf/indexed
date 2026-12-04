@@ -1,12 +1,46 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## A chunk is a retrieval unit, so the chunker decides what can be found (2026-12-04)
+
+**Pattern:** the dogfood scope (a wiki, the issue list, this repository) answered
+"abstention floor" with `# --- the floor itself --------`, a three-line rule inside a
+test file, at relevance 0.6857 — above every wiki paragraph (best 0.4458) and above the
+document that explains the floor. The rule was emitted as its own chunk because the
+walker flushes the non-semantic accumulator whenever a semantic node starts, so a
+separator between two `def`s became a first-class vector. Mean-pooled cosine has no
+length term: a text whose only content words are the query terms is a near-pure
+matching vector, and a 250-token paragraph that *explains* the same thing is diluted by
+the other 240 tokens.
+
+- **Chunk boundaries are a retrieval contract, not a formatting detail.** Whatever the
+  chunker emits competes for top-1 with equal standing; a fragment that carries no
+  assertion of its own (a section rule, a banner) is context for what follows and
+  belongs inside that chunk, not beside it. Folding is not tuning — no threshold, no
+  score arithmetic, no knob.
+- **A synthetic eval set cannot see the shape of a real corpus.** M2 is prose cases; it
+  has no comment banners, no `# ---` rules, no path-only chunk 0. Measure the *chunk
+  shape distribution* of the corpus the product is used on (here: 220 of 9 108 code
+  chunks over 507 Python files in `src/` and `tests/` were comment-only, 2.4 %), not
+  just its size.
+- **Fix the definition before the number.** The floor (0.45) was innocent in this
+  incident: the correct document scored 0.4458 because a *different* chunk outscored it,
+  so lowering the floor would have admitted the banner too. When a top hit is junk, ask
+  what produced the chunk before asking what threshold let it through.
+- **Say what the fix does not do.** This removes 167 of those 220 separator vectors (163
+  folded into the chunk they introduce, 4 punctuation-only rules dropped) and the junk
+  top-1 on the affected query, but it does not lift a long prose chunk over the floor —
+  the wiki still abstains on question-shaped queries. That is a separate, measured look
+  at cross-collection score comparability, and it stays open.
+
+**Tags:** search, chunking, retrieval, evaluation, honesty
 
 ## The process model decides where the latency lives (2026-12-03)
 

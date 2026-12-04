@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from indexed.parsing._model_window import count_tokens
-from indexed.parsing.code_chunker import CodeChunker
+from indexed.parsing.code_chunker import CodeChunker, _is_comment_only
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures"
 
@@ -213,3 +213,174 @@ class TestCodeChunkerTsx:
             "likely still parsing with language_typescript() instead of "
             "language_tsx()"
         )
+
+
+class TestSeparatorRunsAreNotChunks:
+    """A comment run between two semantic nodes is context, not content.
+
+    A run like `# --- the floor itself ---` carries no assertion of its own;
+    embedded alone it is a near-pure vector for whichever query word it
+    happens to contain, so it competes for top-1 against documents that
+    explain the thing. It belongs inside the chunk it introduces.
+    """
+
+    def test_separator_between_functions_is_folded_into_the_next_chunk(
+        self, tmp_path: Path
+    ):
+        chunker = CodeChunker(max_tokens=512)
+        banner = "# --- the floor itself ----------------------------------------------"
+        f = tmp_path / "sep.py"
+        f.write_text(
+            f"def alpha():\n    return 1\n\n{banner}\n\ndef beta():\n    return 2\n"
+        )
+
+        chunks = chunker.chunk_file(f)
+
+        assert not [
+            ch.text for ch in chunks if ch.metadata.get("node_type") == "accumulated"
+        ], (
+            "a section separator was emitted as its own chunk: "
+            f"{[ch.text for ch in chunks]}"
+        )
+        beta = next(ch for ch in chunks if "def beta" in ch.text)
+        assert banner in beta.text, "the separator text must not be dropped"
+        assert beta.text.index(banner) < beta.text.index("def beta"), (
+            "the separator must sit before the code it annotates"
+        )
+        assert beta.metadata["start_line"] == 3, (
+            "the merged chunk must report the separator's own line as its start"
+        )
+
+    def test_pure_decoration_run_is_dropped(self, tmp_path: Path):
+        """A rule with no words says nothing even in context.
+
+        This case cannot be folded (the run is followed by an oversized
+        node that is split near the budget), so it must be dropped rather
+        than embedded as a vector made of punctuation.
+        """
+        chunker = CodeChunker(max_tokens=50)
+        body = "\n".join(f'    "item_{i}",' for i in range(120))
+        f = tmp_path / "rule.py"
+        f.write_text(
+            "def alpha():\n    return 1\n\n"
+            "# ------------------------------------------------------------\n"
+            f"BIG = [\n{body}\n]\n"
+        )
+
+        chunks = chunker.chunk_file(f)
+
+        assert not [ch.text for ch in chunks if "# ---" in ch.text], (
+            f"a punctuation-only rule survived as a chunk: "
+            f"{[ch.text for ch in chunks if ch.metadata.get('node_type') == 'accumulated']}"
+        )
+
+    def test_starred_assignment_is_not_a_comment(self, tmp_path: Path):
+        """`*rest, last = it` is code, not a block-comment continuation.
+
+        Both start with `*`; misreading the assignment as a comment would
+        fold real code into the next chunk.
+        """
+        chunker = CodeChunker(max_tokens=512)
+        f = tmp_path / "star.py"
+        f.write_text("*rest, last = (1, 2, 3)\n\ndef f():\n    pass\n")
+
+        chunks = chunker.chunk_file(f)
+
+        accumulated = [
+            ch for ch in chunks if ch.metadata.get("node_type") == "accumulated"
+        ]
+        assert accumulated, "the starred assignment must stay its own chunk"
+        assert "*rest, last = (1, 2, 3)" in accumulated[0].text
+        assert not any("def f" in ch.text for ch in accumulated), (
+            "a starred assignment was treated as a comment and folded into the "
+            "next chunk"
+        )
+
+    def test_leading_comment_block_stays_its_own_chunk(self, tmp_path: Path):
+        """A file header describes the module, not the function after it —
+        it keeps its own chunk (unchanged behaviour)."""
+        chunker = CodeChunker(max_tokens=512)
+        f = tmp_path / "head.py"
+        f.write_text("# license header\n# do not edit\n\ndef f():\n    pass\n")
+
+        chunks = chunker.chunk_file(f)
+
+        assert chunks[0].metadata.get("node_type") == "accumulated"
+        assert chunks[0].metadata["start_line"] == 0
+        assert "def f" not in chunks[0].text
+
+    def test_block_comment_is_folded_across_continuation_lines(self, tmp_path: Path):
+        """A C block comment's continuation lines start with `*`.
+
+        Recognising only prefixed lines would leave `/*\\n * banner\\n */`
+        standalone — the same near-pure vector, one language over.
+        """
+        chunker = CodeChunker(max_tokens=512)
+        f = tmp_path / "block.c"
+        f.write_text(
+            "int alpha(void) { return 1; }\n\n"
+            "/*\n"
+            " * the floor itself\n"
+            " */\n\n"
+            "int beta(void) { return 2; }\n"
+        )
+
+        chunks = chunker.chunk_file(f)
+
+        holder = next((ch for ch in chunks if "the floor itself" in ch.text), None)
+        assert holder is not None, (
+            f"the block comment text was lost: {[ch.text for ch in chunks]}"
+        )
+        assert holder.metadata.get("node_type") != "accumulated", (
+            "a block comment was emitted as its own chunk: "
+            f"{[ch.text for ch in chunks if ch.metadata.get('node_type') == 'accumulated']}"
+        )
+        assert "int beta" in holder.text
+        assert holder.text.index("the floor itself") < holder.text.index("int beta")
+
+    def test_preprocessor_directives_are_not_comments(self, tmp_path: Path):
+        """`#include` is code in C, not a comment.
+
+        Treating every `#` line as a comment is a Python-only reading; under
+        it a preprocessor block would be folded into the function that
+        follows and the span would start at the `#include`.
+        """
+        assert _is_comment_only("# note", "python")
+        assert not _is_comment_only("#include <stdio.h>", "c")
+
+        chunker = CodeChunker(max_tokens=512)
+        f = tmp_path / "pre.c"
+        f.write_text(
+            "int alpha(void) { return 1; }\n\n"
+            "#include <stdio.h>\n"
+            "#include <stdlib.h>\n\n"
+            "int beta(void) { return 2; }\n"
+        )
+
+        chunks = chunker.chunk_file(f)
+
+        beta = next(ch for ch in chunks if "int beta" in ch.text)
+        assert "#include" not in beta.text, (
+            "preprocessor directives were folded into the next chunk as if "
+            f"they were comments: {beta.text!r}"
+        )
+
+    def test_separator_over_budget_is_not_folded(self, tmp_path: Path):
+        """Folding must never push a chunk past the token budget."""
+        chunker = CodeChunker(max_tokens=50)
+        banner = "\n".join(
+            f"# separator line {i} padded padded padded" for i in range(8)
+        )
+        f = tmp_path / "bigsep.py"
+        f.write_text(
+            f"def alpha():\n    return 1\n\n{banner}\n\ndef beta():\n    return 2\n"
+        )
+
+        chunks = chunker.chunk_file(f)
+
+        for ch in chunks:
+            tokens = count_tokens(ch.text)
+            assert tokens <= chunker._max_tokens, (
+                f"chunk has {tokens} tokens, over the {chunker._max_tokens}-token "
+                "budget — the separator must stay standalone rather than be folded"
+            )
