@@ -273,3 +273,29 @@ def test_create_swap_failure_removes_staging_dir(
     # No staging dir leaked, and the (never-created) target is absent.
     assert not any(".tmp-" in p.name for p in cols.iterdir())
     assert not (cols / "c1").exists()
+
+
+def test_document_hash_is_sensitive_to_chunk_boundaries() -> None:
+    """A chunker that moves a boundary MUST change the hash.
+
+    The upsert basis decides "unchanged → skip, keep the existing nodes". Joining
+    the chunk texts with a delimiter collides exactly the case that matters:
+    ``["banner", "body"]`` (old chunker: banner is its own chunk) and
+    ``["banner\nbody"]`` (new chunker: the banner folds into the next chunk) both
+    join to ``banner\nbody``. v2 would then skip the document, keep the stale
+    nodes, and — after the generation stamp is written — never revisit it.
+    """
+    split_boundary = make_doc("d", ["banner", "body"])
+    moved_boundary = make_doc("d", ["banner\nbody"])
+
+    assert ingestion._document_hash(split_boundary) != ingestion._document_hash(
+        moved_boundary
+    )
+
+
+def test_document_hash_ignores_metadata_only_changes() -> None:
+    """A new ``modifiedTime`` with identical chunk texts is not a re-embed basis."""
+    before = make_doc("d", ["a", "b"], modified_time="2026-01-01T00:00:00+00:00")
+    after = make_doc("d", ["a", "b"], modified_time="2026-02-02T00:00:00+00:00")
+
+    assert ingestion._document_hash(before) == ingestion._document_hash(after)

@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-04
 applies: "src/indexed/connectors/**"
 ---
 
@@ -22,3 +22,28 @@ the diff against stored content hashes, so a file edited and then **reverted bac
 its committed state** is still re-indexed (a name-status diff alone would miss it).
 Git **C-quoted non-ASCII paths** (`"\303\244…"`) are unquoted to real filenames
 before tracking.
+
+## `state.json` fields
+
+| Field | Meaning |
+|-------|---------|
+| `last_indexed_commit` | git HEAD at the last successful run (git strategy base) |
+| `file_hashes` / `file_sizes` | per-file fingerprint (content-hash strategy) |
+| `last_indexed_at` | timestamp of the last successful run |
+| `indexed_file_count` | number of files tracked |
+| `chunker_version` | parse+chunk generation that produced the collection's chunks |
+
+`IndexState.from_json` drops unknown keys, so a state file written by a newer (or
+older) build stays readable.
+
+**`chunker_version` is the generation stamp, not an option.** Change tracking only
+sees file content, and a chunking change leaves every byte, mtime and git status
+untouched — so without the stamp `index update` scopes itself to zero files and
+replays the chunks the old chunker produced, forever (#422's comment-separator fix
+never reached the dogfood store this way). `FileSystemConnector.from_manifest`
+compares the stored stamp with [`CHUNKER_VERSION`](../parsing/parsing-overview.md);
+a mismatch, or a legacy `state.json` with no stamp, drops the `specific_files`
+scoping so every document is read (and re-chunked) exactly once, while deletions
+still come from the old state. `post_run` then writes the current stamp and the
+next update is incremental again. Never clear the cache per run instead: that turns
+a sub-second update into a full re-embed.

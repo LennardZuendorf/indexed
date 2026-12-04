@@ -139,3 +139,58 @@ class TestCacheReaderDecoratorOther:
         key1 = d1._CacheReaderDecorator__build_cache_key()
         key2 = d2._CacheReaderDecorator__build_cache_key()
         assert key1 != key2
+
+
+class TestCacheKeyTracksTheParserGeneration:
+    """The cache stores *parsed chunks* — so the key must name the chunker.
+
+    ``read_all_documents`` persists the reader's already-chunked output; keying
+    on reader settings alone means a cache entry survives an upgrade that
+    changes how those chunks are produced, and the stale chunks are replayed.
+    """
+
+    def test_key_changes_when_the_chunker_version_changes(self, monkeypatch):
+        from indexed.connectors import document_cache_reader_decorator as module
+
+        reader = Mock()
+        reader.get_reader_details.return_value = {"type": "test", "path": "/a"}
+        persister = Mock()
+
+        key_before = CacheReaderDecorator(
+            reader, persister
+        )._CacheReaderDecorator__build_cache_key()
+
+        monkeypatch.setattr(module, "CHUNKER_VERSION", module.CHUNKER_VERSION + 1)
+
+        key_after = CacheReaderDecorator(
+            reader, persister
+        )._CacheReaderDecorator__build_cache_key()
+
+        assert key_before != key_after
+
+    def test_old_generation_cache_is_not_replayed(self, monkeypatch, tmp_path):
+        """A cache written by an older chunker must be a miss, not a hit."""
+        from indexed.connectors import document_cache_reader_decorator as module
+        from indexed.core.v1.engine.persisters.disk_persister import DiskPersister
+
+        reader = Mock()
+        reader.get_reader_details.return_value = {"type": "test"}
+
+        def _docs(*_args, **_kwargs):
+            return iter([{"id": "from-the-reader"}])
+
+        reader.read_all_documents.side_effect = _docs
+        persister = DiskPersister(base_path=str(tmp_path))
+        original = module.CHUNKER_VERSION
+
+        # Warm the cache under the old generation.
+        monkeypatch.setattr(module, "CHUNKER_VERSION", original - 1)
+        list(CacheReaderDecorator(reader, persister).read_all_documents())
+        assert reader.read_all_documents.call_count == 1
+
+        # Same reader settings, new chunker: the cached chunks are stale.
+        monkeypatch.setattr(module, "CHUNKER_VERSION", original)
+        docs = list(CacheReaderDecorator(reader, persister).read_all_documents())
+
+        assert reader.read_all_documents.call_count == 2
+        assert docs == [{"id": "from-the-reader"}]

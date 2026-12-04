@@ -3035,3 +3035,24 @@ And make the choice *visible in the payload*: a refusal must carry what it hid
 (`suppressed_hits`, `suppressed_documents`, `top_suppressed_relevance`), or a
 consumer cannot tell a well-calibrated refusal from an answer one band down.
 **Tags:** search, honesty, defaults, evaluation
+
+## An incremental index needs the producer's version, not just its inputs' (2026-12-04)
+
+**Pattern:** #422 stopped the code chunker emitting a comment banner as its own chunk. A
+collection built after the merge behaved; the dogfood collection did not, and `index update`
+reported "Documents 875 → 875 (no change)" while the banner stayed at the top of the results.
+Two gates each claimed there was nothing to do: the change tracker compares file bytes, mtimes
+and git state (all untouched by a chunker change), and the parse cache keys on the reader
+settings (which say *what* to read, never *how* it is chunked). Neither knows the producer
+changed, so every upgrade that alters chunk output reaches fresh builds only — the same shape
+as the ONNX export that `indexed init` prefetched.
+**Rule:** any durable record of a derived artifact carries an identity of the producer, not
+only of the input. Bump one constant in the producer's own package (`CHUNKER_VERSION`) and
+record it (a) in the cache key of anything that persists derived output and (b) in the
+incremental state that decides what to revisit; a mismatch — including *no* recorded value, so
+existing collections heal — forces one full re-derivation and then the next run is incremental
+again. Prove the whole loop in one test: sentinel chunk from an "old" chunker, update, sentinel
+gone, stamp rewritten, second update parses nothing. A fix that clears the cache every run
+passes the first half and turns a 0.5 s update into a 17k-chunk re-embed, so assert the second
+half too.
+**Tags:** parsing, connectors, incremental, upgrades

@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Literal
 
 from loguru import logger
 
+from indexed.parsing.version import CHUNKER_VERSION
 from indexed.utils.fingerprint import file_fingerprint
 
 
@@ -24,20 +25,33 @@ class FileChange:
 
 @dataclass
 class IndexState:
-    """Persisted state used to detect changes between indexing runs."""
+    """Persisted state used to detect changes between indexing runs.
+
+    ``chunker_version`` records which parse+chunk generation produced the
+    chunks currently in the collection. Without it a chunking change is
+    invisible here: the files are untouched, so every one of them looks
+    unchanged and the stale chunks survive the upgrade. Legacy ``state.json``
+    files have no such key → ``None`` → treated as a different generation.
+    """
 
     last_indexed_commit: str | None = None
     file_hashes: dict[str, str] | None = None
     file_sizes: dict[str, int] | None = None
     last_indexed_at: str | None = None
     indexed_file_count: int = 0
+    chunker_version: int | None = None
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=2)
 
     @classmethod
     def from_json(cls, data: str) -> IndexState:
-        return cls(**json.loads(data))
+        # Unknown keys are dropped rather than raising: a state.json written by
+        # a newer build must stay readable (and a legacy file simply leaves the
+        # newer field at its default).
+        raw = json.loads(data)
+        known = {field.name for field in fields(cls)}
+        return cls(**{key: value for key, value in raw.items() if key in known})
 
 
 ChangeStrategy = Literal["auto", "git", "content_hash", "mtime", "none"]
@@ -92,6 +106,7 @@ class ChangeTracker:
             file_sizes=sizes,
             last_indexed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
             indexed_file_count=len(file_paths),
+            chunker_version=CHUNKER_VERSION,
         )
 
     # -- strategy resolution ----------------------------------------------

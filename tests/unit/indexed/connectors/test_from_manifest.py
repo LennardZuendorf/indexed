@@ -354,6 +354,120 @@ def test_files_content_hash_survives_reload_in_git_repository(tmp_path, monkeypa
     assert auto.reader.specific_files == [str(source / "a.txt")]
 
 
+# --- the chunker generation stamp ----------------------------------------------
+#
+# A chunking change leaves every file's bytes, mtime and git status untouched,
+# so change tracking reports "nothing changed" and `index update` replays the
+# chunks the OLD chunker produced. The state therefore records which chunker
+# generation built it; a mismatch re-reads the whole tree once.
+
+
+def _seed_state(storage, source, *, chunker_version):
+    """Write a state.json built by *chunker_version* (``None`` = legacy file)."""
+    from indexed.connectors.files.connector import FileSystemConnector
+
+    FileSystemConnector(path=str(source), change_tracking="content_hash").save_state(
+        str(storage)
+    )
+    path = storage / "state.json"
+    state = json.loads(path.read_text())
+    if chunker_version is None:
+        state.pop("chunker_version", None)
+    else:
+        state["chunker_version"] = chunker_version
+    path.write_text(json.dumps(state))
+
+
+def test_files_from_manifest_rereads_everything_after_a_chunker_change(tmp_path):
+    """A collection built by another chunker must be re-chunked, not skipped.
+
+    Same file, same bytes, same change-tracking state — only the chunker
+    generation differs. Pre-fix the reader was scoped to ``[]`` (nothing
+    changed), so the stale chunks survived the upgrade forever.
+    """
+    from indexed.connectors.files.connector import FileSystemConnector
+
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "stable.py").write_text("print('unchanged')\n")
+    storage = tmp_path / "coll"
+    storage.mkdir()
+    _seed_state(storage, source, chunker_version=0)
+
+    run = FileSystemConnector.from_manifest(
+        _manifest({"type": "localFiles", "basePath": str(source)}),
+        object(),
+        storage_path=str(storage),
+    )
+
+    # ``None`` means "no scoping" — every file is read (and so re-chunked).
+    assert run.reader.specific_files is None
+
+
+def test_files_from_manifest_keeps_scoping_when_the_chunker_is_unchanged(tmp_path):
+    """The stamp must not disable change tracking: same generation stays incremental."""
+    from indexed.connectors.files.connector import FileSystemConnector
+    from indexed.parsing.version import CHUNKER_VERSION
+
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "stable.py").write_text("print('unchanged')\n")
+    storage = tmp_path / "coll"
+    storage.mkdir()
+    _seed_state(storage, source, chunker_version=CHUNKER_VERSION)
+
+    run = FileSystemConnector.from_manifest(
+        _manifest({"type": "localFiles", "basePath": str(source)}),
+        object(),
+        storage_path=str(storage),
+    )
+
+    assert run.reader.specific_files == []
+
+
+def test_files_legacy_state_without_a_stamp_triggers_the_heal(tmp_path):
+    """Every collection built before the stamp existed must heal on its next update."""
+    from indexed.connectors.files.connector import FileSystemConnector
+
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "stable.py").write_text("print('unchanged')\n")
+    storage = tmp_path / "coll"
+    storage.mkdir()
+    _seed_state(storage, source, chunker_version=None)
+
+    run = FileSystemConnector.from_manifest(
+        _manifest({"type": "localFiles", "basePath": str(source)}),
+        object(),
+        storage_path=str(storage),
+    )
+
+    assert run.reader.specific_files is None
+
+
+def test_files_from_manifest_stamps_the_chunker_generation_after_the_heal(tmp_path):
+    """post_run records the generation, so the next update is incremental again."""
+    from indexed.connectors.files.connector import FileSystemConnector
+    from indexed.parsing.version import CHUNKER_VERSION
+
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "stable.py").write_text("print('unchanged')\n")
+    storage = tmp_path / "coll"
+    storage.mkdir()
+    _seed_state(storage, source, chunker_version=0)
+
+    run = FileSystemConnector.from_manifest(
+        _manifest({"type": "localFiles", "basePath": str(source)}),
+        object(),
+        storage_path=str(storage),
+    )
+    run.post_run()
+
+    state = json.loads((storage / "state.json").read_text())
+    assert state["chunker_version"] == CHUNKER_VERSION
+
+
 # --- jira ----------------------------------------------------------------------
 
 
