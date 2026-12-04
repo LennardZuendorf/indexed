@@ -40,10 +40,13 @@ GRAMMAR_OVERRIDES: dict[str, str] = {
 }
 
 # Line prefixes that start a comment in the languages this chunker parses
-# (python, typescript/javascript, java, rust, go, c, cpp); a block comment's
-# continuation lines start with "*" or "*/". Only used to recognise a
-# comment-only run — see `_is_comment_only`.
-COMMENT_MARKERS: tuple[str, ...] = ("#", "//", "/*", "*", "*/")
+# (python, typescript/javascript, java, rust, go, c, cpp). A block comment's
+# continuation lines start with "*", which is deliberately absent: Python's
+# starred-assignment form (`*rest, last = it`) starts with the same character,
+# so treating it as a comment would fold real code. Under-recognising a block
+# comment only means it is not folded, which is the safe direction.
+# Only used to recognise a comment-only run — see `_is_comment_only`.
+COMMENT_MARKERS: tuple[str, ...] = ("#", "//", "/*")
 
 SEMANTIC_NODES: dict[str, frozenset[str]] = {
     "python": frozenset(

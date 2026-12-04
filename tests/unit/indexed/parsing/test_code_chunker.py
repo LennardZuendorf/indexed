@@ -274,6 +274,28 @@ class TestSeparatorRunsAreNotChunks:
             f"{[ch.text for ch in chunks if ch.metadata.get('node_type') == 'accumulated']}"
         )
 
+    def test_starred_assignment_is_not_a_comment(self, tmp_path: Path):
+        """`*rest, last = it` is code, not a block-comment continuation.
+
+        Both start with `*`; misreading the assignment as a comment would
+        fold real code into the next chunk.
+        """
+        chunker = CodeChunker(max_tokens=512)
+        f = tmp_path / "star.py"
+        f.write_text("*rest, last = (1, 2, 3)\n\ndef f():\n    pass\n")
+
+        chunks = chunker.chunk_file(f)
+
+        accumulated = [
+            ch for ch in chunks if ch.metadata.get("node_type") == "accumulated"
+        ]
+        assert accumulated, "the starred assignment must stay its own chunk"
+        assert "*rest, last = (1, 2, 3)" in accumulated[0].text
+        assert not any("def f" in ch.text for ch in accumulated), (
+            "a starred assignment was treated as a comment and folded into the "
+            "next chunk"
+        )
+
     def test_leading_comment_block_stays_its_own_chunk(self, tmp_path: Path):
         """A file header describes the module, not the function after it —
         it keeps its own chunk (unchanged behaviour)."""
