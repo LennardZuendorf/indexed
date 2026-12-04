@@ -38,4 +38,3 @@ parse-cache entries are invalidated, their already-indexed documents are not.
 v2 shares the files path through the same `from_manifest` seam and its upsert
 hash covers the ordered chunk list, so a moved chunk boundary is a different hash
 (not a skipped document).
-
