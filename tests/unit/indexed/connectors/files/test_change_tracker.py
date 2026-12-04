@@ -24,6 +24,26 @@ class TestIndexState:
         assert restored.file_hashes == {"a.txt": "hash1", "b.txt": "hash2"}
         assert restored.indexed_file_count == 2
 
+    def test_legacy_state_without_a_chunker_stamp_loads(self):
+        """A pre-stamp state.json must load — the missing field is the signal."""
+        legacy = '{"last_indexed_commit": "abc", "file_hashes": {"a.txt": "h"}}'
+
+        restored = IndexState.from_json(legacy)
+
+        assert restored.chunker_version is None
+
+    def test_unknown_keys_from_a_newer_build_are_dropped(self):
+        """A state written by a newer build stays readable instead of raising."""
+        future = (
+            '{"last_indexed_commit": "abc", "chunker_version": 7,'
+            ' "some_future_field": {"nested": true}}'
+        )
+
+        restored = IndexState.from_json(future)
+
+        assert restored.last_indexed_commit == "abc"
+        assert restored.chunker_version == 7
+
 
 class TestChangeTrackerNone:
     def test_none_strategy_all_added(self, tmp_path):

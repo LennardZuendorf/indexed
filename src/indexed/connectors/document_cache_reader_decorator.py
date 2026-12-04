@@ -2,6 +2,8 @@ import hashlib
 
 from loguru import logger
 
+from indexed.parsing.version import CHUNKER_VERSION
+
 try:
     import orjson
 
@@ -97,7 +99,13 @@ class CacheReaderDecorator:
         self.persister.remove_file(f"{cache_key}_completed")
 
     def __build_cache_key(self):
-        hash_object = hashlib.sha256(
-            _json_dumps(self.reader.get_reader_details()).encode("utf-8")
-        )
+        # The cached payload is the reader's *already-chunked* output, so the
+        # key names the chunker generation as well as the reader settings:
+        # without it an upgrade that changes chunking replays the old chunks
+        # for every unchanged document (and no flag exists to notice).
+        payload = {
+            "reader": self.reader.get_reader_details(),
+            "chunkerVersion": CHUNKER_VERSION,
+        }
+        hash_object = hashlib.sha256(_json_dumps(payload).encode("utf-8"))
         return hash_object.hexdigest()

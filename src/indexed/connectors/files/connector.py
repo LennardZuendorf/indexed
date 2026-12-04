@@ -10,7 +10,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import ClassVar, List, Literal
 
+from loguru import logger
+
 from indexed.config import ConfigService, ConfigurationError
+from indexed.parsing.version import CHUNKER_VERSION
 from indexed.protocols import ConnectorMetadata, ConnectorRun, Manifest
 
 from .change_tracker import ChangeTracker, FileChange, IndexState
@@ -296,14 +299,27 @@ class FileSystemConnector:
         )
 
         state = connector.load_state(storage_path)
-        if state is not None:
-            specific_files: List[str] | None = [
-                str(p) for p in connector.get_files_to_process(state)
-            ]
+        specific_files: List[str] | None = None
+        deletions: List[str] = []
+        if state is not None and state.chunker_version != CHUNKER_VERSION:
+            # The collection's chunks were produced by a different parse+chunk
+            # generation. Change tracking cannot see that — the files are
+            # untouched — so it would scope the run to nothing and replay the
+            # old chunks forever. Read every document once; post_run stamps the
+            # current generation, so the NEXT update is incremental again.
+            # Deletions still come from the old state: a file removed while the
+            # collection was stale must be pruned either way.
+            logger.info(
+                "Chunker generation changed for '{}' ({} -> {}); re-reading "
+                "every document once.",
+                manifest.collection_name,
+                state.chunker_version,
+                CHUNKER_VERSION,
+            )
             deletions = connector.get_deletions(state)
-        else:
-            specific_files = None
-            deletions = []
+        elif state is not None:
+            specific_files = [str(p) for p in connector.get_files_to_process(state)]
+            deletions = connector.get_deletions(state)
 
         cfg = connector._config
         reader = FilesDocumentReader(
