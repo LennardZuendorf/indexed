@@ -39,6 +39,12 @@ GRAMMAR_OVERRIDES: dict[str, str] = {
     ".tsx": "tsx",
 }
 
+# Line prefixes that start a comment in the languages this chunker parses
+# (python, typescript/javascript, java, rust, go, c, cpp); a block comment's
+# continuation lines start with "*" or "*/". Only used to recognise a
+# comment-only run — see `_is_comment_only`.
+COMMENT_MARKERS: tuple[str, ...] = ("#", "//", "/*", "*", "*/")
+
 SEMANTIC_NODES: dict[str, frozenset[str]] = {
     "python": frozenset(
         {"function_definition", "class_definition", "decorated_definition"}
@@ -74,6 +80,28 @@ SEMANTIC_NODES: dict[str, frozenset[str]] = {
         }
     ),
 }
+
+
+def _is_comment_only(text: str) -> bool:
+    """True when every non-blank line of *text* is a comment.
+
+    Used to recognise a section separator or banner: it contributes no
+    assertion of its own, only a topic word that made it a strong vector
+    when embedded alone.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines:
+        return False
+    return all(line.startswith(COMMENT_MARKERS) for line in lines)
+
+
+def _is_decoration(text: str) -> bool:
+    """True for a comment run that carries no words at all — `# --------`.
+
+    Such a run says nothing even in context, so embedding it only adds a
+    vector made of punctuation.
+    """
+    return _is_comment_only(text) and not any(char.isalnum() for char in text)
 
 
 def _get_language(lang_name: str, grammar_name: str | None = None) -> Any:
@@ -146,7 +174,9 @@ class CodeChunker:
                 tree.root_node, source_bytes, semantic, str(path), lang_name
             )
 
-            return raw if raw else self._line_fallback(path)
+            if raw:
+                return self._fold_separator_runs(raw, str(path), lang_name)
+            return self._line_fallback(path)
 
         except Exception:
             logger.opt(exception=True).debug(
@@ -264,6 +294,59 @@ class CodeChunker:
         return chunks
 
     # -- helpers ----------------------------------------------------------
+
+    def _fold_separator_runs(
+        self, chunks: list[ParsedChunk], file_path: str, language: str
+    ) -> list[ParsedChunk]:
+        """Fold interior comment-only runs into the chunk they introduce.
+
+        The walker flushes a comment run as its own ``accumulated`` chunk
+        whenever a semantic node starts, so a section rule such as
+        ``# --- the floor itself ---`` became a first-class vector. Embedded
+        alone it is a near-pure vector for whichever query word it contains
+        and outranked every document that explains the concept, because a
+        short text is not diluted by the rest of a paragraph.
+
+        A run that sits *between* chunks is a separator: it means nothing
+        without the code it labels, so it is prepended to that chunk (the
+        span stays truthful — the run is contiguous with what follows). A
+        leading run is a file header and keeps its own chunk, as does a
+        trailing one; folding is skipped when the merged text would exceed
+        the token budget.
+        """
+        folded: list[ParsedChunk] = []
+        pending: list[ParsedChunk] = []
+
+        def flush_standalone() -> None:
+            folded.extend(pending)
+            pending.clear()
+
+        for chunk in chunks:
+            if _is_decoration(chunk.text):
+                continue
+            if not _is_comment_only(chunk.text):
+                if pending and folded:
+                    merged = "\n".join(c.text for c in pending) + "\n" + chunk.text
+                    node_type = cast(
+                        str, chunk.metadata.get("node_type", "accumulated")
+                    )
+                    start_line = cast(int, pending[0].metadata.get("start_line", 0))
+                    end_line = cast(int, chunk.metadata.get("end_line", start_line))
+                    if count_tokens(merged) <= self._max_tokens:
+                        chunk = self._make_chunk(
+                            merged, file_path, language, node_type, start_line, end_line
+                        )
+                    else:
+                        flush_standalone()
+                    pending.clear()
+                else:
+                    flush_standalone()
+                folded.append(chunk)
+            else:
+                pending.append(chunk)
+
+        flush_standalone()
+        return folded
 
     def _split_oversized_text(
         self,
