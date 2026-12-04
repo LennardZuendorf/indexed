@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-04
 applies: "src/indexed/core/**"
 ---
 
@@ -12,8 +12,12 @@ hooks, no auto-update, no new persisted state — the baseline already exists.
 **Baseline ownership.** The files connector's `state.json` (written by
 `ChangeTracker.build_state` in the connector's `post_run`, after a *successful* create or
 update) is the one baseline: `last_indexed_commit` + `file_hashes` +
-`indexed_file_count`, in the collection directory, v1 and v2 alike. Freshness reads it and
-never writes it (`utils/freshness.py::read_baseline`). `utils/freshness.py` holds the
+`indexed_file_count`, in the collection directory, v1 and v2 alike. It also carries
+`chunker_version` (the parse+chunk generation that produced the collection's chunks — see
+`tech/parsing/parsing-overview.md`); freshness ignores it, but `from_manifest` does not: a
+mismatch re-reads the whole tree once, because change tracking alone can never see a chunker
+change. Freshness reads the baseline and never writes it (`utils/freshness.py::read_baseline`).
+`utils/freshness.py` holds the
 whole verdict; `utils/git_meta.py` supplies every git fact (timeout-bounded, `GIT_*`-scrubbed,
 stdlib-only).
 
