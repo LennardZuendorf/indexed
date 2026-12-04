@@ -405,9 +405,16 @@ def _document_hash(doc: dict[str, Any]) -> str:
     Keyed on chunk ``indexedData`` ONLY, so a metadata-only change (e.g. a new
     ``modifiedTime`` with identical content) does NOT force a re-embed — exactly
     the "only new/changed docs re-embedded" behavior R5 requires.
+
+    The chunk list is hashed as a JSON **list**, never as delimited text: a
+    chunker that moves a boundary (a comment run folding into the chunk after
+    it) turns ``["banner", "body"]`` into ``["banner\\nbody"]`` — the same joined
+    string — and a colliding hash would skip the document, keep the stale nodes
+    and never revisit them once the generation stamp says the collection is
+    current.
     """
     chunks = doc.get("chunks") or []
-    payload = "\n".join(str(chunk.get("indexedData", "")) for chunk in chunks)
+    payload = _json_dumps([str(chunk.get("indexedData", "")) for chunk in chunks])
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
