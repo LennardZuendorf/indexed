@@ -25,7 +25,7 @@ from rich.theme import Theme  # noqa: E402
 
 from indexed.utils import bootstrap_logging, get_current_log_level  # noqa: E402
 
-from .utils.banner import print_indexed_banner  # noqa: E402
+from .utils.banner import print_indexed_banner, should_print_banner  # noqa: E402
 from .utils.components.alerts import print_error  # noqa: E402
 from .utils.components.theme import (  # noqa: E402
     get_accent_style,
@@ -53,9 +53,9 @@ THEME_STYLES: dict[str, str] = {
 # typer's stubs declare these as narrow Literal defaults (e.g. "bold cyan"),
 # but they're plain module-level str attributes at runtime — overriding them
 # for accent theming is a supported, if untyped, customization point.
-typer.rich_utils.STYLE_OPTION = f"bold {get_accent_style()}"  # ty: ignore[invalid-assignment]
-typer.rich_utils.STYLE_SWITCH = f"bold {get_accent_style()}"  # ty: ignore[invalid-assignment]
-typer.rich_utils.STYLE_COMMANDS_TABLE_FIRST_COLUMN = f"bold {get_accent_style()}"  # ty: ignore[invalid-assignment]
+typer.rich_utils.STYLE_OPTION = get_accent_style()  # ty: ignore[invalid-assignment]
+typer.rich_utils.STYLE_SWITCH = get_accent_style()  # ty: ignore[invalid-assignment]
+typer.rich_utils.STYLE_COMMANDS_TABLE_FIRST_COLUMN = get_accent_style()  # ty: ignore[invalid-assignment]
 
 _help_console = Console(theme=Theme(get_help_theme_styles()))
 
@@ -78,7 +78,7 @@ def _version_callback(value: bool) -> None:
 
 app = typer.Typer(
     add_completion=True,
-    help="Index Institutional Knowledge and Make it Available for AI Agents and LLMs!",
+    help="One local index over code, docs, issues and wikis, served to coding agents over MCP and CLI.",
     rich_markup_mode="rich",
     pretty_exceptions_enable=True,
     context_settings={"help_option_names": ["--help"]},
@@ -141,14 +141,14 @@ def _init_app(
 
         set_simple_output(True)
 
-    if (
-        ctx.invoked_subcommand is None
-        and not ctx.resilient_parsing
-        and ("--help" in sys.argv or "-h" in sys.argv)
-    ):
-        print_indexed_banner()
-
     from .utils.simple_output import is_simple_output
+
+    # Bare `indexed` (no subcommand) answers with the wordmark — and only for a
+    # human at a wide enough terminal: never piped, under a machine payload, or
+    # in CI. `--help` keeps plain Typer help, with no banner (v10 identity).
+    if ctx.invoked_subcommand is None and not ctx.resilient_parsing:
+        if should_print_banner(json_mode=is_simple_output()):
+            print_indexed_banner()
 
     env_level = os.getenv("INDEXED_LOG_LEVEL")
     resolved_level = log_level or ("INFO" if verbose else None) or env_level
@@ -260,8 +260,6 @@ def main() -> None:
         theme_styles=THEME_STYLES,
     )
 
-    if len(sys.argv) == 2 and sys.argv[1] in ["--help", "-h"]:
-        print_indexed_banner()
     try:
         app()
     except IndexedError as exc:
