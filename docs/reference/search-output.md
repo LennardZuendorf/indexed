@@ -82,6 +82,14 @@ a passage of the same document.)
             ]
           },
           "text": "Caching notes\nThe cache is keyed by collection and document id, so a document never reads another collection's entry."
+        },
+        {
+          "relevance": 0.4143,
+          "score": 1.1713,
+          "locator": {
+            "kind": "document"
+          },
+          "text": "caching.md"
         }
       ]
     },
