@@ -7,7 +7,7 @@ name = "indexed-sh"
 # Version comes from the git tag (hatch-vcs) — never hand-edited, never
 # backmerged. A release tag vX.Y.Z IS the version; see .github/workflows.
 dynamic = ["version"]
-description = "CLI and MCP server for semantic document search with AI agent integration"
+description = "Local semantic index over code, docs, Jira, Confluence, Outline and GitHub, served to coding agents over MCP."
 readme = "README.md"
 license = { text = "See LICENSE file" }
 authors = [
