@@ -569,6 +569,37 @@ def test_chunk_without_text_is_skipped() -> None:
     assert payload["documents"][0]["hits"][0]["text"] == "real"
 
 
+def test_a_filename_only_document_is_not_a_hit_without_a_floor() -> None:
+    """A hit is a passage on every surface, floor or no floor.
+
+    The eval harness and MCP's direct callers build the payload without passing
+    it through the relevance floor. They must not see a document node — whose
+    whole text is the file path — presented as evidence.
+    """
+    raw = {
+        "code": {
+            "results": [
+                {
+                    "id": "docs/spec/lessons.md",
+                    "path": "/repo/docs/spec/lessons.md",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 0,
+                            "score": 0.2,
+                            "content": {"indexedData": "docs/spec/lessons.md"},
+                        }
+                    ],
+                }
+            ]
+        }
+    }
+
+    payload = build_search_payload(raw, "q")
+
+    assert payload["counts"] == {"documents": 0, "hits": 0}
+    assert payload["documents"] == []
+
+
 def test_empty_search_returns_the_envelope_with_no_documents() -> None:
     payload = build_search_payload({}, "q")
 

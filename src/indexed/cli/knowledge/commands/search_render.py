@@ -29,6 +29,7 @@ from ...utils.components.theme import get_detail_card_width
 from indexed.core.result_identity import (
     ResultIdentity,
     display_path,
+    is_identity_text,
     is_local_location,
     preview,
     result_identity,
@@ -203,16 +204,20 @@ def _git_label(git: Dict[str, Any]) -> str:
 
 
 def _is_content_free(chunk_info: ChunkInfo) -> bool:
-    """True when a chunk's text is empty, or is just its document's name (a
-    title/filename chunk) — useless as the highlighted excerpt (UX finding
+    """True when a chunk's text is empty, or is just its document's identity
+    (a title/filename chunk) — useless as the highlighted excerpt (UX finding
     M1). Every document carries a ``chunk_number 0`` whose text is only the
     filename, which for NL queries often out-scores real content.
+
+    The comparison is the shared projection rule (``is_identity_text``), so the
+    human view and the machine payload cannot drift: what the payload refuses to
+    call a hit, the cards refuse to highlight.
 
     Content that's missing entirely (no ``content`` key, ``content`` isn't a
     dict, or no ``indexedData`` key at all) is treated as NOT content-free —
     there's nothing to compare, so top-result selection stays exactly
     ``all_chunks[0]``, unchanged from before this fix. But content that IS
-    present and is an empty string, or equals the doc id / basename, IS
+    present and is empty, or equals the doc id / path / basename, IS
     content-free.
     """
     obj = chunk_info["chunk"].get("content")
@@ -221,10 +226,13 @@ def _is_content_free(chunk_info: ChunkInfo) -> bool:
     raw = obj.get("indexedData")
     if raw is None:
         return False
-    content = str(raw).strip()
-    doc = str(chunk_info["doc_id"]).strip()
-    base = doc.rsplit("/", 1)[-1]
-    return content in ("", doc, base)
+    if not str(raw).strip():
+        return True
+    return is_identity_text(
+        raw,
+        document_id=chunk_info["doc_id"],
+        path=chunk_info.get("path"),
+    )
 
 
 def _print_collection_errors(failed: List[tuple[str, Any]]) -> None:

@@ -676,7 +676,9 @@ def search(
             "were below it"
         )
         if best is not None:
-            removed = f"{removed} (best {best:.2f})"
+            # Four decimals, the payload's precision: at two, a 0.4474 best reads
+            # "0.45" — the floor it just failed to clear.
+            removed = f"{removed} (best {best:.4f})"
         print_info(
             f"No result cleared the relevance floor ({effective_floor:.2f}); "
             f"{removed}. Lower it with --min-relevance "

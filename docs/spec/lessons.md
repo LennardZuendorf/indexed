@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # Lessons Learned
@@ -41,6 +41,34 @@ the other 240 tokens.
   at cross-collection score comparability, and it stays open.
 
 **Tags:** search, chunking, retrieval, evaluation, honesty
+
+## The document node is a hit until you decide it is not (2026-12-05)
+
+**Pattern:** the same dogfood scope, a different synthetic node. Every document carries
+a `chunk 0` whose entire text is its own path. Ask a question that names the file —
+"abstention floor is not applied" — and that node is a near-pure vector (the query terms
+*are* the name): relevance 0.7676, while the chunk that explains the floor scored
+0.4315. Three results, three file paths, no text; the 52 chunks that could have answered
+were all below the floor the path node cleared. The CLI already knew the shape
+(`_is_content_free`, UX finding M1) but only demoted it in the *human top card* —
+`--json`, MCP and the floor itself still counted a path as a hit.
+
+- **A filter in one surface is a bug in the others.** The M1 fix made the human card look
+  right and left the machine payload wrong; the first real consumer to read `hits[0].text`
+  gets a path. When a rule says "this is not evidence", it belongs in the shared
+  projection (`core/result_identity`), called by the builder *and* the floor, not in a
+  renderer.
+- **Fix the candidate set, not the winner.** Reordering hits or suppressing the display
+  cannot recover what the floor already dropped: chunk 8 was never a candidate once the
+  floor ran. Removing the identity node before the floor changes the *verdict* (this query
+  now abstains, honestly) — which is the correct answer, not a regression.
+- **A recall capability is being traded for honesty.** File-name search stops working
+  when the name node is not a hit; the name is still in every hit's `path` and
+  `document_label`, but nothing matches it. Say so in the PR. If users want it back, it
+  belongs as a *document-level* mode (`locator: document`, labelled as such), never as a
+  passage-shaped hit.
+
+**Tags:** search, retrieval, payload-contract, honesty
 
 ## The process model decides where the latency lives (2026-12-03)
 

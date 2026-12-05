@@ -16,6 +16,7 @@ from indexed.core.result_identity import (
     LABEL_MAX,
     PREVIEW_MAX,
     display_path,
+    is_identity_text,
     preview,
     result_identity,
     strip_control,
@@ -318,3 +319,40 @@ class TestMalformedAndEncodedUrls:
         ident = result_identity(document_id="d", url="/repo/docs/x.md")
 
         assert (ident.url, ident.resolved) == ("/repo/docs/x.md", True)
+
+
+class TestIdentityText:
+    """A document node's text is its name, not a passage (see ``drop_identity_hits``)."""
+
+    def test_a_chunk_that_restates_the_document_id_is_identity(self) -> None:
+        assert is_identity_text(
+            "docs/spec/eval/abstention-floor-2026-12-02.md",
+            document_id="docs/spec/eval/abstention-floor-2026-12-02.md",
+        )
+
+    def test_a_chunk_that_restates_the_path_or_its_basename_is_identity(self) -> None:
+        path = "/repo/docs/abstention-floor.md"
+
+        assert is_identity_text(path, path=path)
+        assert is_identity_text("abstention-floor.md", path=path)
+        assert is_identity_text(
+            "abstention-floor.md\n", document_id="docs/abstention-floor.md"
+        )
+
+    def test_a_code_header_chunk_that_is_only_the_path_is_identity(self) -> None:
+        path = "/repo/tests/system/test_abstention_floor.py"
+
+        assert is_identity_text(f"# {path}\n", path=path)
+
+    def test_a_chunk_that_adds_a_sentence_is_not_identity(self) -> None:
+        path = "/repo/docs/abstention-floor.md"
+        text = "docs/abstention-floor.md\nThe floor is measured in unified relevance."
+
+        assert not is_identity_text(
+            text, document_id="docs/abstention-floor.md", path=path
+        )
+
+    def test_missing_inputs_are_not_identity(self) -> None:
+        assert not is_identity_text(None)
+        assert not is_identity_text("")
+        assert not is_identity_text("anything", document_id=None, path=None, url=None)

@@ -456,6 +456,100 @@ def test_a_document_hidden_by_the_floor_and_empty_text_is_counted_once() -> None
     assert payload["suppressed_documents"] == 1
 
 
+def test_a_filename_chunk_cannot_answer_a_query_its_passages_missed() -> None:
+    """The measured real-corpus case: three results, every hit a file path.
+
+    On the dogfood scope, ``"abstention floor is not applied"`` matched each
+    document's synthetic chunk 0 — the file path — at relevance 0.7676 while the
+    passages that explain the floor sat at 0.4315. That node is a near-pure
+    vector (the query terms *are* the file name), so it cleared the floor the
+    passages could not, and the search answered "3 documents" with three file
+    names and no text. An identity node is not evidence: the honest answer is
+    the abstention, with the passages counted as the floor's cost.
+    """
+    raw = {
+        "code": {
+            "collectionName": "code",
+            "sourceType": "localFiles",
+            "results": [
+                {
+                    "id": "docs/spec/eval/abstention-floor-2026-12-02.md",
+                    "path": "/repo/docs/spec/eval/abstention-floor-2026-12-02.md",
+                    "url": "file:///repo/docs/spec/eval/abstention-floor-2026-12-02.md",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 0,
+                            "score": 0.4647,
+                            "content": {
+                                "indexedData": "docs/spec/eval/abstention-floor-2026-12-02.md"
+                            },
+                        },
+                        {
+                            "chunkNumber": 8,
+                            "score": 1.1371,
+                            "content": {
+                                "indexedData": "The abstention floor on a real corpus > The answer",
+                                "metadata": {
+                                    "headings": [
+                                        "The abstention floor on a real corpus"
+                                    ]
+                                },
+                            },
+                        },
+                    ],
+                }
+            ],
+        }
+    }
+
+    outcome = apply_relevance_floor(raw, 0.45)
+
+    assert outcome.abstained is True
+    assert outcome.results["code"]["results"] == []
+    # Only the passage is a candidate, and it is what the floor withheld.
+    assert outcome.rejected_hits == 1
+    assert outcome.top_rejected_relevance == pytest.approx(0.4315, abs=1e-4)
+
+
+def test_a_passage_survives_beside_the_identity_node_of_its_document() -> None:
+    """Dropping the identity node must not cost the document its real evidence."""
+    raw = {
+        "code": {
+            "collectionName": "code",
+            "sourceType": "localFiles",
+            "results": [
+                {
+                    "id": "docs/spec/lessons.md",
+                    "path": "/repo/docs/spec/lessons.md",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 0,
+                            "score": 0.2,
+                            "content": {"indexedData": "docs/spec/lessons.md"},
+                        },
+                        {
+                            "chunkNumber": 4,
+                            "score": 0.3,
+                            "content": {
+                                "indexedData": "A chunk is a retrieval unit, so the chunker decides what can be found",
+                                "metadata": {"headings": ["Lessons"]},
+                            },
+                        },
+                    ],
+                }
+            ],
+        }
+    }
+
+    outcome = apply_relevance_floor(raw, 0.45)
+    payload = build_search_payload(outcome.results, QUERY)
+
+    assert payload["counts"] == {"documents": 1, "hits": 1}
+    assert payload["documents"][0]["hits"][0]["text"].startswith(
+        "A chunk is a retrieval unit"
+    )
+
+
 def test_a_disabled_floor_reports_no_cost_and_no_floor() -> None:
     """With the floor off nothing was withheld, so neither the floor nor its
     cost may appear — the pre-#397 shape stays exactly as it was."""

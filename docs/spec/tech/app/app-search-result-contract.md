@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-02
+updated: 2026-12-05
 applies: ["src/indexed/mcp/**", src/indexed/protocols/results.py, src/indexed/core/result_identity.py, src/indexed/cli/knowledge/commands/search_render.py]
 ---
 
@@ -59,6 +59,17 @@ Rules the shape encodes — each one exists because the old flat payload got it 
   records which input won (`title`/`heading`/`text`/`path`/`id`). A raw
   `source_id` is a store key: it names nothing and opens nothing. Both keys are
   additive; `id` is never removed or renamed.
+- **A hit is a passage, never a document's own name.** Every collection carries a
+  synthetic `chunk 0` whose whole text is the document's id or path (v1's code
+  chunks also wear a `# <path>` header). Its vector describes *where* the file
+  lives, so a query that names the file matches it almost purely — and, with
+  mean-pooled similarity, above the paragraphs that answer. It is document
+  metadata, not evidence, so `build_search_payload` and the relevance floor drop
+  it through one rule (`core.result_identity.is_identity_text`, shared with the
+  CLI cards), and a document that matched by name alone is not emitted. Measured
+  on the dogfood scope: `"abstention floor is not applied"` answered with three
+  documents whose every hit was a path, while the 52 chunks that explain the
+  floor sat at `0.4474`, just under the `0.45` floor the path node cleared.
 - **One projection, both surfaces.** `indexed.core.result_identity` (framework
   neutral — no Rich, typer or fastmcp) is the only place that decides a label, a
   preview or URL resolution. The MCP builder (`indexed.mcp.formatting`) and the

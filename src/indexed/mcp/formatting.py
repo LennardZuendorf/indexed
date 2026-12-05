@@ -31,7 +31,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
-from indexed.core.result_identity import result_identity
+from indexed.core.result_identity import is_identity_text, result_identity
 from indexed.protocols.reference import ResultReference, chunk_digest, encode_reference
 from indexed.protocols.results import SEARCH_SCHEMA, Hit, SourceState, SourceStatus
 from indexed.utils.git_meta import (
@@ -81,6 +81,48 @@ class FloorOutcome:
         return self.candidates > 0 and self.candidates == self.rejected_hits
 
 
+def drop_identity_hits(raw_results: Dict[str, Any]) -> Dict[str, Any]:
+    """Remove hits whose text only restates the document's own identity.
+
+    The synthetic document node (``chunk 0``) holds the file path, so a query
+    that names the file matches it almost purely and it outranks the passages
+    that answer. Measured on the dogfood scope: ``"abstention floor is not
+    applied"`` returned three documents, every visible hit a file path, while
+    the 52 real chunks that *explain* the floor were suppressed just under it —
+    the identity node cleared the floor the passages could not. A document that
+    matched by name alone has no evidence to show, so it is removed with its
+    node; nothing is invented to replace it.
+
+    Idempotent, and never mutates its input: both the floor and the payload run
+    it, so every surface (CLI text, ``--json``, MCP) sees the same hit set.
+    """
+    normalized: Dict[str, Any] = {}
+    for collection_name, collection_data in raw_results.items():
+        if not isinstance(collection_data, dict) or "error" in collection_data:
+            normalized[collection_name] = collection_data
+            continue
+        documents = []
+        for document in collection_data.get("results", []) or []:
+            matched = document.get("matchedChunks")
+            if matched is None:
+                documents.append(document)
+                continue
+            kept = [
+                chunk
+                for chunk in matched
+                if not is_identity_text(
+                    chunk_parts(chunk)[0],
+                    document_id=document.get("id"),
+                    path=document.get("path"),
+                    url=document.get("url"),
+                )
+            ]
+            if kept:
+                documents.append({**document, "matchedChunks": kept})
+        normalized[collection_name] = {**collection_data, "results": documents}
+    return normalized
+
+
 def apply_relevance_floor(
     raw_results: Dict[str, Any], min_relevance: Optional[float]
 ) -> FloorOutcome:
@@ -101,7 +143,12 @@ def apply_relevance_floor(
     and ``top_rejected_relevance`` are those counts, computed over exactly the
     candidates this call saw — the engine's output caps decide which hits reach
     the floor, so the cost is stated for this search, not for the whole corpus.
+
+    Hits that only restate their document's identity (the synthetic ``chunk 0``
+    holding the file path) are removed first — see :func:`drop_identity_hits`.
+    They are not passages, so they neither clear the floor nor count against it.
     """
+    raw_results = drop_identity_hits(raw_results)
     if min_relevance is None or min_relevance <= 0:
         return FloorOutcome(raw_results, candidates=0, rejected_hits=0)
     candidates = 0
@@ -195,6 +242,10 @@ def build_search_payload(
     suppressed nothing states ``0``, an absent floor states nothing).
     """
     collection_errors: List[Dict[str, Any]] = []
+    # A hit is a passage: the identity node is dropped here too, so a caller
+    # that builds a payload without the floor (the eval harness) gets the same
+    # contract every other surface does. Idempotent.
+    raw_results = drop_identity_hits(raw_results)
     searched: List[str] = []
     freshness: List[Dict[str, Any]] = []
     # Declarations decide a source's verdict when the engine cannot (missing,
