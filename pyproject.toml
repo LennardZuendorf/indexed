@@ -9,7 +9,7 @@ name = "indexed-sh"
 dynamic = ["version"]
 description = "Local semantic index over code, docs, Jira, Confluence, Outline and GitHub, served to coding agents over MCP."
 readme = "README.md"
-license = { text = "See LICENSE file" }
+license = { file = "LICENSE" }
 authors = [
     { name = "Lennard Zündorf", email = "lennard@zuendorf.me" }
 ]
