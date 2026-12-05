@@ -75,3 +75,26 @@ tag, not printed) — write config keys unbracketed in help text.
 Agent skills are **not vendored** — they install from `skills-lock.json` via `npx skills`
 (`npx skills list` shows the set). The root `CLAUDE.md`/`WARP.md` are symlinks to this
 file (multi-tool compatibility).
+
+## Commit authorship
+
+Lennard is the author of this repository. Automated agents commit **as him** and credit
+themselves as co-authors:
+
+```bash
+git -c user.name="Lennard Zündorf" -c user.email="l.p.zuendorf@gmail.com" commit \
+  -m "type(scope): subject" \
+  -m "Co-authored-by: Ignitr Agents <agents@ignitr.dev>"
+```
+
+Why it matters beyond tidiness: deploys attribute commits by author email. An agent-authored
+commit from an unregistered address makes Vercel refuse the build — *"the git author must have
+access to the repository"* — so a site can sit weeks behind `main` with every check green
+(#36, #37 in `indexed-web`). `agents@ignitr.dev` must never be the commit author.
+
+Configure it once per clone:
+
+```bash
+git config user.name "Lennard Zündorf"
+git config user.email "l.p.zuendorf@gmail.com"
+```
