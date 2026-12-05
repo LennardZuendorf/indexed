@@ -322,7 +322,7 @@ class TestMalformedAndEncodedUrls:
 
 
 class TestIdentityText:
-    """A document node's text is its name, not a passage (see ``drop_identity_hits``)."""
+    """A document node's text is its name, not a passage (``order_content_first``)."""
 
     def test_a_chunk_that_restates_the_document_id_is_identity(self) -> None:
         assert is_identity_text(

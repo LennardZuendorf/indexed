@@ -601,6 +601,10 @@ def _show_top_result_split_cards(
     display_excerpt = (
         excerpt if len(excerpt) <= max_length else excerpt[:max_length] + "..."
     )
+    if _is_content_free(chunk_info):
+        # The only surviving hit is the document's own name: presenting the path
+        # as an "excerpt" reads like an empty result. Say what matched instead.
+        display_excerpt = "Matched by document name — no passage of this document contained the query."
 
     # Use a subtle dim/muted style for the excerpt card with same width as meta card.
     # `display_excerpt` is indexed document content — untrusted — so it must be

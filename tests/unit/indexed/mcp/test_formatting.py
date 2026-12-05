@@ -569,19 +569,18 @@ def test_chunk_without_text_is_skipped() -> None:
     assert payload["documents"][0]["hits"][0]["text"] == "real"
 
 
-def test_a_filename_only_document_is_not_a_hit_without_a_floor() -> None:
-    """A hit is a passage on every surface, floor or no floor.
+def test_a_filename_only_document_is_still_a_name_match() -> None:
+    """Filename search is a capability: a document matched by name is emitted.
 
-    The eval harness and MCP's direct callers build the payload without passing
-    it through the relevance floor. They must not see a document node — whose
-    whole text is the file path — presented as evidence.
+    Its hit is a document locator whose text is the name — honest as a *name*
+    match. What must not happen is that this hit stands in front of a real
+    passage of the same document (see ``order_content_first``).
     """
     raw = {
         "code": {
             "results": [
                 {
                     "id": "docs/spec/lessons.md",
-                    "path": "/repo/docs/spec/lessons.md",
                     "matchedChunks": [
                         {
                             "chunkNumber": 0,
@@ -596,8 +595,10 @@ def test_a_filename_only_document_is_not_a_hit_without_a_floor() -> None:
 
     payload = build_search_payload(raw, "q")
 
-    assert payload["counts"] == {"documents": 0, "hits": 0}
-    assert payload["documents"] == []
+    assert payload["counts"] == {"documents": 1, "hits": 1}
+    hit = payload["documents"][0]["hits"][0]
+    assert hit["locator"] == {"kind": "document"}
+    assert hit["text"] == "docs/spec/lessons.md"
 
 
 def test_empty_search_returns_the_envelope_with_no_documents() -> None:

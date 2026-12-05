@@ -54,19 +54,19 @@ were all below the floor the path node cleared. The CLI already knew the shape
 `--json`, MCP and the floor itself still counted a path as a hit.
 
 - **A filter in one surface is a bug in the others.** The M1 fix made the human card look
-  right and left the machine payload wrong; the first real consumer to read `hits[0].text`
-  gets a path. When a rule says "this is not evidence", it belongs in the shared
-  projection (`core/result_identity`), called by the builder *and* the floor, not in a
-  renderer.
-- **Fix the candidate set, not the winner.** Reordering hits or suppressing the display
-  cannot recover what the floor already dropped: chunk 8 was never a candidate once the
-  floor ran. Removing the identity node before the floor changes the *verdict* (this query
-  now abstains, honestly) — which is the correct answer, not a regression.
-- **A recall capability is being traded for honesty.** File-name search stops working
-  when the name node is not a hit; the name is still in every hit's `path` and
-  `document_label`, but nothing matches it. Say so in the PR. If users want it back, it
-  belongs as a *document-level* mode (`locator: document`, labelled as such), never as a
-  passage-shaped hit.
+  right and left the machine payload wrong; the first consumer to read `hits[0].text` gets
+  a path. When a rule says "this is not evidence", it belongs in the shared projection
+  (`core/result_identity`), called by the builder and the renderer, not in one of them.
+- **Check what a test already promises before calling it a bug.** The first attempt
+  removed the name node from the candidate set. That is a *regression*:
+  `tests/system/test_path_independent_relevance.py` pins "filename search still works",
+  and all four Build-and-System jobs failed on it. A synthetic node can be both a defect
+  (it leads where a passage should) and a feature (it is how a name is searchable). Fix
+  the position, not the existence.
+- **Ordering is a product surface.** `hits[0]` is what a reader — and an agent — reads
+  first, so "which hit leads" is worth a rule and a test of its own, separate from the
+  ranking score. The fix is a stable per-document sort (passages first, name last), which
+  leaves every relevance number, the document order and the floor untouched.
 
 **Tags:** search, retrieval, payload-contract, honesty
 

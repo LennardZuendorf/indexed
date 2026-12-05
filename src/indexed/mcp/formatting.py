@@ -81,46 +81,27 @@ class FloorOutcome:
         return self.candidates > 0 and self.candidates == self.rejected_hits
 
 
-def drop_identity_hits(raw_results: Dict[str, Any]) -> Dict[str, Any]:
-    """Remove hits whose text only restates the document's own identity.
+def order_content_first(document: Dict[str, Any], hits: List[Hit]) -> List[Hit]:
+    """Order one document's hits so a passage always precedes its own name.
 
-    The synthetic document node (``chunk 0``) holds the file path, so a query
-    that names the file matches it almost purely and it outranks the passages
-    that answer. Measured on the dogfood scope: ``"abstention floor is not
-    applied"`` returned three documents, every visible hit a file path, while
-    the 52 real chunks that *explain* the floor were suppressed just under it —
-    the identity node cleared the floor the passages could not. A document that
-    matched by name alone has no evidence to show, so it is removed with its
-    node; nothing is invented to replace it.
-
-    Idempotent, and never mutates its input: both the floor and the payload run
-    it, so every surface (CLI text, ``--json``, MCP) sees the same hit set.
+    A document's synthetic ``chunk 0`` holds the file name, and on a query that
+    names the file it out-scores every passage of that document (a near-pure
+    vector: the query terms *are* the name). The name match is real — filename
+    search is a capability, pinned by
+    ``tests/system/test_path_independent_relevance.py`` — but it must not stand
+    where the passage should: ``hits[0].text`` is what a reader and an agent
+    read first, and a path teaches nothing. Stable sort: relevance order is kept
+    within each group.
     """
-    normalized: Dict[str, Any] = {}
-    for collection_name, collection_data in raw_results.items():
-        if not isinstance(collection_data, dict) or "error" in collection_data:
-            normalized[collection_name] = collection_data
-            continue
-        documents = []
-        for document in collection_data.get("results", []) or []:
-            matched = document.get("matchedChunks")
-            if matched is None:
-                documents.append(document)
-                continue
-            kept = [
-                chunk
-                for chunk in matched
-                if not is_identity_text(
-                    chunk_parts(chunk)[0],
-                    document_id=document.get("id"),
-                    path=document.get("path"),
-                    url=document.get("url"),
-                )
-            ]
-            if kept:
-                documents.append({**document, "matchedChunks": kept})
-        normalized[collection_name] = {**collection_data, "results": documents}
-    return normalized
+    return sorted(
+        hits,
+        key=lambda hit: is_identity_text(
+            hit.get("text"),
+            document_id=document.get("id"),
+            path=document.get("path"),
+            url=document.get("url"),
+        ),
+    )
 
 
 def apply_relevance_floor(
@@ -145,10 +126,11 @@ def apply_relevance_floor(
     the floor, so the cost is stated for this search, not for the whole corpus.
 
     Hits that only restate their document's identity (the synthetic ``chunk 0``
-    holding the file path) are removed first — see :func:`drop_identity_hits`.
-    They are not passages, so they neither clear the floor nor count against it.
+    holding the file path) are a legitimate *name* match — filename search works
+    and stays — so the floor judges them like any other hit. Only their
+    *position* within a document is decided elsewhere
+    (:func:`order_content_first`).
     """
-    raw_results = drop_identity_hits(raw_results)
     if min_relevance is None or min_relevance <= 0:
         return FloorOutcome(raw_results, candidates=0, rejected_hits=0)
     candidates = 0
@@ -242,10 +224,6 @@ def build_search_payload(
     suppressed nothing states ``0``, an absent floor states nothing).
     """
     collection_errors: List[Dict[str, Any]] = []
-    # A hit is a passage: the identity node is dropped here too, so a caller
-    # that builds a payload without the floor (the eval harness) gets the same
-    # contract every other surface does. Idempotent.
-    raw_results = drop_identity_hits(raw_results)
     searched: List[str] = []
     freshness: List[Dict[str, Any]] = []
     # Declarations decide a source's verdict when the engine cannot (missing,
@@ -422,6 +400,12 @@ def build_search_payload(
         if key not in admitted:
             admitted.add(key)
             ordered.append(documents[key])
+
+    # A document's own name never stands where its passage should: `hits[0]` is
+    # what a reader and an agent read first, and a path teaches nothing. The name
+    # match itself stays (filename search is a capability, not a bug).
+    for entry in ordered:
+        entry["hits"] = order_content_first(entry, entry["hits"])
 
     documents_out = [_finalize_document(doc) for doc in ordered]
 
