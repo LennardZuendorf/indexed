@@ -3059,8 +3059,8 @@ half too.
 
 ## A wording sweep must exclude what is content-addressed (2026-12-05)
 
-**Pattern:** the v10 rebrand needed "zero cloud" gone from the whole repo, and a
-`grep -ri` found it in exactly two files: `README.md`, and `eval/corpus/README.md`
+**Pattern:** the v10 rebrand retired a tagline phrase repo-wide, and a `grep -ri`
+found it in exactly two files: `README.md`, and `eval/corpus/README.md`
 — a *frozen* copy of an older README. That copy is not documentation; it is the
 retrieval eval corpus, whose bytes are bound by `eval/corpus.json`
 (`tree_sha256` + a sha256 per file) and checked by the runner. Editing the string
