@@ -10,25 +10,27 @@ from ..console import console
 # Color Palette
 # ============================================================================
 
-# Primary accent color for text highlights and emphasis (not borders)
-_ACCENT_COLOR = "#2581C4"
-_WHITE = "white"
+# Cobalt is graphics only: meter fills and the current-step marker in rendered
+# output. At 3.0:1 on Ink it is never legible as text, so no style below uses
+# it — terminal text stays in the terminal's own foreground and dim.
+_COBALT = "#2340FF"
+_DEFAULT_FG = "default"
 _ERROR_COLOR = "red"
 _WARNING_COLOR = "yellow"
 _SUCCESS_COLOR = "green"
-_DIM_COLOR = "#808080"  # Neutral grey — consistent across terminal themes
 
-# Text hierarchy styles
-_ACCENT_STYLE = f"bold {_ACCENT_COLOR}"
-_TITLE_STYLE = f"bold underline {_ACCENT_COLOR}"  # Card titles, collection names
-_HEADING_STYLE = f"bold {_WHITE}"  # Section headings and main titles
-_LABEL_STYLE = f"bold {_ACCENT_COLOR}"  # Left-side labels (cyan and bold)
-_VALUE_STYLE = f"not bold {_WHITE}"  # Right-side values (white, not bold)
-_SECONDARY_STYLE = f"not bold {_DIM_COLOR}"  # Helper text, hints
-_DIM_STYLE = f"not bold {_DIM_COLOR}"  # Helper text, hints
+# Text hierarchy styles. Values are the terminal default foreground, labels are
+# dim, headers are bold: legible on every terminal theme, no brand ink needed.
+_ACCENT_STYLE = "bold"
+_TITLE_STYLE = "bold underline"  # Card titles, collection names
+_HEADING_STYLE = "bold"  # Section headings and main titles
+_LABEL_STYLE = "dim"  # Left-side labels
+_VALUE_STYLE = "default"  # Right-side values
+_SECONDARY_STYLE = "dim"  # Helper text, hints
+_DIM_STYLE = "dim"  # Helper text, hints
 
 # Status Styles
-_INFO_STYLE = _DIM_COLOR
+_INFO_STYLE = "dim"
 _SUCCESS_STYLE = f"bold {_SUCCESS_COLOR}"
 _ERROR_STYLE = f"bold {_ERROR_COLOR}"
 _WARNING_STYLE = f"bold {_WARNING_COLOR}"
@@ -116,7 +118,7 @@ def get_label_style() -> str:
 
 def get_default_style() -> str:
     """Get style string for default text."""
-    return _WHITE
+    return _DEFAULT_FG
 
 
 def get_secondary_style() -> str:

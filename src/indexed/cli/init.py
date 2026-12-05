@@ -11,6 +11,7 @@ import typer
 from rich.markup import escape
 from rich.text import Text
 
+from indexed.cli.utils.banner import print_indexed_banner
 from indexed.cli.utils.components import (
     get_dim_style,
     get_heading_style,
@@ -64,6 +65,11 @@ def init(
     from indexed.config import get_config, ensure_storage_dirs, get_global_root
 
     model_name = model or DEFAULT_MODEL
+
+    # First-run only: the banner marks the one moment a user is setting this
+    # machine up. Later `indexed init` runs are repairs, not introductions.
+    if not get_global_root().exists():
+        print_indexed_banner()
 
     # Initialize ConfigService and display storage mode. Deliberately strict: a
     # definition that names collections this store lacks fails `init` loudly

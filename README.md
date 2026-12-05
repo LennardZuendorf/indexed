@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="./docs/img/logo.png" alt="Indexed Logo" width="500"/>
+<img src="./docs/img/header.png" alt="Indexed — Context for coding agents." width="1280"/>
 
-### One local knowledge base per project. Code, docs, issues, wikis — one MCP, zero cloud.
+### Context for coding agents.
 
 [![License: Sustainable Use](https://img.shields.io/badge/License-Sustainable%20Use-blue)](#license)
 [![Python 3.11–3.14](https://img.shields.io/badge/Python-3.11%E2%80%933.14-3776AB?logo=python&logoColor=white)](#)
@@ -10,20 +10,20 @@
 
 [![Python Full Test Suite with Coverage](https://github.com/LennardZuendorf/indexed/actions/workflows/python-cov.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/python-cov.yml) [![Python Build and System Tests](https://github.com/LennardZuendorf/indexed/actions/workflows/python-ci.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/python-ci.yml) [![Python Performance Benchmarks](https://github.com/LennardZuendorf/indexed/actions/workflows/python-benchmark.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/python-benchmark.yml) [![codecov](https://codecov.io/gh/LennardZuendorf/indexed/graph/badge.svg?token=6P99FW1Z1A)](https://codecov.io/gh/LennardZuendorf/indexed)
 
-[Quickstart](#quick-start) · [Documentation](https://indexed.sh/docs) · [Blog & Guides](https://indexed.sh/blog)
+[Quickstart](#quick-start) · [Documentation](https://indexed.sh/docs) · [Guides](https://indexed.sh/guides)
 
 </div>
 
 ---
 
-Local-first semantic search for AI agents. Give Claude Code, Cursor, Codex, and other MCP-compatible agents deep context over your codebase, docs, issues, and wikis — no source read in isolation.
+A local semantic index over code, docs, issues and wikis, served to coding agents over MCP. Claude Code, Cursor, Codex and any MCP client search the whole project instead of reading it file by file.
 
 **Key Features:**
-- **Privacy-first** — all processing and storage happens locally, no data sent to third parties
-- **Semantic search** — understands meaning, not just keywords, using a LlamaIndex-powered engine with optional cross-encoder reranking
+- **Stays on your machine** — all processing and storage happens locally, no data sent to third parties
+- **Hybrid search** — dense vectors fused with BM25 rank every collection in scope by meaning and by the words you used, with optional cross-encoder reranking
 - **Multiple sources** — local files (25+ formats), Jira, Confluence, Outline Wiki, and GitHub (issues, PRs, Projects v2)
 - **MCP integration** — works with Claude Code, Cursor, Windsurf, Cline, and other MCP-compatible agents
-- **LSP integration** — `indexed lsp` serves the same index to any editor: search it from the symbol palette, hover a file to see what the index knows, jump to the definition the index has seen, list the places it has seen a name, and get diagnostics that say only what the index can prove — this file is not in any collection, or the index holds an older version of it (VS Code, Neovim, Zed, Helix)
+- **In your editor too** — `indexed lsp` serves the same index over LSP: symbol search, hover, go to definition, references and diagnostics in VS Code, Neovim, Zed and Helix
 - **Incremental updates** — keep your index fresh with git-based change tracking
 
 ## Quick Start
@@ -102,14 +102,14 @@ reference whose chunk no longer holds the text it was issued for — see
 
 ## Why Indexed?
 
-AI agents search your codebase on demand with grep — fast for small repos, but expensive on large ones. Every file read costs tokens. Every broad search burns context window.
+AI agents search your codebase on demand with grep — fine for a handful of files, expensive on a large repo. Every file read costs tokens. Every broad search burns context window.
 
-Indexed pre-computes a semantic search index over your code, docs, and project tools, then exposes it via MCP. The result: instant, relevant context retrieval without the token overhead.
+Indexed pre-computes a hybrid index over your code, docs, and project tools, then exposes it via MCP. The agent asks for context once and gets ranked hits, instead of reading files to find them.
 
-- **Not just search.** A single index over one source is the easy part — every RAG toolkit does that. The hard, useful part is that no single source has the answer: code doesn't explain *why*, a ticket doesn't show *what shipped*, history doesn't say *if it's still true*. Indexed's direction is one merged knowledge base per project — code, docs, issues, and wikis tied together, not five indexes you query separately. See [`docs/spec/concepts/vision.md`](docs/spec/concepts/vision.md) for where this is headed (structural graph relationships, graph-aware retrieval, optional local-model-driven merging).
+- **Not just search.** A single index over one source is the easy part — every retrieval toolkit does that. The hard, useful part is that no single source has the answer: code doesn't explain *why*, a ticket doesn't show *what shipped*, history doesn't say *if it's still true*. Indexed's direction is one merged local index per project — code, docs, issues, and wikis tied together, not five indexes you query separately. See [`docs/spec/concepts/vision.md`](docs/spec/concepts/vision.md) for where this is headed (structural graph relationships, graph-aware retrieval, optional local-model-driven merging).
 - **Not just code.** Index Markdown, PDFs, DOCX, PPTX, images, and 25+ formats via Docling. AST-aware code chunking via tree-sitter.
 - **Not just local files.** Native Jira, Confluence, Outline Wiki, and GitHub connectors pull tickets, pages, issues, and PRs into your index.
-- **Not cloud-dependent.** Runs entirely on your machine. Local embedding models, FAISS or LlamaIndex-managed vector storage. No API keys required.
+- **Stays local.** Runs entirely on your machine. Local embedding models, FAISS or LlamaIndex-managed vector storage. No API keys required.
 - **Not one-shot.** Incremental updates via `indexed index update` keep your index fresh as your sources evolve.
 
 ## MCP Integration
@@ -622,10 +622,8 @@ rule and its cost.
 
 ## Roadmap
 
-Indexed today runs parallel semantic indexes per source. The direction is one merged
-knowledge graph per project — code, docs, issues, git history, connected codebases, and
-accumulated lessons/memory as one structure instead of several. See
-[`docs/spec/concepts/vision.md`](docs/spec/concepts/vision.md) and [Knowledge Graph](docs/spec/concepts/knowledge-graph.md) for what's shipped
+Indexed today runs parallel semantic indexes per source. The direction is one merged local index per project — code, docs, issues, git history, connected codebases, and accumulated lessons/memory as one structure instead of several. See
+[`docs/spec/concepts/vision.md`](docs/spec/concepts/vision.md) and [project graph (planned)](docs/spec/concepts/knowledge-graph.md) for what's shipped
 vs. planned.
 
 ## Documentation
@@ -633,7 +631,7 @@ vs. planned.
 - [Search result reference](docs/reference/search-output.md) — the `indexed.search/1` payload that `--json` and the MCP tools return, field by field
 - [Expand a hit into context](docs/reference/expand-output.md) — the `indexed.ref/1` token you store, the bounded `indexed.expand/1` window, and the stale-reference contract
 - [Full Documentation](https://indexed.sh/docs) — CLI reference, configuration, and guides
-- [Blog & Guides](https://indexed.sh/blog) — tutorials and use cases
+- [Guides](https://indexed.sh/guides) — tutorials and use cases
 - [Issue Tracker](https://github.com/LennardZuendorf/indexed/issues) — report bugs or request features
 
 ## Contributing

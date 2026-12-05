@@ -25,7 +25,7 @@ from rich.theme import Theme  # noqa: E402
 
 from indexed.utils import bootstrap_logging, get_current_log_level  # noqa: E402
 
-from .utils.banner import print_indexed_banner  # noqa: E402
+from .utils.banner import print_cli_header, print_indexed_banner  # noqa: E402
 from .utils.components.alerts import print_error  # noqa: E402
 from .utils.components.theme import (  # noqa: E402
     get_accent_style,
@@ -78,7 +78,7 @@ def _version_callback(value: bool) -> None:
 
 app = typer.Typer(
     add_completion=True,
-    help="Index Institutional Knowledge and Make it Available for AI Agents and LLMs!",
+    help="Context for coding agents — one local index over code, docs, issues and wikis",
     rich_markup_mode="rich",
     pretty_exceptions_enable=True,
     context_settings={"help_option_names": ["--help"]},
@@ -141,12 +141,15 @@ def _init_app(
 
         set_simple_output(True)
 
-    if (
-        ctx.invoked_subcommand is None
-        and not ctx.resilient_parsing
-        and ("--help" in sys.argv or "-h" in sys.argv)
-    ):
-        print_indexed_banner()
+    # The full banner belongs to a bare `indexed` and the first `indexed init`
+    # only; a root `--help` gets the one-line header. Both helpers apply the
+    # same visibility rules (TTY, width, CI, machine output), so a piped or
+    # scripted invocation stays silent.
+    if ctx.invoked_subcommand is None and not ctx.resilient_parsing:
+        if "--help" in sys.argv or "-h" in sys.argv:
+            print_cli_header()
+        else:
+            print_indexed_banner()
 
     from .utils.simple_output import is_simple_output
 
@@ -260,8 +263,10 @@ def main() -> None:
         theme_styles=THEME_STYLES,
     )
 
+    # `--help` exits inside Click before the callback runs, so the one-line
+    # header is emitted here instead of there.
     if len(sys.argv) == 2 and sys.argv[1] in ["--help", "-h"]:
-        print_indexed_banner()
+        print_cli_header()
     try:
         app()
     except IndexedError as exc:
