@@ -26,7 +26,9 @@ indexed index search "how is the cache keyed and invalidated" -c docs-demo --jso
 ```
 
 (`document_label` and `label_source` were added by issue #109; their values are
-what the builder derives from the same captured hits.)
+what the builder derives from the same captured hits. Each document's filename
+hit is shown last, not in raw score order: a name match never stands in front of
+a passage of the same document.)
 
 ```json
 {
@@ -101,14 +103,6 @@ what the builder derives from the same captured hits.)
       "score_kind": "l2_squared",
       "hits": [
         {
-          "relevance": 0.462,
-          "score": 1.0761,
-          "locator": {
-            "kind": "document"
-          },
-          "text": "cache.py"
-        },
-        {
           "relevance": 0.4125,
           "score": 1.1751,
           "locator": {
@@ -147,6 +141,14 @@ what the builder derives from the same captured hits.)
             "end_line": 3
           },
           "text": "\"\"\"Cache helpers for the demo collection.\"\"\""
+        },
+        {
+          "relevance": 0.462,
+          "score": 1.0761,
+          "locator": {
+            "kind": "document"
+          },
+          "text": "cache.py"
         }
       ]
     }
@@ -397,7 +399,7 @@ MCP tool, `--git-provenance` on the CLI) or enabled by
 | `relevance` | float | Higher is better, **comparable across collections and engines**. Derived from the raw score per `score_kind`: `1 - score/2` for `l2_squared`, the score itself for `cosine` **and `git-rerank`**, a sigmoid of the logit for `rerank`. Normally 0–1, but it is not clamped: an `l2_squared` hit at a distance above 2 goes negative, and a `git-rerank` hit stays on the cosine scale it was blended from. Emitted values are rounded to 4 decimals after ranking; preserve payload order for near ties. Use relevance to compare hits across collections. |
 | `score` | float | The raw engine score, rounded to 4 decimals. Only comparable **within one `score_kind`**. |
 | `locator` | object | Where the hit sits. See below. |
-| `text` | string | The matched chunk's text. Only an exact leading `# <metadata.file_path>\n` prefix is removed when that metadata path is present; other text stays unchanged. `kind: "document"` means position unknown: the text may still be a body fragment, not a title or whole-document chunk. |
+| `text` | string | The matched chunk's text. Only an exact leading `# <metadata.file_path>\n` prefix is removed when that metadata path is present; other text stays unchanged. `kind: "document"` means position unknown: the text may still be a body fragment, not a title or whole-document chunk. A hit whose whole text is only the document's own name or path is a **name match** (filename search). It is still emitted, but always after that document's passages — a path never leads where a passage exists. |
 | `chunk` | int, optional | The chunk's 0-based position in its document. Present when the engine recorded one; display only — persist `ref`, not this number. |
 | `ref` | string, optional | An opaque `indexed.ref/1` token naming this exact chunk (collection + document + position + a digest of the stored text). Store it and pass it to `expand` to read the match with bounded neighbours. The format and the stale-reference contract are in [Expand a hit into context](expand-output.md). Present whenever `chunk` is. |
 | `url` | string, optional | Where this hit opens, **only when that is narrower than its document** — a GitHub issue comment hit points at the comment, not the issue. Omitted otherwise; use the document's `url`/`path`. |

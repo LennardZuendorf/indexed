@@ -31,7 +31,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
-from indexed.core.result_identity import result_identity
+from indexed.core.result_identity import is_identity_text, result_identity
 from indexed.protocols.reference import ResultReference, chunk_digest, encode_reference
 from indexed.protocols.results import SEARCH_SCHEMA, Hit, SourceState, SourceStatus
 from indexed.utils.git_meta import (
@@ -81,6 +81,29 @@ class FloorOutcome:
         return self.candidates > 0 and self.candidates == self.rejected_hits
 
 
+def order_content_first(document: Dict[str, Any], hits: List[Hit]) -> List[Hit]:
+    """Order one document's hits so a passage always precedes its own name.
+
+    A document's synthetic ``chunk 0`` holds the file name, and on a query that
+    names the file it out-scores every passage of that document (a near-pure
+    vector: the query terms *are* the name). The name match is real — filename
+    search is a capability, pinned by
+    ``tests/system/test_path_independent_relevance.py`` — but it must not stand
+    where the passage should: ``hits[0].text`` is what a reader and an agent
+    read first, and a path teaches nothing. Stable sort: relevance order is kept
+    within each group.
+    """
+    return sorted(
+        hits,
+        key=lambda hit: is_identity_text(
+            hit.get("text"),
+            document_id=document.get("id"),
+            path=document.get("path"),
+            url=document.get("url"),
+        ),
+    )
+
+
 def apply_relevance_floor(
     raw_results: Dict[str, Any], min_relevance: Optional[float]
 ) -> FloorOutcome:
@@ -101,6 +124,12 @@ def apply_relevance_floor(
     and ``top_rejected_relevance`` are those counts, computed over exactly the
     candidates this call saw — the engine's output caps decide which hits reach
     the floor, so the cost is stated for this search, not for the whole corpus.
+
+    Hits that only restate their document's identity (the synthetic ``chunk 0``
+    holding the file path) are a legitimate *name* match — filename search works
+    and stays — so the floor judges them like any other hit. Only their
+    *position* within a document is decided elsewhere
+    (:func:`order_content_first`).
     """
     if min_relevance is None or min_relevance <= 0:
         return FloorOutcome(raw_results, candidates=0, rejected_hits=0)
@@ -371,6 +400,12 @@ def build_search_payload(
         if key not in admitted:
             admitted.add(key)
             ordered.append(documents[key])
+
+    # A document's own name never stands where its passage should: `hits[0]` is
+    # what a reader and an agent read first, and a path teaches nothing. The name
+    # match itself stays (filename search is a capability, not a bug).
+    for entry in ordered:
+        entry["hits"] = order_content_first(entry, entry["hits"])
 
     documents_out = [_finalize_document(doc) for doc in ordered]
 

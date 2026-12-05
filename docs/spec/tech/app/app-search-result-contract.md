@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-02
+updated: 2026-12-05
 applies: ["src/indexed/mcp/**", src/indexed/protocols/results.py, src/indexed/core/result_identity.py, src/indexed/cli/knowledge/commands/search_render.py]
 ---
 
@@ -59,6 +59,19 @@ Rules the shape encodes — each one exists because the old flat payload got it 
   records which input won (`title`/`heading`/`text`/`path`/`id`). A raw
   `source_id` is a store key: it names nothing and opens nothing. Both keys are
   additive; `id` is never removed or renamed.
+- **A document's own name is never the hit you read first.** Every collection
+  carries a synthetic `chunk 0` whose whole text is the document's id or path
+  (v1's code chunks also wear a `# <path>` header). A query that names the file
+  matches that node almost purely — mean-pooled similarity has no length term —
+  so it out-scores every passage of the same document: measured on the dogfood
+  scope, `chunk 0` of `abstention-floor-2026-12-02.md` at `0.7676` against that
+  document's best passage at `0.4315`. The name match is real (filename search is
+  a pinned capability, `tests/system/test_path_independent_relevance.py`) and is
+  still emitted, floor included; it is only ordered after the passages of its own
+  document (`mcp.formatting.order_content_first`), so `hits[0].text` — what a
+  reader and an agent read first — is never a path when a passage exists. When the
+  name is all there is, the hit is a `document` locator and the CLI says so
+  instead of printing a path as an excerpt.
 - **One projection, both surfaces.** `indexed.core.result_identity` (framework
   neutral — no Rich, typer or fastmcp) is the only place that decides a label, a
   preview or URL resolution. The MCP builder (`indexed.mcp.formatting`) and the
