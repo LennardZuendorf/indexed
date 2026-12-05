@@ -3075,4 +3075,3 @@ the one file that must not move. If the frozen copy genuinely needs the new
 wording, that is a separate change that regenerates the hash and re-baselines the
 numbers it feeds.
 **Tags:** branding, evaluation, fixtures, docs
-
