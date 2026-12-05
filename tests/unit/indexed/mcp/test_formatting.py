@@ -569,6 +569,38 @@ def test_chunk_without_text_is_skipped() -> None:
     assert payload["documents"][0]["hits"][0]["text"] == "real"
 
 
+def test_a_filename_only_document_is_still_a_name_match() -> None:
+    """Filename search is a capability: a document matched by name is emitted.
+
+    Its hit is a document locator whose text is the name — honest as a *name*
+    match. What must not happen is that this hit stands in front of a real
+    passage of the same document (see ``order_content_first``).
+    """
+    raw = {
+        "code": {
+            "results": [
+                {
+                    "id": "docs/spec/lessons.md",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 0,
+                            "score": 0.2,
+                            "content": {"indexedData": "docs/spec/lessons.md"},
+                        }
+                    ],
+                }
+            ]
+        }
+    }
+
+    payload = build_search_payload(raw, "q")
+
+    assert payload["counts"] == {"documents": 1, "hits": 1}
+    hit = payload["documents"][0]["hits"][0]
+    assert hit["locator"] == {"kind": "document"}
+    assert hit["text"] == "docs/spec/lessons.md"
+
+
 def test_empty_search_returns_the_envelope_with_no_documents() -> None:
     payload = build_search_payload({}, "q")
 

@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # Lessons Learned
@@ -41,6 +41,34 @@ the other 240 tokens.
   at cross-collection score comparability, and it stays open.
 
 **Tags:** search, chunking, retrieval, evaluation, honesty
+
+## The document node is a hit until you decide it is not (2026-12-05)
+
+**Pattern:** the same dogfood scope, a different synthetic node. Every document carries
+a `chunk 0` whose entire text is its own path. Ask a question that names the file —
+"abstention floor is not applied" — and that node is a near-pure vector (the query terms
+*are* the name): relevance 0.7676, while the chunk that explains the floor scored
+0.4315. Three results, three file paths, no text; the 52 chunks that could have answered
+were all below the floor the path node cleared. The CLI already knew the shape
+(`_is_content_free`, UX finding M1) but only demoted it in the *human top card* —
+`--json`, MCP and the floor itself still counted a path as a hit.
+
+- **A filter in one surface is a bug in the others.** The M1 fix made the human card look
+  right and left the machine payload wrong; the first consumer to read `hits[0].text` gets
+  a path. When a rule says "this is not evidence", it belongs in the shared projection
+  (`core/result_identity`), called by the builder and the renderer, not in one of them.
+- **Check what a test already promises before calling it a bug.** The first attempt
+  removed the name node from the candidate set. That is a *regression*:
+  `tests/system/test_path_independent_relevance.py` pins "filename search still works",
+  and all four Build-and-System jobs failed on it. A synthetic node can be both a defect
+  (it leads where a passage should) and a feature (it is how a name is searchable). Fix
+  the position, not the existence.
+- **Ordering is a product surface.** `hits[0]` is what a reader — and an agent — reads
+  first, so "which hit leads" is worth a rule and a test of its own, separate from the
+  ranking score. The fix is a stable per-document sort (passages first, name last), which
+  leaves every relevance number, the document order and the floor untouched.
+
+**Tags:** search, retrieval, payload-contract, honesty
 
 ## The process model decides where the latency lives (2026-12-03)
 

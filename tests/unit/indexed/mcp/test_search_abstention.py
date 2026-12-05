@@ -456,6 +456,80 @@ def test_a_document_hidden_by_the_floor_and_empty_text_is_counted_once() -> None
     assert payload["suppressed_documents"] == 1
 
 
+def test_a_passage_is_ordered_before_its_document_name() -> None:
+    """A name match is real; it just never stands where the passage should.
+
+    ``chunk 0`` holds the file name, and on a query that names the file it
+    out-scores every passage of that document. Handing the reader a path as the
+    match (``hits[0].text``) teaches nothing, so the passage leads and the name
+    match stays behind it. Filename search itself is a capability, pinned by
+    ``tests/system/test_path_independent_relevance.py``.
+    """
+    raw = {
+        "code": {
+            "collectionName": "code",
+            "sourceType": "localFiles",
+            "results": [
+                {
+                    "id": "docs/spec/lessons.md",
+                    "path": "/repo/docs/spec/lessons.md",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 0,
+                            "score": 0.2,
+                            "content": {"indexedData": "docs/spec/lessons.md"},
+                        },
+                        {
+                            "chunkNumber": 4,
+                            "score": 0.3,
+                            "content": {
+                                "indexedData": "A chunk is a retrieval unit, so the chunker decides what can be found",
+                                "metadata": {"headings": ["Lessons"]},
+                            },
+                        },
+                    ],
+                }
+            ],
+        }
+    }
+
+    payload = build_search_payload(raw, QUERY)
+
+    assert payload["counts"] == {"documents": 1, "hits": 2}
+    texts = [hit["text"] for hit in payload["documents"][0]["hits"]]
+    assert texts[0].startswith("A chunk is a retrieval unit")
+    assert texts[-1] == "docs/spec/lessons.md"
+
+
+def test_a_document_matched_only_by_name_still_answers() -> None:
+    """Filename search stays: dropping the name node would be a regression."""
+    raw = {
+        "code": {
+            "collectionName": "code",
+            "sourceType": "localFiles",
+            "results": [
+                {
+                    "id": "docs/spec/lessons.md",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 0,
+                            "score": 0.2,
+                            "content": {"indexedData": "docs/spec/lessons.md"},
+                        }
+                    ],
+                }
+            ],
+        }
+    }
+
+    outcome = apply_relevance_floor(raw, 0.45)
+    payload = build_search_payload(outcome.results, QUERY)
+
+    assert outcome.abstained is False
+    assert payload["counts"] == {"documents": 1, "hits": 1}
+    assert payload["documents"][0]["hits"][0]["locator"] == {"kind": "document"}
+
+
 def test_a_disabled_floor_reports_no_cost_and_no_floor() -> None:
     """With the floor off nothing was withheld, so neither the floor nor its
     cost may appear — the pre-#397 shape stays exactly as it was."""

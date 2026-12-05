@@ -372,12 +372,60 @@ def result_identity(
     )
 
 
+def is_identity_text(
+    text: Any,
+    *,
+    document_id: Any = None,
+    path: Any = None,
+    url: Any = None,
+) -> bool:
+    """True when ``text`` only restates the document's own identity.
+
+    A collection's synthetic document node (``chunk 0``) carries the document's
+    name — in v1 the source path, in v2 the file name — not a passage. Its
+    vector therefore describes *where* the file is: a query that names the file
+    matches it almost purely, and mean-pooled similarity has no length term, so
+    it outranks the paragraphs that actually answer
+    (``docs/spec/lessons.md``). Such a node is document metadata, not evidence,
+    and must not be presented as a hit.
+
+    Never raises: every argument may be missing, ``None`` or garbage.
+    """
+    value = _one_line(strip_control(str(text))) if text is not None else None
+    if not value:
+        return False
+    # The v1 code chunker prefixes a chunk with ``# <path>``; a header chunk
+    # that is nothing but that line is the same identity node in disguise.
+    if value.startswith("# "):
+        value = value[2:].strip()
+    if not value:
+        return False
+    names: set[str] = set()
+    # The document's own id and path are the identity; the url is the same
+    # document in another notation. Only the id/path basenames are compared —
+    # a url basename can be a short opaque key, and a real passage is allowed
+    # to be exactly that string.
+    for candidate, with_basename in ((document_id, True), (path, True), (url, False)):
+        if candidate is None:
+            continue
+        cleaned = _one_line(strip_control(str(candidate)))
+        if not cleaned:
+            continue
+        names.add(cleaned)
+        if with_basename:
+            base = _basename(cleaned)
+            if base:
+                names.add(base)
+    return value in names
+
+
 __all__ = [
     "LABEL_MAX",
     "PREVIEW_MAX",
     "LabelSource",
     "ResultIdentity",
     "display_path",
+    "is_identity_text",
     "is_local_location",
     "preview",
     "result_identity",
