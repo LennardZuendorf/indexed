@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-05
 applies: "src/indexed/cli/**"
 ---
 
@@ -14,8 +14,24 @@ All terminal output via `rich`:
 
 ## Theme
 
-- **Accent:** teal (`#00D4AA`) for commands/highlights
-- **Secondary:** dim/grey for metadata
+The v10 "Locator" identity (2026-12-04) governs terminal colour:
+
+- **Values** — the terminal's own foreground (`default`), never a brand hex
+- **Labels** — `dim` (the Rich attribute, so it tracks the user's theme)
+- **Headers** — `bold`, no colour
+- **States** — semantic `green` / `yellow` / `red` only
+- **Cobalt `#2340FF` is graphics-only** — meter fill and current-step markers. It
+  sits at 3.0:1 on a dark terminal, so it is never text there, never a highlight
+  behind words. There is no accent hex in `theme.py`; `get_accent_style()` is
+  `bold`.
+
+The wordmark banner (`cli/utils/banner.py`) follows the same rule: the `INDEXED`
+ASCII art is printed as unstyled `Text`, so it emits no ANSI SGR sequence at all
+and reads correctly on light and dark terminals. It goes to **stderr** (stdout is
+the machine stream) and only where a human is watching —
+`should_print_banner()` returns False for a pipe, `--json`/`--simple-output`, a
+`CI` environment, or a terminal narrower than 72 columns. It is shown for a bare
+`indexed` and the first `indexed init` only.
 
 ## Markup safety
 

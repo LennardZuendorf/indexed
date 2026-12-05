@@ -11,6 +11,7 @@ import typer
 from rich.markup import escape
 from rich.text import Text
 
+from indexed.cli.utils.banner import print_indexed_banner, should_print_banner
 from indexed.cli.utils.components import (
     get_dim_style,
     get_heading_style,
@@ -64,6 +65,12 @@ def init(
     from indexed.config import get_config, ensure_storage_dirs, get_global_root
 
     model_name = model or DEFAULT_MODEL
+
+    # The first init is the only moment the wordmark earns a place here: the
+    # data root does not exist yet, so nothing has printed above it. Checked
+    # before get_config(), which creates that root.
+    if not get_global_root().exists() and should_print_banner():
+        print_indexed_banner()
 
     # Initialize ConfigService and display storage mode. Deliberately strict: a
     # definition that names collections this store lacks fails `init` loudly

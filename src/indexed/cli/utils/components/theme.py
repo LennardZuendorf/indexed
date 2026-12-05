@@ -7,28 +7,31 @@ the CLI for consistent visual design.
 from ..console import console
 
 # ============================================================================
-# Color Palette
+# Color Palette — v10 "Locator" identity
 # ============================================================================
+#
+# Text is the terminal's own foreground (``default``), never a brand hex: cobalt
+# ``#2340FF`` is graphics-only (meter fill, current-step marker) because it sits
+# at 3.0:1 on a dark terminal. Emphasis comes from weight and the ``dim``
+# attribute, which both track whatever theme the user runs; states keep the
+# semantic three (green/yellow/red) so they mean the same thing everywhere.
 
-# Primary accent color for text highlights and emphasis (not borders)
-_ACCENT_COLOR = "#2581C4"
-_WHITE = "white"
+_WHITE = "default"
 _ERROR_COLOR = "red"
 _WARNING_COLOR = "yellow"
 _SUCCESS_COLOR = "green"
-_DIM_COLOR = "#808080"  # Neutral grey — consistent across terminal themes
 
 # Text hierarchy styles
-_ACCENT_STYLE = f"bold {_ACCENT_COLOR}"
-_TITLE_STYLE = f"bold underline {_ACCENT_COLOR}"  # Card titles, collection names
-_HEADING_STYLE = f"bold {_WHITE}"  # Section headings and main titles
-_LABEL_STYLE = f"bold {_ACCENT_COLOR}"  # Left-side labels (cyan and bold)
-_VALUE_STYLE = f"not bold {_WHITE}"  # Right-side values (white, not bold)
-_SECONDARY_STYLE = f"not bold {_DIM_COLOR}"  # Helper text, hints
-_DIM_STYLE = f"not bold {_DIM_COLOR}"  # Helper text, hints
+_ACCENT_STYLE = "bold"
+_TITLE_STYLE = "bold"  # Card titles, collection names
+_HEADING_STYLE = "bold"  # Section headings and main titles
+_LABEL_STYLE = "dim"  # Left-side labels
+_VALUE_STYLE = "default"  # Right-side values
+_SECONDARY_STYLE = "dim"  # Helper text, hints
+_DIM_STYLE = "dim"  # Helper text, hints
 
 # Status Styles
-_INFO_STYLE = _DIM_COLOR
+_INFO_STYLE = "dim"
 _SUCCESS_STYLE = f"bold {_SUCCESS_COLOR}"
 _ERROR_STYLE = f"bold {_ERROR_COLOR}"
 _WARNING_STYLE = f"bold {_WARNING_COLOR}"
@@ -173,11 +176,11 @@ def get_help_theme_styles() -> dict[str, str]:
     """Get Rich theme styles for Typer help menu customization.
 
     This theme ensures consistent styling with our design system:
-    - Command description (docstring) is cyan and bold
+    - Command description (docstring) is bold, in the terminal's own colour
     - Grey borders matching Typer's default
     - Consistent text hierarchy
     """
     return {
-        # Command description/docstring - cyan and bold
+        # Command description/docstring - bold, terminal default colour
         "argparse.text": _ACCENT_STYLE,
     }

@@ -3056,3 +3056,22 @@ gone, stamp rewritten, second update parses nothing. A fix that clears the cache
 passes the first half and turns a 0.5 s update into a 17k-chunk re-embed, so assert the second
 half too.
 **Tags:** parsing, connectors, incremental, upgrades
+
+## A wording sweep must exclude what is content-addressed (2026-12-05)
+
+**Pattern:** the v10 rebrand retired a tagline phrase repo-wide, and a `grep -ri`
+found it in exactly two files: `README.md`, and `eval/corpus/README.md`
+— a *frozen* copy of an older README. That copy is not documentation; it is the
+retrieval eval corpus, whose bytes are bound by `eval/corpus.json`
+(`tree_sha256` + a sha256 per file) and checked by the runner. Editing the string
+would have made the corpus fail its own hash and silently invalidated the
+committed baseline, so the honest outcome is one deliberate exclusion with a
+reason, not a green grep.
+**Rule:** before a repo-wide text sweep, ask which files are *content-addressed* —
+eval corpora, golden fixtures, `corpus.json`-style manifests, anything a test
+compares by hash. Sweep everything else, then state the exclusion and why in the
+PR; a sweep whose acceptance is a clean `grep` will otherwise be tempted to edit
+the one file that must not move. If the frozen copy genuinely needs the new
+wording, that is a separate change that regenerates the hash and re-baselines the
+numbers it feeds.
+**Tags:** branding, evaluation, fixtures, docs
