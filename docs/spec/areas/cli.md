@@ -1,6 +1,6 @@
 ---
 type: area
-updated: 2026-11-23
+updated: 2026-12-06
 code: [src/indexed/cli]
 ---
 
@@ -15,7 +15,7 @@ code: [src/indexed/cli]
 | **Remove** | ✅ Shipped | `indexed index remove` |
 | **Config Management** | ✅ Shipped | `get`, `set`, `validate` commands |
 | **System Info** | ✅ Shipped | `indexed --version`; `indexed info docs` and `indexed info license` (hidden `info` group) |
-| **Install integrations** | ✅ Shipped | `indexed install claude-code`, `install codex`, `install opencode` — one host lifecycle each, with `--remove` |
+| **Install integrations** | ✅ Shipped | `indexed install <host>` for nine hosts (claude-code, codex, opencode, claude-desktop, hermes, openclaw, droid, omp, pi) — one descriptor-driven lifecycle each, with `--dry-run` and `--remove` |
 | **Engine Selection** | ✅ Shipped | `--engine v1/v2` on `index create` (root, group, and leaf flags) — new collections only |
 | **Migrate to v2** | ✅ Shipped | `indexed index migrate` — dry-run/backup/rollback-safe v1→v2 conversion |
 | **Shared Collections** | ✅ Shipped | `indexed storage migrate` — stable collection ids in the global store; dry-run, resume, rollback, and `--on-collision adopt` so two projects read one on-disk index |
