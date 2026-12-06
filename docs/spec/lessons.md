@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # Lessons Learned
@@ -3103,3 +3103,30 @@ the one file that must not move. If the frozen copy genuinely needs the new
 wording, that is a separate change that regenerates the hash and re-baselines the
 numbers it feeds.
 **Tags:** branding, evaluation, fixtures, docs
+
+## A security floor is a date-stamped claim about a feed that moves without a commit (2026-12-06)
+
+**Pattern:** `main` was green at `96ad41a6` in the morning and red at `f3bf1fd0` that night,
+with nothing between the two commits but a docs change: the OSV audit inside the coverage
+job found **30 advisories in one package** (`filelock 4.2.4`), every one fixed at `4.3.0`.
+The `filelock>=4.2.1` floor was correct when it was written and became wrong the day the
+advisories were published — a floor pins a *version*, while the gate reads a *feed* that
+nobody in this repo controls. Third instance of the same shape (mail-parser, then
+dnspython/opentelemetry-api), each one blocking every PR verdict until someone bumped a
+number.
+
+- **Bump to the highest first-patched version the feed reports, not the lowest.** One
+  advisory in this cluster listed `4.2.12`, the other 29 `4.3.0`; taking `4.2.12` would
+  have redded the gate again on the next run. The floor is a one-line claim, so make it
+  cover the whole cluster.
+- **Reproduce and prove the gate off-CI from the lock, not from an installed env.**
+  `uv export --format requirements-txt --no-hashes --no-emit-project` → `pip-audit -r …`
+  reported the identical 30 advisories before and `No known vulnerabilities found` after,
+  without syncing a 5 GB environment; the CI job audits the synced tree, which is the same
+  resolved set by construction.
+- **The policy fix is not the bump.** An external feed inside the PR gate means trunk can
+  go red on a schedule nobody here controls; moving the advisory check to a scheduled job
+  (or pinning an advisory snapshot) changes the quality gate, which is the owner's call.
+  Until then the correct maintenance action is a floor bump plus the evidence that the
+  lock, not just the venv, is clean.
+**Tags:** security, dependencies, ci
