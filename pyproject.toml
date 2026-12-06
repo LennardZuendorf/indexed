@@ -45,6 +45,9 @@ dependencies = [
     "pydantic>=2.13.4",
     "python-dotenv>=1.2.2",
     "tomlkit>=0.15.1",
+    # `indexed install hermes` edits a YAML config; JSON/JSONC/TOML writers are
+    # stdlib/tomlkit, so this is the one extra format dependency.
+    "pyyaml>=6.0.3",
     # utils
     "loguru>=0.7.3",
     # core (engine / embeddings / faiss)

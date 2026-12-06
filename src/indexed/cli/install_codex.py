@@ -50,6 +50,7 @@ from typing import Any, Optional, Sequence
 import typer
 
 from indexed.cli import install as base
+from indexed.cli.installer import spec as hosts
 from indexed.cli.utils.components import (
     get_dim_style,
     get_heading_style,
@@ -96,13 +97,17 @@ app = typer.Typer(help="Install indexed integrations for coding agents")
 # --------------------------------------------------------------------------- #
 def codex_dir() -> Path:
     """The Codex home this install writes to (``$CODEX_HOME`` or ``~/.codex``)."""
-    override = os.environ.get("CODEX_HOME")
-    return Path(override).expanduser() if override else Path.home() / ".codex"
+    return codex_config_path().parent
 
 
 def codex_config_path() -> Path:
-    """`config.toml` — the file Codex reads servers and hook trust from."""
-    return codex_dir() / "config.toml"
+    """`config.toml` — the file Codex reads servers and hook trust from.
+
+    Path and citation come from the host registry
+    (`indexed.cli.installer.spec`); the `$CODEX_HOME` override is part of the
+    descriptor, so a change of default lands in one place for every reader.
+    """
+    return hosts.config_path(hosts.get("codex"))
 
 
 def codex_hooks_path() -> Path:

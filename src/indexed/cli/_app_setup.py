@@ -28,6 +28,8 @@ def register_commands(app: typer.Typer) -> None:
     from . import install as install_cmd
     from . import install_codex as install_codex_cmd
     from . import install_opencode as install_opencode_cmd
+    from .installer import GENERIC_HOSTS, HOSTS
+    from .installer.cli import make_command
     from .. import mcp
     from indexed.config import cli as config
     from .debug import debug as debug_command
@@ -62,6 +64,15 @@ def register_commands(app: typer.Typer) -> None:
         rich_help_panel="Setup",
         help="Register MCP Server And Skill With OpenCode",
     )(install_opencode_cmd.opencode)
+    # The remaining hosts are data: one descriptor each in
+    # `indexed.cli.installer.spec`, one generated command each here. Adding a
+    # tenth host is a line in the registry, not a new installer.
+    for _host in GENERIC_HOSTS:
+        _command = make_command(HOSTS[_host])
+        # No explicit `help=`: typer would then drop the docstring, and the
+        # docstring is where the citation for this host's path and schema lives.
+        install_cmd.app.command(_host)(_command)
+        app.command(f"install {_host}", rich_help_panel="Setup")(_command)
 
     app.add_typer(
         knowledge.app,

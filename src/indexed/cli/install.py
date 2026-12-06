@@ -43,6 +43,7 @@ from indexed.cli.utils.components import (
     print_success,
     print_warning,
 )
+from indexed.cli.installer import spec as hosts
 from indexed.cli.utils.console import console, render_user_text
 from indexed.utils.version import installed_version
 
@@ -72,13 +73,22 @@ app = typer.Typer(help="Install indexed integrations for coding agents")
 # Paths
 # --------------------------------------------------------------------------- #
 def claude_dir() -> Path:
-    """User-scope Claude Code directory (``~/.claude``)."""
+    """User-scope Claude Code directory (``~/.claude``).
+
+    Not the config's parent: Claude Code keeps its MCP registration in
+    ``~/.claude.json`` beside the directory, not inside it.
+    """
     return Path.home() / ".claude"
 
 
 def claude_config_path() -> Path:
-    """User-scope MCP config Claude Code reads (`~/.claude.json`)."""
-    return Path.home() / ".claude.json"
+    """User-scope MCP config Claude Code reads (`~/.claude.json`).
+
+    The path lives in the host registry (`indexed.cli.installer.spec`), which
+    also carries the documentation that states it — one place to look up "where
+    does this host read its servers", for all nine hosts.
+    """
+    return hosts.config_path(hosts.get("claude-code"))
 
 
 def claude_settings_path() -> Path:
@@ -246,6 +256,33 @@ def write_text_atomic(path: Path, text: str) -> None:
     )
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(tmp_name, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            Path(tmp_name).unlink()
+        raise
+
+
+def read_text_raw(path: Path) -> str:
+    """Read a file without newline translation, so CRLF stays CRLF."""
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def write_text_raw_atomic(path: Path, text: str) -> None:
+    """`write_text_atomic`, but the bytes written are exactly `text`.
+
+    Text mode would translate every ``\\n`` to the platform's newline, turning a
+    CRLF config into CRCRLF on Windows; the contract for a file the user also
+    edits is that it comes back unchanged.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
             handle.write(text)
         os.replace(tmp_name, path)
     except BaseException:
