@@ -51,6 +51,7 @@ from typing import Any, Callable, NoReturn, Optional, Sequence
 import typer
 
 from indexed.cli import install as base
+from indexed.cli.installer import spec as hosts
 from indexed.cli.utils.components import (
     get_dim_style,
     get_heading_style,
@@ -99,15 +100,11 @@ def opencode_config_dir() -> Path:
     """The OpenCode config dir: ``$OPENCODE_CONFIG_DIR``, else the XDG one.
 
     The host resolves exactly these two in this order (`opencode debug paths`
-    prints ``config`` from them), so an installer that guessed ``~/.config`` would
-    write a file the host never reads.
+    prints ``config`` from them), so an installer that guessed ``~/.config``
+    would write a file the host never reads. Both are part of the descriptor in
+    `indexed.cli.installer.spec`, with the documentation that states them.
     """
-    override = os.environ.get("OPENCODE_CONFIG_DIR")
-    if override:
-        return Path(override).expanduser()
-    xdg_root = os.environ.get("XDG_CONFIG_HOME")
-    root = Path(xdg_root).expanduser() if xdg_root else Path.home() / ".config"
-    return root / "opencode"
+    return hosts.candidate_paths(hosts.get("opencode"))[0].parent
 
 
 def opencode_config_path() -> Path:
@@ -116,16 +113,13 @@ def opencode_config_path() -> Path:
     Both names are read by the host. When both exist this edits `opencode.json`
     (the name the host's own `mcp add` writes) rather than adding a second
     document; with only `.jsonc` present it edits that. With neither present it
-    creates `opencode.json`.
+    creates `opencode.json` — the order the descriptor lists them in.
     """
-    directory = opencode_config_dir()
-    config = directory / "opencode.json"
-    if config.is_file():
-        return config
-    jsonc = directory / "opencode.jsonc"
-    if jsonc.is_file():
-        return jsonc
-    return config
+    candidates = hosts.candidate_paths(hosts.get("opencode"))
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return candidates[0]
 
 
 def opencode_skill_path() -> Path:
