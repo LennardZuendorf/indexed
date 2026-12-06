@@ -160,8 +160,11 @@ dev = [
 # ── uv ──────────────────────────────────────────────────────────────────────
 # Security floors for transitive deps. Not imported directly, so they get no
 # [project.dependencies] entry; each version is a Dependabot first-patched
-# version from the 2026-10 alert sweep (mcp/fastmcp floors live above because
-# they ARE direct deps).
+# version from the 2026-10 alert sweep, re-floored when a later advisory sweep
+# named a higher fix (mcp/fastmcp floors live above because they ARE direct
+# deps). filelock's 4.3.0 floor is the 2026-12 sweep: 30 advisories, one
+# package, every one fixed at 4.3.0 — the OSV audit runs inside the CI gate, so
+# a stale floor turns main red without any commit changing.
 [tool.uv]
 constraint-dependencies = [
     "accelerate>=1.15.0",
@@ -176,7 +179,7 @@ constraint-dependencies = [
     "authlib>=1.9.1",
     "banks>=2.5.1",
     "dnspython>=2.9.2",
-    "filelock>=4.2.1",
+    "filelock>=4.3.0",
     "fsspec>=2026.6.0",
     "httpcore2>=2.10.0",
     "httpx2>=2.12.0",
