@@ -191,13 +191,23 @@ def foreign_skill_text(path: Path, ours: str) -> Optional[str]:
     return existing
 
 
-def build_server_entry(command: list[str], home: Optional[Path]) -> dict[str, Any]:
+def build_server_entry(
+    command: list[str],
+    home: Optional[Path],
+    workspace: Optional[Path] = None,
+) -> dict[str, Any]:
     """One stdio server entry in Codex's TOML schema (no ``type`` key)."""
     entry: dict[str, Any] = {"command": command[0], "args": list(command[1:])}
+    env: dict[str, str] = {}
     # indexed resolves collections from HOME; an override is carried to the
     # server process through the env sub-table.
     if home is not None:
-        entry["env"] = {"HOME": str(home)}
+        env["HOME"] = str(home)
+    # Codex answers no roots/list for us; the scope rides in the env table.
+    if workspace is not None:
+        env["INDEXED_WORKSPACE"] = str(workspace)
+    if env:
+        entry["env"] = env
     return entry
 
 
@@ -972,6 +982,16 @@ def codex(
         help="Remove everything this installer added, leaving the rest of your "
         "configuration untouched.",
     ),
+    workspace: Optional[str] = typer.Option(
+        None,
+        "--workspace",
+        "-w",
+        help=(
+            "Repository to scope this server to (the directory holding "
+            "indexed.toml). Defaults to the repository you run this from; "
+            "written as INDEXED_WORKSPACE so clients without MCP roots work."
+        ),
+    ),
 ) -> None:
     """Register the indexed MCP server, skill and search hook with Codex.
 
@@ -995,7 +1015,8 @@ def codex(
 
     command = base.resolve_cli_command()
     home_override = Path(home).expanduser().resolve() if home else None
-    entry = build_server_entry(command, home_override)
+    workspace_path = None if remove else hosts.install_workspace(workspace)
+    entry = build_server_entry(command, home_override, workspace_path)
     config_path = codex_config_path()
     hooks_path = codex_hooks_path()
     skill_path = codex_skill_path()
@@ -1069,7 +1090,11 @@ def codex(
         )
         return
 
-    if existing_server is not None and existing_server != entry and not force:
+    if (
+        existing_server is not None
+        and not base.server_entry_is_ours(existing_server)
+        and not force
+    ):
         print_error(
             f"{config_path} already registers an {SERVER_TABLE} entry "
             "that points somewhere else."

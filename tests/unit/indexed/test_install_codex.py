@@ -101,6 +101,9 @@ def _no_ambient_codex_home(monkeypatch: pytest.MonkeyPatch) -> None:
 def fake_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Point ``Path.home()`` at a throwaway dir for one test."""
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    # Keep the repository's own indexed.toml out of the install: an unrelated
+    # working directory must not add INDEXED_WORKSPACE to the entry.
+    monkeypatch.chdir(tmp_path)
     return tmp_path
 
 

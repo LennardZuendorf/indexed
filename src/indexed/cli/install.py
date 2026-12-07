@@ -130,17 +130,28 @@ def resolve_cli_command() -> list[str]:
     return [sys.executable, "-m", "indexed.cli.app", "mcp", "run"]
 
 
-def build_server_entry(command: list[str], home: Optional[Path]) -> dict[str, Any]:
+def build_server_entry(
+    command: list[str],
+    home: Optional[Path],
+    workspace: Optional[Path] = None,
+) -> dict[str, Any]:
     """One stdio server entry, in the shape Claude Code writes itself."""
     entry: dict[str, Any] = {
         "type": "stdio",
         "command": command[0],
         "args": list(command[1:]),
     }
+    env: dict[str, str] = {}
     # indexed resolves collections from HOME (~/.indexed/data/collections);
     # an override is carried to the server process as its HOME.
     if home is not None:
-        entry["env"] = {"HOME": str(home)}
+        env["HOME"] = str(home)
+    # The repository this install is for: a client that never answers
+    # `roots/list` (Claude Code included) still gets one scope.
+    if workspace is not None:
+        env["INDEXED_WORKSPACE"] = str(workspace)
+    if env:
+        entry["env"] = env
     return entry
 
 
@@ -625,6 +636,16 @@ def claude_code(
         help="Remove everything this installer added, leaving the rest of your "
         "configuration untouched.",
     ),
+    workspace: Optional[str] = typer.Option(
+        None,
+        "--workspace",
+        "-w",
+        help=(
+            "Repository to scope this server to (the directory holding "
+            "indexed.toml). Defaults to the repository you run this from; "
+            "written as INDEXED_WORKSPACE so clients without MCP roots work."
+        ),
+    ),
 ) -> None:
     """Register the indexed MCP server, skill and search hook with Claude Code.
 
@@ -648,7 +669,8 @@ def claude_code(
 
     command = resolve_cli_command()
     home_override = Path(home).expanduser().resolve() if home else None
-    entry = build_server_entry(command, home_override)
+    workspace_path = None if remove else hosts.install_workspace(workspace)
+    entry = build_server_entry(command, home_override, workspace_path)
     config_path = claude_config_path()
     settings_path = claude_settings_path()
     skill_path = claude_skill_path()
@@ -711,7 +733,11 @@ def claude_code(
         )
         return
 
-    if existing_server is not None and existing_server != entry and not force:
+    if (
+        existing_server is not None
+        and not server_entry_is_ours(existing_server)
+        and not force
+    ):
         print_error(
             f"{config_path} already registers an mcpServers.{SERVER_NAME} entry "
             "that points somewhere else."

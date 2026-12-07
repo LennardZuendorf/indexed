@@ -32,6 +32,9 @@ def fake_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     — re-patch the method on top of it (function-scoped, auto-reverted).
     """
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    # No `indexed.toml` above the test's working directory: the installer then
+    # writes no workspace, which is what these entry shapes assert.
+    monkeypatch.chdir(tmp_path)
     return tmp_path
 
 
@@ -194,6 +197,25 @@ class TestClaudeCodeInstall:
         config = json.loads((fake_home / ".claude.json").read_text())
         entry = config["mcpServers"]["indexed"]
         assert entry["env"] == {"HOME": str(override)}
+
+    def test_workspace_is_written_into_the_server_environment(
+        self, fake_home: Path, tmp_path: Path
+    ):
+        """Claude Code answers no roots/list; the entry must carry the scope."""
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        (repo / "indexed.toml").write_text(
+            'version = 1\n\n[collections]\nuse = ["docs"]\n', encoding="utf-8"
+        )
+
+        result = runner.invoke(
+            _get_app(), ["install", "claude-code", "--workspace", str(repo)]
+        )
+
+        assert result.exit_code == 0, _strip_ansi(result.output)
+        config = json.loads((fake_home / ".claude.json").read_text())
+        entry = config["mcpServers"]["indexed"]
+        assert entry["env"] == {"INDEXED_WORKSPACE": str(repo.resolve())}
 
     def test_invalid_existing_config_is_left_alone(self, fake_home: Path):
         config_path = fake_home / ".claude.json"

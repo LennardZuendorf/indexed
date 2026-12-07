@@ -98,6 +98,8 @@ def _isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    # Isolate the install from this repository's indexed.toml (workspace env).
+    monkeypatch.chdir(tmp_path)
     return tmp_path
 
 

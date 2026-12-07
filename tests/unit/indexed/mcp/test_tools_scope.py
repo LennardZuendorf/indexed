@@ -170,9 +170,14 @@ def test_an_unresolvable_definition_entry_is_declared_missing(
 
 
 def test_search_without_scope_returns_the_documented_error_envelope(
-    home: Path, tmp_path: Path
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _store(home, "alpha-docs")
+    # An answered-but-empty roots list falls through: the error needs a
+    # working directory that carries no definition either.
+    nowhere = tmp_path / "nowhere"
+    nowhere.mkdir()
+    monkeypatch.chdir(nowhere)
     result = _call(_tool("search").fn, "query", ctx=_FakeContext())
 
     assert result["type"] == "NoRequestScopeError"
@@ -296,9 +301,13 @@ def test_status_resource_agrees_with_search_in_definition_order(
 
 
 def test_status_resource_without_scope_is_the_named_error(
-    home: Path, tmp_path: Path
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _store(home, "alpha-docs")
+    # Same fall-through as the tool case: no definition above the CWD either.
+    nowhere = tmp_path / "nowhere"
+    nowhere.mkdir()
+    monkeypatch.chdir(nowhere)
 
     result = _read("resource://collections/status", _FakeContext())
 

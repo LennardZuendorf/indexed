@@ -71,6 +71,10 @@ def host_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.delenv("INDEXED_WORKSPACE", raising=False)
+    # Install from a directory with no indexed.toml: the shape tests below
+    # assert an entry with no workspace, not one pinned to this repository.
+    monkeypatch.chdir(home)
     for name in ENV_OVERRIDES:
         monkeypatch.delenv(name, raising=False)
     return home
@@ -527,3 +531,75 @@ class TestExistingHostsAgreeWithTheRegistry:
 
         path = host_home / "oc" / "opencode.json"
         assert json.loads(path.read_text())["mcp"]["indexed"]["type"] == "local"
+
+
+class TestWorkspaceEnvironment:
+    """`indexed install <host>` must leave the server able to answer without roots.
+
+    The entry carries INDEXED_WORKSPACE: the repository the install was run from,
+    or --workspace. A directory with no definition writes no workspace at all —
+    an install from $HOME must not pin every later session to a guess.
+    """
+
+    def _repo(self, root: Path) -> Path:
+        repo = root / "repo"
+        repo.mkdir(parents=True)
+        (repo / "indexed.toml").write_text(
+            'version = 1\n\n[collections]\nuse = ["docs"]\n', encoding="utf-8"
+        )
+        return repo
+
+    def test_installing_from_a_repository_writes_its_workspace(
+        self, host_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        repo = self._repo(tmp_path)
+        monkeypatch.chdir(repo)
+
+        result = runner.invoke(_app(), ["install", "hermes"])
+
+        assert result.exit_code == 0, _clean(result.output)
+        entry = _read_entry("hermes")
+        assert entry["env"]["INDEXED_WORKSPACE"] == str(repo.resolve())
+        assert "Workspace" in _clean(result.output)
+
+    def test_the_workspace_flag_wins_over_the_working_directory(
+        self, host_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        first = self._repo(tmp_path / "one")
+        second = self._repo(tmp_path / "two")
+        monkeypatch.chdir(first)
+
+        result = runner.invoke(
+            _app(), ["install", "hermes", "--workspace", str(second)]
+        )
+
+        assert result.exit_code == 0, _clean(result.output)
+        assert _read_entry("hermes")["env"]["INDEXED_WORKSPACE"] == str(
+            second.resolve()
+        )
+
+    def test_an_install_without_a_definition_writes_no_workspace(
+        self, host_home: Path
+    ) -> None:
+        """host_home has no indexed.toml above it; keep the entry env-free."""
+        result = runner.invoke(_app(), ["install", "hermes"])
+
+        assert result.exit_code == 0, _clean(result.output)
+        entry = _read_entry("hermes")
+        assert "INDEXED_WORKSPACE" not in (entry.get("env") or {})
+
+    def test_a_reinstall_updates_only_the_workspace(
+        self, host_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        first = self._repo(tmp_path / "one")
+        second = self._repo(tmp_path / "two")
+        monkeypatch.chdir(first)
+        assert runner.invoke(_app(), ["install", "hermes"]).exit_code == 0
+
+        moved = runner.invoke(_app(), ["install", "hermes", "--workspace", str(second)])
+
+        # Ours by command: moving the scope is an update, not a foreign entry.
+        assert moved.exit_code == 0, _clean(moved.output)
+        assert _read_entry("hermes")["env"]["INDEXED_WORKSPACE"] == str(
+            second.resolve()
+        )
