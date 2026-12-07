@@ -16,6 +16,25 @@ class CoreError(IndexedError):
     """Base for core-engine detection/routing errors."""
 
 
+class EmptyQueryError(CoreError):
+    """A search request whose query has no non-whitespace character.
+
+    A blank query is not a search that found nothing — it is a request that was
+    never meaningfully made. Both engines answered it anyway: v1 returned its
+    20 nearest neighbours (every document is equally far from nothing), and v2
+    died on the empty text's missing vector and reported the arithmetic as a
+    *collection* failure. Raised at the facade so no engine and no surface can
+    disagree about what a blank query means.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Search query is empty: pass at least one non-whitespace character. "
+            "A blank query has nothing to match against, so it is an error rather "
+            "than an empty result."
+        )
+
+
 class EngineMismatchError(CoreError):
     """An explicit engine selector conflicts with a collection's detected engine.
 
@@ -254,6 +273,7 @@ __all__ = [
     "CollectionRecoveryError",
     "CoreError",
     "CoreV2Error",
+    "EmptyQueryError",
     "EngineMismatchError",
     "InvalidReferenceError",
     "ModelAcquisitionError",

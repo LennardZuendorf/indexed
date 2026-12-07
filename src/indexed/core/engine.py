@@ -31,6 +31,7 @@ from indexed.config.errors import ConfigurationError
 from indexed.core.expand import build_expand_payload
 from indexed.core.errors import (
     CollectionRecoveryError,
+    EmptyQueryError,
     EngineMismatchError,
     InvalidReferenceError,
     StaleReferenceError,
@@ -788,6 +789,14 @@ def search(
     ``{"error": <message>}`` entry instead of letting it vanish with no key at
     all.
     """
+
+    # Refuse a blank query before any engine sees it. Both engines used to
+    # answer one: v1 returned its 20 nearest neighbours (nothing is nearer than
+    # anything else), v2 raised on the empty text's missing vector and reported
+    # it as a collection failure. One predicate here covers CLI, MCP and any
+    # later caller — a guard in one surface would leave the others answering.
+    if not query or not query.strip():
+        raise EmptyQueryError()
 
     def _run(version: EngineVersion, cfgs: Optional[List[Any]]) -> Dict[str, Any]:
         rerank_kwargs = (

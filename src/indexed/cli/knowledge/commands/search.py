@@ -27,6 +27,8 @@ from ...utils.components.theme import (
     get_dim_style,
 )
 from ...utils.components import print_error, print_info
+from ...errors import exit_code_for, format_cli_error, mcp_error_envelope
+from indexed.core.errors import EmptyQueryError
 from .search_render import format_search_results, format_search_results_compact
 
 app = typer.Typer(help="Search collections")
@@ -294,6 +296,19 @@ def search(
     # (INDEXED_SIMPLE_OUTPUT) stays supported as its legacy alias. Both emit
     # the SAME payload as the MCP tools (schema indexed.search/1).
     simple = is_simple_output() or json_output
+
+    # A blank query is refused before the store is touched: the core facade
+    # raises the same error for every caller, but the CLI owns its own error
+    # shape — `{error}` on stdout under --json (never a Rich panel a parser
+    # chokes on), a plain sentence otherwise — and it must not print a
+    # "Best Matched Search Result" for a request that matches nothing.
+    if not query or not query.strip():
+        exc = EmptyQueryError()
+        if simple:
+            print_json(mcp_error_envelope(exc))
+        else:
+            print_error(format_cli_error(exc))
+        raise typer.Exit(exit_code_for(exc))
 
     from indexed.cli.composition import resolve_collections_context
 
