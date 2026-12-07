@@ -8,13 +8,17 @@ contain a non-JSON Rich error panel. On exit 0, parse JSON and read `schema`;
 MCP results have no process exit code, so read `schema` directly.
 
 - `schema: "indexed.search/1"` → the success shape below.
-- `schema` **and** `abstained: true` → nothing in the scope cleared the
+- `schema` + `abstained: true` → nothing in the scope cleared the
   relevance floor. A healthy non-answer: `documents: []`, `counts.hits: 0`, every
   healthy source still `ok`, exit 0. `suppressed_hits` and its neighbours say how
   much the floor removed, so a near-miss refusal is visible as one. See
   [Abstention](#abstention--nothing-cleared-the-floor).
 - no `schema`, an `error` string instead → the request failed. A failed request
-  never reads as "nothing matched".
+  never reads as "nothing matched". A blank query (`""`, or whitespace only) is
+  one of these: the CLI `--json` body is a bare `{"error": "Search query is empty: …"}`
+  at a non-zero exit, because a request with no words has nothing to match
+  against. The MCP tools return the `{error, type}` pair instead; the CLI error
+  body carries no `type`.
 
 ## Example payload
 

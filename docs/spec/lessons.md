@@ -3130,3 +3130,26 @@ number.
   Until then the correct maintenance action is a floor bump plus the evidence that the
   lock, not just the venv, is clean.
 **Tags:** security, dependencies, ci
+
+## An unvalidated query returns a confident answer, one engine at a time (2026-12-07)
+
+**Pattern:** `indexed index search ""` exited 0 on every surface, and what it
+contained depended on which engine happened to answer: a v1 collection returned its
+20 nearest neighbours (mean-pooled similarity to an empty string puts every document
+at the same distance, so the order is arbitrary but looks ranked), and a v2 collection
+raised `unsupported operand type(s) for *: 'NoneType' and 'float'` on the missing
+embedding and reported it in `collection_errors`. Both read as *answers* — one
+confident, one blaming the source — for a request that was never meaningful.
+
+- **Validate at the shared boundary, not at the surface you saw the bug on.** The guard
+  went into `indexed.core.engine.search` (CLI, MCP and any later caller inherit it),
+  with each surface keeping only its own error *shape*: `{error, type}` + non-zero exit
+  for `--json`, the tool envelope for MCP, a sentence for humans. A check in the Typer
+  command would have left the MCP tool returning 20 documents.
+- **Two wrong behaviours for one input usually mean "no validation", not "two bugs".**
+  The engines disagreed because nothing above them decided what a blank query means;
+  fixing each engine separately would have produced two spellings of one rule.
+- **Exercise the degenerate input on both engines before calling a surface done.**
+  v1's confident 20 and v2's TypeError were invisible to each other; one dogfood query
+  per engine is what surfaced the second.
+**Tags:** search, validation, cli, mcp, dogfood

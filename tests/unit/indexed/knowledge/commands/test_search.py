@@ -86,6 +86,36 @@ class TestSearchCommand:
         assert "Collection 'missing' not found" in result.stdout
 
 
+class TestBlankQuery:
+    """A blank query is refused, and never rendered as an answer."""
+
+    def test_json_blank_query_is_an_error_envelope_not_a_result(self, monkeypatch):
+        """v1 used to answer `""` with its 20 nearest neighbours at exit 0."""
+        monkeypatch.setattr(search_cmd, "is_verbose_mode", lambda: False)
+        called: list[object] = []
+        monkeypatch.setattr(
+            search_cmd, "svc_search", lambda *a, **kw: called.append(True) or {}
+        )
+
+        result = runner.invoke(search_cmd.app, ["", "--json"])
+
+        assert result.exit_code == 1
+        payload = json.loads(result.stdout)
+        assert set(payload) == {"error"}
+        assert "Search query is empty" in payload["error"]
+        assert "documents" not in payload
+        assert called == []
+
+    def test_human_blank_query_prints_no_best_match(self, monkeypatch):
+        monkeypatch.setattr(search_cmd, "is_verbose_mode", lambda: False)
+
+        result = runner.invoke(search_cmd.app, ["   "])
+
+        assert result.exit_code != 0
+        assert "Search query is empty" in result.stdout
+        assert "Best Matched Search Result" not in result.stdout
+
+
 class TestIsContentFree:
     """Unit tests for the content-free filename-chunk helper (M1)."""
 

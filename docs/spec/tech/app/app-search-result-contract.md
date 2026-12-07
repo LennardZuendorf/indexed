@@ -1,7 +1,7 @@
 ---
 type: tech
-updated: 2026-12-05
-applies: ["src/indexed/mcp/**", src/indexed/protocols/results.py, src/indexed/core/result_identity.py, src/indexed/cli/knowledge/commands/search_render.py]
+updated: 2026-12-07
+applies: ["src/indexed/mcp/**", src/indexed/protocols/results.py, src/indexed/core/result_identity.py, src/indexed/core/engine.py, src/indexed/cli/knowledge/commands/search_render.py]
 ---
 
 # Search result contract (`indexed.search/1`)
@@ -94,6 +94,17 @@ Rules the shape encodes — each one exists because the old flat payload got it 
 - **The `--simple-output` alias and `--json` emit the same payload.** New fields
   are additive only; existing keys keep their names, types and meaning, so a
   consumer that predates #109 keeps working unchanged.
+- **A blank query is an error, not an empty result.** `""` and whitespace-only
+  requests are refused at the facade (`indexed.core.engine.EmptyQueryError`)
+  before any collection is enumerated or read, and each surface answers in its
+  own documented shape — a bare `{"error": "Search query is empty: …"}` on
+  stdout with a non-zero exit for `--json`, the MCP tool's `{error, type}`
+  envelope for `search` / `search_collection`, a plain sentence otherwise. Both
+  engines used to answer one: v1 returned its 20 nearest neighbours (every
+  document is equally far from nothing) at exit 0, and v2 raised on the empty
+  text's missing vector and
+  reported the arithmetic as a *collection* failure — so a machine consumer read
+  "the source broke" when the request had never been meaningful.
 - **A floor is stated with its cost.** When `[core.v1.search] min_relevance`
   applies, the payload carries `min_relevance` and `abstained` (since #397) and,
   since the real-corpus measurement, `suppressed_hits`, `suppressed_documents`
