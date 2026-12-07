@@ -225,9 +225,7 @@ def test_indexed_workspace_answers_the_same_roots_less_client(
     assert outcome["elapsed"] < 2.0, outcome["elapsed"]
 
 
-def test_answered_roots_beat_the_installer_env(
-    tmp_path: Path, session: Any
-) -> None:
+def test_answered_roots_beat_the_installer_env(tmp_path: Path, session: Any) -> None:
     """The #345 regression through the real process (#434 rework).
 
     Repo A selects ``wiki``, repo B selects ``issues``. The client answers

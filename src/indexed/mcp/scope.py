@@ -154,7 +154,6 @@ def _scope_from_definitions(
     return _scope_from_definition(next(iter(definitions)), roots)
 
 
-
 def scope_from_workspace(workspace: Path, source: str) -> RequestScope:
     """Resolve a scope a *configured* source named (``--workspace`` or env).
 
@@ -281,8 +280,7 @@ async def resolve_request_scope(ctx: Any) -> RequestScope:
         return scope_from_workspace(_explicit_workspace, "`--workspace`")
 
     roots_note = (
-        "no answer to 'roots/list' (the client does not present roots or did "
-        "not reply)"
+        "no answer to 'roots/list' (the client does not present roots or did not reply)"
     )
     roots = await request_roots(ctx)
     if roots is not None:
