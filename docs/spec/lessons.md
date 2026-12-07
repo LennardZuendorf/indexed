@@ -1,12 +1,39 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## A process-wide default must never outrank per-request identity (2026-12-07)
+
+**Pattern:** the scope resolver read `INDEXED_WORKSPACE` before the client's
+MCP roots, and `indexed install <host>` writes that env into **every** host
+entry — so a roots-capable client opened in another repository was pinned to
+the repository the install happened to run in, and `roots/list` was never even
+asked. The #345 invariant ("scope is a function of the request") broke not in
+the protocol code but in the *precedence* between a process-wide default and
+per-request identity.
+
+- **The default and the instruction are different ranks.** `--workspace` is an
+  instruction and wins over the protocol; an installer-written env is a
+  default for clients the protocol cannot place and must sit *below* an
+  answered roots list. "Authoritative when present" is only true once the
+  source is actually reached.
+- **A fallback that is always written stops being a fallback.** Once every
+  installed entry carries the env line, any precedence that puts the env first
+  is indistinguishable from deleting the roots path — pin the regression with
+  a client that answers roots *while* the env names a different repository.
+- **"Answered with nothing useful" is not an error.** Roots that answer but
+  carry no definition continue to the next source; only *no source at all* is
+  the named error. The fall-through moved the named-error tests: each needs a
+  working directory without a definition, or the repo's own `indexed.toml`
+  silently scopes them.
+
+**Tags:** mcp, config, precedence, regression
 
 ## A chunk is a retrieval unit, so the chunker decides what can be found (2026-12-04)
 

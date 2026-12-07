@@ -1,4 +1,4 @@
-"""A real stdio client that never answers `roots/list` must still get an answer.
+"""Real stdio clients and the scope sources that must work without roots.
 
 The 0.3.0 server asked for roots and then waited forever, so the tool call never
 returned and the user had nothing to report (kanban t_99333b24). This drives the
@@ -6,6 +6,11 @@ real process over pipes: initialize advertising roots, then never reply to the
 server's `roots/list`. Both outcomes are asserted — the named no-scope envelope
 with the one-line fix, and a configured `INDEXED_WORKSPACE` resolving the scope
 without the protocol ever supplying one.
+
+The third case answers `roots/list` instead of ignoring it, with
+`INDEXED_WORKSPACE` naming a different repository: the env line is the
+installer's default for clients the protocol cannot place, never a lock on a
+roots-capable client (#345).
 """
 
 from __future__ import annotations
@@ -23,10 +28,20 @@ from typing import Any, Iterator
 import pytest
 
 
-class RootsLessSession:
-    """A minimal JSON-RPC client that advertises roots and ignores the request."""
+class StdioSession:
+    """A minimal JSON-RPC client that advertises roots.
 
-    def __init__(self, cwd: Path, env: dict[str, str]) -> None:
+    With ``roots=None`` it ignores the server's ``roots/list`` request (the
+    roots-less case); with a list of root dicts it answers it.
+    """
+
+    def __init__(
+        self,
+        cwd: Path,
+        env: dict[str, str],
+        roots: list[dict[str, str]] | None = None,
+    ) -> None:
+        self._roots = roots
         self.proc = subprocess.Popen(
             [
                 sys.executable,
@@ -67,6 +82,18 @@ class RootsLessSession:
             try:
                 message = json.loads(self._lines.get(timeout=0.05))
             except queue.Empty:
+                continue
+            if message.get("method") == "roots/list":
+                # The server's per-request scope probe. Answer it when this
+                # client has roots; ignore it when it is the roots-less case.
+                if self._roots is not None:
+                    self._send(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": message["id"],
+                            "result": {"roots": self._roots},
+                        }
+                    )
                 continue
             if message.get("id") == request_id:
                 return message
@@ -136,8 +163,12 @@ def session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     # The installer writes exactly this; it must be enough on its own.
     env.pop("INDEXED_WORKSPACE", None)
 
-    def _start(cwd: Path, extra: dict[str, str] | None = None) -> RootsLessSession:
-        client = RootsLessSession(cwd, {**env, **(extra or {})})
+    def _start(
+        cwd: Path,
+        extra: dict[str, str] | None = None,
+        roots: list[dict[str, str]] | None = None,
+    ) -> StdioSession:
+        client = StdioSession(cwd, {**env, **(extra or {})}, roots)
         client.start()
         return client
 
@@ -192,3 +223,41 @@ def test_indexed_workspace_answers_the_same_roots_less_client(
     assert payload["schema"] == "indexed.search/1"
     assert [source["collection"] for source in payload["sources"]] == ["docs"]
     assert outcome["elapsed"] < 2.0, outcome["elapsed"]
+
+
+def test_answered_roots_beat_the_installer_env(
+    tmp_path: Path, session: Any
+) -> None:
+    """The #345 regression through the real process (#434 rework).
+
+    Repo A selects ``wiki``, repo B selects ``issues``. The client answers
+    ``roots/list`` with B while the server's environment names A — the install
+    was run in A. The answer must come from B's definition: the env line is a
+    default for clients the protocol cannot place, never a lock on a client
+    that answers roots.
+    """
+    home, start = session
+    repo_a = tmp_path / "repo-a"
+    repo_b = tmp_path / "repo-b"
+    for repo, name in ((repo_a, "wiki"), (repo_b, "issues")):
+        repo.mkdir()
+        (repo / "indexed.toml").write_text(
+            f'version = 1\n\n[collections]\nuse = ["{name}"]\n', encoding="utf-8"
+        )
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    client = start(
+        empty,
+        {"INDEXED_WORKSPACE": str(repo_a)},
+        roots=[{"uri": repo_b.resolve().as_uri(), "name": repo_b.name}],
+    )
+    try:
+        outcome = client.call("search", {"query": "anything"})
+    finally:
+        client.close()
+
+    payload = _payload(outcome["reply"])
+    assert payload.get("type") != "NoRequestScopeError", payload
+    # B's selection, not the env's A: the protocol answered, so it decides.
+    assert payload["schema"] == "indexed.search/1"
+    assert [source["collection"] for source in payload["sources"]] == ["issues"]

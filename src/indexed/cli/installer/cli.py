@@ -88,8 +88,9 @@ def _docstring(spec: HostSpec) -> str:
     {file_hint} ({spec.config_format}), merging it into the file the host
     already reads: other servers, settings and comments are preserved.{extras}
     The entry carries INDEXED_WORKSPACE, the repository this install was run
-    from (or --workspace), so the server can answer a client that does not
-    implement MCP roots. Safe to run again - an existing install is left as it
+    from (or --workspace): the server's default scope for a client that does
+    not answer MCP roots. A client that does answer roots keeps its own
+    per-request scope. Safe to run again - an existing install is left as it
     is - and --remove takes exactly the indexed entry back out.
 
     \\b

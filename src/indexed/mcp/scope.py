@@ -4,14 +4,18 @@ One long-lived server serves many clients, each in its own repository, so scope
 belongs to the request. It is resolved from the first source that can name one,
 in this order:
 
-1. ``indexed mcp run --workspace <path>`` — an explicit, process-wide choice.
-2. ``INDEXED_WORKSPACE`` in the server's environment — what
-   ``indexed install <host>`` writes into the entry it creates, so a host that
-   was installed needs no further configuration.
-3. MCP **roots** (``roots/list``) — the per-request source, preferred whenever
-   the client answers. A client that advertises the capability but never
-   answers is waited for only ``ROOTS_TIMEOUT_SECONDS`` and then treated as
-   silent; a hang is the one failure a user cannot even report.
+1. ``indexed mcp run --workspace <path>`` — an explicit, process-wide choice;
+   the operator's instruction, so it wins over the protocol.
+2. MCP **roots** (``roots/list``) — the per-request source, winning whenever
+   the client answers. Scope is a function of the request: a client opened in
+   another repository must get that repository even when the installer wrote a
+   default for a different one. A client that advertises the capability but
+   never answers is waited for only ``ROOTS_TIMEOUT_SECONDS`` and then
+   treated as silent; a hang is the one failure a user cannot even report.
+3. ``INDEXED_WORKSPACE`` in the server's environment — what
+   ``indexed install <host>`` writes into the entry it creates: the default
+   for a client the protocol could not place (no roots capability, no answer,
+   or roots that carry no definition), never a lock on clients that can.
 4. The nearest ``indexed.toml`` at or above the server's working directory —
    the same discovery and resolver the CLI and the LSP use.
 5. ``NoRequestScopeError`` naming what is missing and the one-line fix.
@@ -71,21 +75,6 @@ def set_explicit_workspace(path: Optional[Path]) -> None:
     _explicit_workspace = None if path is None else Path(path).expanduser()
 
 
-def configured_workspace() -> Optional[tuple[Path, str]]:
-    """The scope a source *outside* the protocol named, and what named it.
-
-    ``--workspace`` wins over ``INDEXED_WORKSPACE``; both are authoritative when
-    present, so a configured path with no definition is an error naming that
-    path rather than a silent fall-through to a different repository.
-    """
-    if _explicit_workspace is not None:
-        return _explicit_workspace, "`--workspace`"
-    raw = os.environ.get(WORKSPACE_ENV, "").strip()
-    if raw:
-        return Path(raw).expanduser(), WORKSPACE_ENV
-    return None
-
-
 class MCPScopeError(IndexedError):
     """A request cannot be given a workspace scope, so it must not be served."""
 
@@ -136,47 +125,44 @@ def _describe(paths: Iterable[Path]) -> str:
     return ", ".join(f"'{path}'" for path in paths) or "none"
 
 
-def scope_from_roots(roots: Iterable[Path]) -> RequestScope:
-    """Resolve already-parsed root paths to one scope, or raise a named error.
+def _definitions_in(roots: Iterable[Path]) -> dict[Path, Path]:
+    """The distinct definitions a set of root paths carries (definition → root).
 
     Roots without a definition contribute nothing: a scratch directory beside a
     repository must not turn a scoped request into an unscoped one. Roots that
     resolve to the *same* definition (a repo root and a subdirectory) are one
     scope, not an ambiguity.
     """
-    paths = tuple(roots)
     definitions: dict[Path, Path] = {}
-    for root in paths:
+    for root in roots:
         definition = find_definition(root)
         if definition is not None:
             definitions.setdefault(definition, root)
+    return definitions
 
-    if not definitions:
-        presented = f" ({_describe(paths)})" if paths else " (none presented)"
-        raise NoRequestScopeError(
-            f"No 'indexed.toml' was found at or above this client's roots"
-            f"{presented}. Commit one at the repository root "
-            "(see `indexed storage migrate`) or connect the client from a "
-            "repository that has one — this server never falls back to every "
-            f"collection. {NO_SCOPE_FIX}"
-        )
+
+def _scope_from_definitions(
+    definitions: dict[Path, Path], roots: tuple[Path, ...]
+) -> RequestScope:
+    """One definition is the scope; more than one is a named ambiguity."""
     if len(definitions) > 1:
         raise AmbiguousRequestScopeError(
             "This client's roots resolve to more than one workspace definition "
             f"({_describe(sorted(definitions))}). An indexed MCP request has "
             "exactly one scope; connect one client per repository."
         )
+    return _scope_from_definition(next(iter(definitions)), roots)
 
-    return _scope_from_definition(next(iter(definitions)), paths)
 
 
 def scope_from_workspace(workspace: Path, source: str) -> RequestScope:
     """Resolve a scope a *configured* source named (``--workspace`` or env).
 
     A configured path that holds no definition is an error about that path: it
-    is not quietly replaced by the client's roots or by the working directory,
-    because a mistyped ``INDEXED_WORKSPACE`` must say so rather than serve a
-    different repository.
+    is not quietly replaced by the working directory, because a mistyped
+    ``INDEXED_WORKSPACE`` must say so rather than serve a different
+    repository. The env line is only *consulted* after the protocol could not
+    name a scope — but once it is, it decides.
     """
     workspace = Path(workspace).expanduser()
     definition = find_definition(workspace)
@@ -241,10 +227,10 @@ def _client_advertises_roots(ctx: Any) -> bool:
 async def request_roots(ctx: Any) -> Optional[tuple[Path, ...]]:
     """The client's roots as paths, or ``None`` when the client did not answer.
 
-    ``None`` is deliberately distinct from ``()``: an answered empty list is the
-    client saying "I work nowhere in particular" and is authoritative, while no
-    answer (no capability, a protocol error, the timeout) means the protocol
-    could not supply a scope and the caller should try its next source.
+    No answer (no capability, a protocol error, the timeout) and an answered
+    list whose roots carry no definition land the caller in the same place —
+    trying its configured sources. Only an answered list with at least one
+    definition decides the scope in :func:`resolve_request_scope`.
     """
     if ctx is None or not hasattr(ctx, "list_roots"):
         return None
@@ -274,10 +260,15 @@ async def request_roots(ctx: Any) -> Optional[tuple[Path, ...]]:
 async def resolve_request_scope(ctx: Any) -> RequestScope:
     """Resolve *this request's* scope from the documented sources, in order.
 
-    ``--workspace`` → ``INDEXED_WORKSPACE`` → the client's roots → the
-    ``indexed.toml`` above the working directory → a named error. Called per
-    tool call and per resource read: nothing is cached, so an edited
-    ``indexed.toml`` or a switched branch is visible on the next request.
+    ``--workspace`` → the client's roots → ``INDEXED_WORKSPACE`` → the
+    ``indexed.toml`` above the working directory → a named error. Roots
+    outrank the installer's env because scope is a function of the request:
+    one server hosts agents in several repositories, and the env line is a
+    process-wide default for a client the protocol cannot place — never a
+    lock that pins a roots-capable client to the repository the install
+    happened to run in. Called per tool call and per resource read: nothing
+    is cached, so an edited ``indexed.toml`` or a switched branch is visible
+    on the next request.
 
     Raises an :class:`IndexedError` for every way a request can be unplaceable —
     the scope errors below, or ``WorkspaceSelectionError`` out of
@@ -285,18 +276,39 @@ async def resolve_request_scope(ctx: Any) -> RequestScope:
     serves. The MCP boundary envelopes ``IndexedError``, so an agent always gets
     ``{"error", "type"}`` rather than a protocol error it cannot read.
     """
-    configured = configured_workspace()
-    if configured is not None:
-        workspace, source = configured
-        return scope_from_workspace(workspace, source)
+    # The flag is an instruction, not a default: it wins over the protocol.
+    if _explicit_workspace is not None:
+        return scope_from_workspace(_explicit_workspace, "`--workspace`")
 
+    roots_note = (
+        "no answer to 'roots/list' (the client does not present roots or did "
+        "not reply)"
+    )
     roots = await request_roots(ctx)
     if roots is not None:
-        return scope_from_roots(roots)
+        definitions = _definitions_in(roots)
+        if definitions:
+            return _scope_from_definitions(definitions, roots)
+        # The client answered, but no root carries a definition: the protocol
+        # could not name a scope either, so the configured sources get a turn.
+        presented = _describe(roots) if roots else "an empty list"
+        roots_note = (
+            f"'roots/list' answered with {presented}, none of which carries "
+            "an 'indexed.toml'"
+        )
 
-    # Protocol silent: fall back to the repository the server was started in.
-    # This is what makes a hand-written config work without an env line when
-    # the host launches the server from the project directory.
+    # The protocol could not name a scope. INDEXED_WORKSPACE — what
+    # `indexed install <host>` writes — is the install-time default for
+    # exactly this case, and once consulted it is authoritative: a configured
+    # path with no definition is an error naming that path, not a silent
+    # slide into a different repository.
+    raw = os.environ.get(WORKSPACE_ENV, "").strip()
+    if raw:
+        return scope_from_workspace(Path(raw).expanduser(), WORKSPACE_ENV)
+
+    # Nothing named a scope: fall back to the repository the server was
+    # started in. This is what makes a hand-written config work without an
+    # env line when the host launches the server from the project directory.
     working_directory = Path.cwd()
     definition = find_definition(working_directory)
     if definition is not None:
@@ -305,9 +317,8 @@ async def resolve_request_scope(ctx: Any) -> RequestScope:
 
     raise NoRequestScopeError(
         "No workspace scope could be resolved for this MCP request. Missing: "
-        "no '--workspace' flag, no "
-        f"'{WORKSPACE_ENV}' in this server's environment, no answer to "
-        "'roots/list' (the client does not present roots or did not reply), "
+        f"no '--workspace' flag, {roots_note}, no "
+        f"'{WORKSPACE_ENV}' in this server's environment, "
         f"and no 'indexed.toml' at or above '{working_directory}'. "
         f"{NO_SCOPE_FIX}"
     )

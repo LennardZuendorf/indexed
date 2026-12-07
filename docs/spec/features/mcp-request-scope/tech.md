@@ -19,17 +19,21 @@ explicit configuration otherwise. The sources are tried in this order:
 | # | Source | Scope of the choice |
 |---|---|---|
 | 1 | `indexed mcp run --workspace <path>` | this server process |
-| 2 | `INDEXED_WORKSPACE` in the server's environment | this server process; `indexed install <host>` writes it into the entry |
-| 3 | MCP **roots** (`roots/list`) | this request, when the client answers |
+| 2 | MCP **roots** (`roots/list`) | this request, when the client answers |
+| 3 | `INDEXED_WORKSPACE` in the server's environment | this server process; `indexed install <host>` writes it into the entry |
 | 4 | nearest `indexed.toml` at or above the server's CWD | this server process |
 | 5 | `NoRequestScopeError` | — |
 
-Rows 1 and 2 are **authoritative**: a path that carries no definition is an
-error naming that path, not a fall-through to a different repository. Row 3
-wins over row 4 whenever the client answers, which is the #345 behaviour and
-must not regress. Row 4 exists for hand-written configs and hosts that launch
-the server from the project directory; it is the CLI's discovery rule, not a
-new one.
+Rows 1 and 3 are **authoritative once reached**: a configured path that carries
+no definition is an error naming that path, not a fall-through to a different
+repository. Row 2 wins over row 3 whenever the client answers: scope is a
+function of the request, so the installer's env — a process-wide default
+written into every host entry — must never pin a roots-capable client to the
+repository the install happened to run in (the #345 behaviour, pinned by a
+regression test). Row 3 is what makes an installed host work without further
+setup when the client cannot answer roots. Row 4 exists for hand-written
+configs and hosts that launch the server from the project directory; it is the
+CLI's discovery rule, not a new one.
 
 A root URI is a `file://` URL; anything else (a remote root) cannot hold a
 worktree definition and is ignored for scope. Roots are directories, or a file
@@ -41,19 +45,22 @@ whose parent is used.
 `ROOTS_TIMEOUT_SECONDS` (0.75 s), and is skipped entirely when the client did
 not advertise the roots capability at initialize. In 0.3.0 a client that
 advertised roots and never replied left the tool call pending forever: the
-user could not even report the failure. "Did not answer" is now distinct from
-"answered with an empty list" — only the former falls through to row 4; an
-answered list is authoritative and its errors are the #345 ones.
+user could not even report the failure. "Did not answer" and "answered, but no root carries a definition" both fall
+through to rows 3–4; only an answered list with at least one definition decides
+the scope at row 2 (and more than one distinct definition is the #345
+ambiguity error).
 
 ## Resolution (`src/indexed/mcp/scope.py`)
 
 ```
-configured (--workspace | INDEXED_WORKSPACE) → find_definition → 0 → NoRequestScopeError
+--workspace       → find_definition → 0 → NoRequestScopeError naming the path
 roots (answered)  → (find_definition per root) → distinct definitions
-                     0 distinct  → NoRequestScopeError
+                     0 distinct  → continue (the protocol could not name a scope)
                      >1 distinct → AmbiguousRequestScopeError
                      1 distinct  → that definition
-roots (silent)    → find_definition(CWD) → 0 → NoRequestScopeError
+INDEXED_WORKSPACE → find_definition → 0 → NoRequestScopeError naming the path
+roots (silent)    → falls through to INDEXED_WORKSPACE, then CWD
+CWD               → find_definition → 0 → NoRequestScopeError
 1 definition      → WorkspaceSelection via load_selection (same resolver as CLI/LSP)
 ```
 
@@ -69,12 +76,15 @@ roots (silent)    → find_definition(CWD) → 0 → NoRequestScopeError
   `indexed.toml` must be visible on the next call. The file is small and
   `load_selection` reads it in one go.
 - A client that does not advertise the roots capability is not asked at all;
-  the request falls through to the working-directory definition and then to the
-  named error. A client that advertises it but stays silent is bounded by the
-  timeout above. Neither becomes a protocol error or a pending request.
-- `--workspace`/`INDEXED_WORKSPACE` are read before the protocol, so a
-  roots-less host resolves the repository the installer wrote into its entry
-  without asking the client anything.
+  the request falls through to `INDEXED_WORKSPACE`, then the working-directory
+  definition, then the named error — the capability check short-circuits, so a
+  roots-less host still resolves instantly. A client that advertises it but
+  stays silent is bounded by the timeout above, once. Neither becomes a
+  protocol error or a pending request.
+- `--workspace` is read before the protocol — it is an instruction, not a
+  default. `INDEXED_WORKSPACE` is read after it, so a roots-less host resolves
+  the repository the installer wrote into its entry without asking the client
+  anything, while a client that answers roots keeps its per-request scope.
 
 A definition always pins the **global** store (workspace-selection, precedence
 row 1), so `RequestScope.collections_path` is
@@ -90,7 +100,7 @@ the resource boundary envelopes them like every other failure:
 
 | Type | When |
 |---|---|
-| `NoRequestScopeError` | no configured scope, the client did not answer roots, and the CWD has no definition; a configured path with no `indexed.toml`; or roots that carry none |
+| `NoRequestScopeError` | no flag, the client did not answer roots or its roots carry no definition, no env, and the CWD has no definition; or a configured path (flag or env) with no `indexed.toml` |
 | `AmbiguousRequestScopeError` | the presented roots resolve to more than one `indexed.toml` |
 | `CollectionOutsideScopeError` | an explicit collection name is outside the request's selection |
 

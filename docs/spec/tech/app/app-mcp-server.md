@@ -14,10 +14,11 @@ sees what the user sees.
 One process serves many clients, so **scope is per request**: every tool call and
 resource read resolves exactly one committed `indexed.toml` (`mcp/scope.py`) and
 serves that selection from the global store. Sources, in order: `--workspace`,
-`INDEXED_WORKSPACE` (what `indexed install <host>` writes into the entry), the
-client's MCP roots when it answers, the nearest `indexed.toml` above the
-working directory, then a named error envelope. The roots call is bounded, so a
-client that never answers never hangs the tool. See
+the client's MCP roots when it answers, `INDEXED_WORKSPACE` (what
+`indexed install <host>` writes into the entry — the default for a client the
+protocol cannot place, never a lock on one that answers roots), the nearest
+`indexed.toml` above the working directory, then a named error envelope. The
+roots call is bounded, so a client that never answers never hangs the tool. See
 [features/mcp-request-scope](../../features/mcp-request-scope/tech.md).
 
 The lifespan's `CliContext` is **not** the request scope; it is resolved once at

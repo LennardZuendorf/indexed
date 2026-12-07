@@ -123,24 +123,26 @@ committed `indexed.toml` that names this request's repository, read from the
 first source that can name one:
 
 1. `indexed mcp run --workspace <path>` — explicit, process-wide.
-2. `INDEXED_WORKSPACE` in the server's environment. `indexed install <host>`
-   writes this into the entry it creates, so an installed host needs no extra
-   setup.
-3. MCP **roots** (`roots/list`) — the per-request source, preferred whenever the
+2. MCP **roots** (`roots/list`) — the per-request source, winning whenever the
    client answers. A client that advertises roots but never answers is waited
    for 0.75 s and then treated as silent, so a tool call never hangs.
+3. `INDEXED_WORKSPACE` in the server's environment. `indexed install <host>`
+   writes this into the entry it creates, as the default for a client that
+   does not answer roots — a roots-capable client in another repository still
+   gets its own scope.
 4. The nearest `indexed.toml` at or above the server's working directory.
 5. Otherwise a named error.
 
-Sources 1 and 2 are authoritative: a path that holds no `indexed.toml` is
-reported as such rather than replaced by a different repository. Two clients in
-two repositories still get two different, correct answers.
+Sources 1 and 3 are authoritative once reached: a configured path that holds no
+`indexed.toml` is reported as such rather than replaced by a different
+repository. Two clients in two repositories still get two different, correct
+answers.
 
 A request that cannot be placed fails closed and says why:
 
 | Error `type` | Meaning |
 | --- | --- |
-| `NoRequestScopeError` | no flag/env, the client did not answer roots, and no working-directory definition — or the configured path has none |
+| `NoRequestScopeError` | no flag, the client did not answer roots (or its roots carry no definition), no env, and no working-directory definition — or a configured path has none |
 | `AmbiguousRequestScopeError` | the presented roots resolve to more than one `indexed.toml` |
 | `CollectionOutsideScopeError` | a collection named in a call is outside that selection |
 
