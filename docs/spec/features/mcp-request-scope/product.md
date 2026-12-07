@@ -3,7 +3,7 @@ type: feature-product
 feature: mcp-request-scope
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-11-26
+updated: 2026-12-07
 ---
 
 # Feature: MCP Request Scope — Product
@@ -30,14 +30,22 @@ that definition's selection from the one global store. Two clients connected to
 the same long-lived server see two different, correct answers — and neither can
 see the other's collections.
 
+A client that cannot answer roots (no capability, no reply) is served from an
+explicit default instead: `indexed install <host>` writes `INDEXED_WORKSPACE`
+into the entry it creates, and `indexed mcp run --workspace <path>` covers
+hand-written configs. That default is a fallback, never a lock — a client that
+does answer roots always gets its own per-request scope.
+
 The server never falls back: no roots, no definition, or roots that disagree are
 an error the agent can read, not an unfiltered store.
 
 ## Requirements
 
 - **R1 — Scope is per request, never process state.** Each tool call and each
-  resource read resolves scope from that request's own roots. Nothing is carried
-  over from the previous request, the server's CWD or its startup config.
+  resource read resolves scope fresh: the flag, then that request's own roots,
+  then the installer's env default, then the server's working directory.
+  Nothing is carried over from the previous request or cached at startup, and
+  an answered roots list always outranks the env the installer wrote.
 - **R2 — One definition, resolved like the CLI and the LSP.** The same discovery
   rule (`find_definition`: nearest `indexed.toml`, stopping before `$HOME`) and
   the same resolver. Two clients in two worktrees of one repository, on branches
@@ -46,10 +54,11 @@ an error the agent can read, not an unfiltered store.
   `resource://collections*` resources and the per-collection resource all apply
   the same scope to the same request; there is no path where search is scoped but
   status is not.
-- **R4 — Fail closed, loud and named.** A request with no roots, no definition,
-  or two conflicting definitions gets a documented error envelope naming the
-  error type and zero collections. It never inherits another request's scope and
-  never widens to the whole store.
+- **R4 — Fail closed, loud and named.** A request no source can place — no
+  flag, no usable roots, no env, no working-directory definition — or whose
+  roots resolve to two conflicting definitions gets a documented error envelope
+  naming the error type and zero collections. It never inherits another
+  request's scope and never widens to the whole store.
 - **R5 — MCP scope is a boundary, unlike the CLI's default.** On the CLI a
   missing definition means "every collection" (workspace-selection R4) and an
   explicit `--collection` outside the selection still runs with a warning

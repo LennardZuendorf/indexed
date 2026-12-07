@@ -116,20 +116,34 @@ Indexed pre-computes a semantic search index over your code, docs, and project t
 
 Indexed exposes a Model Context Protocol server for AI agent integration.
 
-### Repository scope (MCP roots)
+### Repository scope (MCP roots, env, or flag)
 
 One server can serve several agents at once, so **scope is per request**: the
-server asks the client which directories it is working in (MCP *roots*), reads
-the committed `indexed.toml` at that repository root, and searches exactly that
-selection from the global store. The server's own working directory is never
-scope, so two clients in two repositories get two different, correct answers.
+committed `indexed.toml` that names this request's repository, read from the
+first source that can name one:
+
+1. `indexed mcp run --workspace <path>` — explicit, process-wide.
+2. MCP **roots** (`roots/list`) — the per-request source, winning whenever the
+   client answers. A client that advertises roots but never answers is waited
+   for 0.75 s and then treated as silent, so a tool call never hangs.
+3. `INDEXED_WORKSPACE` in the server's environment. `indexed install <host>`
+   writes this into the entry it creates, as the default for a client that
+   does not answer roots — a roots-capable client in another repository still
+   gets its own scope.
+4. The nearest `indexed.toml` at or above the server's working directory.
+5. Otherwise a named error.
+
+Sources 1 and 3 are authoritative once reached: a configured path that holds no
+`indexed.toml` is reported as such rather than replaced by a different
+repository. Two clients in two repositories still get two different, correct
+answers.
 
 A request that cannot be placed fails closed and says why:
 
 | Error `type` | Meaning |
 | --- | --- |
-| `NoRequestScopeError` | the client advertises no roots, or no root has an `indexed.toml` |
-| `AmbiguousRequestScopeError` | the client's roots resolve to more than one `indexed.toml` |
+| `NoRequestScopeError` | no flag, the client did not answer roots (or its roots carry no definition), no env, and no working-directory definition — or a configured path has none |
+| `AmbiguousRequestScopeError` | the presented roots resolve to more than one `indexed.toml` |
 | `CollectionOutsideScopeError` | a collection named in a call is outside that selection |
 
 The remedy is a committed definition — `indexed storage migrate` writes one at
@@ -142,8 +156,14 @@ version = 1
 use = ["my-docs"]
 ```
 
-A client that does not advertise MCP roots cannot use the server; the error
-envelope above is what it receives instead of another project's collections.
+A client with no MCP roots works when the server is scoped explicitly:
+
+```bash
+indexed install hermes                      # writes INDEXED_WORKSPACE = this repo
+indexed mcp run --workspace ~/src/my-repo   # hand-written configs
+```
+
+The error envelope names this one-line fix, instead of hanging the call.
 
 ### Claude Code (CLI, VS Code, JetBrains)
 
