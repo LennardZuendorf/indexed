@@ -97,11 +97,12 @@ Rules the shape encodes — each one exists because the old flat payload got it 
 - **A blank query is an error, not an empty result.** `""` and whitespace-only
   requests are refused at the facade (`indexed.core.engine.EmptyQueryError`)
   before any collection is enumerated or read, and each surface answers in its
-  own documented shape — `{"error", "type"}` on stdout with a non-zero exit for
-  `--json`, the MCP tool's `{error, type}` envelope for `search` /
-  `search_collection`, a plain sentence otherwise. Both engines used to answer
-  one: v1 returned its 20 nearest neighbours (every document is equally far from
-  nothing) at exit 0, and v2 raised on the empty text's missing vector and
+  own documented shape — a bare `{"error": "Search query is empty: …"}` on
+  stdout with a non-zero exit for `--json`, the MCP tool's `{error, type}`
+  envelope for `search` / `search_collection`, a plain sentence otherwise. Both
+  engines used to answer one: v1 returned its 20 nearest neighbours (every
+  document is equally far from nothing) at exit 0, and v2 raised on the empty
+  text's missing vector and
   reported the arithmetic as a *collection* failure — so a machine consumer read
   "the source broke" when the request had never been meaningful.
 - **A floor is stated with its cost.** When `[core.v1.search] min_relevance`

@@ -99,9 +99,9 @@ class TestBlankQuery:
 
         result = runner.invoke(search_cmd.app, ["", "--json"])
 
-        assert result.exit_code != 0
+        assert result.exit_code == 1
         payload = json.loads(result.stdout)
-        assert payload["type"] == "EmptyQueryError"
+        assert set(payload) == {"error"}
         assert "Search query is empty" in payload["error"]
         assert "documents" not in payload
         assert called == []

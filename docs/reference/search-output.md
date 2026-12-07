@@ -15,9 +15,10 @@ MCP results have no process exit code, so read `schema` directly.
   [Abstention](#abstention--nothing-cleared-the-floor).
 - no `schema`, an `error` string instead → the request failed. A failed request
   never reads as "nothing matched". A blank query (`""`, or whitespace only) is
-  one of these: `{"error": "Search query is empty: …", "type": "EmptyQueryError"}`
-  with a non-zero exit, because a request with no words has nothing to match
-  against. The MCP tools return the same `{error, type}` pair.
+  one of these: the CLI `--json` body is a bare `{"error": "Search query is empty: …"}`
+  at a non-zero exit, because a request with no words has nothing to match
+  against. The MCP tools return the `{error, type}` pair instead; the CLI error
+  body carries no `type`.
 
 ## Example payload
 

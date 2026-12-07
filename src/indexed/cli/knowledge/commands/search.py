@@ -27,7 +27,7 @@ from ...utils.components.theme import (
     get_dim_style,
 )
 from ...utils.components import print_error, print_info
-from ...errors import exit_code_for, format_cli_error, mcp_error_envelope
+from ...errors import exit_code_for, format_cli_error
 from indexed.core.errors import EmptyQueryError
 from .search_render import format_search_results, format_search_results_compact
 
@@ -305,7 +305,7 @@ def search(
     if not query or not query.strip():
         exc = EmptyQueryError()
         if simple:
-            print_json(mcp_error_envelope(exc))
+            print_json({"error": format_cli_error(exc)})
         else:
             print_error(format_cli_error(exc))
         raise typer.Exit(exit_code_for(exc))
