@@ -9,6 +9,10 @@ on:
       - 'uv.lock'
       - '.github/workflows/python-cov.yml'
       - 'tests/**'
+      # The suite pins the Claude plugin manifest to the built version
+      # (tests/unit/indexed/test_plugin_manifest.py). Without this path the one
+      # change that test exists to guard — a release bump — never runs it.
+      - '.claude-plugin/**'
   push:
     branches: [ "main", "building" ]
 
