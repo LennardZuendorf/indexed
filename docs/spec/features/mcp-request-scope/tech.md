@@ -3,7 +3,7 @@ type: feature-tech
 feature: mcp-request-scope
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-11-26
+updated: 2026-12-07
 ---
 
 # Feature: MCP Request Scope — Tech
@@ -13,23 +13,48 @@ issue [#345](https://github.com/LennardZuendorf/indexed/issues/345).
 
 ## Where scope comes from
 
-MCP **roots**: the protocol's client-declared set of directories
-(`roots/list`). The server asks for them on **every** request —
-`await ctx.list_roots()` inside each tool and resource — so scope is a function
-of the request, never of the process. The server's CWD, its startup
-`CliContext` and whatever the previous request used are not inputs.
+Scope is a function of the request where the protocol can supply it, and of an
+explicit configuration otherwise. The sources are tried in this order:
+
+| # | Source | Scope of the choice |
+|---|---|---|
+| 1 | `indexed mcp run --workspace <path>` | this server process |
+| 2 | `INDEXED_WORKSPACE` in the server's environment | this server process; `indexed install <host>` writes it into the entry |
+| 3 | MCP **roots** (`roots/list`) | this request, when the client answers |
+| 4 | nearest `indexed.toml` at or above the server's CWD | this server process |
+| 5 | `NoRequestScopeError` | — |
+
+Rows 1 and 2 are **authoritative**: a path that carries no definition is an
+error naming that path, not a fall-through to a different repository. Row 3
+wins over row 4 whenever the client answers, which is the #345 behaviour and
+must not regress. Row 4 exists for hand-written configs and hosts that launch
+the server from the project directory; it is the CLI's discovery rule, not a
+new one.
 
 A root URI is a `file://` URL; anything else (a remote root) cannot hold a
 worktree definition and is ignored for scope. Roots are directories, or a file
 whose parent is used.
 
+### The roots call is bounded
+
+`ctx.list_roots()` is wrapped in `asyncio.wait_for(...)` with
+`ROOTS_TIMEOUT_SECONDS` (0.75 s), and is skipped entirely when the client did
+not advertise the roots capability at initialize. In 0.3.0 a client that
+advertised roots and never replied left the tool call pending forever: the
+user could not even report the failure. "Did not answer" is now distinct from
+"answered with an empty list" — only the former falls through to row 4; an
+answered list is authoritative and its errors are the #345 ones.
+
 ## Resolution (`src/indexed/mcp/scope.py`)
 
 ```
-roots → (find_definition per root) → distinct definitions
- 0 distinct  → NoRequestScopeError
- >1 distinct → AmbiguousRequestScopeError
- 1 distinct  → WorkspaceSelection via load_selection (same resolver as CLI/LSP)
+configured (--workspace | INDEXED_WORKSPACE) → find_definition → 0 → NoRequestScopeError
+roots (answered)  → (find_definition per root) → distinct definitions
+                     0 distinct  → NoRequestScopeError
+                     >1 distinct → AmbiguousRequestScopeError
+                     1 distinct  → that definition
+roots (silent)    → find_definition(CWD) → 0 → NoRequestScopeError
+1 definition      → WorkspaceSelection via load_selection (same resolver as CLI/LSP)
 ```
 
 - `find_definition` is the workspace-selection discovery: nearest
@@ -43,9 +68,13 @@ roots → (find_definition per root) → distinct definitions
 - Resolution runs per request and is not cached: a branch switch or an edited
   `indexed.toml` must be visible on the next call. The file is small and
   `load_selection` reads it in one go.
-- A client that does not advertise the roots capability makes
-  `ctx.list_roots()` raise `McpError("List roots not supported")`; that is
-  translated to `NoRequestScopeError`, not allowed to become a protocol error.
+- A client that does not advertise the roots capability is not asked at all;
+  the request falls through to the working-directory definition and then to the
+  named error. A client that advertises it but stays silent is bounded by the
+  timeout above. Neither becomes a protocol error or a pending request.
+- `--workspace`/`INDEXED_WORKSPACE` are read before the protocol, so a
+  roots-less host resolves the repository the installer wrote into its entry
+  without asking the client anything.
 
 A definition always pins the **global** store (workspace-selection, precedence
 row 1), so `RequestScope.collections_path` is
@@ -61,14 +90,17 @@ the resource boundary envelopes them like every other failure:
 
 | Type | When |
 |---|---|
-| `NoRequestScopeError` | no roots, roots unsupported, or no root has an `indexed.toml` |
+| `NoRequestScopeError` | no configured scope, the client did not answer roots, and the CWD has no definition; a configured path with no `indexed.toml`; or roots that carry none |
 | `AmbiguousRequestScopeError` | the presented roots resolve to more than one `indexed.toml` |
 | `CollectionOutsideScopeError` | an explicit collection name is outside the request's selection |
 
-Messages name the roots that were presented, the definition(s) found, and the
-remedy (commit `indexed.toml` at the repository root, or connect the client to
-the repository). Every one is an error, never an empty success: an agent must
-be able to tell "nothing matched" from "you may not see".
+Messages name the sources that were consulted, the definitions found (or the
+configured path that has none), and the remedy: add
+`"INDEXED_WORKSPACE": "<repo>"` to the server's env, start it with
+`indexed mcp run --workspace <repo>`, or commit an `indexed.toml` at the
+repository root. Every one is an error, never an empty success: an agent must be
+able to tell "nothing matched" from "you may not see". The no-source envelope
+arrives in about a second, never as a pending call.
 
 ## Where the scope is applied
 

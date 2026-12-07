@@ -48,5 +48,8 @@ torch segfaults.
 - [workspace-selection](../workspace-selection/tech.md) — shipped; this feature
   consumes its resolver and its `find_definition` rule unchanged.
 - Installer roots ([#348](https://github.com/LennardZuendorf/indexed/issues/348))
-  — out of scope. A client that does not advertise roots is now told so, by a
-  named error, instead of silently searching the whole store.
+  — shipped with this fix. Each host's server entry now carries
+  `INDEXED_WORKSPACE`, so a client that does not advertise roots resolves the
+  repository the install was run from; `--workspace` covers hand-written
+  configs and `roots/list` stays the per-request source when answered. See
+  [tech.md](tech.md) for the precedence and the bounded roots call.

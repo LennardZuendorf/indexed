@@ -52,8 +52,25 @@ def make_command(spec: HostSpec) -> InstallCommand:
             help="Remove the indexed entry this installer added, leaving the rest "
             "of your configuration untouched (this is the uninstall).",
         ),
+        workspace: Optional[str] = typer.Option(
+            None,
+            "--workspace",
+            "-w",
+            help=(
+                "Repository to scope this server to (the directory holding "
+                "indexed.toml). Defaults to the repository you run this from; "
+                "written as INDEXED_WORKSPACE so clients without MCP roots work."
+            ),
+        ),
     ) -> None:
-        engine.run(spec, dry_run=dry_run, home=home, force=force, remove=remove)
+        engine.run(
+            spec,
+            dry_run=dry_run,
+            home=home,
+            force=force,
+            remove=remove,
+            workspace=workspace,
+        )
 
     command.__name__ = "install_" + spec.name.replace("-", "_")
     command.__doc__ = _docstring(spec)
@@ -70,8 +87,10 @@ def _docstring(spec: HostSpec) -> str:
     Writes one stdio server entry at {spec.server_key_label} in
     {file_hint} ({spec.config_format}), merging it into the file the host
     already reads: other servers, settings and comments are preserved.{extras}
-    Safe to run again - an existing install is left as it is - and --remove
-    takes exactly the indexed entry back out.
+    The entry carries INDEXED_WORKSPACE, the repository this install was run
+    from (or --workspace), so the server can answer a client that does not
+    implement MCP roots. Safe to run again - an existing install is left as it
+    is - and --remove takes exactly the indexed entry back out.
 
     \\b
     Source for the path and the schema: {spec.docs}

@@ -8,6 +8,7 @@ import json
 import subprocess
 import sys
 import webbrowser
+from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, cast
 
 import typer
@@ -131,7 +132,19 @@ def _display_mcp_inspect_json(summary: Dict[str, Any]) -> None:
 
 
 @app.callback(invoke_without_command=True)
-def main(ctx: typer.Context) -> None:
+def main(
+    ctx: typer.Context,
+    workspace: Optional[str] = typer.Option(
+        None,
+        "--workspace",
+        "-w",
+        help=(
+            "Repository this server is scoped to (the directory holding "
+            "indexed.toml). Overrides INDEXED_WORKSPACE, the client's MCP roots "
+            "and the working-directory fallback."
+        ),
+    ),
+) -> None:
     """Start the MCP server for AI agent integration.
 
     Without a subcommand, defaults to `run` on stdio. Use `mcp run` explicitly
@@ -139,12 +152,13 @@ def main(ctx: typer.Context) -> None:
 
     Examples:
         indexed mcp                         # stdio, default config
+        indexed mcp --workspace ~/src/app   # scope a roots-less client
         indexed mcp run --transport http    # see `mcp run --help` for options
         indexed mcp dev                     # MCP Inspector
         indexed mcp inspect                 # capability summary
     """
     if ctx.invoked_subcommand is None:
-        run_impl()
+        run_impl(workspace=workspace)
 
 
 def run_impl(
@@ -153,13 +167,21 @@ def run_impl(
     port: Optional[int] = None,
     log_level: Optional[str] = None,
     show_banner: bool = True,
+    workspace: Optional[str] = None,
 ) -> None:
-    """Run the MCP server using FastMCP Python API directly."""
+    """Run the MCP server using FastMCP Python API directly.
+
+    ``workspace`` is the explicit scope for every request this process serves;
+    it is recorded before FastMCP starts so no request can race the setting.
+    """
     from indexed.core.facade_config import MCPConfig
     from indexed.cli.composition import register_app_config
     from indexed.config import get_config
 
+    from .scope import set_explicit_workspace
     from .server import mcp
+
+    set_explicit_workspace(Path(workspace).expanduser() if workspace else None)
 
     cfg_host: str = "127.0.0.1"
     cfg_port: int = 8000
@@ -218,11 +240,22 @@ def run(
     no_banner: bool = typer.Option(
         False, "--no-banner", help="Disable the startup banner display"
     ),
+    workspace: Optional[str] = typer.Option(
+        None,
+        "--workspace",
+        "-w",
+        help=(
+            "Repository this server is scoped to (the directory holding "
+            "indexed.toml). Overrides INDEXED_WORKSPACE, the client's MCP roots "
+            "and the working-directory fallback."
+        ),
+    ),
 ) -> None:
     """Run the MCP server.
 
     Examples:
         indexed mcp run
+        indexed mcp run --workspace ~/src/app
         indexed mcp run --transport http --port 8000
         indexed mcp run --log-level DEBUG
     """
@@ -232,6 +265,7 @@ def run(
         port=port,
         log_level=log_level,
         show_banner=not no_banner,
+        workspace=workspace,
     )
 
 

@@ -9,6 +9,7 @@ never the whole store.
 from __future__ import annotations
 
 import asyncio
+import time
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -16,11 +17,13 @@ import pytest
 from mcp.shared.exceptions import McpError
 from mcp.types import ErrorData
 
+from indexed.mcp import scope as scope_module
 from indexed.mcp.scope import (
     AmbiguousRequestScopeError,
     NoRequestScopeError,
     RequestScope,
     resolve_request_scope,
+    set_explicit_workspace,
 )
 
 pytestmark = pytest.mark.unit
@@ -49,8 +52,25 @@ class _FakeContext:
         return self._roots
 
 
+class _SilentContext:
+    """Advertises (or at least does not refuse) roots, then never answers."""
+
+    async def list_roots(self) -> list[_Root]:
+        await asyncio.sleep(30)
+        return []  # pragma: no cover - the timeout wins
+
+
 def _root(path: Path) -> _Root:
     return _Root(uri=path.resolve().as_uri())
+
+
+@pytest.fixture(autouse=True)
+def _no_ambient_workspace(monkeypatch: pytest.MonkeyPatch):
+    """Every test starts with no configured scope, whatever the shell carries."""
+    monkeypatch.delenv("INDEXED_WORKSPACE", raising=False)
+    set_explicit_workspace(None)
+    yield
+    set_explicit_workspace(None)
 
 
 @pytest.fixture
@@ -134,10 +154,17 @@ def test_no_roots_is_a_named_error(home: Path):
     assert "root" in str(raised.value).lower()
 
 
-def test_a_client_without_the_roots_capability_is_a_named_error(home: Path):
+def test_a_client_without_the_roots_capability_is_a_named_error(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    nowhere = tmp_path / "nowhere"
+    nowhere.mkdir()
+    monkeypatch.chdir(nowhere)
+
     with pytest.raises(NoRequestScopeError) as raised:
         _resolve(_FakeContext(unsupported=True))
     assert "roots" in str(raised.value).lower()
+    assert "INDEXED_WORKSPACE" in str(raised.value)
 
 
 def test_a_root_without_a_definition_is_a_named_error(home: Path, tmp_path: Path):
@@ -227,3 +254,143 @@ def test_definition_order_is_preserved(home: Path, tmp_path: Path):
     scope = _resolve(_FakeContext([_root(repo)]))
 
     assert scope.selection.names == ("b-docs", "a-docs")
+
+
+# --- configured and fallback sources -----------------------------------------
+
+
+def test_explicit_workspace_scopes_a_roots_less_request(
+    home: Path, tmp_path: Path
+) -> None:
+    """`indexed mcp run --workspace` works with no client context at all."""
+    _store(home, "alpha-docs", "beta-docs")
+    alpha = tmp_path / "repos" / "alpha"
+    _define(alpha, "alpha-docs")
+
+    set_explicit_workspace(alpha)
+    scope = _resolve(None)
+
+    assert scope.selection.names == ("alpha-docs",)
+    assert scope.selection.path == alpha / "indexed.toml"
+
+
+def test_indexed_workspace_env_scopes_a_roots_less_request(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What `indexed install <host>` writes into the host's server entry."""
+    _store(home, "alpha-docs", "beta-docs")
+    alpha = tmp_path / "repos" / "alpha"
+    _define(alpha, "alpha-docs")
+    monkeypatch.setenv("INDEXED_WORKSPACE", str(alpha))
+
+    scope = _resolve(None)
+
+    assert scope.selection.names == ("alpha-docs",)
+
+
+def test_explicit_flag_beats_env_and_roots(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The documented order starts with the flag, then the environment."""
+    _store(home, "alpha-docs", "beta-docs", "gamma-docs")
+    alpha = tmp_path / "repos" / "alpha"
+    beta = tmp_path / "repos" / "beta"
+    gamma = tmp_path / "repos" / "gamma"
+    _define(alpha, "alpha-docs")
+    _define(beta, "beta-docs")
+    _define(gamma, "gamma-docs")
+    monkeypatch.setenv("INDEXED_WORKSPACE", str(beta))
+    set_explicit_workspace(alpha)
+
+    scope = _resolve(_FakeContext([_root(gamma)]))
+
+    assert scope.selection.names == ("alpha-docs",)
+
+
+def test_env_beats_roots(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _store(home, "alpha-docs", "beta-docs")
+    alpha = tmp_path / "repos" / "alpha"
+    beta = tmp_path / "repos" / "beta"
+    _define(alpha, "alpha-docs")
+    _define(beta, "beta-docs")
+    monkeypatch.setenv("INDEXED_WORKSPACE", str(beta))
+
+    assert _resolve(_FakeContext([_root(alpha)])).selection.names == ("beta-docs",)
+
+
+def test_a_client_that_answers_roots_still_decides_the_scope(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Roots are preferred over the working-directory fallback (no regression)."""
+    _store(home, "alpha-docs", "beta-docs")
+    alpha = tmp_path / "repos" / "alpha"
+    beta = tmp_path / "repos" / "beta"
+    _define(alpha, "alpha-docs")
+    _define(beta, "beta-docs")
+    # The server happens to run inside beta; the client says alpha.
+    monkeypatch.chdir(beta)
+
+    scope = _resolve(_FakeContext([_root(alpha)]))
+
+    assert scope.selection.names == ("alpha-docs",)
+
+
+def test_a_silent_client_falls_back_to_the_working_directory_definition(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _store(home, "alpha-docs", "beta-docs")
+    alpha = tmp_path / "repos" / "alpha"
+    _define(alpha, "alpha-docs")
+    (alpha / "src").mkdir(exist_ok=True)
+    monkeypatch.chdir(alpha / "src")
+    monkeypatch.setattr(scope_module, "ROOTS_TIMEOUT_SECONDS", 0.05)
+
+    started = time.monotonic()
+    scope = _resolve(_SilentContext())
+    elapsed = time.monotonic() - started
+
+    assert scope.selection.names == ("alpha-docs",)
+    assert scope.selection.path == alpha / "indexed.toml"
+    assert elapsed < 1.0
+
+
+def test_a_configured_workspace_without_a_definition_is_a_named_error(
+    home: Path, tmp_path: Path
+) -> None:
+    """A mistyped INDEXED_WORKSPACE must say so, not serve another repository."""
+    _store(home, "alpha-docs")
+    alpha = tmp_path / "repos" / "alpha"
+    _define(alpha, "alpha-docs")
+    mistyped = tmp_path / "repos" / "alpah"
+    mistyped.mkdir(parents=True)
+
+    set_explicit_workspace(mistyped)
+
+    with pytest.raises(NoRequestScopeError) as raised:
+        _resolve(_FakeContext([_root(alpha)]))
+
+    assert str(mistyped) in str(raised.value)
+    assert "--workspace" in str(raised.value)
+
+
+def test_no_source_at_all_is_one_named_error_with_the_fix(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The error names every missing source and the one-line fix."""
+    _store(home, "alpha-docs")
+    nowhere = tmp_path / "nowhere"
+    nowhere.mkdir()
+    monkeypatch.chdir(nowhere)
+    monkeypatch.setattr(scope_module, "ROOTS_TIMEOUT_SECONDS", 0.05)
+
+    with pytest.raises(NoRequestScopeError) as raised:
+        _resolve(_SilentContext())
+
+    message = str(raised.value)
+    assert "INDEXED_WORKSPACE" in message
+    assert "--workspace" in message
+    assert "roots/list" in message
+    assert "indexed.toml" in message
+    assert str(nowhere) in message

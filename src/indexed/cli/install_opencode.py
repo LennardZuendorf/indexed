@@ -861,7 +861,11 @@ def guard_edit(
 # --------------------------------------------------------------------------- #
 # The server entry
 # --------------------------------------------------------------------------- #
-def build_server_entry(command: list[str], home: Optional[Path]) -> dict[str, Any]:
+def build_server_entry(
+    command: list[str],
+    home: Optional[Path],
+    workspace: Optional[Path] = None,
+) -> dict[str, Any]:
     """One local server entry in OpenCode's schema.
 
     `command` is an **array**: the host drops a server whose `command` is a
@@ -877,8 +881,14 @@ def build_server_entry(command: list[str], home: Optional[Path]) -> dict[str, An
     }
     # indexed resolves collections from HOME; an override rides along in the
     # server's environment so the MCP process sees it.
+    environment: dict[str, str] = {}
     if home is not None:
-        entry["environment"] = {"HOME": str(home)}
+        environment["HOME"] = str(home)
+    # OpenCode's MCP client sends no roots/list for us; scope via the env.
+    if workspace is not None:
+        environment["INDEXED_WORKSPACE"] = str(workspace)
+    if environment:
+        entry["environment"] = environment
     return entry
 
 
@@ -1372,6 +1382,16 @@ def opencode(
         help="Remove everything this installer added, leaving the rest of your "
         "configuration untouched.",
     ),
+    workspace: Optional[str] = typer.Option(
+        None,
+        "--workspace",
+        "-w",
+        help=(
+            "Repository to scope this server to (the directory holding "
+            "indexed.toml). Defaults to the repository you run this from; "
+            "written as INDEXED_WORKSPACE so clients without MCP roots work."
+        ),
+    ),
 ) -> None:
     """Register the indexed MCP server, skill and nudge plugin with OpenCode.
 
@@ -1398,7 +1418,8 @@ def opencode(
     # is the host's (`$OPENCODE_CONFIG_DIR` / XDG), so an install for another
     # HOME still lands in the OpenCode this shell would start.
     home_override = Path(home).expanduser().resolve() if home else None
-    entry = build_server_entry(command, home_override)
+    workspace_path = None if remove else hosts.install_workspace(workspace)
+    entry = build_server_entry(command, home_override, workspace_path)
     config_path = opencode_config_path()
     skill_path = opencode_skill_path()
     plugin_path = opencode_plugin_path()

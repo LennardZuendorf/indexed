@@ -73,6 +73,12 @@ class HostSpec:
     # the claim travels with the code instead of living in a commit message.
     verified: str = ""
     notes: str = ""
+    # Environment the host must pass to the server process, as (key, value)
+    # pairs. `{workspace}` is replaced with the absolute repository the install
+    # was scoped to; a pair that needs a workspace is omitted when none is known
+    # (better no scope than a guess). This is how `indexed install <host>`
+    # produces a server that answers a client with no MCP roots.
+    env: tuple[tuple[str, str], ...] = (("INDEXED_WORKSPACE", "{workspace}"),)
 
     @property
     def server_key_label(self) -> str:
@@ -331,6 +337,36 @@ HOSTS: dict[str, HostSpec] = {
 }
 
 
+#: The environment key used to hand the server its workspace.
+WORKSPACE_ENV = "INDEXED_WORKSPACE"
+
+
+def install_workspace(
+    explicit: Optional[str] = None,
+    *,
+    cwd: Optional[Path] = None,
+    env: Optional[Mapping[str, str]] = None,
+) -> Optional[Path]:
+    """The repository an install should pin the server to, or ``None``.
+
+    ``--workspace`` wins, then an ``INDEXED_WORKSPACE`` already in the
+    installer's environment, then the nearest ``indexed.toml`` at or above the
+    working directory (the repository the user ran the install from). A
+    directory with no definition resolves to ``None``: an install from ``$HOME``
+    must not pin every later session to whatever happened to be current.
+    """
+    source = os.environ if env is None else env
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    ambient = (source.get(WORKSPACE_ENV) or "").strip()
+    if ambient:
+        return Path(ambient).expanduser().resolve()
+    from indexed.config.workspace_selection import find_definition
+
+    definition = find_definition(Path.cwd() if cwd is None else Path(cwd))
+    return definition.parent if definition is not None else None
+
+
 def get(name: str) -> HostSpec:
     """The descriptor called `name`, or KeyError with the list of real names."""
     try:
@@ -349,9 +385,11 @@ __all__ = [
     "HOSTS",
     "SHAPES",
     "HostSpec",
+    "WORKSPACE_ENV",
     "candidate_paths",
     "config_path",
     "expand_path",
     "get",
+    "install_workspace",
     "names",
 ]

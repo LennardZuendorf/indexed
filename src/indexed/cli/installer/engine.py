@@ -29,7 +29,7 @@ import typer
 
 from indexed.cli import install as base
 from indexed.cli.installer import formats
-from indexed.cli.installer.spec import HostSpec, config_path
+from indexed.cli.installer.spec import HostSpec, config_path, install_workspace
 from indexed.cli.utils.components import (
     get_dim_style,
     get_heading_style,
@@ -47,16 +47,46 @@ SERVER_ARGS = ("mcp", "run")
 # --------------------------------------------------------------------------- #
 # The server entry, in each host's spelling
 # --------------------------------------------------------------------------- #
+def server_env(
+    spec: HostSpec,
+    home: Optional[Path],
+    workspace: Optional[Path],
+) -> Optional[dict[str, str]]:
+    """The environment this entry passes, or ``None`` when it passes none.
+
+    ``HOME`` pins the store; the descriptor's own ``env`` entries carry the
+    workspace, so a client that never answers ``roots/list`` still resolves the
+    repository it was installed for. A `{workspace}` entry is omitted when no
+    workspace was resolved rather than written with an empty value.
+    """
+    env: dict[str, str] = {}
+    if home is not None:
+        env["HOME"] = str(home)
+    for key, value in spec.env:
+        if "{workspace}" in value:
+            if workspace is None:
+                continue
+            env[key] = value.format(workspace=str(workspace))
+        else:
+            env[key] = value
+    return env or None
+
+
 def build_server_entry(
-    spec: HostSpec, command: Sequence[str], home: Optional[Path]
+    spec: HostSpec,
+    command: Sequence[str],
+    home: Optional[Path],
+    workspace: Optional[Path] = None,
 ) -> dict[str, Any]:
     """One stdio server entry, spelled the way this host's schema spells it.
 
     `command` is the resolved `indexed …` argv. A `--home` rides along in the
     server's environment, because indexed resolves its collections from HOME —
     not from the config file, and not from the directory the editor was open in.
+    `workspace` is the repository the install was scoped to; when it is known it
+    is written as ``INDEXED_WORKSPACE`` so the server needs no MCP roots.
     """
-    env = {"HOME": str(home)} if home is not None else None
+    env = server_env(spec, home, workspace)
     if spec.entry_shape == "opencode-local":
         local_entry: dict[str, Any] = {
             "type": "local",
@@ -120,12 +150,16 @@ def _looks_empty(config_format: str, text: str, path: Path) -> bool:
 
 
 def _plan_install(
-    spec: HostSpec, *, command: Sequence[str], home: Optional[Path]
+    spec: HostSpec,
+    *,
+    command: Sequence[str],
+    home: Optional[Path],
+    workspace: Optional[Path] = None,
 ) -> list[base.Change]:
     """One planned write: the config with our entry merged in."""
     path = config_path(spec)
     text = _read_text(path)
-    entry = build_server_entry(spec, command, home)
+    entry = build_server_entry(spec, command, home, workspace)
     if not text.strip():
         merged = formats.fresh(spec.config_format, spec.server_key, entry)
     else:
@@ -240,15 +274,23 @@ def run(
     home: Optional[str] = None,
     force: bool = False,
     remove: bool = False,
+    workspace: Optional[str] = None,
 ) -> None:
-    """Install (or remove) the indexed MCP server for one host."""
+    """Install (or remove) the indexed MCP server for one host.
+
+    ``workspace`` is the repository the server is scoped to. Omitted, it is the
+    nearest ``indexed.toml`` at or above the working directory (or an
+    ``INDEXED_WORKSPACE`` already exported), so running the install inside a
+    repository produces a server that answers clients with no MCP roots.
+    """
     console.print()
     console.print(f"[{get_heading_style()}]{spec.title} Setup[/{get_heading_style()}]")
     console.print()
 
     command = base.resolve_cli_command()
     home_override = Path(home).expanduser().resolve() if home else None
-    entry = build_server_entry(spec, command, home_override)
+    workspace_path = None if remove else install_workspace(workspace)
+    entry = build_server_entry(spec, command, home_override, workspace_path)
     path = config_path(spec)
 
     try:
@@ -276,7 +318,12 @@ def run(
                         "it (a .bak copy of the file is kept)."
                     )
                     raise typer.Exit(1)
-            changes = _plan_install(spec, command=command, home=home_override)
+            changes = _plan_install(
+                spec,
+                command=command,
+                home=home_override,
+                workspace=workspace_path,
+            )
     except formats.FormatError as exc:
         raise _fail_format(exc) from exc
 
@@ -322,6 +369,8 @@ def run(
     console.print()
     _print_path("Config", path)
     _print_entry(spec, entry)
+    if workspace_path is not None:
+        _print_path("Workspace", workspace_path)
     _print_path(
         "Collections",
         (home_override or Path.home()) / ".indexed" / "data" / "collections",
