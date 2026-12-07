@@ -336,6 +336,25 @@ def test_inspect_engine_two_on_unmarked_raises_mismatch(tmp_path: Path) -> None:
         facade.inspect(["legacy"], collections_path=str(tmp_path), engine="2")
 
 
+def test_search_blank_query_raises_before_touching_the_store(tmp_path: Path) -> None:
+    """A blank query is a failed request, not a search that found nothing.
+
+    v1 answered it with its 20 nearest neighbours and v2 died on the empty
+    text's missing vector (reported as a *collection* failure) — both at exit
+    0. The facade refuses it before enumerating or reading anything, so a
+    caller with no collections and no valid query still gets the real reason.
+    """
+    import indexed.core.engine as facade
+    from indexed.core.errors import EmptyQueryError
+
+    with pytest.raises(EmptyQueryError):
+        facade.search("", configs=None, collections_path=str(tmp_path / "absent"))
+    with pytest.raises(EmptyQueryError):
+        facade.search(
+            "   \n\t", configs=None, collections_path=str(tmp_path / "absent")
+        )
+
+
 def test_search_engine_two_on_unmarked_raises_mismatch(tmp_path: Path) -> None:
     import indexed.core.engine as facade
     from indexed.core.errors import EngineMismatchError

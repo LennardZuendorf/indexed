@@ -100,6 +100,33 @@ class TestSearchToolErrorHandling:
         }
 
 
+class TestBlankQueryToolEnvelopes:
+    """A blank query is refused as data, before any scope or store is touched."""
+
+    @patch.object(tools_module, "svc_search")
+    def test_search_blank_query_returns_envelope_without_searching(
+        self, mock_search: MagicMock
+    ) -> None:
+        search_tool = _get_tool("search")
+        result = run_async(search_tool.fn("   ", ctx=None))
+
+        assert result["type"] == "EmptyQueryError"
+        assert "Search query is empty" in result["error"]
+        assert "documents" not in result
+        mock_search.assert_not_called()
+
+    @patch.object(tools_module, "svc_search")
+    def test_search_collection_blank_query_returns_envelope_without_searching(
+        self, mock_search: MagicMock
+    ) -> None:
+        search_collection_tool = _get_tool("search_collection")
+        result = run_async(search_collection_tool.fn("col", "", ctx=None))
+
+        assert result["type"] == "EmptyQueryError"
+        assert "Search query is empty" in result["error"]
+        mock_search.assert_not_called()
+
+
 class TestSearchCollectionToolErrorHandling:
     @patch.object(tools_module, "svc_search")
     @patch.object(tools_module, "svc_status")

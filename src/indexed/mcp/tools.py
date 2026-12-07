@@ -12,7 +12,7 @@ from indexed.core.engine import (
     search as svc_search,
     status as svc_status,
 )
-from indexed.core.errors import InvalidReferenceError
+from indexed.core.errors import EmptyQueryError, InvalidReferenceError
 from indexed.protocols.reference import decode_reference
 
 from indexed.config.errors import IndexedError
@@ -43,6 +43,18 @@ def _effective_floor(min_relevance: Optional[float], search_cfg: Any) -> float:
     tools reports the same number it applied.
     """
     return min_relevance if min_relevance is not None else search_cfg.min_relevance
+
+
+def _query_error(query: str) -> Optional[Dict[str, str]]:
+    """The documented envelope for a blank query, else ``None``.
+
+    The same refusal ``indexed.core.engine.search`` raises for every caller,
+    answered as data at the tool edge so a client gets the sentence rather than
+    a JSON-RPC error. A blank query used to return 20 documents at exit 0.
+    """
+    if query and query.strip():
+        return None
+    return mcp_error_envelope(EmptyQueryError())
 
 
 def _min_relevance_error(min_relevance: Optional[float]) -> Optional[Dict[str, str]]:
@@ -248,6 +260,10 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
         if floor_error is not None:
             return floor_error
 
+        query_error = _query_error(query)
+        if query_error is not None:
+            return query_error
+
         search_cfg = _resolve_config(ctx, "search_config", get_search_config)
         try:
             scope = await resolve_request_scope(ctx)
@@ -368,6 +384,10 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
         floor_error = _min_relevance_error(min_relevance)
         if floor_error is not None:
             return floor_error
+
+        query_error = _query_error(query)
+        if query_error is not None:
+            return query_error
 
         search_cfg = _resolve_config(ctx, "search_config", get_search_config)
         try:
