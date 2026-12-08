@@ -34,6 +34,30 @@ merged fixes sat on `main`.
 
 **Tags:** release, versioning, plugin, ci, packaging
 
+## An artifact no test executes is the copy that ships broken (2026-12-08)
+
+**Pattern:** the repo held two copies of the Claude Code nudge hook —
+`installers/claude-code/indexed-suggest-mcp.sh`, exercised by the wheel smoke
+job, and `.claude/hooks/suggest-mcp.sh`, which the plugin manifest ships and
+nothing ran. The untested copy had drifted into emitting `permissionDecision:
+"allow"` (auto-approving every Grep/Glob, including outside the project) and
+into requiring `jq` where the reference copy needs only bash. Correcting the
+manifest path is what made Claude Code finally load it — a latent fault became
+live the moment the component was wired correctly.
+
+- **Wire a shipped artifact to a test in the same change that ships it.** The
+  manifest test named the hook file and checked that it existed; existing is not
+  working, and a JSON-emitting script is cheap to execute in a unit test.
+- **A copy without a test drifts toward the copy's own author's belief, not the
+  reference.** Diff a duplicated script against its reference before shipping it,
+  and pin the contract the test asserts (here: `additionalContext` only, exit 0,
+  no external tool required).
+- **Check the CI path filter when you add the test.** A test only runs on changes
+  the workflow watches; `.claude-plugin/**` was watched, `.claude/hooks/**` was
+  not, so a hook-only change ran no suite at all.
+
+**Tags:** plugin, hooks, testing, ci, drift
+
 ## A process-wide default must never outrank per-request identity (2026-12-07)
 
 **Pattern:** the scope resolver read `INDEXED_WORKSPACE` before the client's
