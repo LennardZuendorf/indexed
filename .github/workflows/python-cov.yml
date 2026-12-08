@@ -14,6 +14,9 @@ on:
       # component path it names exists. Without this path a manifest-only commit
       # would never run the only tests that read it.
       - '.claude-plugin/**'
+      # The hook the manifest registers is executed by
+      # tests/unit/indexed/test_plugin_hook.py; a change to it must run its test.
+      - '.claude/hooks/**'
   push:
     branches: [ "main", "building" ]
 

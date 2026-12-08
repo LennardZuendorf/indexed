@@ -9,22 +9,29 @@
 # attaches to the tool result, and it leaves the permission flow untouched
 # (same contract as installers/claude-code/indexed-suggest-mcp.sh).
 #
-# jq builds the payload so the quotes inside the reminder are escaped once, by
-# JSON, instead of by hand inside a heredoc.
+# Nothing beyond bash is required: jq reads the payload when it is installed and
+# a case match covers a machine without it. The reminder is escaped with bash
+# substitutions — hand-escaping JSON in a heredoc is what the previous payload
+# got wrong.
 set -euo pipefail
 
-INPUT=$(cat)
-TOOL_NAME=$(printf '%s' "$INPUT" | jq -r '.tool_name // "Grep"')
+payload=$(cat 2>/dev/null || true)
 
-jq -n --arg tool "$TOOL_NAME" '{
-  hookSpecificOutput: {
-    hookEventName: "PreToolUse",
-    additionalContext: (
-      "This project has the indexed MCP server with semantic search. Prefer "
-      + "mcp__indexed__search(query=\"...\") or "
-      + "mcp__indexed__search_collection(collection=\"...\", query=\"...\") over "
-      + $tool + " for concept-based code search. Use " + $tool
-      + " only for exact pattern / filename matching."
-    )
-  }
-}'
+tool=""
+if command -v jq >/dev/null 2>&1; then
+  tool=$(printf '%s' "$payload" | jq -r '.tool_name // empty' 2>/dev/null || true)
+fi
+if [ -z "$tool" ]; then
+  case "$payload" in
+    *Grep*) tool="Grep" ;;
+    *Glob*) tool="Glob" ;;
+    *) tool="Grep/Glob" ;;
+  esac
+fi
+
+context="This project has the indexed MCP server with semantic search. Prefer mcp__indexed__search(query=\"...\") or mcp__indexed__search_collection(collection=\"...\", query=\"...\") over ${tool} for concept-based code search. Use ${tool} only for exact pattern / filename matching."
+
+# Only quotes and backslashes can appear in the context; bash escapes both.
+escaped=${context//\\/\\\\}
+escaped=${escaped//\"/\\\"}
+printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"%s"}}\n' "$escaped"

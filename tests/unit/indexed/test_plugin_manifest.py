@@ -91,3 +91,39 @@ def test_plugin_manifest_points_at_files_that_exist():
             continue
         target = (PLUGIN_ROOT / manifest[key]).resolve()
         assert target.exists(), f"{key} -> {manifest[key]} does not exist"
+
+
+def _hook_commands(document: dict) -> list[str]:
+    return [
+        hook["command"]
+        for groups in document.get("hooks", {}).values()
+        for group in groups
+        for hook in group.get("hooks", [])
+        if isinstance(hook.get("command"), str)
+    ]
+
+
+def test_plugin_hook_commands_point_inside_the_plugin_root():
+    """The hook used to reach outside it: `${CLAUDE_PLUGIN_ROOT}/../.claude/...`."""
+    hooks_decl = _manifest().get("hooks", COMPONENT_DEFAULTS["hooks"])
+    hooks_file = (
+        PLUGIN_ROOT / (_path_strings(hooks_decl) or [COMPONENT_DEFAULTS["hooks"]])[0]
+    )
+    commands = _hook_commands(json.loads(hooks_file.read_text(encoding="utf-8")))
+    assert commands, f"{hooks_file.name} registers no hook command"
+
+    for command in commands:
+        prefix, _, suffix = command.partition("${CLAUDE_PLUGIN_ROOT}")
+        assert prefix.strip('" ') == "" and suffix, (
+            f"hook command {command!r} must be resolved from ${{CLAUDE_PLUGIN_ROOT}}; "
+            "a path relative to the working directory points anywhere the user "
+            "happens to be"
+        )
+        relative = suffix.strip('"')
+        assert ".." not in PurePosixPath(relative).parts, (
+            f"hook command {command!r} climbs out of the plugin root, which is "
+            "installed as an isolated plugin directory"
+        )
+        target = (PLUGIN_ROOT / relative.lstrip("/")).resolve()
+        assert target.is_relative_to(PLUGIN_ROOT), f"{command!r} escapes {PLUGIN_ROOT}"
+        assert target.exists(), f"hook command {command!r} names a missing script"
