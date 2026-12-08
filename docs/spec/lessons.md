@@ -1,12 +1,38 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## A hand-maintained copy of a release-computed value drifts, so delete the copy (2026-12-08)
+
+**Pattern:** `.claude-plugin/plugin.json` carried a static `version`. The wheel's
+version is computed by hatch-vcs from the git tag at build time, so the only
+thing keeping the two equal was a human remembering to bump the JSON in the same
+change that cuts the release. v0.3.0 shipped with the manifest at 0.2.0, v0.3.1
+with it at 0.3.0 — both left `main` red on every PR (a guard test comparing the
+two) and, worse, pinned everyone who installed the plugin to that release's
+commit: `claude plugin update` reported "already at the latest version" while
+merged fixes sat on `main`.
+
+- **Two spellings of one version is a defect, not a chore.** A guard that
+  compares them turns every release into a follow-up PR, and a guard that only
+  warns lets the pin persist invisibly. Remove the second source.
+- **Ask the consumer's documented contract before inventing a mechanism.** For a
+  plugin installed from a git repository Claude Code documents omitting
+  `version` and tracking the commit SHA — which is also what a project that ships
+  from `main` wants. The "guard" only existed because the field did.
+- **A test that depends on installed metadata hides the failure locally.** The
+  stale shared venv said 0.3.0, so the suite passed on the developer machine and
+  failed in CI (where `uv sync` reads the new tag). Reproduce by building the
+  wheel from the tree (`uv build`) and installing it with `--no-deps --target`;
+  that gives the real dist metadata without a second venv.
+
+**Tags:** release, versioning, plugin, ci, packaging
 
 ## A process-wide default must never outrank per-request identity (2026-12-07)
 
