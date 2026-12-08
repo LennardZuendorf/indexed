@@ -22,7 +22,7 @@ regression is caught by the test suite rather than by a release.
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 PLUGIN_MANIFEST = Path(__file__).resolve().parents[3] / ".claude-plugin" / "plugin.json"
 PLUGIN_ROOT = PLUGIN_MANIFEST.parent.parent
@@ -69,6 +69,12 @@ def test_plugin_manifest_component_paths_stay_inside_the_plugin_root():
                 f"`{key}` path {raw!r} must be relative to the plugin root and start "
                 f"with `./`; Claude Code resolves it from {PLUGIN_ROOT}, not from "
                 f"`.claude-plugin/`"
+            )
+            # Raw segments, before `resolve()` folds them away: the validator
+            # rejects `..` outright, so `./skills/../skills/` must not pass here.
+            assert ".." not in PurePosixPath(raw).parts, (
+                f"`{key}` path {raw!r} contains `..`; the validator reports it as a "
+                f"traversal attempt even when it resolves back inside the root"
             )
             resolved = (PLUGIN_ROOT / raw).resolve()
             assert resolved.is_relative_to(PLUGIN_ROOT), (
