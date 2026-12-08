@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/../.claude/hooks/suggest-mcp.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/suggest-mcp.sh\""
           }
         ]
       }
