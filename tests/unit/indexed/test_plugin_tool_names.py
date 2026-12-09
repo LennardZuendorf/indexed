@@ -99,7 +99,7 @@ def test_the_create_skill_says_which_name_a_plugin_install_uses():
     )
 
 
-def test_the_hook_nudge_names_the_scoped_tool():
+def test_the_hook_nudge_names_the_scoped_tool_pair():
     """The emitted context, not the source text: that is what reaches Claude."""
     result = subprocess.run(
         [str(HOOK)],
@@ -111,10 +111,13 @@ def test_the_hook_nudge_names_the_scoped_tool():
     )
     assert result.returncode == 0, f"hook failed: {result.stderr}"
     context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
-    assert scoped_tool_name("search") in context, (
-        f"the nudge says {context!r}, but a plugin install only has "
-        f"{scoped_tool_name('search')} — the model is being sent to a missing tool"
-    )
-    assert "mcp__indexed__search" in context, (
-        "the bare name is what `indexed install claude-code` provides; keep both"
-    )
+    for tool in ("search", "search_collection"):
+        assert scoped_tool_name(tool) in context, (
+            f"the nudge says {context!r}, but a plugin install only has "
+            f"{scoped_tool_name(tool)} — the model is being sent to a missing tool"
+        )
+    for tool in ("search", "search_collection"):
+        assert f"mcp__indexed__{tool}" in context, (
+            "the bare names are what `indexed install claude-code` provides; "
+            "keep both pairs"
+        )
