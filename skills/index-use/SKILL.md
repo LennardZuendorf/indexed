@@ -2,10 +2,24 @@
 name: index-use
 description: Search the codebase using semantic search via the indexed MCP server. ALWAYS prefer this over Grep/Glob when looking for code by meaning, intent, or concept (e.g. "where is authentication handled", "find retry logic"). Only fall back to Grep for exact literal patterns.
 argument-hint: [search-query]
-allowed-tools: mcp__indexed__search, mcp__indexed__search_collection, Bash, Read, Grep, Glob, WebFetch
+allowed-tools: mcp__indexed__search, mcp__indexed__search_collection, mcp__plugin_indexed_indexed__search, mcp__plugin_indexed_indexed__search_collection, Bash, Read, Grep, Glob, WebFetch
 ---
 
 Use the indexed MCP server for semantic codebase search instead of Grep/Glob.
+
+## Which name the tools have
+
+Claude Code names an MCP server a plugin declares after the plugin, so this
+skill serves two install shapes. Use the pair your tool list actually shows —
+the arguments are identical.
+
+| Install | Tools |
+| --- | --- |
+| `indexed install claude-code`, or a project `.mcp.json` | `mcp__indexed__search`, `mcp__indexed__search_collection` |
+| the Claude Code plugin (this repository's `.claude-plugin/`) | `mcp__plugin_indexed_indexed__search`, `mcp__plugin_indexed_indexed__search_collection` |
+
+The bare `mcp__indexed__…` names below are the common case; substitute the
+`mcp__plugin_indexed_indexed__…` pair when the plugin provides the server.
 
 ## Available Collections
 
