@@ -29,7 +29,7 @@ if [ -z "$tool" ]; then
   esac
 fi
 
-context="This project has the indexed MCP server with semantic search. Prefer mcp__indexed__search(query=\"...\") or mcp__indexed__search_collection(collection=\"...\", query=\"...\") over ${tool} for concept-based code search. Use ${tool} only for exact pattern / filename matching."
+context="This project has the indexed MCP server with semantic search. Prefer mcp__indexed__search(query=\"...\") over ${tool}, or mcp__plugin_indexed_indexed__search when the plugin provides the server, and mcp__indexed__search_collection(collection=\"...\", query=\"...\") for one collection. Follow a hit to its file:line before editing; use ${tool} only for exact patterns or filenames."
 
 # Only quotes and backslashes can appear in the context; bash escapes both.
 escaped=${context//\\/\\\\}
