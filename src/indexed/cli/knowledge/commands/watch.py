@@ -221,23 +221,12 @@ def watch(
     def report_progress(message: str) -> None:
         if simple:
             console.print(message)
-            logger.info(message)
-            return
-        if json_logs:
-            logger.info(message)
-        console.print(
-            render_user_text(f"  {strip_control(message)}", target=console),
-            soft_wrap=True,
-        )
-
-    def report_error(message: str) -> None:
-        if simple or json_logs:
-            logger.error(message)
-        if not simple:
+        else:
             console.print(
-                render_user_text(f"  {strip_control(message)}", "red", target=console),
+                render_user_text(f"  {strip_control(message)}", target=console),
                 soft_wrap=True,
             )
+        logger.info(message)
 
     try:
         exit_code = watch_service.run_watch_loop(
@@ -246,7 +235,7 @@ def watch(
             debounce_seconds=debounce_seconds,
             poll_interval_seconds=poll_seconds,
             log_info=report_progress,
-            log_error=report_error,
+            log_error=logger.error,
         )
     except KeyboardInterrupt:
         console.print("Stopped watching.")

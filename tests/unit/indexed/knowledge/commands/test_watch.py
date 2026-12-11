@@ -317,9 +317,6 @@ def test_watch_prints_applied_update_and_resume_at_default_verbosity(
 
     def fake_loop(**kwargs):
         kwargs["log_info"]("updated collection from 2 watched file(s) [literal]")
-        kwargs["log_error"](
-            "watched source path disappeared — keeping the last good index"
-        )
         kwargs["log_info"]("watched source path is back — resuming")
         return 0
 
@@ -331,12 +328,59 @@ def test_watch_prints_applied_update_and_resume_at_default_verbosity(
     assert result.exit_code == 0, stdout
     events = [
         "updated collection from 2 watched file(s) [literal]",
-        "watched source path disappeared — keeping the last good index",
         "watched source path is back — resuming",
     ]
     assert [
         line for line in stdout.splitlines() if any(event in line for event in events)
     ] == [f"  {event}" for event in events]
+
+
+@pytest.mark.parametrize(
+    ("root_args", "watch_args"),
+    [
+        ([], []),
+        (["--simple-output"], []),
+        ([], ["--json-logs"]),
+        (["--json-logs"], []),
+        (["--log-level", "DEBUG"], []),
+    ],
+    ids=["default", "simple", "watch-json-logs", "root-json-logs", "debug"],
+)
+def test_watch_logs_loop_errors_once_to_stderr(
+    monkeypatch, tmp_path: Path, root_args: list[str], watch_args: list[str]
+):
+    _patch_watch_wiring(
+        monkeypatch,
+        tmp_path,
+        [SimpleNamespace(name="docs", source_type="localFiles", indexers=["default"])],
+    )
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(
+        watch_service,
+        "resolve_watch_target",
+        lambda *args, **kwargs: SimpleNamespace(base_path=tmp_path),
+    )
+    progress = "updated collection from 2 watched file(s)"
+    error = "watched source path disappeared"
+
+    def fake_loop(**kwargs):
+        kwargs["log_info"](progress)
+        kwargs["log_error"](error)
+        return 0
+
+    monkeypatch.setattr(watch_service, "run_watch_loop", fake_loop)
+    result = runner.invoke(app, [*root_args, "--local", "watch", "docs", *watch_args])
+
+    assert result.exit_code == 0, result.stdout
+    assert result.stdout.count(progress) == 1
+    assert error not in result.stdout
+    stderr = " ".join(ANSI_ESCAPE.sub("", result.stderr).split())
+    assert stderr.count(error) == 1
+    if "DEBUG" in root_args:
+        [log_file] = (tmp_path / ".indexed" / "logs").glob("indexed-*.log")
+        log_text = log_file.read_text()
+        assert log_text.count(error) == 1
+        assert log_text.count(progress) == 1
 
 
 def test_watch_rejects_positional_and_option_together(monkeypatch, tmp_path: Path):
