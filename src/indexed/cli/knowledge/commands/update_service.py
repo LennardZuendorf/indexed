@@ -139,14 +139,7 @@ def format_update_comparison(
     from ...utils.components.info_row import create_info_row
 
     def format_change(before_val, after_val) -> "str | Text":
-        """Format a value change with color coding.
-
-        Returns a pre-built ``Text`` (never a bare markup string) — deltas are
-        our own numbers, not user/document content, so the color tags here are
-        legitimate and must render as styled markup rather than the literal
-        text `create_info_rows_with_spacing` now gives plain strings
-        (foundation/6c bug E2).
-        """
+        """Style the change in measured values before adding it to the row."""
         if before_val is None or after_val is None:
             return f"{before_val} -> {after_val}"
 

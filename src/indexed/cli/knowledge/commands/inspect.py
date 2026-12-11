@@ -20,15 +20,34 @@ from ...utils.components import (
     get_dim_style,
     create_summary,
     print_error,
+    print_warning,
 )
 from ...utils.components.info_row import print_fact_rows
 from ...utils.components.theme import locator_heading
 
 if TYPE_CHECKING:
+    from indexed.config.workspace_selection import UnresolvedEntry
     from indexed.core.engine import CollectionInfo, EngineDescriptor
 
 # ---- Use format_size and format_time from @format.py ----
 from ...utils.format import format_size, format_source_type, format_time
+
+_CREATE_HELP = "indexed index create --help"
+
+
+def _show_missing_workspace_collections(entries: tuple["UnresolvedEntry", ...]) -> None:
+    names = ", ".join(
+        f"{entry.name} (unknown ID)" if entry.unknown_id else entry.name
+        for entry in entries
+    )
+    print_warning("Workspace collections missing from this store: " + names)
+    if any(entry.unknown_id for entry in entries):
+        console.print(
+            "  Replace unknown collection IDs with names in indexed.toml.",
+            style=get_dim_style(),
+        )
+    if any(not entry.unknown_id for entry in entries):
+        console.print(f"  {_CREATE_HELP}", style=get_dim_style(), soft_wrap=True)
 
 
 def _format_engine_indicator(desc: "Optional[EngineDescriptor]") -> Optional[str]:
@@ -299,7 +318,11 @@ def inspect_collections(
         mode_override=mode_override, strict_selection=False
     )
     collections_path = str(cli_ctx.collections_path)
-    report_selection_notices(cli_ctx)
+    simple = is_simple_output()
+    compact = not (simple or name or verbose)
+    selection = getattr(cli_ctx, "selection", None)
+    unresolved = getattr(selection, "unresolved", ())
+    report_selection_notices(cli_ctx, include_unresolved=not compact)
 
     # Pass an explicit --engine through so the facade raises on a wrong engine
     # (R2); omit when unset so v1 behavior is unchanged.
@@ -362,7 +385,7 @@ def inspect_collections(
         # Format and display single collection
         descriptors = _descriptors_for(collections[:1])
         engine = descriptors.get(collections[0].name)
-        if is_simple_output():
+        if simple:
             format_collection_json(collections[0], engine)
         else:
             format_collection_detail(collections[0], engine)
@@ -372,19 +395,26 @@ def inspect_collections(
 
         if not collections:
             console.print(
-                f"\n[{get_dim_style()}]No collections found[/{get_dim_style()}]"
+                "\nNo collections found" if simple else "No collections found",
+                style=get_dim_style(),
             )
-            console.print(
-                f"[{get_dim_style()}]Get started: indexed index create [source][/{get_dim_style()}]"
-            )
-            return
-
-        # Format and display list
-        descriptors = _descriptors_for(collections)
-        if is_simple_output():
-            format_collections_json(collections, descriptors)
+            if simple:
+                console.print(
+                    f"[{get_dim_style()}]Get started: indexed index create [source][/{get_dim_style()}]"
+                )
+            elif not unresolved:
+                console.print(f"Get started: {_CREATE_HELP}", style=get_dim_style())
         else:
-            format_collection_list(collections, verbose=verbose, engines=descriptors)
+            descriptors = _descriptors_for(collections)
+            if simple:
+                format_collections_json(collections, descriptors)
+            else:
+                format_collection_list(
+                    collections, verbose=verbose, engines=descriptors
+                )
+
+        if compact and unresolved:
+            _show_missing_workspace_collections(unresolved)
 
 
 def __getattr__(name: str):

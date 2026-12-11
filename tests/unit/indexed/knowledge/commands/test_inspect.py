@@ -7,7 +7,10 @@ We focus on realistic behaviors:
 """
 
 import json
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 from typing import List
 from unittest.mock import MagicMock, patch
@@ -623,6 +626,110 @@ def _real_engine_at(tmp_path, monkeypatch):
     return tmp_path
 
 
+@pytest.fixture
+def selected_workspace(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    selection = workspace / "indexed.toml"
+    selection.write_text(
+        'version = 1\n\n[collections]\nuse = ["wiki", "issues", "code"]\n',
+        encoding="utf-8",
+    )
+    home = tmp_path / "home"
+    home.mkdir()
+    store = home / ".indexed" / "data" / "collections"
+    env = {**os.environ, "HOME": str(home), "COLUMNS": "120", "TERM": "dumb"}
+
+    def run(*args):
+        return subprocess.run(
+            [sys.executable, "-m", "indexed.cli.app", *args],
+            cwd=workspace,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    return run, store, selection
+
+
+@pytest.mark.parametrize("command", [("inspect",), ("index", "inspect")])
+@pytest.mark.parametrize("available", [False, True])
+def test_inspect_groups_missing_workspace_collections(
+    selected_workspace, command, available
+):
+    run, store, selection = selected_workspace
+    if available:
+        _write_v1_manifest(store, "issues", {"type": "jira"})
+
+    result = run(*command)
+
+    assert result.returncode == 0, result.stderr
+    names = "wiki, code" if available else "wiki, issues, code"
+    warning = f"! Warning  Workspace collections missing from this store: {names}"
+    assert result.stdout.count(warning) == 1
+    assert result.stdout.count("indexed index create --help") == 1
+    lines = result.stdout.splitlines()
+    assert lines[-2:] == [warning, "  indexed index create --help"]
+    assert str(store) not in result.stdout and str(selection) not in result.stdout
+    assert "indexed index inspect" not in result.stdout
+    if available:
+        assert any(line.strip().startswith("issues") for line in lines[:-2])
+    else:
+        assert lines == [
+            "No collections found",
+            warning,
+            "  indexed index create --help",
+        ]
+
+
+def test_inspect_keeps_structured_output_and_detailed_selection_reasons(
+    selected_workspace,
+):
+    run, store, selection = selected_workspace
+    _write_v1_manifest(store, "issues", {"type": "jira"})
+
+    machine = run("--simple-output", "index", "inspect")
+    verbose = run("inspect", "--verbose")
+
+    assert machine.returncode == 0, machine.stderr
+    assert verbose.returncode == 0, verbose.stderr
+    assert [row["name"] for row in json.loads(machine.stdout)] == ["issues"]
+    assert str(selection) in machine.stderr
+    for output in (machine.stderr, _normalized(verbose.stdout)):
+        assert "selects collection 'wiki'" in output
+        assert "selects collection 'code'" in output
+
+
+@pytest.mark.parametrize("names", [[], ["wiki"]])
+def test_inspect_distinguishes_stale_id_from_missing_name(selected_workspace, names):
+    run, _, selection = selected_workspace
+    unknown_id = "0123456789abcdef0123456789abcdef"
+    selection.write_text(
+        f"version = 1\n\n[collections]\nuse = {json.dumps([unknown_id, *names])}\n",
+        encoding="utf-8",
+    )
+
+    result = run("inspect")
+
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    warning = (
+        "! Warning  Workspace collections missing from this store: "
+        f"{unknown_id} (unknown ID)"
+    )
+    if names:
+        warning += ", wiki"
+    expected = [
+        "No collections found",
+        warning,
+        "  Replace unknown collection IDs with names in indexed.toml.",
+    ]
+    if names:
+        expected.append("  indexed index create --help")
+    assert lines == expected
+
+
 class TestInspectSourceMetadata:
     def test_detail_preserves_multiline_query(self, monkeypatch):
         collection = _make_collection("jira", "jira")
@@ -784,17 +891,7 @@ class TestInspectSourceMetadata:
         assert JIRA_QUERY in out
         assert "…" not in result.stdout
 
-    def test_long_source_values_fold_instead_of_truncating(self):
-        """The row rule is label-agnostic: a long Query folds and an
-        unbreakable long URL (no spaces to wrap on) folds too — neither is
-        ellipsis-truncated. The old rule only folded the literal ``Path``
-        label, so any other long row silently lost its tail."""
-        from io import StringIO
-
-        from rich.console import Console
-
-        from indexed.cli.utils.components.cards import create_detail_card
-
+    def test_long_source_values_stay_copyable(self, monkeypatch):
         query = (
             "project = ABC AND status != Done AND labels in (alpha, beta) "
             "AND updated >= -30d ORDER BY updated DESC"
@@ -803,20 +900,15 @@ class TestInspectSourceMetadata:
             "https://example.atlassian.net/wiki/spaces/ENG/pages/123456789/"
             "Some+Very+Long+Page+Title+That+Keeps+Going"
         )
-        stream = StringIO()
-        console = Console(file=stream, width=100, force_terminal=False)
-        console.print(
-            create_detail_card(
-                title="jira-proj", rows=[("Query", query), ("URL", long_url)]
-            )
-        )
-        rendered = stream.getvalue()
+        collection = _make_collection("jira-proj", "jira")
+        collection.source_url = long_url
+        collection.source_query = query
+        monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: [collection])
 
-        assert query in _normalized(rendered)
-        # Folding chops an unbreakable token across lines without changing it,
-        # so the value survives when the card's line breaks are removed.
-        assert "".join(long_url.split()) in "".join(rendered.replace("│", "").split())
-        assert "…" not in rendered
+        result = CliRunner(env={"COLUMNS": "48"}).invoke(inspect_cmd.app, ["jira-proj"])
+
+        assert result.exit_code == 0, result.stdout
+        assert query in result.stdout and long_url in result.stdout
 
     def test_verbose_list_uses_the_storage_label(self, _real_engine_at):
         """The verbose list distinguishes source from storage."""

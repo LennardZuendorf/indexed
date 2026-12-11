@@ -41,14 +41,12 @@ def locator_heading(
 # attribute, which both track whatever theme the user runs; states keep the
 # semantic three (green/yellow/red) so they mean the same thing everywhere.
 
-_WHITE = "default"
 _ERROR_COLOR = "red"
 _WARNING_COLOR = "yellow"
 _SUCCESS_COLOR = "green"
 
 # Text hierarchy styles
 _ACCENT_STYLE = "bold"
-_TITLE_STYLE = "bold"  # Card titles, collection names
 _HEADING_STYLE = "bold"  # Section headings and main titles
 _LABEL_STYLE = "dim"  # Left-side labels
 _VALUE_STYLE = "default"  # Right-side values
@@ -67,48 +65,10 @@ _WARNING_STYLE = f"bold {_WARNING_COLOR}"
 # ============================================================================
 
 
-# Padding inside panels/cards (vertical, horizontal)
-def get_card_padding() -> tuple[int, int]:
-    """Get padding for cards (vertical, horizontal)."""
-    return (0, 1)
-
-
 # Label width for info rows (characters)
 def get_info_row_label_width() -> int:
     """Get width for info row labels in characters."""
     return 10
-
-
-# Card widths. The max is sized so a realistic v2 engine descriptor
-# ("v2 · huggingface · sentence-transformers/all-MiniLM-L6-v2 · faiss", 65
-# chars) still renders on one line beside its label on a wide terminal (R2).
-_DETAIL_CARD_MAX_WIDTH = 120
-
-
-def get_detail_card_width() -> int:
-    """Get width for detail cards, sized to the terminal.
-
-    Derives from the shared console's live width so narrow terminals don't
-    wrap/overflow and wide terminals don't get an absurdly stretched card,
-    capped at ``_DETAIL_CARD_MAX_WIDTH``.
-    """
-    return min(_DETAIL_CARD_MAX_WIDTH, console.width)
-
-
-def get_grid_card_min_width() -> int:
-    """Get minimum width for grid cards."""
-    return 30
-
-
-# ============================================================================
-# Border Styles
-# ============================================================================
-
-
-# Default border style for all cards (grey/dim to match Typer's help style)
-def get_card_border_style() -> str:
-    """Get border style for cards."""
-    return "dim"
 
 
 # ============================================================================
@@ -141,19 +101,9 @@ def get_label_style() -> str:
     return _LABEL_STYLE
 
 
-def get_default_style() -> str:
-    """Get style string for default text."""
-    return _WHITE
-
-
 def get_secondary_style() -> str:
     """Get style string for secondary text."""
     return _SECONDARY_STYLE
-
-
-def get_title_style() -> str:
-    """Get style string for titles."""
-    return _TITLE_STYLE
 
 
 def get_dim_style() -> str:
@@ -189,22 +139,3 @@ def get_heading_style() -> str:
 def get_value_style() -> str:
     """Get style string for values."""
     return _VALUE_STYLE
-
-
-# ============================================================================
-# Rich Theme for Typer Help
-# ============================================================================
-
-
-def get_help_theme_styles() -> dict[str, str]:
-    """Get Rich theme styles for Typer help menu customization.
-
-    This theme ensures consistent styling with our design system:
-    - Command description (docstring) is bold, in the terminal's own colour
-    - Grey borders matching Typer's default
-    - Consistent text hierarchy
-    """
-    return {
-        # Command description/docstring - bold, terminal default colour
-        "argparse.text": _ACCENT_STYLE,
-    }

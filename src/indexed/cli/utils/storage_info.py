@@ -171,7 +171,9 @@ def get_storage_mode_and_reason(
     return ("global", "default")
 
 
-def report_selection_notices(cli_ctx: object) -> None:
+def report_selection_notices(
+    cli_ctx: object, *, include_unresolved: bool = True
+) -> None:
     """Report the resolver's notices, including entries the store cannot serve.
 
     ``CliContext`` carries these as DATA (the resolver can run more than once per
@@ -185,8 +187,11 @@ def report_selection_notices(cli_ctx: object) -> None:
     never present a scope narrower than the committed file as if it were whole.
     """
     notices: list[str] = list(getattr(cli_ctx, "warnings", ()))
-    selection = getattr(cli_ctx, "selection", None)
-    notices.extend(str(entry.reason) for entry in getattr(selection, "unresolved", ()))
+    if include_unresolved:
+        selection = getattr(cli_ctx, "selection", None)
+        notices.extend(
+            str(entry.reason) for entry in getattr(selection, "unresolved", ())
+        )
     if not notices:
         return
 
