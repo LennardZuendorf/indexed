@@ -4,7 +4,32 @@ This module defines all color, style, and layout constants used throughout
 the CLI for consistent visual design.
 """
 
-from ..console import console
+from rich.console import Console
+from rich.text import Text
+
+from ..console import can_encode, console, render_user_text
+
+
+def graphics_style(target: Console) -> str:
+    """Use cobalt on terminal graphics and let the user's terminal style text."""
+    return "color(27)" if target.color_system == "256" else "#2340FF"
+
+
+def locator_heading(
+    title: str, detail: str = "", *, target: Console | None = None
+) -> Text:
+    target = target or console
+    line = Text()
+    if can_encode(target, "⌜▪⌟"):
+        line.append("⌜", "dim")
+        line.append("▪", graphics_style(target))
+        line.append("⌟ ", "dim")
+    line.append_text(render_user_text(title, style="bold", target=target))
+    if detail:
+        line.append("  ")
+        line.append_text(render_user_text(detail, style="dim", target=target))
+    return line
+
 
 # ============================================================================
 # Color Palette — v10 "Locator" identity
@@ -57,7 +82,6 @@ def get_info_row_label_width() -> int:
 # Card widths. The max is sized so a realistic v2 engine descriptor
 # ("v2 · huggingface · sentence-transformers/all-MiniLM-L6-v2 · faiss", 65
 # chars) still renders on one line beside its label on a wide terminal (R2).
-_DETAIL_CARD_MIN_WIDTH = 60
 _DETAIL_CARD_MAX_WIDTH = 120
 
 
@@ -66,9 +90,9 @@ def get_detail_card_width() -> int:
 
     Derives from the shared console's live width so narrow terminals don't
     wrap/overflow and wide terminals don't get an absurdly stretched card,
-    clamped to ``[_DETAIL_CARD_MIN_WIDTH, _DETAIL_CARD_MAX_WIDTH]``.
+    capped at ``_DETAIL_CARD_MAX_WIDTH``.
     """
-    return max(_DETAIL_CARD_MIN_WIDTH, min(_DETAIL_CARD_MAX_WIDTH, console.width))
+    return min(_DETAIL_CARD_MAX_WIDTH, console.width)
 
 
 def get_grid_card_min_width() -> int:

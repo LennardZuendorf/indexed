@@ -10,26 +10,23 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import typer
-from rich.markup import escape
 
 from ...search_sources import declare_sources, scope_of
 from ...utils.logging import is_verbose_mode
 from ...utils.simple_output import is_simple_output, print_json
 from ...utils.console import console
-from ...utils.context_managers import NoOpContext
+from contextlib import nullcontext
 from ...utils.progress_bar import (
     build_search_scope_label,
     create_phased_progress,
 )
 from ...utils.components.theme import (
-    get_heading_style,
-    get_accent_style,
     get_dim_style,
 )
 from ...utils.components import print_error, print_info
 from ...errors import exit_code_for, format_cli_error
 from indexed.core.errors import EmptyQueryError
-from .search_render import format_search_results, format_search_results_compact
+from .search_render import format_search_results
 
 app = typer.Typer(help="Search collections")
 
@@ -387,12 +384,6 @@ def search(
             return
 
         collections_to_search = [s.name for s in all_statuses]
-        if not simple and collections_to_search:
-            # `query` is user input — escape before entering markup, the
-            # surrounding style tags are ours (foundation/6c bug E2).
-            console.print(
-                f'\n[{get_heading_style()}]Searching for [{get_accent_style()}]"{escape(query)}"[/{get_accent_style()}] in {len(collections_to_search)} Collections:[/{get_heading_style()}]'
-            )
     else:
         declarations = None
         # Search specific collection
@@ -602,46 +593,29 @@ def search(
     results = dict(skipped_results)
     if collections_to_search:
         scope_configs = [search_configs[name] for name in collections_to_search]
-        if simple or is_verbose_mode():
-            # Simple output / verbose mode: no progress display
-            with NoOpContext():
-                results.update(
-                    svc_search(
-                        query,
-                        configs=scope_configs,
-                        max_docs=effective_max_docs,
-                        max_chunks=effective_max_chunks,
-                        score_threshold=score_threshold,
-                        include_matched_chunks=True,
-                        collections_path=collections_path,
-                        **engine_kwargs,
-                        **rerank_kwargs,
-                        **git_kwargs,
-                    )
-                )
-        else:
-            # Normal mode: one phase for the scope (consistent with Create/Update).
-            # No section title: the phase label carries the collection scope and
-            # the query, so the plain (non-Rich) path — which ignores the title —
-            # keeps it too.
-            with create_phased_progress() as phased:
-                phase_label = build_search_scope_label(query, collections_to_search)
+        progress = (
+            nullcontext() if simple or is_verbose_mode() else create_phased_progress()
+        )
+        with progress as phased:
+            phase_label = build_search_scope_label(query, collections_to_search)
+            if phased is not None:
                 phased.start_phase(phase_label)
-                results.update(
-                    svc_search(
-                        query,
-                        configs=scope_configs,
-                        max_docs=effective_max_docs,
-                        max_chunks=effective_max_chunks,
-                        score_threshold=score_threshold,
-                        include_matched_chunks=True,
-                        collections_path=collections_path,
-                        **engine_kwargs,
-                        **rerank_kwargs,
-                        **git_kwargs,
-                    )
+            results.update(
+                svc_search(
+                    query,
+                    configs=scope_configs,
+                    max_docs=effective_max_docs,
+                    max_chunks=effective_max_chunks,
+                    score_threshold=score_threshold,
+                    include_matched_chunks=True,
+                    collections_path=collections_path,
+                    **engine_kwargs,
+                    **rerank_kwargs,
+                    **git_kwargs,
                 )
-                phased.finish_phase(phase_label)
+            )
+            if phased is not None:
+                phased.finish_phase(phase_label, transient=True)
 
     # One floor for both renderings: the human list must never show a hit the
     # JSON payload abstained on.
@@ -666,16 +640,21 @@ def search(
                 top_suppressed_relevance=floor_outcome.top_rejected_relevance,
             )
         )
-    elif compact:
-        format_search_results_compact(query, results, limit=display_limit)
     else:
+        from indexed.config.storage import get_collections_path, get_local_root
+
+        local_store = Path(collections_path) == get_collections_path(
+            get_local_root(getattr(cli_ctx, "workspace", None))
+        )
         # Raw document ids are store keys, not names: they only ride along when
         # the caller asked for verbose output (#109).
         format_search_results(
             query,
             results,
             limit=display_limit,
-            show_content=not no_content,
+            show_content=not no_content and not compact,
+            local_store=local_store,
+            abstained=floor_outcome.abstained,
             verbose=verbose or is_verbose_mode(),
         )
     if not simple and floor_outcome.abstained:

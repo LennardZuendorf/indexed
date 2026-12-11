@@ -28,6 +28,7 @@ except ImportError:
 
 
 # Core accepts optional progress callbacks for CLI/UI visibility into long-running operations.
+from indexed.utils import emit_status
 from indexed.utils.performance import log_execution_duration
 
 # Chunk text carries a leading source path (payload keeps it); the embedder
@@ -77,10 +78,11 @@ class DocumentCollectionCreator:
         self.post_run = post_run
 
     def run(self):
+        changed = True
         if self.operation_type == OPERATION_TYPE.CREATE:
             self.__create_collection()
         elif self.operation_type == OPERATION_TYPE.UPDATE:
-            self.__update_collection()
+            changed = self.__update_collection()
         else:
             raise ValueError(f"Unknown operation type: {self.operation_type}")
 
@@ -88,6 +90,8 @@ class DocumentCollectionCreator:
         # successful create/update — an exception above propagates before this.
         if self.post_run is not None:
             self.post_run()
+        if not changed:
+            emit_status("Collection content unchanged")
 
     def __create_collection(self):
         # B4: build the new collection into an aside (staging) directory and
@@ -156,7 +160,7 @@ class DocumentCollectionCreator:
     def __staging_collection_name(self) -> str:
         return f"{self.collection_name}.tmp-{os.getpid()}-{uuid.uuid4().hex[:8]}"
 
-    def __update_collection(self):
+    def __update_collection(self) -> bool:
         if not self.persister.is_path_exists(self.collection_name):
             raise Exception(
                 f"Collection {self.collection_name} does not exist. Please create it first."
@@ -186,7 +190,7 @@ class DocumentCollectionCreator:
             # Update only the timestamp in manifest to record that we checked for updates
             manifest["updatedTime"] = update_time.isoformat()
             self.__save_json_file(manifest, self.__build_manifest_path())
-            return
+            return False
 
         if len(document_ids) == 0:
             # Only deletions — update manifest counts without re-indexing.
@@ -205,7 +209,7 @@ class DocumentCollectionCreator:
             logger.info(
                 f"Collection successfully updated (deletions only): \n{_json_dumps(manifest, indent=True)}"
             )
-            return
+            return True
 
         last_modified_document_time, number_of_chunks = log_execution_duration(
             lambda: self.__index_documents_for_existing_collection(document_ids),
@@ -230,6 +234,7 @@ class DocumentCollectionCreator:
         logger.info(
             f"Collection successfully updated: \n{_json_dumps(manifest, indent=True)}"
         )
+        return True
 
     def __read_documents(self):
         document_ids = []

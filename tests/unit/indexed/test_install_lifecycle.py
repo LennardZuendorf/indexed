@@ -152,8 +152,8 @@ class TestHookInstall:
         result = runner.invoke(_get_app(), ["install", "claude-code"])
 
         output = _strip_ansi(result.output)
-        assert "Installed the PreToolUse search hook" in output
-        assert "Hook" in output
+        assert "Hook script  created" in output
+        assert install_module.HOOK_SCRIPT_NAME in output
 
     def test_preserves_foreign_settings(self, seeded_home: Path):
         result = runner.invoke(_get_app(), ["install", "claude-code"])

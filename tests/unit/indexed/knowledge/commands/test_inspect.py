@@ -7,6 +7,7 @@ We focus on realistic behaviors:
 """
 
 import json
+import re
 from pathlib import Path
 from typing import List
 from unittest.mock import MagicMock, patch
@@ -77,6 +78,37 @@ def _make_collection(
 
 class TestInspectCollectionsCommand:
     """End-to-end-ish tests for inspect_collections via Typer app."""
+
+    @pytest.mark.parametrize("width", [48, 80, 120])
+    def test_brief_collection_layout(self, monkeypatch, width):
+        from rich.console import Console
+
+        collection = _make_collection("wiki", "jira", docs=12, chunks=34)
+        collection.freshness = {"status": "stale", "summary": "stale — files changed"}
+        monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: [collection])
+        monkeypatch.setattr(inspect_cmd, "engine_descriptors", lambda *a, **kw: [])
+        monkeypatch.setattr(inspect_cmd, "console", Console(width=width))
+
+        result = runner.invoke(inspect_cmd.app, [])
+
+        assert result.exit_code == 0, result.stdout
+        lines = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout).splitlines()
+        if width >= 80:
+            headings = [
+                "Collection",
+                "Source",
+                "Documents",
+                "Chunks",
+                "Updated",
+                "Freshness",
+            ]
+            values = ["wiki", "Jira", "12", "34", "2025-01-02", "stale"]
+            assert any(all(heading in line for heading in headings) for line in lines)
+            assert any(all(value in line for value in values) for line in lines)
+        else:
+            assert any(line.strip() == "wiki" for line in lines), result.stdout
+            assert any(line.split() == ["Source", "Jira"] for line in lines)
+            assert any(line.split() == ["Freshness", "stale"] for line in lines)
 
     def test_no_collections_shows_hint(self, monkeypatch):
         """When there are no collections, show a helpful message."""
@@ -374,7 +406,7 @@ class TestInspectEngineDiagnostics:
         finally:
             reset_simple_output()
 
-    def test_list_mixed_engines_shows_both(self, monkeypatch):
+    def test_verbose_list_mixed_engines_shows_both(self, monkeypatch):
         colls = [_make_collection("v1c"), _make_collection("v2c")]
         monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: colls)
         monkeypatch.setattr(
@@ -392,7 +424,7 @@ class TestInspectEngineDiagnostics:
             ],
         )
 
-        result = runner.invoke(inspect_cmd.app, [])
+        result = runner.invoke(inspect_cmd.app, ["--verbose"])
 
         assert result.exit_code == 0, result.stdout
         assert "v1c" in result.stdout and "v2c" in result.stdout
@@ -447,23 +479,12 @@ class TestInspectMarkupSafety:
 
 
 class TestInspectListViewPathRendering:
-    """rendering-fixes/5 R7 — the list view's Path row must not
-    ellipsis-truncate a value the detail view renders in full. Columns
-    squeezes each card to roughly terminal_width / N, and the ratio=2 value
-    column used to fall back to Rich's default single-line ellipsis overflow
-    (``create_info_rows_with_spacing`` in cards.py)."""
+    """The verbose and detail reports keep a copyable storage path."""
 
-    # A path long enough to overflow the squeezed value column of a 3-card
-    # row at a realistic terminal width. The exact fold point shifts a
-    # character or two between the list view's per-panel width and the
-    # detail view's card width, so assertions key off a short marker at the
-    # very end of the path (never itself split further) rather than the
-    # full string.
     _LONG_PATH = (
         "/home/user/projects/some-org/some-really-long-repository-name/"
         "docs/subfolder-xyz789"
     )
-    _TAIL_MARKER = "xyz789"
 
     @staticmethod
     def _collection(name: str, relative_path: str) -> CollectionInfo:
@@ -480,10 +501,6 @@ class TestInspectListViewPathRendering:
         )
 
     def test_list_view_long_path_not_truncated(self, monkeypatch):
-        """Three collections listed together (no name arg): the long path
-        must render in full (wrapped, never mid-word-ellipsis-truncated)
-        even though ``Columns(equal=True)`` squeezes each card to roughly a
-        third of the terminal width."""
         collections = [
             self._collection("alpha", self._LONG_PATH),
             self._collection("beta", "/short/path"),
@@ -492,16 +509,13 @@ class TestInspectListViewPathRendering:
         monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: collections)
 
         wide_runner = CliRunner(env={"COLUMNS": "100"})
-        result = wide_runner.invoke(inspect_cmd.app, [])
+        result = wide_runner.invoke(inspect_cmd.app, ["--verbose"])
 
         assert result.exit_code == 0, result.stdout
         assert "…" not in result.stdout
-        assert self._TAIL_MARKER in result.stdout
+        assert self._LONG_PATH in result.stdout
 
     def test_detail_view_long_path_not_truncated(self, monkeypatch):
-        """Same long path via ``index inspect <name>`` (detail view, single
-        card, never ``Columns``-wrapped) — the shared row renderer must not
-        ellipsis-truncate it there either."""
         coll = self._collection("alpha", self._LONG_PATH)
         monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: [coll])
 
@@ -510,16 +524,9 @@ class TestInspectListViewPathRendering:
 
         assert result.exit_code == 0, result.stdout
         assert "…" not in result.stdout
-        assert self._TAIL_MARKER in result.stdout
+        assert self._LONG_PATH in result.stdout
 
     def test_list_view_short_path_layout_unaffected(self, monkeypatch):
-        """Short values keep the existing single-line, side-by-side card
-        layout — the fold override must be a no-op when nothing overflows.
-        Three collections (not two) to match the width the long-path case
-        above already proved clean — a 2-card row at this width squeezes the
-        unrelated *label* column enough to ellipsis "Documents" on its own,
-        a pre-existing characteristic of that column this task doesn't
-        touch."""
         collections = [
             self._collection("alpha", "/short/path"),
             self._collection("beta", "/short/path2"),
@@ -528,7 +535,7 @@ class TestInspectListViewPathRendering:
         monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: collections)
 
         wide_runner = CliRunner(env={"COLUMNS": "100"})
-        result = wide_runner.invoke(inspect_cmd.app, [])
+        result = wide_runner.invoke(inspect_cmd.app, ["--verbose"])
 
         assert result.exit_code == 0, result.stdout
         assert "…" not in result.stdout
@@ -617,6 +624,21 @@ def _real_engine_at(tmp_path, monkeypatch):
 
 
 class TestInspectSourceMetadata:
+    def test_detail_preserves_multiline_query(self, monkeypatch):
+        collection = _make_collection("jira", "jira")
+        collection.source_url = JIRA_URL
+        collection.source_query = "project = TEST [literal]\nAND status != Done"
+        monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: [collection])
+
+        result = runner.invoke(inspect_cmd.app, ["jira"])
+
+        assert result.exit_code == 0, result.stdout
+        lines = result.stdout.splitlines()
+        query_start = next(
+            i for i, line in enumerate(lines) if "project = TEST [literal]" in line
+        )
+        assert lines[query_start + 1].strip() == "AND status != Done"
+
     """#108 slice A — inspect must say *where* the data comes from, not just
     which engine type was used, and must not mislabel the storage directory as
     the source."""
@@ -796,15 +818,17 @@ class TestInspectSourceMetadata:
         assert "".join(long_url.split()) in "".join(rendered.replace("│", "").split())
         assert "…" not in rendered
 
-    def test_brief_list_uses_the_storage_label(self, _real_engine_at):
-        """The compact list keeps its shape but names the directory honestly."""
+    def test_verbose_list_uses_the_storage_label(self, _real_engine_at):
+        """The verbose list distinguishes source from storage."""
         _write_v1_manifest(
             _real_engine_at,
             "jira-proj",
             {"type": "jira", "baseUrl": JIRA_URL, "query": JIRA_QUERY},
         )
 
-        result = CliRunner(env={"COLUMNS": "200"}).invoke(inspect_cmd.app, [])
+        result = CliRunner(env={"COLUMNS": "200"}).invoke(
+            inspect_cmd.app, ["--verbose"]
+        )
 
         assert result.exit_code == 0, result.stdout
         assert "Storage" in result.stdout

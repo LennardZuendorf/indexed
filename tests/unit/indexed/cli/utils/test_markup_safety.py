@@ -47,6 +47,15 @@ class TestRenderUserText:
         assert text.plain == "a[b]/[c]"
         assert text.style == "bold"
 
+    @pytest.mark.parametrize("end", ["\x07", "\x1b\\", "\x9c"])
+    def test_removes_terminal_control_sequences_and_normalizes_lines(self, end):
+        from indexed.cli.utils.console import render_user_text
+
+        value = (
+            f"[link]\x1b]8;;https://example.test{end}label\x1b]8;;{end}\r\nnext\rline"
+        )
+        assert render_user_text(value).plain == "[link]label\nnextline"
+
     def test_non_string_values_are_stringified(self):
         from indexed.cli.utils.console import render_user_text
 
@@ -55,26 +64,26 @@ class TestRenderUserText:
 
 
 class TestProgressBarLabelSafety:
-    """progress_bar.py — build_search_phase_label (search query/collection)."""
+    """The active search row renders collection names literally."""
 
-    def test_query_and_collection_brackets_render_literally(self, monkeypatch):
+    def test_collection_brackets_render_literally(self, monkeypatch):
         from indexed.cli.utils import progress_bar
         from indexed.cli.utils.progress_bar import (
             RichPhasedProgress,
-            build_search_phase_label,
+            build_search_scope_label,
         )
 
         rec = RichConsole(record=True, force_terminal=True, width=120)
         monkeypatch.setattr(progress_bar, "console", rec)
 
-        label = build_search_phase_label("list[int]", "my[coll]")
+        label = build_search_scope_label("list[int]", ["my[coll]"])
         progress = RichPhasedProgress(show_bar=False)
         with progress:
             progress.start_phase(label)
             progress.finish_phase(label)
 
         text = rec.export_text()
-        assert "list[int]" in text
+        assert "Searching 1 collection" in text
         assert "my[coll]" in text
 
 
@@ -121,10 +130,7 @@ class TestProgressBarLogSafety:
 
 
 class TestInitPhaseNameSafety:
-    """init.py — the download-phase name embeds the user's ``--model`` value
-    (``init.py:101-102``), reaching ``RichPhasedProgress.start_phase()`` /
-    ``finish_phase()``: a Progress task description re-parsed as markup by
-    ``TextColumn`` (same sink family as ``build_search_phase_label``)."""
+    """The active download row renders the requested model name literally."""
 
     def test_model_name_with_brackets_renders_literally(self, monkeypatch):
         from unittest.mock import patch as mock_patch
@@ -134,6 +140,7 @@ class TestInitPhaseNameSafety:
         from indexed.cli.app import app
         from indexed.cli.utils import progress_bar
 
+        monkeypatch.setenv("TERM", "xterm-256color")
         rec = RichConsole(record=True, force_terminal=True, width=120)
         monkeypatch.setattr(progress_bar, "console", rec)
         monkeypatch.setattr(progress_bar, "is_interactive", lambda: True)
@@ -363,11 +370,11 @@ class TestDetailCardWidthScaling:
     clamped to a sane [min, max] range.
     """
 
-    def test_narrow_terminal_clamps_to_minimum(self, monkeypatch):
+    def test_narrow_terminal_fits_content_width(self, monkeypatch):
         from indexed.cli.utils.components import theme
 
         monkeypatch.setattr(theme, "console", _FakeConsole(width=20))
-        assert theme.get_detail_card_width() == 60
+        assert theme.get_detail_card_width() == 20
 
     def test_mid_width_terminal_scales_with_terminal(self, monkeypatch):
         from indexed.cli.utils.components import theme
@@ -463,3 +470,32 @@ class TestDetailCardDescriptorFitsOnOneLine:
         text = rec.export_text()
         assert "storage.collectionsPath" in text
         assert "…" not in text
+
+
+@pytest.mark.parametrize(
+    ("notice", "label"),
+    [
+        ("print_success", "OK"),
+        ("print_info", "Info"),
+        ("print_warning", "Warning"),
+        ("print_error", "Error"),
+    ],
+)
+def test_truecolor_notice_styles_only_its_label(monkeypatch, notice, label):
+    from io import StringIO
+    from rich.text import Text
+    from indexed.cli.utils.components import alerts
+
+    stream = StringIO()
+    tty = RichConsole(
+        file=stream, force_terminal=True, color_system="truecolor", no_color=False
+    )
+    monkeypatch.setattr(alerts, "console", tty)
+    getattr(alerts, notice)("Literal [message]")
+    parsed = Text.from_ansi(stream.getvalue())
+    state = parsed.get_style_at_offset(tty, parsed.plain.index(label))
+    message = parsed.get_style_at_offset(tty, parsed.plain.index("Literal"))
+    assert state.dim or state.color is not None
+    assert not message.bold and not message.dim
+    assert message.color is None or message.color.is_default
+    assert parsed.plain.rstrip("\n").endswith("Literal [message]")

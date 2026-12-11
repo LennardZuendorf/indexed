@@ -42,6 +42,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import shlex
 import re
 import tempfile
 from dataclasses import dataclass
@@ -54,13 +55,11 @@ from indexed.cli import install as base
 from indexed.cli.installer import spec as hosts
 from indexed.cli.utils.components import (
     get_dim_style,
-    get_heading_style,
-    get_label_style,
     print_error,
     print_success,
     print_warning,
 )
-from indexed.cli.utils.console import console, render_user_text
+from indexed.cli.utils.console import console
 from indexed.utils.version import installed_version
 
 # Must stay "indexed": the skill text and the plugin's nudge both name
@@ -1075,11 +1074,6 @@ def foreign_file(
 # --------------------------------------------------------------------------- #
 # Output
 # --------------------------------------------------------------------------- #
-def _print_path(label: str, value: object) -> None:
-    label_style = get_label_style()
-    dim = get_dim_style()
-    console.print(f"  [{label_style}]{label}[/{label_style}]")
-    console.print(render_user_text(value, style=dim), soft_wrap=True)
 
 
 def _fail_config(exc: OpenCodeConfigError) -> NoReturn:
@@ -1090,20 +1084,9 @@ def _fail_config(exc: OpenCodeConfigError) -> NoReturn:
     Python traceback.
     """
     print_error(f"OpenCode config {exc.headline}")
-    _print_path("File", exc.path)
-    _print_path("Reason", exc.reason)
+    base.print_install_fact("File", exc.path)
+    base.print_install_fact("Reason", exc.reason)
     raise typer.Exit(1) from exc
-
-
-def _print_plan(changes: Sequence[base.Change]) -> None:
-    """Print one line per artifact the command will touch."""
-    for change in changes:
-        if change.action == "unchanged":
-            _print_path(change.label, f"{change.path} (already current)")
-        elif change.action == "skipped":
-            _print_path(change.label, f"{change.path} (not ours - left alone)")
-        else:
-            _print_path(change.label, f"{change.path} ({change.action})")
 
 
 def _prune_emptied(path: Path) -> None:
@@ -1311,6 +1294,10 @@ def _plan_removal(
     changes.append(
         base._owned_file_removal("Skill", skill_path, skill_is_ours, keep_backup=False)
     )
+    nested = container.get("servers") if isinstance(container, dict) else None
+    if isinstance(nested, dict) and SERVER_NAME in nested:
+        changes.append(base.Change("mcp.servers.indexed", config_path, "skipped"))
+
     changes.append(
         base._owned_file_removal(
             "Plugin", plugin_path, plugin_is_ours, keep_backup=False
@@ -1322,36 +1309,6 @@ def _plan_removal(
         else base.Change("Manifest", manifest_path, "unchanged")
     )
     return changes
-
-
-def _report_install(changes: Sequence[base.Change]) -> None:
-    """Say what changed, in the terms a user can check against their own files."""
-    by_label = {change.label: change for change in changes}
-
-    config = by_label.get("Config")
-    if config is not None and config.writes:
-        console.print(
-            f"[dim]Registered MCP server '{SERVER_NAME}' as {SERVER_KEY}.[/dim]"
-        )
-    else:
-        print_warning(
-            f"MCP server '{SERVER_NAME}' already registered - left unchanged."
-        )
-
-    skill = by_label.get("Skill")
-    if skill is not None and skill.writes:
-        console.print(f"[dim]Installed the {SKILL_NAME} skill.[/dim]")
-    else:
-        print_warning(f"The {SKILL_NAME} skill was already up to date.")
-
-    plugin = by_label.get("Plugin")
-    if plugin is not None and plugin.writes:
-        console.print(
-            "[dim]Installed the context nudge plugin "
-            "(session context -> semantic search).[/dim]"
-        )
-    else:
-        print_warning("The context nudge plugin was already up to date.")
 
 
 # --------------------------------------------------------------------------- #
@@ -1408,9 +1365,7 @@ def opencode(
         indexed install opencode --remove   # Undo, keep everything else
         indexed install opencode --home /data --dry-run
     """
-    heading = get_heading_style()
-    console.print()
-    console.print(f"[{heading}]OpenCode Setup[/{heading}]")
+    base.print_install_heading("OpenCode", remove=remove, dry_run=dry_run)
     console.print()
 
     command = base.resolve_cli_command()
@@ -1441,8 +1396,8 @@ def opencode(
         _fail_config(exc)
     except base.ConfigFileError as exc:
         print_error(f"OpenCode manifest {exc.headline}")
-        _print_path("File", exc.path)
-        _print_path("Reason", exc.reason)
+        base.print_install_fact("File", exc.path)
+        base.print_install_fact("Reason", exc.reason)
         raise typer.Exit(1) from exc
     except (FileNotFoundError, OSError) as exc:
         print_error(str(exc))
@@ -1461,12 +1416,11 @@ def opencode(
             )
         except OpenCodeConfigError as exc:
             _fail_config(exc)
-        if not any(change.action != "unchanged" for change in changes):
-            print_success("indexed is not installed in OpenCode - nothing to remove")
+        if base.nothing_to_remove("OpenCode", changes):
             return
         if dry_run:
             console.print(f"[{get_dim_style()}]Would remove:[/{get_dim_style()}]")
-            _print_plan(changes)
+            base.print_change_plan(changes, preview=True)
             console.print(
                 f"[{get_dim_style()}]Preview only - nothing was written "
                 f"(drop --dry-run to apply).[/{get_dim_style()}]"
@@ -1477,10 +1431,9 @@ def opencode(
         except OSError as exc:
             print_error(f"Could not update OpenCode configuration: {exc}")
             raise typer.Exit(1) from exc
-        removed = sum(1 for change in changes if change.action == "removed")
-        print_success(f"Removed indexed from OpenCode - {removed} artifacts removed")
+        print_success("Removed indexed from OpenCode")
         console.print()
-        _print_plan(changes)
+        base.print_change_plan(changes)
         console.print()
         console.print(
             f"[{get_dim_style()}]Kept everything else in {config_path.name} "
@@ -1500,8 +1453,6 @@ def opencode(
                 f"{config_path} already registers a {SERVER_KEY} entry "
                 "that points somewhere else."
             )
-            _print_path("Existing", json.dumps(existing_server))
-            _print_path("Wanted", json.dumps(entry))
             print_warning(
                 "Refusing to overwrite it. Re-run with --force to replace it "
                 "(a .bak copy of the file is kept)."
@@ -1520,7 +1471,7 @@ def opencode(
             f"{config_path} registers mcp.servers.{SERVER_NAME}, which this "
             "installer does not own."
         )
-        _print_path("Existing", json.dumps(nested))
+
         print_warning(
             "OpenCode reads that entry before the flat one. Remove or rename it "
             "(it is not ours to edit), then re-run."
@@ -1532,9 +1483,7 @@ def opencode(
         # auto-loads it: replacing it silently would change the agent's
         # behaviour without the user ever seeing it.
         print_error(f"{skill_path} already exists and was not written by indexed.")
-        _print_path(
-            "First line", foreign_skill.splitlines()[0] if foreign_skill else ""
-        )
+
         print_warning(
             "Refusing to replace it, even with --force. Move it aside (or delete "
             "it) and re-run."
@@ -1543,9 +1492,7 @@ def opencode(
 
     if foreign_plugin is not None:
         print_error(f"{plugin_path} already exists and was not written by indexed.")
-        _print_path(
-            "First line", foreign_plugin.splitlines()[0] if foreign_plugin else ""
-        )
+
         print_warning(
             "Refusing to replace it, even with --force. Move it aside (or delete "
             "it) and re-run."
@@ -1569,7 +1516,8 @@ def opencode(
 
     if dry_run:
         console.print(f"[{get_dim_style()}]Would write:[/{get_dim_style()}]")
-        _print_plan(changes)
+        base.print_install_fact("Server", shlex.join(command))
+        base.print_change_plan(changes, preview=True)
         console.print(
             f"[{get_dim_style()}]OpenCode loads a plugin from its plugins "
             f"directory without asking, so there is nothing to approve: this "
@@ -1589,16 +1537,13 @@ def opencode(
 
     print_success("OpenCode is set up for indexed")
     console.print()
-    _print_path("Config", config_path)
-    _print_path("Server", " ".join(command))
-    _print_path("Skill", skill_path)
-    _print_path("Plugin", plugin_path)
-    _print_path("Collections", base.collections_root(home_override))
+    base.print_install_fact("Server", shlex.join(command))
+    base.print_install_fact("Collections", base.collections_root(home_override))
     console.print()
-    _report_install(changes)
+    base.print_change_plan(changes)
     console.print()
     console.print(
         f"[{get_dim_style()}]Restart OpenCode; the {SKILL_NAME} skill is "
-        f"advertised and the nudge plugin loads from {plugin_path.parent}."
+        f"advertised and the nudge plugin loads from its plugin directory."
         f"[/{get_dim_style()}]"
     )

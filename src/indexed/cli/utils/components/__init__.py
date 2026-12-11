@@ -3,8 +3,7 @@
 This package provides centralized, reusable components for building
 consistent and beautiful terminal UIs with Rich.
 
-All components follow the card-based design language with cyan accents
-and consistent spacing/typography.
+Human-facing commands share typography, status colors and compact terminal layouts.
 """
 
 from .theme import (

@@ -12,14 +12,16 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, cast
 
 import typer
+from rich.text import Text
 
 from indexed.cli.utils.components import (
-    create_key_value_panel,
     create_summary,
     get_heading_style,
     print_error,
     print_success,
 )
+from indexed.cli.utils.components.info_row import print_fact_rows
+from indexed.cli.utils.components.theme import locator_heading
 from indexed.cli.utils.console import console
 
 _HTTP_LIKE_TRANSPORTS: tuple = ("http", "sse", "streamable-http")
@@ -73,49 +75,32 @@ def _print_inspect_summary(summary: Dict[str, Any]) -> None:
 
 
 def _display_mcp_inspect(summary: Dict[str, Any]) -> None:
-    """Render inspection summary as standard panels."""
-    _print_inspect_heading()
-
-    server_rows = [
-        ("Name", "", summary["name"]),
-        ("FastMCP Version", "", summary["fastmcp_version"]),
-        ("MCP Standard Version", "", summary["mcp_version"]),
-        ("Website", "", summary["website_url"] or "(not set)"),
-    ]
-    console.print(
-        create_key_value_panel(
-            "Server Info",
-            server_rows,
-            category_width=22,
-            key_width=0,
-            value_max_len=50,
-            show_category=True,
-            show_headers=False,
-            expand=False,
-        )
+    """Render the server identity and component counts."""
+    console.print(locator_heading("MCP Server Inspection", target=console))
+    console.print(Text("  Server Info", style="bold"))
+    print_fact_rows(
+        console,
+        [
+            ("Name", summary["name"]),
+            ("FastMCP Version", summary["fastmcp_version"]),
+            ("MCP Standard Version", summary["mcp_version"]),
+            ("Website", summary["website_url"] or "(not set)"),
+        ],
+        indent=4,
     )
     console.print()
-
-    mcp_rows = [
-        ("Available Tools", "", str(summary["tools_count"])),
-        ("Available Resources", "", str(summary["resources_count"])),
-        ("Available Prompts", "", str(summary["prompts_count"])),
-        ("Available Templates", "", str(summary["templates_count"])),
-    ]
-    console.print(
-        create_key_value_panel(
-            "MCP Components",
-            mcp_rows,
-            category_width=22,
-            key_width=0,
-            value_max_len=50,
-            show_category=True,
-            show_headers=False,
-            expand=False,
-        )
+    console.print(Text("  MCP Components", style="bold"))
+    print_fact_rows(
+        console,
+        [
+            ("Available Tools", str(summary["tools_count"])),
+            ("Available Resources", str(summary["resources_count"])),
+            ("Available Prompts", str(summary["prompts_count"])),
+            ("Available Templates", str(summary["templates_count"])),
+        ],
+        indent=4,
     )
     console.print()
-
     _print_inspect_summary(summary)
 
 

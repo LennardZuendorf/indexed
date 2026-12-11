@@ -68,7 +68,7 @@ class TestTopResultCard:
         search_render.format_search_results("query", results=_results(), limit=5)
 
         text = record_console.export_text()
-        assert "Title" in text
+        assert "notes / Cross-engine relevance" in text
         assert "Cross-engine relevance" in text
         assert _DOC_UUID not in text
         assert "Document" not in text
@@ -82,7 +82,7 @@ class TestTopResultCard:
         assert "Document" in text
         assert _DOC_UUID in text
         # The human label stays the primary identity row.
-        assert "Title" in text
+        assert "notes / Cross-engine relevance" in text
 
     def test_files_result_shows_a_path_row_not_a_file_url(self, record_console) -> None:
         search_render.format_search_results(
@@ -99,7 +99,7 @@ class TestTopResultCard:
         )
 
         text = record_console.export_text()
-        assert "Path" in text
+        assert "src / search.md" in text
         assert "/repo/docs/search.md" in text
         assert "file://" not in text
         # No heading and no document text -> the file's basename is the label.
@@ -210,7 +210,7 @@ class TestTopResultCard:
         )
 
         text = record_console.export_text()
-        section = text[text.index("Top Result Excerpt") :]
+        section = text[text.index("⌜\n") :]
         assert "InvalidationEntries" not in section
         assert "are dropped" in section
         assert "\x1b" not in section
@@ -221,9 +221,7 @@ class TestCompactMatchPreview:
     def _other_lines(self, console: Console) -> List[str]:
         output = console.export_text()
         lines = output.splitlines()
-        start = next(
-            i for i, line in enumerate(lines) if "Other Search Query Matches" in line
-        )
+        start = next(i for i, line in enumerate(lines) if line.strip() == "⌟")
         return lines[start:]
 
     def test_line_uses_the_label_and_keeps_collection_chunk_and_score(
@@ -250,7 +248,6 @@ class TestCompactMatchPreview:
         lines = self._other_lines(record_console)
         match_line = next(line for line in lines if "Invalidation" in line)
         assert "notes" in match_line  # collection
-        assert "Chunk 1" in match_line
         assert "0.5000" in match_line
         assert "page-77" not in match_line
 
@@ -274,7 +271,9 @@ class TestCompactMatchPreview:
 
         lines = self._other_lines(record_console)
         match_index = next(i for i, line in enumerate(lines) if "Invalidation" in line)
-        preview_line = lines[match_index + 1]
+        preview_line = next(
+            line for line in lines[match_index + 1 :] if "Entries" in line
+        )
         assert preview_line.startswith("     ")
         assert "Entries are dropped when the hash changes." in preview_line
 
@@ -298,7 +297,9 @@ class TestCompactMatchPreview:
 
         lines = self._other_lines(record_console)
         match_index = next(i for i, line in enumerate(lines) if "Invalidation" in line)
-        preview = lines[match_index + 1].strip()
+        preview = next(
+            line for line in lines[match_index + 1 :] if "word " in line
+        ).strip()
         assert len(preview) <= 120
         assert preview.endswith("...")
 
@@ -423,7 +424,186 @@ def test_one_document_keeps_one_label_across_its_matched_chunks(
     search_render.format_search_results("query", results=results, limit=5)
 
     output = record_console.export_text()
-    section = output[output.index("Other Search Query Matches") :]
+    section = output[output.index("⌟\n") + 2 :]
     # The same document must not be named by two different chunk headings.
     assert "Overview" in section
-    assert "Details" not in section
+    assert "notes / Details" not in section
+    assert section.count("notes / Overview") == 2
+    assert "Details" in section
+
+
+@pytest.mark.parametrize("width", [48, 80, 120])
+def test_shared_columns_and_locators(width, monkeypatch):
+    from rich.cells import cell_len
+
+    target = Console(record=True, width=width, force_terminal=False)
+    monkeypatch.setattr(search_render, "console", target)
+    data = {}
+    for i in range(11):
+        name = f"col{i}"
+        raw = _results(
+            collection=name,
+            headings=("界" * 60 if i == 0 else f"title{i}",),
+            score=1.2 - i / 10,
+            text=f"passage {i}",
+            url=None,
+        )
+        meta = raw[name]["results"][0]["matchedChunks"][0]["content"]["metadata"]
+        meta["commentUrl"] = f"https://example.org/comments/{i}"
+        raw[name]["scoreKind"] = "hybrid" if i % 2 else "cosine"
+        data.update(raw)
+
+    search_render.format_search_results("query", data, limit=10)
+    output = target.export_text()
+    assert "10 of 11 hits across 11 collections" in output
+    lines = output.splitlines()
+    starts = []
+    meters = []
+    score_starts = []
+    for i in range(10):
+        row = next(line for line in lines if f"col{i} /" in line)
+        start = cell_len(row[: row.index(f"col{i} /")])
+        assert row[:start].strip() == str(i + 1)
+        starts.append(start)
+        for value in (f"https://example.org/comments/{i}", f"passage {i}"):
+            line = next(line for line in lines if value in line)
+            assert line.index(value) == start
+        score_row = next(line for line in lines if f"rel {1.2 - i / 10:.4f}" in line)
+        score_starts.append(cell_len(score_row[: score_row.index("rel ")]))
+        meter = score_row.split()[-1]
+        assert len(meter) == 8 and set(meter) <= set("⣿⣀")
+        meters.append(cell_len(score_row[: score_row.index(meter)]))
+        if width == 48:
+            assert score_row != row and score_row.index("rel ") == start
+        else:
+            assert score_row == row
+    assert len(set(starts)) == len(set(meters)) == len(set(score_starts)) == 1
+    assert "rel 1.2000" in output and "⣿" * 8 in output
+
+
+@pytest.mark.parametrize("missing", ["id", "chunkNumber", "content"])
+def test_missing_identity_omits_expand_command(record_console, missing):
+    data = _results()
+    doc = data["notes"]["results"][0]
+    del (doc if missing == "id" else doc["matchedChunks"][0])[missing]
+    search_render.format_search_results("query", data)
+    assert "Expand hit" not in record_console.export_text()
+
+
+def test_ascii_console_uses_encodable_graphics_and_locators(monkeypatch):
+    import io
+
+    stream = io.TextIOWrapper(io.BytesIO(), encoding="ascii")
+    target = Console(file=stream, width=80, force_terminal=False)
+    monkeypatch.setattr(search_render, "console", target)
+    data = _results(text="example")
+    search_render.format_search_results("query", data)
+    stream.seek(0)
+    output = stream.read()
+    assert "Rerank > Cross-engine relevance" in output
+    assert "#######-" in output
+
+
+@pytest.mark.parametrize(
+    ("meta", "expected"),
+    [
+        ({"file_path": "/repo/client.py", "start_line": 47, "end_line": 70}, "L48–71"),
+        ({"page": 8}, "page 8"),
+    ],
+)
+def test_location_uses_the_stored_chunk_metadata(record_console, meta, expected):
+    data = _results(url="file:///repo/client.py", headings=None)
+    data["notes"]["results"][0]["matchedChunks"][0]["content"]["metadata"] = meta
+    search_render.format_search_results("query", data)
+    output = record_console.export_text()
+    assert expected in output
+    assert "notes / client.py" in output
+
+
+def test_boolean_chunk_number_cannot_produce_a_reference(record_console):
+    data = _results()
+    data["notes"]["results"][0]["matchedChunks"][0]["chunkNumber"] = True
+    search_render.format_search_results("query", data)
+    assert "indexed index expand" not in record_console.export_text()
+
+
+def test_local_path_is_short_in_workspace_and_full_in_verbose(
+    record_console, tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "docs" / "retry.md"
+    data = _results(url=path.as_uri(), path=str(path), headings=None)
+    search_render.format_search_results("query", data)
+    text = record_console.export_text()
+    assert "docs/retry.md" in text
+    assert str(tmp_path) not in text
+
+    search_render.format_search_results("query", data, verbose=True)
+    assert str(path) in record_console.export_text()
+
+
+def test_file_outside_workspace_keeps_absolute_locator(
+    record_console, tmp_path, monkeypatch
+):
+    workspace = tmp_path / "docs"
+    workspace.mkdir()
+    monkeypatch.chdir(workspace)
+    path = tmp_path / "docs-other" / "retry.md"
+    data = _results(url=path.as_uri(), path=str(path))
+    search_render.format_search_results("query", data)
+    assert str(path) in record_console.export_text()
+
+
+@pytest.mark.parametrize("prefix", ["Retry policy > Backoff", "Backoff"])
+def test_excerpt_omits_only_its_repeated_heading(record_console, prefix):
+    raw = f"{prefix}\nWait a moment.\nBackoff"
+    data = _results(
+        url="file:///repo/retry.md", headings=("Retry policy", "Backoff"), text=raw
+    )
+    search_render.format_search_results("query", data)
+    output = record_console.export_text()
+    assert "Retry policy › Backoff" in output
+    assert "Wait a moment." in output
+    assert output.count("Backoff") == 2
+
+    from indexed.protocols.reference import chunk_digest, decode_reference
+
+    token = output.split("indexed index expand ")[1].strip()
+    assert decode_reference(token).digest == chunk_digest(raw)
+
+
+@pytest.mark.parametrize("width", [48, 80, 120])
+def test_compact_raw_score_and_relevance_meter_share_one_row(width, monkeypatch):
+    target = Console(width=width, record=True)
+    monkeypatch.setattr(search_render, "console", target)
+    data = _results(collection="docs", url="file:///corpus/retry.md", score=-1.0)
+    data["docs"]["scoreKind"] = "rerank"
+    search_render.format_search_results_compact("q", data)
+    heading, row = target.export_text().strip().splitlines()
+    assert "1 document" in heading
+    assert "retry.md" in row and "-1.0000 (rerank)" in row
+    assert row.split()[-1] == "⣿⣿⣀⣀⣀⣀⣀⣀"
+
+
+def test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill(monkeypatch):
+    from io import StringIO
+    from rich.color import Color
+    from rich.text import Text
+
+    stream = StringIO()
+    tty = Console(
+        file=stream,
+        width=80,
+        force_terminal=True,
+        color_system="truecolor",
+        no_color=False,
+    )
+    monkeypatch.setattr(search_render, "console", tty)
+    search_render.format_search_results("query", _results(score=0.5))
+    parsed = Text.from_ansi(stream.getvalue())
+    score = parsed.get_style_at_offset(tty, parsed.plain.index("rel 0.5000"))
+    fill = parsed.get_style_at_offset(tty, parsed.plain.index("⣿"))
+    track = parsed.get_style_at_offset(tty, parsed.plain.index("⣀"))
+    assert score.dim and track.dim
+    assert fill.color == Color.parse("#2340ff")
+    assert not fill.dim and not fill.bold

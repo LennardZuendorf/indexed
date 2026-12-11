@@ -33,9 +33,11 @@ from ...utils.components.theme import (
     get_dim_style,
     get_success_style,
     get_error_style,
+    locator_heading,
 )
-from ...utils.components import print_success, create_detail_card
-from ...utils.console import console
+from ...utils.components import print_success
+from ...utils.console import console, render_user_text
+from ...utils.storage_info import inspect_command
 from ...utils.format import format_source_type
 
 
@@ -67,22 +69,33 @@ def _display_collection_update_header(
     patching ``update.console`` capture the header prints too; it defaults to the
     shared console for direct use.
     """
+    from indexed.core.source_metadata import source_metadata
     from ...utils.components.info_row import create_info_row
     from ...utils.format import format_path_tilde
     from ...utils.files_source_display import build_excluded_row_text
     from indexed.connectors.files.schema import DEFAULT_EXCLUDED_DIRS
 
-    heading = get_heading_style()
-    # coll_name is user-controlled (the collection name argument) — escape
-    # before it enters this markup string; the surrounding tags are ours.
-    console.print(f'\n[{heading}]Updating Collection "{escape(coll_name)}"[/{heading}]')
+    console.print()
+    console.print(locator_heading(f'Updating Collection "{coll_name}"'))
 
     if source_type:
         console.print(create_info_row("Type", format_source_type(source_type)))
 
+    source = source_metadata(reader_config)
+    if source["source_url"]:
+        console.print(
+            create_info_row("URL", render_user_text(source["source_url"]).plain)
+        )
+    if source["source_query"]:
+        console.print(
+            create_info_row("Query", render_user_text(source["source_query"]).plain)
+        )
+
     if source_type == "localFiles" and reader_config:
         path = str(reader_config.get("basePath", ""))
-        console.print(create_info_row("Path", format_path_tilde(path)))
+        console.print(
+            create_info_row("Path", render_user_text(format_path_tilde(path)).plain)
+        )
 
         include_patterns: list[str] = reader_config.get("includePatterns") or ["*"]
         positive = [p for p in include_patterns if not p.startswith("!")]
@@ -96,7 +109,9 @@ def _display_collection_update_header(
         # aligns like the Type/Path/Excluded rows around it (R3) — the former
         # "Included Patterns" (17) overran the budget and jammed the value
         # straight onto the label with no separating space.
-        console.print(create_info_row("Included", patterns_display))
+        console.print(
+            create_info_row("Included", render_user_text(patterns_display).plain)
+        )
 
         _dirs = reader_config.get("excludedDirs")
         excluded_dirs: list[str] = (
@@ -106,9 +121,11 @@ def _display_collection_update_header(
         console.print(
             create_info_row(
                 "Excluded",
-                build_excluded_row_text(
-                    path, include_patterns, excluded_dirs, respect_gitignore
-                ),
+                render_user_text(
+                    build_excluded_row_text(
+                        path, include_patterns, excluded_dirs, respect_gitignore
+                    )
+                ).plain,
             )
         )
 
@@ -118,18 +135,8 @@ def _display_collection_update_header(
 def format_update_comparison(
     before: Any, after: Any, *, console: Any = console
 ) -> None:
-    """
-    Display a detail card comparing collection metadata before and after an update.
-
-    ``console`` is injected by the command's thin wrapper so unit tests that
-    patch ``update.console`` still capture the print; it defaults to the shared
-    console for direct/production use.
-
-    Prints a formatted "Updated Collection" detail card containing any of the
-    following rows when data is available: Collection name, Type, Documents
-    (with delta), Chunks (with delta), Size (with delta), and Updated. Missing
-    attributes are omitted.
-    """
+    """Print the measured before/after counts and timestamps."""
+    from ...utils.components.info_row import create_info_row
 
     def format_change(before_val, after_val) -> "str | Text":
         """Format a value change with color coding.
@@ -141,7 +148,7 @@ def format_update_comparison(
         (foundation/6c bug E2).
         """
         if before_val is None or after_val is None:
-            return f"{before_val} → {after_val}"
+            return f"{before_val} -> {after_val}"
 
         success = get_success_style()
         error = get_error_style()
@@ -149,15 +156,15 @@ def format_update_comparison(
         delta = after_val - before_val
         if delta > 0:
             return Text.from_markup(
-                f"{before_val} → {after_val} ([{success}]+{delta}[/{success}])"
+                f"{before_val} -> {after_val} ([{success}]+{delta}[/{success}])"
             )
         elif delta < 0:
             return Text.from_markup(
-                f"{before_val} → {after_val} ([{error}]{delta}[/{error}])"
+                f"{before_val} -> {after_val} ([{error}]{delta}[/{error}])"
             )
         else:
             return Text.from_markup(
-                f"{before_val} → {after_val} [{dim}](no change)[/{dim}]"
+                f"{before_val} -> {after_val} [{dim}](no change)[/{dim}]"
             )
 
     def format_size_change(before_bytes, after_bytes) -> "str | Text":
@@ -165,7 +172,7 @@ def format_update_comparison(
         from indexed.cli.utils.format import format_size
 
         if before_bytes is None or after_bytes is None:
-            return f"{before_bytes} → {after_bytes}"
+            return f"{before_bytes} -> {after_bytes}"
 
         before_str = format_size(before_bytes)
         after_str = format_size(after_bytes)
@@ -175,26 +182,18 @@ def format_update_comparison(
         delta = after_bytes - before_bytes
         if delta > 0:
             return Text.from_markup(
-                f"{before_str} → {after_str} ([{success}]+{format_size(delta)}[/{success}])"
+                f"{before_str} -> {after_str} ([{success}]+{format_size(delta)}[/{success}])"
             )
         elif delta < 0:
             return Text.from_markup(
-                f"{before_str} → {after_str} ([{error}]{format_size(abs(delta))}[/{error}])"
+                f"{before_str} -> {after_str} ([{error}]{format_size(abs(delta))}[/{error}])"
             )
         else:
             return Text.from_markup(
-                f"{before_str} → {after_str} [{dim}](no change)[/{dim}]"
+                f"{before_str} -> {after_str} [{dim}](no change)[/{dim}]"
             )
 
-    # Build info rows for the card
-    rows: list[tuple[str, "str | Text"]] = []
-
-    # Collection name
-    rows.append(("Collection", after.name))
-
-    # Collection type
-    if hasattr(after, "source_type") and after.source_type:
-        rows.append(("Type", format_source_type(after.source_type)))
+    rows: list[tuple[str, str | Text]] = []
 
     # Documents count
     if hasattr(before, "number_of_documents") and hasattr(after, "number_of_documents"):
@@ -221,12 +220,9 @@ def format_update_comparison(
         readable_time = format_time(after.updated_time)
         rows.append(("Updated", readable_time))
 
-    # Create card using the same component system as other commands
-    card = create_detail_card(
-        title="Updated Collection",
-        rows=rows,
-    )
-    console.print(card)
+    for name, value in rows:
+        detail = value if isinstance(value, Text) else render_user_text(value)
+        console.print(create_info_row(name, "") + detail)
 
 
 @dataclass
@@ -431,54 +427,52 @@ def run_update_loop(
                 coll_name, source_type, reader_cfg, console=cmd.console
             )
 
-            coll_error: Exception | None = None
-            with create_phased_progress(title=None) as phased:
-                try:
+            try:
+                with create_phased_progress(title=None) as phased:
                     cmd.update_service(
                         [source_config], phased_progress=phased, **update_wiring
                     )
-                except CoreError:
-                    # See the simple/verbose branch: engine-routing failures
-                    # surface with their full message (R2), never collapsed.
-                    raise
-                except Exception as e:
-                    coll_error = e
-
-            cmd.console.print()
-            if coll_error is None:
-                after_result = cmd.inspect(
-                    [coll_name], collections_path=collections_path
-                )
-                if after_result:
-                    after_info = after_result[0]
-                    before_info = before_data[coll_name]
-                    cmd._format_update_comparison(before_info, after_info)
-                    outcome.total_docs += after_info.number_of_documents
-                    outcome.total_chunks += after_info.number_of_chunks
-                    outcome.docs_delta += (
-                        after_info.number_of_documents - before_info.number_of_documents
-                    )
-                    outcome.chunks_delta += (
-                        after_info.number_of_chunks - before_info.number_of_chunks
-                    )
-                    outcome.updated_collections.append(
-                        {
-                            "name": coll_name,
-                            "documents": after_info.number_of_documents,
-                            "chunks": after_info.number_of_chunks,
-                            "documents_delta": after_info.number_of_documents
-                            - before_info.number_of_documents,
-                            "chunks_delta": after_info.number_of_chunks
-                            - before_info.number_of_chunks,
-                        }
-                    )
-                cmd.console.print()
-                print_success(f"Collection '{coll_name}' updated")
-                cmd.console.print()
-            else:
-                cmd.print_error(f"Collection '{coll_name}' update failed: {coll_error}")
+            except CoreError:
+                raise
+            except Exception as e:
+                cmd.print_error(f"Collection '{coll_name}' update failed: {e}")
                 outcome.failed_collections.append(coll_name)
                 continue
+
+            outcome.successfully_updated.append(coll_name)
+            cmd.console.print()
+            after_result = cmd.inspect([coll_name], collections_path=collections_path)
+            print_success(f"Collection '{coll_name}' checked")
+            if after_result:
+                after_info = after_result[0]
+                before_info = before_data[coll_name]
+                cmd._format_update_comparison(before_info, after_info)
+                outcome.total_docs += after_info.number_of_documents
+                outcome.total_chunks += after_info.number_of_chunks
+                outcome.docs_delta += (
+                    after_info.number_of_documents - before_info.number_of_documents
+                )
+                outcome.chunks_delta += (
+                    after_info.number_of_chunks - before_info.number_of_chunks
+                )
+                outcome.updated_collections.append(
+                    {
+                        "name": coll_name,
+                        "documents": after_info.number_of_documents,
+                        "chunks": after_info.number_of_chunks,
+                        "documents_delta": after_info.number_of_documents
+                        - before_info.number_of_documents,
+                        "chunks_delta": after_info.number_of_chunks
+                        - before_info.number_of_chunks,
+                    }
+                )
+                cmd.console.print(
+                    render_user_text(
+                        f"  {inspect_command(coll_name, collections_path)}",
+                    ),
+                    soft_wrap=True,
+                )
+            cmd.console.print()
 
     return outcome
 
@@ -517,6 +511,7 @@ def aggregate_simple_outcome(
 
 def build_result_summary_text(num_collections: int, outcome: UpdateOutcome) -> str:
     """Compose the multi-collection result line (shown only for >1 collection)."""
+    num_succeeded = num_collections - len(outcome.failed_collections)
     total_docs = outcome.total_docs
     total_chunks = outcome.total_chunks
     docs_delta = outcome.docs_delta
@@ -524,7 +519,7 @@ def build_result_summary_text(num_collections: int, outcome: UpdateOutcome) -> s
 
     if docs_delta == 0 and chunks_delta == 0:
         return (
-            f"Checked {num_collections} Collections - all up to date "
+            f"Checked {num_succeeded} collections "
             f"({total_docs} documents, {total_chunks} chunks)"
         )
 
@@ -539,6 +534,6 @@ def build_result_summary_text(num_collections: int, outcome: UpdateOutcome) -> s
         changes.append(f"{chunks_delta} chunks")
     change_str = ", ".join(changes) if changes else "metadata updated"
     return (
-        f"Updated {num_collections} Collections: {change_str} "
+        f"Updated {num_succeeded} Collections: {change_str} "
         f"(now {total_docs} documents, {total_chunks} chunks)"
     )

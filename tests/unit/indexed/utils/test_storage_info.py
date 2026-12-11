@@ -560,3 +560,34 @@ class TestReportSelectionNotices:
         report_selection_notices(self._context(tmp_path, unresolved=[entry]))
 
         assert echoed == [("no ghost yet", True)]
+
+
+@pytest.mark.parametrize("mode", ["local", "global"])
+def test_storage_indicator_uses_plain_text_on_ascii_stream(mode):
+    from io import BytesIO, TextIOWrapper
+
+    raw = BytesIO()
+    output = TextIOWrapper(raw, encoding="ascii")
+    target = Console(file=output, color_system=None)
+    print_storage_info(target, mode, Path("/opt/indexed"), "via config setting")
+    output.flush()
+
+    assert raw.getvalue().decode("ascii").strip() == (
+        f"{mode.capitalize()} storage (/opt/indexed) - via config setting"
+    )
+
+
+def test_storage_indicator_shortens_only_paths_under_home(tmp_path, monkeypatch):
+    home = tmp_path / "actual-home"
+    home.mkdir()
+    alias = tmp_path / "home-alias"
+    alias.symlink_to(home, target_is_directory=True)
+    monkeypatch.setattr(Path, "home", lambda: alias)
+
+    under_home = get_storage_indicator("global", home / ".indexed")
+    outside = get_storage_indicator(
+        "local", tmp_path / "home-alias-external" / ".indexed"
+    )
+
+    assert "(~/.indexed)" in under_home
+    assert f"({tmp_path / 'home-alias-external' / '.indexed'})" in outside

@@ -17,16 +17,18 @@ from indexed.config import ConfigService, StorageMode, ValidationResult
 from indexed.config.errors import IndexedError
 
 from ...utils.logging import is_verbose_mode, setup_root_logger
-from ...utils.console import console
+from ...utils.console import console, render_user_text
 from ...utils.context_managers import NoOpContext
 from ...utils.components import print_success, print_error, print_warning
 from ...utils.format import format_source_type
 from ...utils.storage_info import (
     get_context_mode_override,
     get_context_value,
+    inspect_command,
     report_selection_notices,
 )
 from ...utils.progress_bar import create_phased_progress, build_progress_title
+from ...utils.simple_output import is_simple_output
 from ...utils.credentials import (
     apply_cli_credential_overrides,
     ensure_credentials_for_source,
@@ -199,6 +201,18 @@ def execute_create_command(
         collection, collections_path=collections_path
     )
 
+    # Decide before prompting for credentials or persisting any inputs.
+    if collection_already_exists and not force:
+        console.print()
+        print_warning(
+            f"Overwriting collection '{collection}' replaces its stored index."
+        )
+        target = Path(collections_path) / collection
+        console.print(render_user_text(f"  {target}", target=console), soft_wrap=True)
+        if not typer.confirm("Overwrite?", default=False):
+            console.print("Cancelled")
+            raise typer.Exit(0)
+
     # Resolve the engine to pass to svc_create (#185).
     # - Existing collection name (a `create` replay): only the raw --engine
     #   flag counts. Falling through to the env var/config selector chain
@@ -297,14 +311,6 @@ def execute_create_command(
         svc_create = this_module.svc_create
         svc_status = this_module.svc_status
 
-        # Prompt for overwrite confirmation (unless --force), reusing the
-        # existence check already done above for engine resolution.
-        if not force and collection_already_exists:
-            console.print()
-            print_warning(f"Collection '{collection}' already exists.")
-            if not typer.confirm("Overwrite?", default=False):
-                raise typer.Exit(0)
-
         # Build source config using connector-specific callback
         cfg = build_source_config(validation.present, collection)
 
@@ -319,8 +325,8 @@ def execute_create_command(
         # Phase 2: Create collection with appropriate UI mode
         creation_error = None
         try:
-            if is_verbose_mode():
-                # Verbose mode: show all logs, no spinner
+            if is_verbose_mode() or is_simple_output():
+                # Verbose and machine modes bypass the progress display
                 with NoOpContext():
                     if verbose_pre_creation_log:
                         verbose_pre_creation_log(validation.present)
@@ -336,25 +342,22 @@ def execute_create_command(
                     )
             else:
                 # Normal mode: phased progress display
-                title = build_progress_title(
-                    "Creating", collection, format_source_type(source_type)
-                )
+                source_display = format_source_type(source_type)
+                title = build_progress_title("Creating", collection, source_display)
 
                 with create_phased_progress(title=title) as phased:
-                    phased.start_phase("Preparing")
-                    try:
-                        svc_create(
-                            [cfg],
-                            engine=resolved_engine,
-                            use_cache=use_cache,
-                            force=force,
-                            phased_progress=phased,
-                            collections_path=collections_path,
-                            caches_path=caches_path,
-                            **create_wiring,
-                        )
-                    except Exception as e:
-                        creation_error = e
+                    if progress_message:
+                        phased.log(progress_message)
+                    svc_create(
+                        [cfg],
+                        engine=resolved_engine,
+                        use_cache=use_cache,
+                        force=force,
+                        phased_progress=phased,
+                        collections_path=collections_path,
+                        caches_path=caches_path,
+                        **create_wiring,
+                    )
 
         except Exception as e:
             creation_error = e
@@ -382,6 +385,7 @@ def execute_create_command(
             # A valid collection should have updated_time set
             if collections and len(collections) > 0 and collections[0].updated_time:
                 doc_count = collections[0].number_of_documents
+                chunk_count = collections[0].number_of_chunks
                 if is_verbose_mode():
                     logger.info(
                         "Collection created successfully with %d documents",
@@ -395,8 +399,17 @@ def execute_create_command(
 
                 console.print()
                 print_success(
-                    f"Collection '{collection}' created with {doc_count} documents {success_message_suffix}{source_display}"
+                    f"Collection '{collection}' created with {doc_count} documents and "
+                    f"{chunk_count} chunks {success_message_suffix}{source_display}"
                 )
+                if not is_simple_output():
+                    console.print(
+                        render_user_text(
+                            f"  {inspect_command(collection, collections_path)}",
+                            target=console,
+                        ),
+                        soft_wrap=True,
+                    )
                 console.print()
             else:
                 print_error("Collection creation failed - no valid collection found")
@@ -426,8 +439,6 @@ def execute_create_command(
                 "so searches in this repository will not include it until the "
                 "definition lists it."
             )
-            from indexed.cli.utils.simple_output import is_simple_output
-
             if is_simple_output():
                 typer.echo(notice, err=True)
             else:
@@ -435,8 +446,7 @@ def execute_create_command(
 
     finally:
         # Review Finding 1: a run that didn't reach the success path above —
-        # any exception, or a `typer.Exit` for any reason (creation failure,
-        # verify failure, or the user declining an overwrite) — restores
+        # any exception, or a `typer.Exit` after credential setup — restores
         # config.toml so it never carries a prompted-but-unused credential.
         if not run_succeeded:
             _restore_config_toml(config_toml_path, config_snapshot)

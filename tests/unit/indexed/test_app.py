@@ -125,6 +125,33 @@ class TestInitApp:
 class TestAppCommands:
     """Test app command registration."""
 
+    def test_welcome_gives_a_short_entry_point(self):
+        result = runner.invoke(app, [])
+        assert result.exit_code == 0
+        assert "index search" in result.stdout
+        assert "indexed --help" in result.stdout
+        assert len(result.stdout.splitlines()) < 15
+
+    def test_help_and_welcome_preserve_first_init(self, tmp_path, monkeypatch):
+        from indexed.cli import init as init_command
+        from indexed.config import reload as reload_config
+
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setattr("pathlib.Path.home", lambda: home)
+        monkeypatch.chdir(tmp_path)
+        reload_config()
+        mark = Mock()
+        monkeypatch.setattr(init_command, "should_print_banner", lambda **kwargs: True)
+        monkeypatch.setattr(init_command, "print_indexed_banner", mark)
+        for args in (["--help"], [], ["--log-level", "DEBUG", "index", "--help"]):
+            result = runner.invoke(app, args)
+            assert result.exit_code == 0, result.output
+        for _ in range(2):
+            result = runner.invoke(app, ["init", "--skip-model"])
+            assert result.exit_code == 0, result.output
+        mark.assert_called_once()
+
     def test_help_shows_commands(self):
         """Should show help text with available commands."""
         result = runner.invoke(app, ["--help"])
@@ -221,11 +248,10 @@ class TestMainFunction:
 
     @patch("indexed.cli.app.app")
     @patch("indexed.cli.app.bootstrap_logging")
-    def test_main_renders_indexed_error_as_bordered_panel(
+    def test_main_renders_indexed_error_as_plain_diagnostic(
         self, mock_bootstrap, mock_app, capsys
     ):
-        """R1: an IndexedError from app() renders as a bordered `✗` panel,
-        not bare styled text (matches print_error's alert panel style)."""
+        """A typed error gets a labeled diagnostic in normal scrollback."""
         from indexed.core.errors import EngineMismatchError
 
         mock_app.side_effect = EngineMismatchError("my-coll", found="1", requested="2")
@@ -237,4 +263,5 @@ class TestMainFunction:
 
         captured = capsys.readouterr()
         assert "✗" in captured.out
-        assert "╭" in captured.out and "╰" in captured.out
+        assert "Error" in captured.out and "my-coll" in captured.out
+        assert "╭" not in captured.out

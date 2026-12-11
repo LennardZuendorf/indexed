@@ -299,3 +299,36 @@ def test_document_hash_ignores_metadata_only_changes() -> None:
     after = make_doc("d", ["a", "b"], modified_time="2026-02-02T00:00:00+00:00")
 
     assert ingestion._document_hash(before) == ingestion._document_hash(after)
+
+
+def test_create_reports_read_documents_and_confirmed_embedded_chunks(tmp_path):
+    events = []
+
+    class Progress:
+        def start_phase(self, name, total=None):
+            events.append(("start", name, total))
+
+        def advance(self, name, amount=1):
+            events.append(("advance", name, amount))
+
+        def finish_phase(self, name):
+            events.append(("finish", name))
+
+    docs = [make_doc("a", ["first", "second"]), make_doc("b", ["third"])]
+    with mock_embedding(embed_dim=8):
+        ingestion.create(
+            [_cfg("c1")],
+            connector_factory=make_connector_factory(docs),
+            collections_path=str(tmp_path),
+            phased_progress=Progress(),
+        )
+
+    assert events == [
+        ("start", "Fetching Documents", None),
+        ("advance", "Fetching Documents", 1),
+        ("advance", "Fetching Documents", 1),
+        ("finish", "Fetching Documents"),
+        ("start", "Generating Embeddings", None),
+        ("advance", "Generating Embeddings", 3),
+        ("finish", "Generating Embeddings"),
+    ]

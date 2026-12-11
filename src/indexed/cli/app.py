@@ -20,8 +20,6 @@ from typing import Optional  # noqa: E402
 import typer  # noqa: E402
 import typer.rich_utils  # noqa: E402
 from indexed.config.errors import IndexedError  # noqa: E402
-from rich.console import Console  # noqa: E402
-from rich.theme import Theme  # noqa: E402
 
 from indexed.utils import bootstrap_logging, get_current_log_level  # noqa: E402
 
@@ -31,12 +29,13 @@ from .utils.components.theme import (  # noqa: E402
     get_accent_style,
     get_dim_style,
     get_error_style,
-    get_help_theme_styles,
+    locator_heading,
     get_info_style,
     get_success_style,
     get_warning_style,
 )
 from .utils.console import log_console as _log_console  # noqa: E402
+from .utils.console import console  # noqa: E402
 
 # Single source of truth for level → Rich style mapping. New themes change
 # theme.py; logging picks them up automatically.
@@ -56,8 +55,6 @@ THEME_STYLES: dict[str, str] = {
 typer.rich_utils.STYLE_OPTION = get_accent_style()  # ty: ignore[invalid-assignment]
 typer.rich_utils.STYLE_SWITCH = get_accent_style()  # ty: ignore[invalid-assignment]
 typer.rich_utils.STYLE_COMMANDS_TABLE_FIRST_COLUMN = get_accent_style()  # ty: ignore[invalid-assignment]
-
-_help_console = Console(theme=Theme(get_help_theme_styles()))
 
 
 def _version_callback(value: bool) -> None:
@@ -136,6 +133,12 @@ def _init_app(
     ),
 ) -> None:
     """Initialize logging and handle storage flags. ConfigService is deferred to commands."""
+    from indexed.config import get_collections_path, get_global_root
+
+    ctx.ensure_object(dict)
+    if ctx.invoked_subcommand == "init":
+        # Debug logging can create the root before init prepares storage.
+        ctx.obj["first_init"] = not get_collections_path(get_global_root()).is_dir()
     if simple_output:
         from .utils.simple_output import set_simple_output
 
@@ -149,6 +152,18 @@ def _init_app(
     if ctx.invoked_subcommand is None and not ctx.resilient_parsing:
         if should_print_banner(json_mode=is_simple_output()):
             print_indexed_banner()
+        if not is_simple_output():
+            console.print(
+                locator_heading(
+                    "indexed", "Local search for code and docs", target=console
+                )
+            )
+            console.print("  init          Prepare storage and models", highlight=False)
+            console.print("  index create  Build a collection", highlight=False)
+            console.print("  index search  Find a passage", highlight=False)
+            console.print("  install       Connect a coding agent", highlight=False)
+            console.print("\n  indexed --help", highlight=False)
+        return
 
     env_level = os.getenv("INDEXED_LOG_LEVEL")
     resolved_level = log_level or ("INFO" if verbose else None) or env_level
@@ -170,7 +185,6 @@ def _init_app(
     )
 
     # Store resolved mode_override on ctx.obj for subcommands to access
-    ctx.ensure_object(dict)
     ctx.obj["mode_override"] = "local" if local else None
     # Store the raw (normalized) engine selector, mirroring mode_override: None
     # when unset. ``isinstance`` guards the direct-call path in tests where the

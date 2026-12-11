@@ -316,3 +316,90 @@ def test_expand_of_a_deleted_collection_names_the_collection(
     assert body["type"] == "StaleReferenceError"
     assert "docs-demo" in body["error"]
     assert reference in body["error"]
+
+
+@pytest.mark.parametrize("definition", [False, True])
+def test_human_search_command_expands_in_the_effective_store(
+    local_workspace, seed_v1_collection, stub_sentence_embedder, definition
+):
+    import shlex
+    from indexed.cli.app import app
+    from indexed.config import get_collections_path, get_global_root
+    from indexed.protocols.reference import decode_reference
+
+    global_dir = get_collections_path(get_global_root())
+    for directory, store in (
+        (local_workspace.collections_dir, "local"),
+        (global_dir, "global"),
+    ):
+        raw = f"# /corpus/notes.md\nPassage from {store} store"
+        seed_v1_collection(
+            directory, "docs-demo", documents=[_document(["notes.md", raw])]
+        )
+    if definition:
+        (local_workspace.root / "indexed.toml").write_text(
+            'version = 1\n[collections]\nuse = ["docs-demo"]\n'
+        )
+    result = runner.invoke(
+        app, ["--local", "index", "search", "Passage", "--min-relevance", "0"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "Expand hit 1" in result.stdout
+    command = shlex.split(
+        next(line for line in result.stdout.splitlines() if line.startswith("indexed "))
+    )
+    expected = "global" if definition else "local"
+    assert ("--local" in command) == (not definition)
+    raw = f"# /corpus/notes.md\nPassage from {expected} store"
+    assert decode_reference(command[-1]) == ResultReference(
+        "docs-demo", "notes.md", 1, chunk_digest(raw)
+    )
+    expanded = runner.invoke(app, [*command[1:], "--json"])
+    assert expanded.exit_code == 0, expanded.output
+    assert json.loads(expanded.stdout)["anchor"]["digest"] == chunk_digest(raw)
+
+
+@pytest.mark.parametrize("view", ["--compact", "--no-content"])
+def test_document_search_lists_one_row_per_hit(
+    local_workspace, seed_v1_collection, stub_sentence_embedder, view
+):
+    from indexed.cli.app import app
+
+    seed_v1_collection(
+        local_workspace.collections_dir,
+        "docs-demo",
+        documents=[
+            _document(["A long matching passage."], doc_id=name)
+            for name in ("notes.md", "other.md")
+        ],
+    )
+    args = [
+        "--local",
+        "index",
+        "search",
+        "matching",
+        "--collection",
+        "docs-demo",
+        "--min-relevance",
+        "0",
+        view,
+    ]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    listing = (
+        result.stdout.split("2 documents across 1 collection")[1].strip().splitlines()
+    )
+    assert len(listing) == 2
+    assert {row.split(" / ")[1].split()[0] for row in listing} == {
+        "notes.md",
+        "other.md",
+    }
+    assert all(len(row.split()[-1]) == 8 for row in listing)
+
+    verbose = runner.invoke(app, [*args, "--verbose"])
+    assert verbose.exit_code == 0, verbose.output
+    assert (
+        "/corpus/notes.md" in verbose.stdout and "Document notes.md" in verbose.stdout
+    )
+    assert "A long matching passage" not in verbose.stdout
+    assert "Expand hit" not in verbose.stdout

@@ -316,7 +316,10 @@ def test_watch_prints_applied_update_and_resume_at_default_verbosity(
     )
 
     def fake_loop(**kwargs):
-        kwargs["log_info"]("updated collection from 2 watched file(s)")
+        kwargs["log_info"]("updated collection from 2 watched file(s) [literal]")
+        kwargs["log_error"](
+            "watched source path disappeared — keeping the last good index"
+        )
         kwargs["log_info"]("watched source path is back — resuming")
         return 0
 
@@ -326,8 +329,14 @@ def test_watch_prints_applied_update_and_resume_at_default_verbosity(
     stdout = ANSI_ESCAPE.sub("", result.stdout)
 
     assert result.exit_code == 0, stdout
-    assert "updated collection from 2 watched file(s)" in stdout
-    assert "watched source path is back — resuming" in stdout
+    events = [
+        "updated collection from 2 watched file(s) [literal]",
+        "watched source path disappeared — keeping the last good index",
+        "watched source path is back — resuming",
+    ]
+    assert [
+        line for line in stdout.splitlines() if any(event in line for event in events)
+    ] == [f"  {event}" for event in events]
 
 
 def test_watch_rejects_positional_and_option_together(monkeypatch, tmp_path: Path):

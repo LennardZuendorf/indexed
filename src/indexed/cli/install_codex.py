@@ -53,13 +53,11 @@ from indexed.cli import install as base
 from indexed.cli.installer import spec as hosts
 from indexed.cli.utils.components import (
     get_dim_style,
-    get_heading_style,
-    get_label_style,
     print_error,
     print_success,
     print_warning,
 )
-from indexed.cli.utils.console import console, render_user_text
+from indexed.cli.utils.console import console
 from indexed.utils.version import installed_version
 
 # Must stay "indexed": Codex names MCP tools mcp__<server>__<tool>, and the
@@ -717,22 +715,6 @@ def harvest_hook_hash(
 # --------------------------------------------------------------------------- #
 # Output
 # --------------------------------------------------------------------------- #
-def _print_path(label: str, value: object) -> None:
-    label_style = get_label_style()
-    dim = get_dim_style()
-    console.print(f"  [{label_style}]{label}[/{label_style}]")
-    console.print(render_user_text(value, style=dim), soft_wrap=True)
-
-
-def _print_plan(changes: Sequence[base.Change]) -> None:
-    """Print one line per artifact the command will touch."""
-    for change in changes:
-        if change.action == "unchanged":
-            _print_path(change.label, f"{change.path} (already current)")
-        elif change.action == "skipped":
-            _print_path(change.label, f"{change.path} (not ours - left alone)")
-        else:
-            _print_path(change.label, f"{change.path} ({change.action})")
 
 
 def _prune_emptied(path: Path) -> None:
@@ -1008,9 +990,7 @@ def codex(
         indexed install codex --remove   # Undo, keep everything else
         indexed install codex --home /data --dry-run
     """
-    heading = get_heading_style()
-    console.print()
-    console.print(f"[{heading}]Codex Setup[/{heading}]")
+    base.print_install_heading("Codex", remove=remove, dry_run=dry_run)
     console.print()
 
     command = base.resolve_cli_command()
@@ -1035,13 +1015,13 @@ def codex(
         foreign_skill = None if remove else foreign_skill_text(skill_path, skill_text)
     except CodexConfigError as exc:
         print_error(f"Codex config {exc.headline}")
-        _print_path("File", exc.path)
-        _print_path("Reason", exc.reason)
+        base.print_install_fact("File", exc.path)
+        base.print_install_fact("Reason", exc.reason)
         raise typer.Exit(1) from exc
     except base.ConfigFileError as exc:
         print_error(f"Codex hooks {exc.headline}")
-        _print_path("File", exc.path)
-        _print_path("Reason", exc.reason)
+        base.print_install_fact("File", exc.path)
+        base.print_install_fact("Reason", exc.reason)
         raise typer.Exit(1) from exc
     except (FileNotFoundError, OSError) as exc:
         print_error(str(exc))
@@ -1061,12 +1041,11 @@ def codex(
             manifest_path=manifest_path,
             manifest=manifest,
         )
-        if not any(change.action != "unchanged" for change in changes):
-            print_success("indexed is not installed in Codex - nothing to remove")
+        if base.nothing_to_remove("Codex", changes):
             return
         if dry_run:
             console.print(f"[{get_dim_style()}]Would remove:[/{get_dim_style()}]")
-            _print_plan(changes)
+            base.print_change_plan(changes, preview=True)
             console.print(
                 f"[{get_dim_style()}]Preview only - nothing was written "
                 f"(drop --dry-run to apply).[/{get_dim_style()}]"
@@ -1082,7 +1061,7 @@ def codex(
                 _prune_emptied(change.path.parent)
         print_success("Removed indexed from Codex")
         console.print()
-        _print_plan(changes)
+        base.print_change_plan(changes)
         console.print()
         console.print(
             f"[{get_dim_style()}]Kept everything else in config.toml and "
@@ -1099,8 +1078,6 @@ def codex(
             f"{config_path} already registers an {SERVER_TABLE} entry "
             "that points somewhere else."
         )
-        _print_path("Existing", json.dumps(existing_server))
-        _print_path("Wanted", json.dumps(entry))
         print_warning(
             "Refusing to overwrite it. Re-run with --force to replace it "
             "(a .bak copy of the file is kept)."
@@ -1109,7 +1086,7 @@ def codex(
 
     if foreign_hook is not None and not force:
         print_error(f"{hook_path} already exists and was not written by indexed.")
-        _print_path("First line", foreign_hook.splitlines()[0] if foreign_hook else "")
+
         print_warning(
             "Refusing to replace it. Re-run with --force to install over it "
             "(a .bak copy of the file is kept)."
@@ -1120,9 +1097,7 @@ def codex(
         # A user's own skill directory named index-use is theirs: without this
         # check a routine upgrade silently replaces the file they wrote.
         print_error(f"{skill_path} already exists and was not written by indexed.")
-        _print_path(
-            "First line", foreign_skill.splitlines()[0] if foreign_skill else ""
-        )
+
         print_warning(
             "Refusing to replace it. Re-run with --force to install over it "
             "(a .bak copy of the file is kept)."
@@ -1146,7 +1121,8 @@ def codex(
 
     if dry_run:
         console.print(f"[{get_dim_style()}]Would write:[/{get_dim_style()}]")
-        _print_plan(changes)
+        base.print_install_fact("Server", shlex.join(command))
+        base.print_change_plan(changes, preview=True)
         console.print(
             f"[{get_dim_style()}]Codex trusts a hook only once; this command asks "
             f"Codex for the hook hash and records it, so the nudge runs without "
@@ -1173,19 +1149,15 @@ def codex(
 
     print_success("Codex is set up for indexed")
     console.print()
-    _print_path("Config", config_path)
-    _print_path("Server", " ".join(command))
-    _print_path("Skill", skill_path)
-    _print_path("Hook", hook_path)
-    _print_path("Hook registry", hooks_path)
+    base.print_install_fact("Server", shlex.join(command))
     collections = base.collections_root(home_override)
-    _print_path("Collections", collections)
+    base.print_install_fact("Collections", collections)
     console.print()
-    _report_install(changes, trust_note)
+    base.print_change_plan(changes)
+    _report_hook_trust(trust_note)
     console.print()
     console.print(
-        f"[{get_dim_style()}]Restart Codex; the {SKILL_NAME} skill is available and "
-        f"the nudge hook watches Bash search commands.[/{get_dim_style()}]"
+        f"[{get_dim_style()}]Restart Codex to load the {SKILL_NAME} skill.[/{get_dim_style()}]"
     )
 
 
@@ -1252,41 +1224,14 @@ def _record_hook_trust(
     return "trusted"
 
 
-def _report_install(changes: Sequence[base.Change], trust_note: str) -> None:
-    """Say what changed, in the terms a user can check against their own files."""
-    by_label = {change.label: change for change in changes}
-
-    config = by_label.get("Config")
-    if config is not None and config.writes:
-        console.print("[dim]Registered MCP server 'indexed'.[/dim]")
-    else:
-        print_warning("MCP server 'indexed' already registered - left unchanged.")
-
-    skill = by_label.get("Skill")
-    if skill is not None and skill.writes:
-        console.print(f"[dim]Installed the {SKILL_NAME} skill.[/dim]")
-    else:
-        print_warning(f"The {SKILL_NAME} skill was already up to date.")
-
-    hook_script = by_label.get("Hook script")
-    registry = by_label.get("Hook registry")
-    changed = (hook_script is not None and hook_script.writes) or (
-        registry is not None and registry.writes
-    )
-    if changed:
-        console.print(
-            "[dim]Installed the PreToolUse nudge hook (shell search -> MCP search).[/dim]"
-        )
-    else:
-        print_warning("The PreToolUse nudge hook was already up to date.")
-
+def _report_hook_trust(trust_note: str) -> None:
     if trust_note == "trusted":
         console.print(
             "[dim]Trusted that hook with Codex (one-time hash recorded).[/dim]"
         )
     elif trust_note == "unavailable":
         print_warning(
-            "Codex was not found on PATH, so the hook is not trusted yet - "
+            "Hook approval is pending - "
             "approve it once in Codex, or re-run this command with Codex installed."
         )
     elif trust_note == "failed":

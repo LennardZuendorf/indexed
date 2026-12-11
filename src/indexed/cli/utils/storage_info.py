@@ -7,6 +7,7 @@ is being used for the current command.
 from __future__ import annotations
 
 import logging
+import shlex
 from pathlib import Path
 from typing import Literal, Optional, cast
 
@@ -15,7 +16,7 @@ from rich.console import Console
 from .components.theme import (
     get_dim_style,
 )
-from .console import render_user_text
+from .console import can_encode, render_user_text
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,16 @@ def get_context_value(key: str) -> object | None:
     return None
 
 
+def inspect_command(collection: str, collections_path: str) -> str:
+    """Build the inspect command for the store resolved by this operation."""
+    from indexed.config import get_collections_path, get_local_root
+
+    local_path = get_collections_path(get_local_root()).resolve()
+    options = ["--local"] if Path(collections_path).resolve() == local_path else []
+    separator = ["--"] if collection.startswith("-") else []
+    return shlex.join(["indexed", *options, "index", "inspect", *separator, collection])
+
+
 def get_context_mode_override() -> Optional[StorageMode]:
     """Read a valid ``mode_override`` from the active Typer/Click context."""
     override = get_context_value("mode_override")
@@ -58,6 +69,8 @@ def get_storage_indicator(
     mode: StorageMode,
     path: Path,
     reason: Optional[str] = None,
+    *,
+    include_icon: bool = True,
 ) -> str:
     """
     Constructs a formatted indicator showing the storage mode, the storage root path (with the home directory replaced by `~`), and an optional reason.
@@ -70,13 +83,19 @@ def get_storage_indicator(
     Returns:
         str: A single formatted string containing an icon, the capitalized mode label, the path, and the optional reason (e.g. "🌐 Global storage (~/.indexed) - via config setting").
     """
-    icon = "🌐" if mode == "global" else "📁"
     mode_display = mode.capitalize()
-    path_display = str(path).replace(str(Path.home()), "~")
-
-    if reason:
-        return f"{icon} {mode_display} storage ({path_display}) - {reason}"
-    return f"{icon} {mode_display} storage ({path_display})"
+    path_display = str(path)
+    try:
+        relative_path = path.resolve().relative_to(Path.home().resolve())
+    except (OSError, RuntimeError, ValueError):
+        pass
+    else:
+        path_display = str(Path("~") / relative_path)
+    indicator = f"{mode_display} storage ({path_display})"
+    if include_icon:
+        icon = "🌐" if mode == "global" else "📁"
+        indicator = f"{icon} {indicator}"
+    return f"{indicator} - {reason}" if reason else indicator
 
 
 def print_storage_info(
@@ -102,9 +121,12 @@ def print_storage_info(
     if newline_before:
         console.print()
 
-    indicator = get_storage_indicator(mode, path, reason)
-    # indicator embeds the storage path (content-derived) — never markup-parsed.
-    console.print(render_user_text(indicator, style=get_dim_style()))
+    target = console if isinstance(getattr(console, "encoding", None), str) else None
+    include_icon = target is None or can_encode(
+        target, "🌐" if mode == "global" else "📁"
+    )
+    indicator = get_storage_indicator(mode, path, reason, include_icon=include_icon)
+    console.print(render_user_text(indicator, style=get_dim_style(), target=target))
 
     if newline_after:
         console.print()

@@ -4,20 +4,19 @@ from typing import Any, Optional
 
 import typer
 from loguru import logger
-from rich.markup import escape
 
 # Import get_config at module level so tests can patch it.
 from indexed.config import get_config
-from indexed.cli.utils.console import console
+from indexed.cli.utils.console import console, render_user_text
 from indexed.cli.utils.components import (
-    create_detail_card,
-    get_heading_style,
     get_secondary_style,
-    get_warning_style,
     print_success,
     print_error,
     print_warning,
 )
+
+from indexed.cli.utils.components.info_row import print_fact_rows
+from indexed.cli.utils.components.theme import locator_heading
 
 from ._helpers import (
     setup_command_logging,
@@ -84,26 +83,21 @@ def set_config(
     except Exception:
         old_value = None
 
+    rows = [
+        ("Key", key),
+        ("Previous", _masked_config_value(key, old_value)),
+    ]
     if dry_run:
-        # Preview mode
-        console.print()
-        console.print(
-            f"[{get_heading_style()}]Configuration Preview[/{get_heading_style()}]"
+        console.print(locator_heading("Configuration Preview", target=console))
+        print_fact_rows(
+            console, [*rows, ("Proposed", _masked_config_value(key, coerced))]
         )
-        console.print()
-
-        rows = [("Key", key)]
-        if old_value is not None:
-            rows.append(("Previous", _masked_config_value(key, old_value)))
-        rows.append(("New", _masked_config_value(key, coerced)))
-
-        card = create_detail_card(title="Change Summary", rows=rows)
-        console.print(card)
-        console.print()
         console.print(
-            f"[{get_secondary_style()}]Preview only - not saved (remove --dry-run to save)[/{get_secondary_style()}]"
+            render_user_text(
+                "  Preview only - not saved (remove --dry-run to save)",
+                get_secondary_style(),
+            )
         )
-        console.print()
         return
 
     is_secret = _is_sensitive_key(key)
@@ -136,37 +130,15 @@ def set_config(
     try:
         config.set_value(key, write_value, field_info=field_info)
 
-        # Validate
-        errs = config.validate()
+        errs = config.validate(field_errors=True)
         if errs:
-            console.print()
             print_warning("Validation warnings detected")
-            console.print()
-            for path, msg in errs:
-                # msg is a Pydantic ValidationError string, which echoes the
-                # rejected input value verbatim — escape before it enters
-                # this markup string.
-                console.print(
-                    f"  [{get_warning_style()}]•[/{get_warning_style()}] "
-                    f"{escape(path)}: {escape(msg)}"
-                )
-            console.print()
+            print_fact_rows(console, errs)
 
-        # Show success with change summary
-        console.print()
-        console.print(
-            f"[{get_heading_style()}]Configuration Updated[/{get_heading_style()}]"
+        console.print(locator_heading("Configuration Updated", target=console))
+        print_fact_rows(
+            console, [*rows, ("Applied", _masked_config_value(key, write_value))]
         )
-        console.print()
-
-        rows = [("Key", key)]
-        if old_value is not None:
-            rows.append(("Previous", _masked_config_value(key, old_value)))
-        rows.append(("New", _masked_config_value(key, coerced)))
-
-        card = create_detail_card(title="Change Summary", rows=rows)
-        console.print(card)
-        console.print()
         if is_secret:
             print_success("Secret saved to .env (kept out of config.toml)")
         else:
@@ -174,14 +146,7 @@ def set_config(
             # config.toml) instead of a hardcoded literal.
             print_success("Configuration saved")
             target_path = config.store.resolved_config_path()
-            # target_path is a filesystem path (may contain the user's
-            # workspace/home directory name) — escape before it enters
-            # this markup string.
-            console.print(
-                f"[{get_secondary_style()}]Location: {escape(str(target_path))}[/{get_secondary_style()}]",
-                soft_wrap=True,
-            )
-        console.print()
+            print_fact_rows(console, [("Location", str(target_path))])
 
     except Exception as e:
         console.print()

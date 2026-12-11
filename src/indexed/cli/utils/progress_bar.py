@@ -1,266 +1,233 @@
-"""Rich progress bar integration for CLI operations.
+"""Phased progress for interactive terminals and static output streams."""
 
-This module provides:
-- RichPhasedProgress: Multi-stage progress display implementing PhasedProgressCallback
-- PlainPhasedProgress: Non-interactive fallback for piped/CI output
-- create_phased_progress(): Factory that picks the right implementation
-"""
-
+import os
 import time
-from typing import Optional, Dict, Sequence
+from dataclasses import dataclass
+from typing import Self, Sequence
 
-from rich.markup import escape
-from rich.progress import (
-    Progress,
-    BarColumn,
-    ProgressColumn,
-    TextColumn,
-    SpinnerColumn,
-    TaskID,
-)
+from rich.live import Live
+from rich.text import Text
 
 from indexed.utils import subscribe_status, unsubscribe_status
 
-from indexed.cli.utils.components.theme import (
-    get_accent_style,
-    get_heading_style,
-    get_default_style,
-    get_dim_style,
-)
-from indexed.cli.utils.console import console, is_interactive
+from indexed.cli.utils.components.theme import graphics_style, locator_heading
+from indexed.cli.utils.console import can_encode, console, render_user_text
+
+_SPINNER = "⠋⠙⠸⢰⣠⣄⡆⠇"
+_FRAME_INTERVAL = 0.14
+_BAR_WIDTH = 16
+_UNITS = {"Fetching Documents": "documents", "Generating Embeddings": "chunks"}
 
 
-class RichPhasedProgress:
-    """Rich Progress-based implementation of PhasedProgressCallback.
-
-    Displays multiple named phases with individual progress bars or spinners.
-    Completed phases show a checkmark with elapsed time.
-
-    Example output:
-        Creating collection "jira-issues"...
-
-          ✓ Loading embedding model              0.4s
-          ● Fetching documents     ━━━━━━━━━━━╸  137/500  27%  0:00:42
-            Generating embeddings                waiting...
-            Building FAISS index                 waiting...
-    """
-
-    def __init__(self, title: str = "", show_bar: bool = True) -> None:
-        self._title = title
-        self._accent = get_accent_style()
-        self._dim = get_dim_style()
-        self._default = get_default_style()
-        columns: list[ProgressColumn] = [
-            SpinnerColumn(style=self._accent),
-            TextColumn("[progress.description]{task.description}"),
-        ]
-        if show_bar:
-            columns += [
-                BarColumn(
-                    bar_width=20,
-                    complete_style=self._default,
-                    finished_style=self._default,
-                    pulse_style=self._dim,
-                ),
-                TextColumn(
-                    f"[{self._default}]{{task.percentage:>3.0f}}%[/{self._default}]"
-                ),
-            ]
-        self._progress = Progress(*columns, console=console, transient=False)
-        self._tasks: Dict[str, TaskID] = {}
-        self._start_times: Dict[str, float] = {}
-        self._started = False
-        self._sub_token: Optional[int] = None
-
-    def __enter__(self) -> "RichPhasedProgress":
-        if self._title:
-            console.print(f"\n{self._title}\n")
-        self._progress.start()
-        self._started = True
-        # Surface emit_status() messages as the existing dim sub-line.
-        self._sub_token = subscribe_status(self.log)
-        return self
-
-    def __exit__(self, *args) -> None:
-        if self._sub_token is not None:
-            unsubscribe_status(self._sub_token)
-            self._sub_token = None
-        self._progress.stop()
-        self._started = False
-
-    def start_phase(self, name: str, total: Optional[int] = None) -> None:
-        """Begin a named phase with progress bar (if total given) or spinner."""
-        if not self._started:
-            return
-
-        self._start_times[name] = time.monotonic()
-
-        if name in self._tasks:
-            task_id = self._tasks[name]
-            if total is not None:
-                self._progress.update(task_id, total=total, completed=0)
-            self._progress.update(
-                task_id,
-                description=f"  {name}",
-                visible=True,
-            )
-        else:
-            task_id = self._progress.add_task(
-                f"  {name}",
-                total=total,
-            )
-            self._tasks[name] = task_id
-
-    def advance(self, name: str, amount: int = 1) -> None:
-        """Advance the named phase by amount items."""
-        if not self._started or name not in self._tasks:
-            return
-        self._progress.advance(self._tasks[name], advance=amount)
-
-    def finish_phase(self, name: str) -> None:
-        """Mark the named phase as complete with checkmark and elapsed time."""
-        if not self._started or name not in self._tasks:
-            return
-
-        task_id = self._tasks[name]
-        elapsed = time.monotonic() - self._start_times.get(name, time.monotonic())
-        elapsed_str = f"{elapsed:.1f}s" if elapsed < 60 else f"{elapsed / 60:.1f}m"
-
-        task = self._progress.tasks[task_id]
-        if task.total is not None:
-            self._progress.update(task_id, completed=task.total)
-        else:
-            self._progress.update(task_id, total=1, completed=1)
-
-        self._progress.update(
-            task_id,
-            description=f"  [{self._accent}]✓[/{self._accent}] {name}  [{self._dim}]{elapsed_str}[/{self._dim}]",
-        )
-
-    def log(self, message: str) -> None:
-        """Display a log message within the progress context.
-
-        ``message`` is content-derived (e.g. init.py's model name) and is
-        embedded raw into this markup f-string, so it is escaped rather than
-        wrapped in ``Text`` — see ``build_search_phase_label`` below for why
-        a ``Text()`` wrapper isn't safe for this class of sink.
-        """
-        if self._started:
-            self._progress.console.print(
-                f"    [{self._dim}]{escape(message)}[/{self._dim}]"
-            )
-
-
-class PlainPhasedProgress:
-    """Non-interactive fallback implementing PhasedProgressCallback.
-
-    Outputs plain text lines like:
-        [1] Loading model...
-        [2] Fetching documents...
-    """
-
-    def __init__(self) -> None:
-        self._phase_order: list[str] = []
-        self._sub_token: Optional[int] = None
-
-    def __enter__(self) -> "PlainPhasedProgress":
-        self._sub_token = subscribe_status(self.log)
-        return self
-
-    def __exit__(self, *args) -> None:
-        if self._sub_token is not None:
-            unsubscribe_status(self._sub_token)
-            self._sub_token = None
-
-    def start_phase(self, name: str, total: Optional[int] = None) -> None:
-        if name not in self._phase_order:
-            self._phase_order.append(name)
-        idx = self._phase_order.index(name) + 1
-        print(f"[{idx}] {name}...")
-
-    def advance(self, name: str, amount: int = 1) -> None:
-        pass
-
-    def finish_phase(self, name: str) -> None:
-        pass
-
-    def log(self, message: str) -> None:
-        print(f"    {message}")
-
-
-def create_phased_progress(
-    title: str = "",
-    show_bar: bool = True,
-) -> "RichPhasedProgress | PlainPhasedProgress":
-    """Create the appropriate phased progress implementation.
-
-    Returns RichPhasedProgress for interactive terminals,
-    PlainPhasedProgress for piped/CI environments.
-
-    Args:
-        title: Optional title displayed above the progress section.
-        show_bar: When False, omit the progress bar and percentage columns.
-                  Use for commands where phases have no meaningful item count.
-    """
-    if is_interactive():
-        return RichPhasedProgress(title=title, show_bar=show_bar)
-    return PlainPhasedProgress()
-
-
-def build_progress_title(verb: str, collection: str, source_display: str = "") -> str:
-    """Build a consistently styled title for phased progress sections.
-
-    Args:
-        verb: Action word, e.g. "Creating" or "Updating"
-        collection: Collection name (highlighted in accent color)
-        source_display: Human-readable source type, e.g. "Local Files" (optional)
-
-    Returns:
-        Rich markup string for use as a progress section title.
-    """
-    heading = get_heading_style()
-    accent = get_accent_style()
-    type_part = f"{source_display} collection" if source_display else "collection"
+def is_interactive() -> bool:
     return (
-        f"[{heading}]{verb} {type_part}: "
-        f"[{accent}]{escape(collection)}[/{accent}][/{heading}]"
+        not os.getenv("CI")
+        and console.is_terminal
+        and console.file.isatty()
+        and console.is_interactive
     )
 
 
-def build_search_phase_label(query: str, collection: str) -> str:
-    """Build the per-collection phase label for a search progress section.
+@dataclass
+class _Phase:
+    name: str
+    started_at: float
+    total: int | None
+    completed: int = 0
 
-    The label carries both the collection name and the query so the plain
-    (non-interactive) progress path keeps the full context — that path ignores
-    the section title, so the label must stand on its own. Kept identical for
-    single- and multi-collection searches so both render consistently.
+    def count(self) -> str:
+        if self.total is None and not self.completed:
+            return ""
+        count = str(self.completed)
+        if self.total is not None:
+            count += f" / {self.total}"
+        unit = _UNITS.get(self.name)
+        return f"{count} {unit}" if unit else count
 
-    Args:
-        query: The search query text.
-        collection: Name of the collection being searched.
 
-    Returns:
-        Plain-text label, e.g. ``Searching "docs" Collection for: "auth"``.
+class PlainPhasedProgress:
+    """Append phase changes and reported counts without terminal redraws."""
 
-    ``query``/``collection`` are user-controlled and this label ends up as a
-    Progress task description, rendered by ``TextColumn`` via
-    ``Text.from_markup`` — a raw ``Text()`` wrapper would not help here since
-    the description is re-stringified before that markup parse, so the
-    values are escaped instead (bracket characters render literally rather
-    than being parsed as style tags / dropped).
-    """
-    return f'Searching "{escape(collection)}" Collection for: "{escape(query)}"'
+    def __init__(self, title: str | Text | None = None, show_bar: bool = True) -> None:
+        self._title = title
+        self._show_bar = show_bar
+        self._phase: _Phase | None = None
+        self._last_measured: _Phase | None = None
+        self._sub_token: int | None = None
+
+    def __enter__(self) -> Self:
+        self._phase = self._last_measured = None
+        if self._title:
+            title = self._title
+            console.print(
+                render_user_text(title, target=console)
+                if isinstance(title, str)
+                else title
+            )
+        self._sub_token = subscribe_status(self.log)
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback) -> None:
+        if self._sub_token is not None:
+            unsubscribe_status(self._sub_token)
+            self._sub_token = None
+        last_measured = self._last_measured
+        if exc_type is not None and last_measured is not None and last_measured.count():
+            divider = " · " if can_encode(console, "·") else " - "
+            console.print(
+                render_user_text(
+                    f"    Last progress: {last_measured.name}{divider}{last_measured.count()}",
+                    style="dim",
+                    target=console,
+                )
+            )
+        self._phase = None
+
+    def start_phase(self, name: str, total: int | None = None) -> None:
+        if self._sub_token is None:
+            return
+        if self._phase is not None and self._phase.name == name:
+            if total is not None:
+                self._phase.total = total
+                self._last_measured = self._phase
+            return
+        phase = _Phase(name, time.monotonic(), total)
+        self._phase = phase
+        if total is not None:
+            self._last_measured = phase
+        self._show_start(phase)
+
+    def _show_start(self, phase: _Phase) -> None:
+        console.print(self._phase_label(phase, ">"))
+
+    def advance(self, name: str, amount: int = 1) -> None:
+        phase = self._phase
+        if phase is not None and phase.name == name:
+            phase.completed += amount
+            self._last_measured = phase
+
+    def finish_phase(self, name: str, *, transient: bool = False) -> None:
+        phase = self._phase
+        if phase is None or phase.name != name:
+            return
+        self._phase = None
+        self._show_finish(phase, transient)
+
+    def _show_finish(self, phase: _Phase, transient: bool) -> None:
+        if not transient and phase.count():
+            console.print(self._finished_label(phase))
+
+    def log(self, message: str) -> None:
+        if self._sub_token is not None:
+            console.print(
+                render_user_text(f"    {message}", style="dim", target=console)
+            )
+
+    @staticmethod
+    def _phase_label(
+        phase: _Phase, marker: str, style: str = "", *, show_count: bool = False
+    ) -> Text:
+        title, _, detail = phase.name.partition("\n")
+        if not can_encode(console, title):
+            title = title.replace("…", "...")
+        label = Text.assemble(
+            (marker, style), " ", render_user_text(title, target=console)
+        )
+        if show_count and (count := phase.count()):
+            divider = " · " if can_encode(console, "·") else " - "
+            label.append(f"{divider}{count}", style="dim")
+        if detail:
+            label.append("\n  ")
+            label.append_text(render_user_text(detail, style="dim", target=console))
+        return label
+
+    def _finished_label(self, phase: _Phase) -> Text:
+        marker = "✓" if can_encode(console, "✓") else "OK"
+        return self._phase_label(phase, marker, "green", show_count=True)
+
+
+class RichPhasedProgress(PlainPhasedProgress):
+    """Replace the current phase in place with a single live renderer."""
+
+    def __init__(self, title: str | Text | None = None, show_bar: bool = True) -> None:
+        super().__init__(title, show_bar)
+        self._live = Live(
+            console=console,
+            get_renderable=self._render_frame,
+            refresh_per_second=1 / _FRAME_INTERVAL,
+            redirect_stdout=False,
+            redirect_stderr=False,
+            transient=True,
+        )
+
+    def __enter__(self) -> Self:
+        super().__enter__()
+        self._live.start()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback) -> None:
+        # Stop redraws before printing the final, persistent diagnostic.
+        try:
+            self._live.stop()
+        finally:
+            super().__exit__(exc_type, exc_value, traceback)
+
+    def _show_start(self, phase: _Phase) -> None:
+        self._live.refresh()
+
+    def _show_finish(self, phase: _Phase, transient: bool) -> None:
+        self._live.refresh()
+        if not transient:
+            console.print(self._finished_label(phase))
+
+    def _render_frame(self) -> Text:
+        phase = self._phase
+        if phase is None:
+            return Text()
+        graphic = graphics_style(console)
+        if phase.total is not None and self._show_bar:
+            fill = _BAR_WIDTH * phase.completed // phase.total if phase.total > 0 else 0
+            fill = min(max(fill, 0), _BAR_WIDTH)
+            full, empty = "⣿⣀" if can_encode(console, "⣿⣀") else "#-"
+            count = phase.count()
+            label = render_user_text(phase.name, target=console)
+            available = console.width - _BAR_WIDTH - len(count) - 2
+            if available > 0:
+                overflow = "ellipsis" if can_encode(console, "…") else "crop"
+                label.truncate(available, overflow=overflow)
+            return Text.assemble(
+                label,
+                " ",
+                (full * fill, graphic),
+                (empty * (_BAR_WIDTH - fill), "dim"),
+                " ",
+                count,
+            )
+
+        frame = int((time.monotonic() - phase.started_at) / _FRAME_INTERVAL)
+        marker = (
+            _SPINNER[frame % len(_SPINNER)] if can_encode(console, _SPINNER) else ">"
+        )
+        return self._phase_label(phase, marker, graphic, show_count=phase.completed > 0)
+
+
+def create_phased_progress(
+    title: str | Text | None = None,
+    show_bar: bool = True,
+) -> PlainPhasedProgress:
+    if is_interactive():
+        return RichPhasedProgress(title, show_bar)
+    return PlainPhasedProgress(title, show_bar)
+
+
+def build_progress_title(verb: str, collection: str, source_display: str = "") -> Text:
+    return locator_heading(
+        f"{verb} collection '{collection}'", source_display, target=console
+    )
 
 
 def build_search_scope_label(query: str, collections: Sequence[str]) -> str:
-    """Phase label for one search over several collections.
-
-    A scoped search is ONE engine call (#205): the rank order is fused across
-    every selected collection, so there is one phase, not one per source. The
-    label still names every collection it covers, and escapes both values for
-    the same markup reason ``build_search_phase_label`` does.
-    """
-    if len(collections) == 1:
-        return build_search_phase_label(query, collections[0])
-    names = ", ".join(escape(name) for name in collections)
-    return f'Searching {len(collections)} collections ({names}) for: "{escape(query)}"'
+    """Describe the selected scope for an in-flight search."""
+    count = len(collections)
+    noun = "collection" if count == 1 else "collections"
+    return f"Searching {count} {noun}…\n{', '.join(collections)}"

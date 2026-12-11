@@ -78,6 +78,7 @@ def _render(payload: Dict[str, Any], *, verbose: bool) -> None:
 
 @app.command()
 def expand(
+    ctx: typer.Context,
     reference: str = typer.Argument(..., help="A result reference from `index search`"),
     before: int = typer.Option(
         1, "--before", "-b", help="Chunks of context before the match"
@@ -102,14 +103,17 @@ def expand(
     from indexed.cli.composition import resolve_collections_context
 
     try:
-        ctx = resolve_collections_context(mode_override=None, strict_selection=False)
+        mode_override = ctx.obj.get("mode_override") if ctx.obj else None
+        resolved = resolve_collections_context(
+            mode_override=mode_override, strict_selection=False
+        )
         payload = svc_expand(
             reference,
             before=before,
             after=after,
             max_chunks=max_chunks,
             max_chars=max_chars,
-            collections_path=str(ctx.collections_path),
+            collections_path=str(resolved.collections_path),
         )
     except IndexedError as exc:
         if json_output:
