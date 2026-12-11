@@ -70,6 +70,7 @@ class TestSearchCommand:
 
         assert result.exit_code == 0
         assert "No collections found to search" in result.stdout
+        assert "Next       indexed index create --help" in result.stdout
 
     def test_missing_specific_collection_exits_with_error(self, monkeypatch):
         """Searching a non-existent collection returns a clear error and exit 1."""
@@ -1087,7 +1088,9 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results_compact("query", results=results, limit=10)
+        search_render.format_search_results_compact(
+            "query", results=results, limit=10, verbose=True
+        )
 
         text = record_console.export_text()
         assert "6.2700 (rerank)" in text
@@ -1108,15 +1111,16 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results_compact("query", results=results, limit=10)
+        search_render.format_search_results_compact(
+            "query", results=results, limit=10, verbose=True
+        )
 
         text = record_console.export_text()
         assert "0.3000 (cosine)" in text
         assert "(rerank)" not in text
 
-    def test_compact_view_v1_score_has_no_scale_label(self, monkeypatch):
-        """R6 byte-stability: a v1 collection carries no `scoreKind`, so the
-        `--compact` line must stay exactly as it rendered before."""
+    def test_verbose_compact_identifies_raw_v1_distance(self, monkeypatch):
+        """Verbose output identifies the distance behind the relevance meter."""
         from rich.console import Console
 
         record_console = Console(record=True, width=100, no_color=True)
@@ -1126,10 +1130,12 @@ class TestFormatSearchResults:
             "v1-coll": {"results": [{"id": "v1-doc", "score": 0.75}]},
         }
 
-        search_render.format_search_results_compact("query", results=results, limit=10)
+        search_render.format_search_results_compact(
+            "query", results=results, limit=10, verbose=True
+        )
 
         text = record_console.export_text()
-        assert "v1-doc" in text and "0.7500" in text
+        assert "v1-doc" in text and "0.7500 (l2_squared)" in text
         assert "(cosine)" not in text
         assert "(rerank)" not in text
 
@@ -1158,7 +1164,7 @@ class TestFormatSearchResults:
         assert "coll1" in joined
         assert "doc-a" in joined
         assert "doc-b" in joined
-        assert "0.7500" in joined
+        assert "rel 0.6250" in joined
         assert "documents across" in joined
 
 

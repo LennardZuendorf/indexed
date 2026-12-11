@@ -15,6 +15,41 @@ from indexed.cli.knowledge.commands.create import (
 pytestmark = pytest.mark.unit
 
 
+def test_files_prompt_shows_compact_workspace_context(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    home = tmp_path / "home"
+    home.mkdir()
+    workspace = tmp_path / "work[space]"
+    workspace.mkdir()
+    selection = workspace / "indexed.toml"
+    definition = 'version = 1\n\n[collections]\nuse = ["wiki", "issues", "code"]\n'
+    selection.write_text(definition, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-m", "indexed.cli.app", "create", "files"],
+        cwd=workspace,
+        env={**os.environ, "HOME": str(home), "COLUMNS": "80", "TERM": "dumb"},
+        input="\n",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 1, result.stdout
+    assert result.stdout.splitlines()[:6] == [
+        "⌜▪⌟ Files  Create collection",
+        "  Storage    Global (~/.indexed)",
+        "  Workspace  indexed.toml",
+        "! Missing    wiki, issues, code",
+        "",
+        "› Path to files or directory: ✗ Error  Path is required",
+    ]
+    assert not (home / ".indexed" / "data" / "collections").exists()
+    assert selection.read_text(encoding="utf-8") == definition
+
+
 def test_declined_overwrite_keeps_index_and_skips_credential_setup(
     tmp_path, monkeypatch
 ):
@@ -1841,7 +1876,7 @@ class TestStorageIndicatorOrdering:
     def test_jira_indicator_before_configuration_heading(
         self, mock_console, mock_verbose, mock_config_service, mock_execute
     ):
-        """Indicator must appear before 'Jira Configuration' heading."""
+        """Indicator must appear before the Jira create heading."""
         mock_config = Mock()
         mock_config.get.return_value = None
         mock_config_service.return_value = mock_config
@@ -1854,7 +1889,7 @@ class TestStorageIndicatorOrdering:
             call_order.append("indicator")
 
         def track_print(*args, **kwargs):
-            if args and "Jira Configuration" in str(args[0]):
+            if args and "Jira  Create collection" in str(args[0]):
                 call_order.append("heading")
 
         mock_console.print.side_effect = track_print

@@ -378,9 +378,9 @@ def search(
             console.print(
                 f"\n[{get_dim_style()}]No collections found to search[/{get_dim_style()}]"
             )
-            console.print(
-                f"[{get_dim_style()}]Get started: indexed index create [source][/{get_dim_style()}]"
-            )
+            from ...utils.storage_info import print_create_help
+
+            print_create_help(console)
             return
 
         collections_to_search = [s.name for s in all_statuses]

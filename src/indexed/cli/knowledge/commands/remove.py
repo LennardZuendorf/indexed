@@ -11,7 +11,6 @@ from ...utils.console import console
 from ...utils.components.info_row import print_fact_rows
 from ...utils.components.theme import locator_heading
 from ...utils.components import (
-    create_summary,
     get_dim_style,
     print_success,
     print_error,
@@ -24,6 +23,7 @@ from ...utils.progress_bar import create_phased_progress, build_progress_title
 from ...utils.context_managers import NoOpContext
 from ...utils.storage_info import (
     display_storage_mode_for_command,
+    print_create_help,
     report_selection_notices,
 )
 
@@ -156,7 +156,6 @@ def remove(
         mode_override=mode_override, strict_selection=False
     )
     collections_path = str(cli_ctx.collections_path)
-    report_selection_notices(cli_ctx)
 
     # Pass an explicit --engine through so removing a wrong-engine collection
     # raises EngineMismatchError (R2); omit when unset (v1 behavior unchanged).
@@ -166,6 +165,7 @@ def remove(
     # Setup logging based on options
     effective_level = log_level or ("INFO" if verbose else None)
     setup_root_logger_svc(level_str=effective_level, json_mode=json_logs)
+    report_selection_notices(cli_ctx)
 
     simple = is_simple_output()
 
@@ -198,9 +198,12 @@ def remove(
             console.print(
                 f"\n[{get_dim_style()}]No collections found[/{get_dim_style()}]"
             )
-            console.print(
-                f"[{get_dim_style()}]Get started: indexed index create [source][/{get_dim_style()}]"
-            )
+            if simple:
+                console.print(
+                    f"[{get_dim_style()}]Get started: indexed index create [source][/{get_dim_style()}]"
+                )
+            else:
+                print_create_help(console)
             return
 
         print_error(f"Collection '{collection}' not found")
@@ -266,10 +269,6 @@ def remove(
 
         console.print()
         print_success(f"Collection '{collection}' removed")
-
-        # Show summary
-        console.print()
-        console.print(create_summary("Removed", f"{collection} collection."))
 
     except Exception as e:
         print_error(f"Failed to remove '{collection}': {e}")

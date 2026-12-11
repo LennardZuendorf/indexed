@@ -31,7 +31,7 @@ import tempfile
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, NoReturn, Optional, Sequence
 
 import typer
 
@@ -562,9 +562,32 @@ def _prune_empty_dirs(directory: Path) -> None:
 # Output
 # --------------------------------------------------------------------------- #
 def print_install_fact(label: str, value: object) -> None:
-    row = render_user_text(label + "  ", style="dim")
-    row.append_text(render_user_text(value))
+    row = Text()
+    row.append(label + "  ", style="dim")
+    row.append_text(render_user_text(value, target=console))
     console.print(row, soft_wrap=True)
+
+
+def refuse_foreign_registration(path: Path, key: str) -> NoReturn:
+    print_error("MCP registration belongs to another server")
+    print_install_fact("File", path)
+    print_install_fact("Entry", key)
+    print_warning(
+        "Re-run with --force to replace it (a .bak copy of the file is kept)."
+    )
+    raise typer.Exit(1)
+
+
+def print_install_preview_scope(
+    entry: dict[str, Any], *, home: str | None, workspace: str | None
+) -> None:
+    """Show only explicitly requested scope present in the planned registration."""
+    env = entry.get("env") or entry.get("environment") or {}
+    if home and (home_path := env.get("HOME")):
+        print_install_fact("HOME", home_path)
+    if workspace or os.environ.get(hosts.WORKSPACE_ENV, "").strip():
+        if workspace_path := env.get(hosts.WORKSPACE_ENV):
+            print_install_fact(hosts.WORKSPACE_ENV, workspace_path)
 
 
 def print_install_heading(host: str, *, remove: bool, dry_run: bool) -> None:
@@ -615,15 +638,18 @@ def _print_preview(
     changes: Sequence[Change],
     existing_server: Optional[dict[str, Any]],
     removing: bool,
+    *,
+    home: str | None = None,
+    workspace: str | None = None,
 ) -> None:
     dim = get_dim_style()
     verb = "remove" if removing else "write"
     console.print(f"[{dim}]Would {verb}:[/{dim}]")
-    print_install_fact("Config", config_path)
     if not removing:
         command = str(entry["command"])
         args = map(str, entry.get("args") or [])
         print_install_fact(f"Server ({SERVER_NAME})", shlex.join([command, *args]))
+        print_install_preview_scope(entry, home=home, workspace=workspace)
     if existing_server is not None and existing_server != entry and not removing:
         print_warning(
             f"An existing mcpServers.{SERVER_NAME} entry would be replaced "
@@ -765,18 +791,11 @@ def claude_code(
         and not server_entry_is_ours(existing_server)
         and not force
     ):
-        print_error(
-            f"{config_path} already registers an mcpServers.{SERVER_NAME} entry "
-            "that points somewhere else."
-        )
-        print_warning(
-            "Refusing to overwrite it. Re-run with --force to replace it "
-            "(a .bak copy of the file is kept)."
-        )
-        raise typer.Exit(1)
+        refuse_foreign_registration(config_path, f"mcpServers.{SERVER_NAME}")
 
     if foreign_hook is not None and not force:
-        print_error(f"{hook_path} already exists and was not written by indexed.")
+        print_error("Hook script already exists and was not written by indexed")
+        print_install_fact("File", hook_path)
 
         print_warning(
             "Refusing to replace it. Re-run with --force to install over it "
@@ -799,7 +818,15 @@ def claude_code(
     )
 
     if dry_run:
-        _print_preview(config_path, entry, changes, existing_server, removing=False)
+        _print_preview(
+            config_path,
+            entry,
+            changes,
+            existing_server,
+            removing=False,
+            home=home,
+            workspace=workspace,
+        )
         return
 
     try:

@@ -20,11 +20,13 @@ from ...utils.logging import is_verbose_mode, setup_root_logger
 from ...utils.console import console, render_user_text
 from ...utils.context_managers import NoOpContext
 from ...utils.components import print_success, print_error, print_warning
+from ...utils.components.theme import locator_heading
 from ...utils.format import format_source_type
 from ...utils.storage_info import (
     get_context_mode_override,
     get_context_value,
     inspect_command,
+    print_resolved_storage_mode,
     report_selection_notices,
 )
 from ...utils.progress_bar import create_phased_progress, build_progress_title
@@ -188,7 +190,11 @@ def execute_create_command(
     config = cli_ctx.config_service
     collections_path = str(cli_ctx.collections_path)
     caches_path = str(cli_ctx.caches_path)
-    report_selection_notices(cli_ctx)
+    show_files_context = (
+        source_type == "localFiles" and not is_simple_output() and not is_verbose_mode()
+    )
+    if not show_files_context:
+        report_selection_notices(cli_ctx)
 
     # Determine once whether `collection` already has a collection on disk —
     # both the engine resolution below and the overwrite prompt further down
@@ -266,6 +272,17 @@ def execute_create_command(
             namespace=namespace,
             cli_overrides=cli_overrides,
         )
+
+        if show_files_context:
+            if validation.missing:
+                console.print(
+                    locator_heading("Files", "Create collection", target=console)
+                )
+            print_resolved_storage_mode(
+                console, cli_ctx, mode_override=mode_override, newline_after=False
+            )
+            report_selection_notices(cli_ctx)
+            console.print()
 
         if is_verbose_mode():
             logger.info(

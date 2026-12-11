@@ -254,7 +254,7 @@ class TestAlertPanelDoubleEscape:
         monkeypatch.setattr(app_module, "bootstrap_logging", lambda **kw: None)
         monkeypatch.setattr(sys, "argv", ["indexed", "config", "get", "x"])
 
-        def _raise() -> None:
+        def _raise(**_kwargs: object) -> None:
             raise ConfigurationError("Unknown key [core.v2.rerank].enabled in config")
 
         monkeypatch.setattr(app_module, "app", _raise)

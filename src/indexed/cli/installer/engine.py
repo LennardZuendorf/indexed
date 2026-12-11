@@ -34,7 +34,6 @@ from indexed.cli.utils.components import (
     get_dim_style,
     print_error,
     print_success,
-    print_warning,
 )
 from indexed.cli.utils.console import console
 
@@ -291,15 +290,7 @@ def run(
                     and not entry_is_ours(spec, existing)
                     and not force
                 ):
-                    print_error(
-                        f"{path} already registers a {spec.server_key_label} entry "
-                        "that points somewhere else."
-                    )
-                    print_warning(
-                        "Refusing to overwrite it. Re-run with --force to replace "
-                        "it (a .bak copy of the file is kept)."
-                    )
-                    raise typer.Exit(1)
+                    base.refuse_foreign_registration(path, spec.server_key_label)
             changes = _plan_install(
                 spec,
                 command=command,
@@ -317,6 +308,7 @@ def run(
         console.print(f"[{get_dim_style()}]Would {verb}:[/{get_dim_style()}]")
         if not remove:
             _print_entry(spec, entry)
+            base.print_install_preview_scope(entry, home=home, workspace=workspace)
         base.print_change_plan(changes, preview=True)
         if not remove:
             console.print(

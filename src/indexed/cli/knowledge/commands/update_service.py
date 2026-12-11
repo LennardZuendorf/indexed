@@ -37,7 +37,7 @@ from ...utils.components.theme import (
 )
 from ...utils.components import print_success
 from ...utils.console import console, render_user_text
-from ...utils.storage_info import inspect_command
+from ...utils.storage_info import inspect_command, print_create_help
 from ...utils.format import format_source_type
 
 
@@ -71,7 +71,6 @@ def _display_collection_update_header(
     """
     from indexed.core.source_metadata import source_metadata
     from ...utils.components.info_row import create_info_row
-    from ...utils.format import format_path_tilde
     from ...utils.files_source_display import build_excluded_row_text
     from indexed.connectors.files.schema import DEFAULT_EXCLUDED_DIRS
 
@@ -81,20 +80,28 @@ def _display_collection_update_header(
     if source_type:
         console.print(create_info_row("Type", format_source_type(source_type)))
 
+    target = console if isinstance(getattr(console, "encoding", None), str) else None
     source = source_metadata(reader_config)
     if source["source_url"]:
         console.print(
-            create_info_row("URL", render_user_text(source["source_url"]).plain)
+            create_info_row(
+                "URL", render_user_text(source["source_url"], target=target).plain
+            ),
+            soft_wrap=True,
         )
     if source["source_query"]:
         console.print(
-            create_info_row("Query", render_user_text(source["source_query"]).plain)
+            create_info_row(
+                "Query", render_user_text(source["source_query"], target=target).plain
+            ),
+            soft_wrap=True,
         )
 
     if source_type == "localFiles" and reader_config:
         path = str(reader_config.get("basePath", ""))
         console.print(
-            create_info_row("Path", render_user_text(format_path_tilde(path)).plain)
+            create_info_row("Path", render_user_text(path, target=target).plain),
+            soft_wrap=True,
         )
 
         include_patterns: list[str] = reader_config.get("includePatterns") or ["*"]
@@ -263,9 +270,7 @@ def resolve_collections_to_update(
             cmd.console.print(
                 f"\n[{get_dim_style()}]No collections found to update[/{get_dim_style()}]"
             )
-            cmd.console.print(
-                f"[{get_dim_style()}]Get started: indexed index create [source][/{get_dim_style()}]"
-            )
+            print_create_help(cmd.console)
             return None
 
         collections = [s.name for s in all_statuses]

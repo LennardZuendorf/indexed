@@ -18,15 +18,14 @@ from pathlib import Path  # noqa: E402
 from typing import Optional  # noqa: E402
 
 import typer  # noqa: E402
-import typer.rich_utils  # noqa: E402
 from indexed.config.errors import IndexedError  # noqa: E402
 
 from indexed.utils import bootstrap_logging, get_current_log_level  # noqa: E402
 
+from .help import IndexedRootGroup  # noqa: E402
 from .utils.banner import print_indexed_banner, should_print_banner  # noqa: E402
 from .utils.components.alerts import print_error  # noqa: E402
 from .utils.components.theme import (  # noqa: E402
-    get_accent_style,
     get_dim_style,
     get_error_style,
     locator_heading,
@@ -49,13 +48,6 @@ THEME_STYLES: dict[str, str] = {
     "CRITICAL": get_error_style(),
 }
 
-# typer's stubs declare these as narrow Literal defaults (e.g. "bold cyan"),
-# but they're plain module-level str attributes at runtime — overriding them
-# for accent theming is a supported, if untyped, customization point.
-typer.rich_utils.STYLE_OPTION = get_accent_style()  # ty: ignore[invalid-assignment]
-typer.rich_utils.STYLE_SWITCH = get_accent_style()  # ty: ignore[invalid-assignment]
-typer.rich_utils.STYLE_COMMANDS_TABLE_FIRST_COLUMN = get_accent_style()  # ty: ignore[invalid-assignment]
-
 
 def _version_callback(value: bool) -> None:
     """Print the installed distribution version and exit (``--version``).
@@ -74,6 +66,7 @@ def _version_callback(value: bool) -> None:
 
 
 app = typer.Typer(
+    cls=IndexedRootGroup,
     add_completion=True,
     help="One local index over code, docs, issues and wikis, served to coding agents over MCP and CLI.",
     rich_markup_mode="rich",
@@ -91,13 +84,11 @@ def _init_app(
         help="Show the installed version and exit",
         is_eager=True,
         callback=_version_callback,
-        rich_help_panel="Usage Options",
     ),
     local: bool = typer.Option(
         False,
         "--local",
         help="Use local .indexed/ storage instead of global ~/.indexed/",
-        rich_help_panel="Usage Options",
     ),
     verbose: bool = typer.Option(
         False,
@@ -123,13 +114,11 @@ def _init_app(
         False,
         "--simple-output",
         help="Machine-readable JSON output (for programmatic use)",
-        rich_help_panel="Usage Options",
     ),
     engine: Optional[str] = typer.Option(
         None,
         "--engine",
         help="Engine for NEW collections: v1 or v2 (default: v1)",
-        rich_help_panel="Usage Options",
     ),
 ) -> None:
     """Initialize logging and handle storage flags. ConfigService is deferred to commands."""
@@ -148,7 +137,7 @@ def _init_app(
 
     # Bare `indexed` (no subcommand) answers with the wordmark — and only for a
     # human at a wide enough terminal: never piped, under a machine payload, or
-    # in CI. `--help` keeps plain Typer help, with no banner (v10 identity).
+    # in CI. Root --help uses the same banner gate.
     if ctx.invoked_subcommand is None and not ctx.resilient_parsing:
         if should_print_banner(json_mode=is_simple_output()):
             print_indexed_banner()
@@ -265,6 +254,8 @@ def __getattr__(name: str):
 
 def main() -> None:
     """CLI entry point."""
+    from .usage_errors import run_cli
+
     # Wire logging BEFORE Typer parses args so any third-party module imported
     # during command resolution can't leak to stderr. The Typer callback
     # reconfigures with the resolved verbosity (idempotent).
@@ -275,9 +266,12 @@ def main() -> None:
     )
 
     try:
-        app()
+        run_cli(app)
     except IndexedError as exc:
+        from indexed.config.errors import ConfigValidationError
+
         from .errors import exit_code_for, format_cli_error
+        from .utils.simple_output import is_simple_output
 
         # Debug retains the full cause chain; the default surface shows only
         # the single actionable diagnostic below.
@@ -290,12 +284,10 @@ def main() -> None:
         # sink, which is literal by construction (never markup-parsed), so a
         # user-supplied `[core.v2.rerank].enabled` prints verbatim. Escaping
         # first would leak the backslash into the output.
-        print_error(format_cli_error(exc))
-        # `app()` already ran (and exited) the click runner — `typer.Exit`
-        # raised here would be uncaught (no click main() left to interpret
-        # it), producing a traceback and losing the mapped exit code
-        # (foundation/6 E1). `sys.exit` is the correct process-exit primitive
-        # outside the runner.
+        if isinstance(exc, ConfigValidationError) and is_simple_output():
+            print_error(str(exc))
+        else:
+            print_error(format_cli_error(exc))
         sys.exit(exit_code_for(exc))
 
 

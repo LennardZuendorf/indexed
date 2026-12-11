@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, cast
 
 import typer
+
+from indexed.cli.help import IndexedGroup
 from rich.text import Text
 
 from indexed.cli.utils.components import (
@@ -25,7 +27,7 @@ from indexed.cli.utils.components.theme import locator_heading
 from indexed.cli.utils.console import console
 
 _HTTP_LIKE_TRANSPORTS: tuple = ("http", "sse", "streamable-http")
-app = typer.Typer(help="Start MCP server for AI agent integration")
+app = typer.Typer(cls=IndexedGroup, help="Start MCP server for AI agent integration")
 
 
 def _build_inspect_summary(
@@ -379,7 +381,9 @@ def docs() -> None:
 
 def cli_main() -> None:
     """Entry point for the CLI application."""
-    app(sys.argv[1:])
+    from indexed.cli.usage_errors import run_cli
+
+    run_cli(app, sys.argv[1:])
 
 
 if __name__ == "__main__":

@@ -599,6 +599,7 @@ class TestUpdateCommand:
 
         assert result.exit_code == 0
         assert "No collections found to update" in result.stdout
+        assert "Next       indexed index create --help" in result.stdout
 
     @patch("indexed.cli.knowledge.commands.update.setup_root_logger")
     @patch("indexed.cli.knowledge.commands.update.ConfigService")
@@ -1405,6 +1406,44 @@ class TestIncludedPatternsDisplay:
             {"basePath": "/tmp/does-not-exist", "includePatterns": ["*"]}
         )
         assert "* (all files)" in output
+
+    @pytest.mark.parametrize(
+        ("source_type", "key", "label", "value"),
+        [
+            (
+                "localFiles",
+                "basePath",
+                "Path",
+                "/tmp/work[space]/" + "nested/" * 9 + "docs",
+            ),
+            (
+                "jira",
+                "baseUrl",
+                "URL",
+                "https://example.com/[literal]/" + "nested/" * 9,
+            ),
+        ],
+    )
+    def test_source_reference_stays_copyable_at_48_columns(
+        self, source_type, key, label, value
+    ):
+        from io import StringIO
+
+        from rich.console import Console
+
+        from indexed.cli.knowledge.commands.update_service import (
+            _display_collection_update_header,
+        )
+
+        stream = StringIO()
+        _display_collection_update_header(
+            "docs", source_type, {key: value}, console=Console(file=stream, width=48)
+        )
+
+        assert any(
+            line.startswith(label) and value in line
+            for line in stream.getvalue().splitlines()
+        )
 
     def test_custom_glob_pattern_shows_literal_text_never_translated(self):
         """New-style manifest (Part A): ["*.py"] stored literally, and the

@@ -1447,17 +1447,8 @@ def opencode(
         container[SERVER_NAME] if isinstance(container, dict) and has_existing else None
     )
 
-    if has_existing and not server_entry_is_ours(existing_server):
-        if not force:
-            print_error(
-                f"{config_path} already registers a {SERVER_KEY} entry "
-                "that points somewhere else."
-            )
-            print_warning(
-                "Refusing to overwrite it. Re-run with --force to replace it "
-                "(a .bak copy of the file is kept)."
-            )
-            raise typer.Exit(1)
+    if has_existing and not server_entry_is_ours(existing_server) and not force:
+        base.refuse_foreign_registration(config_path, SERVER_KEY)
 
     # v2 also reads `mcp.servers.<name>`, which this installer never writes. A
     # foreign entry there takes precedence over the flat one, so adding ours and
@@ -1467,10 +1458,9 @@ def opencode(
         nested_servers.get(SERVER_NAME) if isinstance(nested_servers, dict) else None
     )
     if nested is not None and not server_entry_is_ours(nested):
-        print_error(
-            f"{config_path} registers mcp.servers.{SERVER_NAME}, which this "
-            "installer does not own."
-        )
+        print_error("OpenCode has an unowned MCP registration")
+        base.print_install_fact("File", config_path)
+        base.print_install_fact("Entry", f"mcp.servers.{SERVER_NAME}")
 
         print_warning(
             "OpenCode reads that entry before the flat one. Remove or rename it "
@@ -1482,7 +1472,8 @@ def opencode(
         # A user's own skill directory named index-use is theirs, and the host
         # auto-loads it: replacing it silently would change the agent's
         # behaviour without the user ever seeing it.
-        print_error(f"{skill_path} already exists and was not written by indexed.")
+        print_error("Skill already exists and was not written by indexed")
+        base.print_install_fact("File", skill_path)
 
         print_warning(
             "Refusing to replace it, even with --force. Move it aside (or delete "
@@ -1491,7 +1482,8 @@ def opencode(
         raise typer.Exit(1)
 
     if foreign_plugin is not None:
-        print_error(f"{plugin_path} already exists and was not written by indexed.")
+        print_error("Plugin already exists and was not written by indexed")
+        base.print_install_fact("File", plugin_path)
 
         print_warning(
             "Refusing to replace it, even with --force. Move it aside (or delete "
@@ -1517,6 +1509,7 @@ def opencode(
     if dry_run:
         console.print(f"[{get_dim_style()}]Would write:[/{get_dim_style()}]")
         base.print_install_fact("Server", shlex.join(command))
+        base.print_install_preview_scope(entry, home=home, workspace=workspace)
         base.print_change_plan(changes, preview=True)
         console.print(
             f"[{get_dim_style()}]OpenCode loads a plugin from its plugins "

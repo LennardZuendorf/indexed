@@ -1074,18 +1074,11 @@ def codex(
         and not base.server_entry_is_ours(existing_server)
         and not force
     ):
-        print_error(
-            f"{config_path} already registers an {SERVER_TABLE} entry "
-            "that points somewhere else."
-        )
-        print_warning(
-            "Refusing to overwrite it. Re-run with --force to replace it "
-            "(a .bak copy of the file is kept)."
-        )
-        raise typer.Exit(1)
+        base.refuse_foreign_registration(config_path, SERVER_TABLE)
 
     if foreign_hook is not None and not force:
-        print_error(f"{hook_path} already exists and was not written by indexed.")
+        print_error("Hook script already exists and was not written by indexed")
+        base.print_install_fact("File", hook_path)
 
         print_warning(
             "Refusing to replace it. Re-run with --force to install over it "
@@ -1096,7 +1089,8 @@ def codex(
     if foreign_skill is not None and not force:
         # A user's own skill directory named index-use is theirs: without this
         # check a routine upgrade silently replaces the file they wrote.
-        print_error(f"{skill_path} already exists and was not written by indexed.")
+        print_error("Skill already exists and was not written by indexed")
+        base.print_install_fact("File", skill_path)
 
         print_warning(
             "Refusing to replace it. Re-run with --force to install over it "
@@ -1122,6 +1116,7 @@ def codex(
     if dry_run:
         console.print(f"[{get_dim_style()}]Would write:[/{get_dim_style()}]")
         base.print_install_fact("Server", shlex.join(command))
+        base.print_install_preview_scope(entry, home=home, workspace=workspace)
         base.print_change_plan(changes, preview=True)
         console.print(
             f"[{get_dim_style()}]Codex trusts a hook only once; this command asks "

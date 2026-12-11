@@ -123,8 +123,15 @@ def test_foreign_only_removal_reports_skip_without_exposing_credentials(
         foreign = formats.fresh(descriptor.config_format, descriptor.server_key, entry)
     path.write_text(foreign, encoding="utf-8")
 
-    conflict = runner.invoke(_app(), ["install", host, "--dry-run"])
+    conflict = CliRunner(env={"COLUMNS": "48"}).invoke(
+        _app(), ["install", host, "--dry-run"]
+    )
     assert conflict.exit_code == 1, conflict.output
+    assert any(str(path) in line for line in conflict.output.splitlines()), (
+        conflict.output
+    )
+    assert descriptor.server_key_label in conflict.output
+    assert "--force" in conflict.output
     assert token not in conflict.output
 
     for flags in (["--dry-run"], []):
@@ -154,6 +161,37 @@ def test_preview_names_host_config_path_and_planned_action(host: str, host_home:
         "would create" in line and str(_host_file(host)) in line
         for line in output.splitlines()
     )
+    assert output.count(str(_host_file(host))) == 1
+    assert "HOME  " not in output and "INDEXED_WORKSPACE  " not in output
+    assert not _host_file(host).exists()
+
+
+@pytest.mark.parametrize("host", spec.names())
+def test_preview_prints_only_explicit_mcp_scope(
+    host: str, host_home: Path, monkeypatch
+):
+    collection_home = host_home / "collections[archive]"
+    workspace = host_home / "repo[scope]"
+    monkeypatch.setenv("INDEXED_UNRELATED_TOKEN", "test-token-is-hidden")
+    result = CliRunner(env={"COLUMNS": "48"}).invoke(
+        _app(),
+        [
+            "install",
+            host,
+            "--dry-run",
+            "--home",
+            str(collection_home),
+            "--workspace",
+            str(workspace),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert _clean(result.output).splitlines().count(f"HOME  {collection_home}") == 1
+    assert (
+        _clean(result.output).splitlines().count(f"INDEXED_WORKSPACE  {workspace}") == 1
+    )
+    assert "test-token-is-hidden" not in result.output
     assert not _host_file(host).exists()
 
 

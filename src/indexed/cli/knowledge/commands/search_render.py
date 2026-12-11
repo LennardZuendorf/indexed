@@ -28,7 +28,7 @@ from indexed.utils.git_meta import (
     rerank_skip_message,
 )
 from indexed.utils.provenance import build_locator, chunk_parts, strip_context_prefix
-from indexed.utils.relevance import HIGHER_IS_BETTER, unified_relevance
+from indexed.utils.relevance import HIGHER_IS_BETTER, V1_SCORE_KIND, unified_relevance
 
 
 class ChunkInfo(TypedDict):
@@ -300,8 +300,10 @@ def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]
     return [hit for hit in hits if not _is_content_free(hit)] or hits
 
 
-def _score_kind(source: dict) -> str:
+def _score_kind(source: dict, *, label_v1: bool = False) -> str:
     kind = source.get("scoreKind")
+    if label_v1 and kind in (None, V1_SCORE_KIND):
+        return V1_SCORE_KIND
     return kind if kind in HIGHER_IS_BETTER else ""
 
 
@@ -363,7 +365,7 @@ def _hit_details(
         if passage or not raw.strip():
             rows.append(Text(passage or "(no matched text)"))
     score = hit.get("score")
-    if show_content and score is not None:
+    if score is not None:
         rows.append(Text(f"Score {_raw_score(score, kind)}", style="dim"))
     if verbose:
         rows.append(Text(strip_control(f"Document {hit['doc_id']}"), style="dim"))
@@ -394,13 +396,12 @@ def _render_grid(
     for hit in hits:
         kind = _score_kind(results[hit["collection"]])
         score = hit.get("score")
-        raw_label = _raw_score(score, kind) if score is not None else "n/a"
         if isinstance(score, (int, float)):
             relevance = _relevance(score, kind)
-            label = f"rel {relevance:.4f}" if show_content else raw_label
+            label = f"rel {relevance:.4f}"
             score_cells.append((label, round(8 * max(0, min(1, relevance)))))
         else:
-            score_cells.append(("rel n/a" if show_content else raw_label, None))
+            score_cells.append(("rel n/a", None))
     label_width = max(cell_len(label) for label, _ in score_cells)
     score_width = label_width + 10
     width = console.width
@@ -441,7 +442,7 @@ def _render_grid(
             first=first,
             show_content=show_content,
             verbose=verbose,
-            kind=_score_kind(results[hit["collection"]]),
+            kind=_score_kind(results[hit["collection"]], label_v1=verbose),
         ):
             detail = render_user_text(
                 detail.plain, style=str(detail.style), target=console

@@ -52,6 +52,39 @@ class TestErrorHelpers:
 class TestMainErrorHandler:
     """Tests for IndexedError handling in main()."""
 
+    def test_create_reports_missing_source_without_validation_internals(
+        self, tmp_path, monkeypatch, capsys
+    ) -> None:
+        import sys
+
+        from indexed.cli.app import main
+
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "indexed",
+                "--local",
+                "create",
+                "files",
+                "--path",
+                "./absent",
+                "-c",
+                "example",
+            ],
+        )
+
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+
+        assert exc_info.value.code == 2
+        output = capsys.readouterr().out
+        assert "sources.files.path  Path does not exist: ./absent" in output
+        assert "FileSystemConfig" not in output
+        assert "input_type" not in output and "input_value" not in output
+        assert "errors.pydantic.dev" not in output
+
     @patch("indexed.cli.app.app")
     @patch("indexed.cli.app.bootstrap_logging")
     @patch("indexed.cli.app.print_error")

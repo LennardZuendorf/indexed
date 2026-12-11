@@ -123,10 +123,10 @@ def migrate(
         mode_override=mode_override, strict_selection=False
     )
     collections_path = str(cli_ctx.collections_path)
-    report_selection_notices(cli_ctx)
 
     effective_level = log_level or ("INFO" if verbose else None)
     setup_root_logger_svc(level_str=effective_level, json_mode=json_logs)
+    report_selection_notices(cli_ctx)
 
     simple = is_simple_output()
     if not is_verbose_mode() and not simple:

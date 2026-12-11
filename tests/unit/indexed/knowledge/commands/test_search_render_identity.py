@@ -573,16 +573,31 @@ def test_excerpt_omits_only_its_repeated_heading(record_console, prefix):
 
 
 @pytest.mark.parametrize("width", [48, 80, 120])
-def test_compact_raw_score_and_relevance_meter_share_one_row(width, monkeypatch):
+@pytest.mark.parametrize(
+    ("kind", "raw", "relevance", "filled"),
+    [
+        (None, 0.75, "0.6250", 5),
+        ("cosine", 0.75, "0.7500", 6),
+        ("rerank", -1.0, "0.2689", 2),
+    ],
+)
+def test_compact_meter_shares_its_displayed_relevance(
+    width, kind, raw, relevance, filled, monkeypatch
+):
     target = Console(width=width, record=True)
     monkeypatch.setattr(search_render, "console", target)
-    data = _results(collection="docs", url="file:///corpus/retry.md", score=-1.0)
-    data["docs"]["scoreKind"] = "rerank"
+    data = _results(collection="docs", url="file:///corpus/retry.md", score=raw)
+    if kind is None:
+        del data["docs"]["scoreKind"]
+    else:
+        data["docs"]["scoreKind"] = kind
     search_render.format_search_results_compact("q", data)
     heading, row = target.export_text().strip().splitlines()
-    assert "1 document" in heading
-    assert "retry.md" in row and "-1.0000 (rerank)" in row
-    assert row.split()[-1] == "⣿⣿⣀⣀⣀⣀⣀⣀"
+    assert "1 document" in heading and "retry.md" in row
+    assert row.endswith(f"rel {relevance}  " + "⣿" * filled + "⣀" * (8 - filled))
+
+    search_render.format_search_results_compact("q", data, verbose=True)
+    assert f"Score {raw:.4f} ({kind or 'l2_squared'})" in target.export_text()
 
 
 def test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill(monkeypatch):

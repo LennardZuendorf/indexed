@@ -121,8 +121,10 @@ class TestInspectCollectionsCommand:
         result = runner.invoke(inspect_cmd.app, [])
 
         assert result.exit_code == 0
-        assert "No collections found" in result.stdout
-        assert "Get started" in result.stdout
+        assert "Collections  0 indexed" in result.stdout
+        assert (
+            result.stdout.splitlines()[-1] == "› Next       indexed index create --help"
+        )
 
     def test_list_all_collections_brief(self, monkeypatch):
         """Listing all collections should show names and totals."""
@@ -638,13 +640,14 @@ def selected_workspace(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
     store = home / ".indexed" / "data" / "collections"
-    env = {**os.environ, "HOME": str(home), "COLUMNS": "120", "TERM": "dumb"}
+    env = {**os.environ, "HOME": str(home), "TERM": "dumb", "FORCE_COLOR": ""}
+    env.pop("NO_COLOR", None)
 
-    def run(*args):
+    def run(*args, width=80, **environment):
         return subprocess.run(
             [sys.executable, "-m", "indexed.cli.app", *args],
             cwd=workspace,
-            env=env,
+            env={**env, "COLUMNS": str(width), **environment},
             capture_output=True,
             text=True,
             check=False,
@@ -655,32 +658,35 @@ def selected_workspace(tmp_path):
 
 @pytest.mark.parametrize("command", [("inspect",), ("index", "inspect")])
 @pytest.mark.parametrize("available", [False, True])
+@pytest.mark.parametrize("width", [48, 80])
 def test_inspect_groups_missing_workspace_collections(
-    selected_workspace, command, available
+    selected_workspace, command, available, width
 ):
     run, store, selection = selected_workspace
     if available:
         _write_v1_manifest(store, "issues", {"type": "jira"})
 
-    result = run(*command)
+    result = run(*command, width=width)
 
     assert result.returncode == 0, result.stderr
     names = "wiki, code" if available else "wiki, issues, code"
-    warning = f"! Warning  Workspace collections missing from this store: {names}"
-    assert result.stdout.count(warning) == 1
+    facts = [
+        "  Workspace  indexed.toml",
+        f"! Missing    {names}",
+        "",
+        "› Next       indexed index create --help",
+    ]
     assert result.stdout.count("indexed index create --help") == 1
     lines = result.stdout.splitlines()
-    assert lines[-2:] == [warning, "  indexed index create --help"]
+    assert lines[-4:] == facts
+    assert result.stdout.count("Collections  ") == 1
     assert str(store) not in result.stdout and str(selection) not in result.stdout
     assert "indexed index inspect" not in result.stdout
     if available:
-        assert any(line.strip().startswith("issues") for line in lines[:-2])
+        assert any(line.strip().startswith("issues") for line in lines[:-4])
+        assert lines[0].endswith("Collections  1 indexed")
     else:
-        assert lines == [
-            "No collections found",
-            warning,
-            "  indexed index create --help",
-        ]
+        assert lines == ["⌜▪⌟ Collections  0 indexed", *facts]
 
 
 def test_inspect_keeps_structured_output_and_detailed_selection_reasons(
@@ -690,7 +696,7 @@ def test_inspect_keeps_structured_output_and_detailed_selection_reasons(
     _write_v1_manifest(store, "issues", {"type": "jira"})
 
     machine = run("--simple-output", "index", "inspect")
-    verbose = run("inspect", "--verbose")
+    verbose = run("inspect", "--verbose", width=120)
 
     assert machine.returncode == 0, machine.stderr
     assert verbose.returncode == 0, verbose.stderr
@@ -710,24 +716,80 @@ def test_inspect_distinguishes_stale_id_from_missing_name(selected_workspace, na
         encoding="utf-8",
     )
 
-    result = run("inspect")
+    result = run("inspect", width=120)
 
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
-    warning = (
-        "! Warning  Workspace collections missing from this store: "
-        f"{unknown_id} (unknown ID)"
-    )
+    warning = f"! Missing    {unknown_id} (unknown ID)"
     if names:
         warning += ", wiki"
     expected = [
-        "No collections found",
+        "⌜▪⌟ Collections  0 indexed",
+        "  Workspace  indexed.toml",
         warning,
-        "  Replace unknown collection IDs with names in indexed.toml.",
+        "",
+        "› Next       Replace unknown collection IDs with names in indexed.toml.",
     ]
     if names:
-        expected.append("  indexed index create --help")
+        expected.append("             indexed index create --help")
     assert lines == expected
+
+
+def test_inspect_wraps_unicode_names_to_the_same_value_column(selected_workspace):
+    from rich.cells import cell_len
+
+    run, _, selection = selected_workspace
+    names = ["資料[保留]", "collection-name-with-many-characters", "文書"]
+    selection.write_text(
+        "version = 1\n\n[collections]\nuse = "
+        + json.dumps(names, ensure_ascii=False)
+        + "\n",
+        encoding="utf-8",
+    )
+
+    result = run("inspect", width=48)
+
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert all(cell_len(line) <= 48 for line in lines)
+    missing_lines = lines[2 : lines.index("")]
+    assert len(missing_lines) > 1
+    assert all(line.startswith(" " * 13) for line in missing_lines[1:])
+    assert "".join(line[13:].replace(" ", "") for line in missing_lines) == ",".join(
+        names
+    )
+
+
+def test_inspect_empty_selection_in_ascii_no_color(selected_workspace):
+    run, _, _ = selected_workspace
+
+    result = run("inspect", width=48, PYTHONIOENCODING="ascii", NO_COLOR="1")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "Collections  0 indexed",
+        "  Workspace  indexed.toml",
+        "! Missing    wiki, issues, code",
+        "",
+        "> Next       indexed index create --help",
+    ]
+
+
+def test_inspect_values_and_next_use_terminal_foreground(selected_workspace):
+    run, _, _ = selected_workspace
+
+    result = run("inspect", TERM="xterm-256color", FORCE_COLOR="1")
+
+    assert result.returncode == 0, result.stderr
+    assert "\x1b[1mCollections\x1b[0m  0 indexed" in result.stdout
+    assert (
+        "\x1b[38;5;27m›\x1b[0m \x1b[2mNext\x1b[0m       indexed index create --help"
+        in result.stdout
+    )
+    assert "\x1b[2mWorkspace\x1b[0m  indexed.toml" in result.stdout
+    assert (
+        "\x1b[33m!\x1b[0m \x1b[2mMissing\x1b[0m    wiki, issues, code" in result.stdout
+    )
 
 
 class TestInspectSourceMetadata:

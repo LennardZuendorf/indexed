@@ -394,12 +394,13 @@ def test_document_search_lists_one_row_per_hit(
         "notes.md",
         "other.md",
     }
-    assert all(len(row.split()[-1]) == 8 for row in listing)
+    assert all("rel 1.0000  ⣿⣿⣿⣿⣿⣿⣿⣿" in row for row in listing)
 
     verbose = runner.invoke(app, [*args, "--verbose"])
     assert verbose.exit_code == 0, verbose.output
     assert (
         "/corpus/notes.md" in verbose.stdout and "Document notes.md" in verbose.stdout
     )
+    assert "Score 0.0000 (l2_squared)" in verbose.stdout
     assert "A long matching passage" not in verbose.stdout
     assert "Expand hit" not in verbose.stdout
