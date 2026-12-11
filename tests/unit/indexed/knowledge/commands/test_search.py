@@ -1088,9 +1088,7 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results_compact(
-            "query", results=results, limit=10, verbose=True
-        )
+        search_render.format_search_results_compact("query", results=results, limit=10)
 
         text = record_console.export_text()
         assert "6.2700 (rerank)" in text
@@ -1111,9 +1109,7 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results_compact(
-            "query", results=results, limit=10, verbose=True
-        )
+        search_render.format_search_results_compact("query", results=results, limit=10)
 
         text = record_console.export_text()
         assert "0.3000 (cosine)" in text
@@ -1339,7 +1335,7 @@ class TestSearchCommandExecution:
         )
 
     def test_search_specific_collection_compact_output(self, monkeypatch):
-        """--compact flag should use compact formatter path."""
+        """--compact retains the raw rerank score alongside the relevance."""
         from unittest.mock import Mock, MagicMock
 
         statuses = [self._make_status("myCol")]
@@ -1347,6 +1343,7 @@ class TestSearchCommandExecution:
         monkeypatch.setattr(search_cmd, "status", lambda *a, **kw: statuses)
         monkeypatch.setattr(search_cmd, "setup_root_logger", lambda **kw: None)
         monkeypatch.setattr(search_cmd, "is_verbose_mode", lambda: False)
+        monkeypatch.setattr(search_render, "console", Console(width=80))
 
         fake_source_config = Mock()
         monkeypatch.setattr(search_cmd, "SourceConfig", lambda **kw: fake_source_config)
@@ -1360,7 +1357,12 @@ class TestSearchCommandExecution:
             score_threshold=None,
             collections_path=None,
         ):
-            return {"myCol": {"results": [{"id": "d1", "score": 0.5}]}}
+            return {
+                "myCol": {
+                    "scoreKind": "rerank",
+                    "results": [{"id": "d1", "score": 2.5}],
+                }
+            }
 
         monkeypatch.setattr(search_cmd, "svc_search", fake_svc_search)
 
@@ -1372,10 +1374,13 @@ class TestSearchCommandExecution:
         )
 
         result = runner.invoke(
-            search_cmd.app, ["my-query", "--collection", "myCol", "--compact"]
+            search_cmd.app,
+            ["my-query", "--collection", "myCol", "--compact", "--min-relevance", "0"],
         )
 
         assert result.exit_code == 0
+        assert "2.5000 (rerank)" in result.stdout
+        assert "rel 0.9241" in result.stdout
 
     def test_verbose_search_skips_progress(self, monkeypatch):
         """Verbose searches run without a progress display."""

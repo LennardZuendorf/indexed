@@ -46,7 +46,9 @@ def test_interactive_frame_moves_from_spinner_to_one_measured_bar(monkeypatch):
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.setattr(progress_bar.time, "monotonic", lambda: 10.0)
 
-    with progress_bar.create_phased_progress() as progress:
+    progress = progress_bar.create_phased_progress()
+    monkeypatch.setattr(progress._live, "auto_refresh", False)
+    with progress:
         progress.start_phase("Fetching Documents")
         assert "⠋" in output.getvalue()
         assert progress._render_frame().plain == "⠋ Fetching Documents"
@@ -55,7 +57,10 @@ def test_interactive_frame_moves_from_spinner_to_one_measured_bar(monkeypatch):
         assert "⠙" in output.getvalue()
         progress.advance("Fetching Documents", 8)
         assert progress._render_frame().plain == "⠙ Fetching Documents · 8 documents"
+        progress.start_phase("Generating Embeddings")
         progress.start_phase("Generating Embeddings", total=256)
+        latest_row = output.getvalue().split("\x1b[2K")[-1]
+        assert f"{'⣀' * 16} 0 / 256 chunks" in latest_row
         progress.advance("Generating Embeddings", 160)
         progress._live.refresh()
         latest_row = output.getvalue().split("\x1b[2K")[-1]

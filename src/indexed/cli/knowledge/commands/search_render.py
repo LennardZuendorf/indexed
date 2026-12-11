@@ -365,7 +365,7 @@ def _hit_details(
         if passage or not raw.strip():
             rows.append(Text(passage or "(no matched text)"))
     score = hit.get("score")
-    if score is not None:
+    if show_content and score is not None:
         rows.append(Text(f"Score {_raw_score(score, kind)}", style="dim"))
     if verbose:
         rows.append(Text(strip_control(f"Document {hit['doc_id']}"), style="dim"))
@@ -392,23 +392,33 @@ def _render_grid(
     filled, empty = ("⣿", "⣀") if unicode else ("#", "-")
     rank_width = len(str(len(hits)))
     inset = rank_width + 5
-    score_cells: list[tuple[str, int | None]] = []
+    score_cells: list[tuple[Text, str, int | None]] = []
     for hit in hits:
-        kind = _score_kind(results[hit["collection"]])
+        kind = _score_kind(results[hit["collection"]], label_v1=verbose)
         score = hit.get("score")
+        raw = Text()
+        if not show_content and score is not None:
+            value = _raw_score(score, kind)
+            raw = render_user_text(
+                f"Score {value}" if verbose else value, style="dim", target=console
+            )
         if isinstance(score, (int, float)):
             relevance = _relevance(score, kind)
             label = f"rel {relevance:.4f}"
-            score_cells.append((label, round(8 * max(0, min(1, relevance)))))
+            score_cells.append((raw, label, round(8 * max(0, min(1, relevance)))))
         else:
-            score_cells.append(("rel n/a", None))
-    label_width = max(cell_len(label) for label, _ in score_cells)
-    score_width = label_width + 10
+            score_cells.append((raw, "rel n/a", None))
+    raw_width = max(raw.cell_len for raw, _, _ in score_cells)
+    raw_column = raw_width + 2 if raw_width else 0
+    label_width = max(cell_len(label) for _, label, _ in score_cells)
     width = console.width
-    minimum_name_width = 26 if show_content else 1
-    wide = width - inset - score_width - 2 >= minimum_name_width
-    name_width = max(1, width - inset - (score_width + 2 if wide else 0))
-    for rank, (hit, (label, fill)) in enumerate(zip(hits, score_cells), 1):
+    line_width = max(1, width - inset)
+    score_width = raw_column + label_width + 10
+    wide = line_width - score_width - 2 >= 26
+    if score_width > line_width:
+        raw_column = 0
+    name_width = line_width - score_width - 2 if wide else line_width
+    for rank, (hit, (raw, label, fill)) in enumerate(zip(hits, score_cells), 1):
         first = rank == 1
         if first and show_content:
             console.print(Text("⌜" if unicode else "+", style="dim"))
@@ -419,10 +429,11 @@ def _render_grid(
         title = render_user_text(
             strip_control(f"{hit['collection']} / {name}"), style="bold", target=console
         )
-        if not show_content and wide and title.cell_len > name_width:
-            title = render_user_text(strip_control(name), style="bold", target=console)
-            title.truncate(name_width, overflow="ellipsis" if unicode else "crop")
-        score_cell = Text.assemble((label.ljust(label_width) + "  ", "dim"))
+        score_cell = Text()
+        if raw_column:
+            score_cell.append_text(raw)
+            score_cell.append(" " * (raw_column - raw.cell_len))
+        score_cell.append(label.ljust(label_width) + "  ", style="dim")
         if fill is not None:
             score_cell.append(filled * fill, style=graphics_style(console))
             score_cell.append(empty * (8 - fill), style="dim")
@@ -434,7 +445,10 @@ def _render_grid(
                 line.append_text(score_cell)
             console.print(line)
         if not wide:
-            console.print(Text(" " * inset) + score_cell)
+            score_rows = [score_cell, raw] if raw and not raw_column else [score_cell]
+            for row in score_rows:
+                for part in row.wrap(console, line_width, overflow="fold"):
+                    console.print(Text(" " * inset) + part)
         if not show_content and not verbose:
             continue
         for detail in _hit_details(
@@ -447,7 +461,7 @@ def _render_grid(
             detail = render_user_text(
                 detail.plain, style=str(detail.style), target=console
             )
-            for part in detail.wrap(console, max(1, width - inset), overflow="fold"):
+            for part in detail.wrap(console, line_width, overflow="fold"):
                 console.print(Text(" " * inset) + part)
         if first and show_content:
             console.print(Text("⌟" if unicode else "+", style="dim"), justify="right")

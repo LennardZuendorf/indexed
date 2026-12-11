@@ -88,8 +88,11 @@ class PlainPhasedProgress:
             return
         if self._phase is not None and self._phase.name == name:
             if total is not None:
+                first_total = self._phase.total is None
                 self._phase.total = total
                 self._last_measured = self._phase
+                if first_total:
+                    self._show_total()
             return
         phase = _Phase(name, time.monotonic(), total)
         self._phase = phase
@@ -99,6 +102,9 @@ class PlainPhasedProgress:
 
     def _show_start(self, phase: _Phase) -> None:
         console.print(self._phase_label(phase, ">"))
+
+    def _show_total(self) -> None:
+        """Static output includes the total in the final count."""
 
     def advance(self, name: str, amount: int = 1) -> None:
         phase = self._phase
@@ -173,6 +179,9 @@ class RichPhasedProgress(PlainPhasedProgress):
             super().__exit__(exc_type, exc_value, traceback)
 
     def _show_start(self, phase: _Phase) -> None:
+        self._live.refresh()
+
+    def _show_total(self) -> None:
         self._live.refresh()
 
     def _show_finish(self, phase: _Phase, transient: bool) -> None:

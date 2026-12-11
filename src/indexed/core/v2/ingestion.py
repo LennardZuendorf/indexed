@@ -157,6 +157,9 @@ def _create_one(
     embed_model = build_embed_model(embed_config)
     dimension = probe_dimension(embed_model)
 
+    if phased_progress:
+        phased_progress.start_phase("Generating Embeddings", total=len(nodes))
+
     # Embed content-only vectors BEFORE the index sees the nodes: the node text
     # is the persisted chunk (and the product payload), so the leading source
     # path stays there while the vector describes the content alone (#403).

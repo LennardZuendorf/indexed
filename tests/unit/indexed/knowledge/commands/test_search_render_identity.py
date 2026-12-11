@@ -378,6 +378,56 @@ class TestListOnlyViews:
         assert _DOC_UUID not in text
 
 
+@pytest.mark.parametrize("compact", [False, True])
+@pytest.mark.parametrize("width", [48, 80])
+def test_document_lists_fold_long_filenames_and_keep_collection(
+    compact, width, monkeypatch
+):
+    from rich.cells import cell_len
+
+    target = Console(width=width, record=True)
+    monkeypatch.setattr(search_render, "console", target)
+    filename = "界" * 32 + "-distinguishing-tail.md"
+    data = {}
+    for collection in ("manual", "archive"):
+        data.update(
+            _results(
+                collection=collection,
+                url=f"file:///corpus/{collection}/{filename}",
+                text="This passage should stay hidden.",
+                score=0.75,
+            )
+        )
+    if compact:
+        search_render.format_search_results_compact("q", data)
+    else:
+        search_render.format_search_results("q", data, show_content=False)
+
+    output = target.export_text()
+    lines = output.splitlines()
+    first = next(i for i, line in enumerate(lines) if line.lstrip().startswith("1 "))
+    second = next(i for i, line in enumerate(lines) if line.lstrip().startswith("2 "))
+    for collection, rows in zip(
+        ("manual", "archive"), (lines[first:second], lines[second:])
+    ):
+        title_row = rows[0]
+        assert title_row[6:].startswith(f"{collection} /")
+        title_text = "".join(
+            row[6:].split("  ")[0].rstrip()
+            for row in rows
+            if row == title_row or "rel " not in row
+        )
+        assert filename in title_text
+        relevance_row = next(row for row in rows if "rel 0.7500" in row)
+        if width == 48:
+            assert relevance_row != title_row and relevance_row.startswith(" " * 6)
+        else:
+            assert relevance_row == title_row
+            assert cell_len(relevance_row) == width
+        assert all(cell_len(row) <= width for row in rows)
+    assert "This passage should stay hidden." not in output
+
+
 def test_one_document_keeps_one_label_across_its_matched_chunks(
     record_console,
 ) -> None:
@@ -592,12 +642,27 @@ def test_compact_meter_shares_its_displayed_relevance(
     else:
         data["docs"]["scoreKind"] = kind
     search_render.format_search_results_compact("q", data)
-    heading, row = target.export_text().strip().splitlines()
-    assert "1 document" in heading and "retry.md" in row
-    assert row.endswith(f"rel {relevance}  " + "⣿" * filled + "⣀" * (8 - filled))
+    heading, title_row, *continuation = target.export_text().strip().splitlines()
+    assert "1 document" in heading and "retry.md" in title_row
+    assert len(continuation) == (1 if width == 48 else 0)
+    score_row = title_row if width > 48 else continuation[0]
+    assert score_row.endswith(f"rel {relevance}  " + "⣿" * filled + "⣀" * (8 - filled))
 
     search_render.format_search_results_compact("q", data, verbose=True)
     assert f"Score {raw:.4f} ({kind or 'l2_squared'})" in target.export_text()
+
+
+def test_compact_narrow_score_keeps_the_meter_beside_relevance(monkeypatch):
+    target = Console(width=36, record=True)
+    monkeypatch.setattr(search_render, "console", target)
+    data = _results(collection="docs", url="file:///corpus/retry.md", score=2.5)
+    data["docs"]["scoreKind"] = "rerank"
+
+    search_render.format_search_results_compact("q", data)
+
+    output = target.export_text()
+    assert "      rel 0.9241  ⣿⣿⣿⣿⣿⣿⣿⣀" in output
+    assert "      2.5000 (rerank)" in output
 
 
 def test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill(monkeypatch):

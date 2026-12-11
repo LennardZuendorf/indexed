@@ -301,7 +301,9 @@ def test_document_hash_ignores_metadata_only_changes() -> None:
     assert ingestion._document_hash(before) == ingestion._document_hash(after)
 
 
-def test_create_reports_read_documents_and_confirmed_embedded_chunks(tmp_path):
+def test_create_reports_embedding_total_before_embedding(tmp_path, monkeypatch):
+    from indexed.core.v2.embedding import local
+
     events = []
 
     class Progress:
@@ -314,6 +316,13 @@ def test_create_reports_read_documents_and_confirmed_embedded_chunks(tmp_path):
         def finish_phase(self, name):
             events.append(("finish", name))
 
+    embed_content_only = local.embed_content_only
+
+    def record_embedding(nodes, embed_model):
+        events.append(("embed",))
+        embed_content_only(nodes, embed_model)
+
+    monkeypatch.setattr(local, "embed_content_only", record_embedding)
     docs = [make_doc("a", ["first", "second"]), make_doc("b", ["third"])]
     with mock_embedding(embed_dim=8):
         ingestion.create(
@@ -329,6 +338,8 @@ def test_create_reports_read_documents_and_confirmed_embedded_chunks(tmp_path):
         ("advance", "Fetching Documents", 1),
         ("finish", "Fetching Documents"),
         ("start", "Generating Embeddings", None),
+        ("start", "Generating Embeddings", 3),
+        ("embed",),
         ("advance", "Generating Embeddings", 3),
         ("finish", "Generating Embeddings"),
     ]
