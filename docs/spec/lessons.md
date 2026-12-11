@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-07
+updated: 2026-12-11
 ---
 
 # Lessons Learned
@@ -3180,3 +3180,16 @@ confident, one blaming the source — for a request that was never meaningful.
   v1's confident 20 and v2's TypeError were invisible to each other; one dogfood query
   per engine is what surfaced the second.
 **Tags:** search, validation, cli, mcp, dogfood
+
+### A terminal renderer can change which stream carries an event
+
+**Pattern:** the watch redesign printed disappearing-source errors to stdout.
+With `--json-logs` they appeared on both streams, and root DEBUG stopped
+persisting them because the default path bypassed the logger. The regression
+surfaced when the installed watcher lost its source during terminal QA.
+**Rule:** when changing how a CLI event looks, keep its existing stream and
+log sinks. Exercise a real event through the installed command with stdout
+and stderr captured separately. Check the default, log flags and DEBUG file
+output for missing or duplicate events.
+**Tags:** cli, logging, rendering, regression
+**Date:** 2026-12-11
