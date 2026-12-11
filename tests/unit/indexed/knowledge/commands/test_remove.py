@@ -86,7 +86,7 @@ class TestRemoveCommand:
 
         assert result.exit_code == 0
         assert "No collections found" in result.stdout
-        assert "Get started" in result.stdout
+        assert "Next       indexed index create --help" in result.stdout
 
     def test_missing_collection_shows_available_and_exits_1(self, monkeypatch):
         """Trying to remove a missing collection should list available ones and exit 1."""
@@ -126,9 +126,9 @@ class TestRemoveCommand:
 
     def test_cancelled_removal_does_not_call_index_remove(self, monkeypatch):
         """If user declines confirmation, collection should not be removed."""
-        monkeypatch.setattr(
-            remove_cmd, "inspect", lambda **kwargs: [_make_collection("docs")]
-        )
+        coll = _make_collection("docs")
+        coll.relative_path = "/collections/[archive]/" + "nested/" * 16 + "docs"
+        monkeypatch.setattr(remove_cmd, "inspect", lambda **kwargs: [coll])
 
         cleared = []
 
@@ -137,15 +137,18 @@ class TestRemoveCommand:
 
         monkeypatch.setattr(remove_cmd, "clear", fake_clear)
 
-        # Patch Confirm.ask to simulate user saying "no"
-        monkeypatch.setattr(remove_cmd.Confirm, "ask", lambda *a, **k: False)
-
-        result = runner.invoke(remove_cmd.app, ["docs"])
+        result = CliRunner(env={"COLUMNS": "48"}).invoke(
+            remove_cmd.app, ["docs"], input="\n"
+        )
 
         # Typer.Exit(0) on cancel
         assert result.exit_code == 0
         assert cleared == []
         assert "Cancelled" in result.stdout
+        assert coll.relative_path in result.stdout
+        assert result.stdout.index("Source files are kept.") < result.stdout.index(
+            "Continue?"
+        )
 
     def test_confirmed_removal_calls_index_remove(self, monkeypatch):
         """If user confirms, collection should be removed exactly once."""
@@ -167,7 +170,8 @@ class TestRemoveCommand:
 
         assert result.exit_code == 0
         assert cleared == ["docs"]
-        assert "Removed" in result.stdout or "removed" in result.stdout
+        assert result.stdout.count("Collection 'docs' removed") == 1
+        assert "Removed:" not in result.stdout
 
     def test_simple_output_removal_returns_json(self, monkeypatch):
         """In simple output mode, removal should return JSON status."""
@@ -416,4 +420,4 @@ class TestRemoveMarkupSafety:
         result = runner.invoke(remove_cmd.app, ["my[coll]", "--force"])
 
         assert result.exit_code == 0, result.stdout
-        assert "Removing my[coll] Collection:" in result.stdout
+        assert "Remove collection  my[coll]" in result.stdout

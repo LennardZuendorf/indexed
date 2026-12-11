@@ -7,6 +7,10 @@ We focus on realistic behaviors:
 """
 
 import json
+import os
+import re
+import subprocess
+import sys
 from pathlib import Path
 from typing import List
 from unittest.mock import MagicMock, patch
@@ -78,6 +82,37 @@ def _make_collection(
 class TestInspectCollectionsCommand:
     """End-to-end-ish tests for inspect_collections via Typer app."""
 
+    @pytest.mark.parametrize("width", [48, 80, 120])
+    def test_brief_collection_layout(self, monkeypatch, width):
+        from rich.console import Console
+
+        collection = _make_collection("wiki", "jira", docs=12, chunks=34)
+        collection.freshness = {"status": "stale", "summary": "stale — files changed"}
+        monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: [collection])
+        monkeypatch.setattr(inspect_cmd, "engine_descriptors", lambda *a, **kw: [])
+        monkeypatch.setattr(inspect_cmd, "console", Console(width=width))
+
+        result = runner.invoke(inspect_cmd.app, [])
+
+        assert result.exit_code == 0, result.stdout
+        lines = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout).splitlines()
+        if width >= 80:
+            headings = [
+                "Collection",
+                "Source",
+                "Documents",
+                "Chunks",
+                "Updated",
+                "Freshness",
+            ]
+            values = ["wiki", "Jira", "12", "34", "2025-01-02", "stale"]
+            assert any(all(heading in line for heading in headings) for line in lines)
+            assert any(all(value in line for value in values) for line in lines)
+        else:
+            assert any(line.strip() == "wiki" for line in lines), result.stdout
+            assert any(line.split() == ["Source", "Jira"] for line in lines)
+            assert any(line.split() == ["Freshness", "stale"] for line in lines)
+
     def test_no_collections_shows_hint(self, monkeypatch):
         """When there are no collections, show a helpful message."""
         monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: [])
@@ -86,8 +121,10 @@ class TestInspectCollectionsCommand:
         result = runner.invoke(inspect_cmd.app, [])
 
         assert result.exit_code == 0
-        assert "No collections found" in result.stdout
-        assert "Get started" in result.stdout
+        assert "Collections  0 indexed" in result.stdout
+        assert (
+            result.stdout.splitlines()[-1] == "› Next       indexed index create --help"
+        )
 
     def test_list_all_collections_brief(self, monkeypatch):
         """Listing all collections should show names and totals."""
@@ -374,7 +411,7 @@ class TestInspectEngineDiagnostics:
         finally:
             reset_simple_output()
 
-    def test_list_mixed_engines_shows_both(self, monkeypatch):
+    def test_verbose_list_mixed_engines_shows_both(self, monkeypatch):
         colls = [_make_collection("v1c"), _make_collection("v2c")]
         monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: colls)
         monkeypatch.setattr(
@@ -392,7 +429,7 @@ class TestInspectEngineDiagnostics:
             ],
         )
 
-        result = runner.invoke(inspect_cmd.app, [])
+        result = runner.invoke(inspect_cmd.app, ["--verbose"])
 
         assert result.exit_code == 0, result.stdout
         assert "v1c" in result.stdout and "v2c" in result.stdout
@@ -447,23 +484,12 @@ class TestInspectMarkupSafety:
 
 
 class TestInspectListViewPathRendering:
-    """rendering-fixes/5 R7 — the list view's Path row must not
-    ellipsis-truncate a value the detail view renders in full. Columns
-    squeezes each card to roughly terminal_width / N, and the ratio=2 value
-    column used to fall back to Rich's default single-line ellipsis overflow
-    (``create_info_rows_with_spacing`` in cards.py)."""
+    """The verbose and detail reports keep a copyable storage path."""
 
-    # A path long enough to overflow the squeezed value column of a 3-card
-    # row at a realistic terminal width. The exact fold point shifts a
-    # character or two between the list view's per-panel width and the
-    # detail view's card width, so assertions key off a short marker at the
-    # very end of the path (never itself split further) rather than the
-    # full string.
     _LONG_PATH = (
         "/home/user/projects/some-org/some-really-long-repository-name/"
         "docs/subfolder-xyz789"
     )
-    _TAIL_MARKER = "xyz789"
 
     @staticmethod
     def _collection(name: str, relative_path: str) -> CollectionInfo:
@@ -480,10 +506,6 @@ class TestInspectListViewPathRendering:
         )
 
     def test_list_view_long_path_not_truncated(self, monkeypatch):
-        """Three collections listed together (no name arg): the long path
-        must render in full (wrapped, never mid-word-ellipsis-truncated)
-        even though ``Columns(equal=True)`` squeezes each card to roughly a
-        third of the terminal width."""
         collections = [
             self._collection("alpha", self._LONG_PATH),
             self._collection("beta", "/short/path"),
@@ -492,16 +514,13 @@ class TestInspectListViewPathRendering:
         monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: collections)
 
         wide_runner = CliRunner(env={"COLUMNS": "100"})
-        result = wide_runner.invoke(inspect_cmd.app, [])
+        result = wide_runner.invoke(inspect_cmd.app, ["--verbose"])
 
         assert result.exit_code == 0, result.stdout
         assert "…" not in result.stdout
-        assert self._TAIL_MARKER in result.stdout
+        assert self._LONG_PATH in result.stdout
 
     def test_detail_view_long_path_not_truncated(self, monkeypatch):
-        """Same long path via ``index inspect <name>`` (detail view, single
-        card, never ``Columns``-wrapped) — the shared row renderer must not
-        ellipsis-truncate it there either."""
         coll = self._collection("alpha", self._LONG_PATH)
         monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: [coll])
 
@@ -510,16 +529,9 @@ class TestInspectListViewPathRendering:
 
         assert result.exit_code == 0, result.stdout
         assert "…" not in result.stdout
-        assert self._TAIL_MARKER in result.stdout
+        assert self._LONG_PATH in result.stdout
 
     def test_list_view_short_path_layout_unaffected(self, monkeypatch):
-        """Short values keep the existing single-line, side-by-side card
-        layout — the fold override must be a no-op when nothing overflows.
-        Three collections (not two) to match the width the long-path case
-        above already proved clean — a 2-card row at this width squeezes the
-        unrelated *label* column enough to ellipsis "Documents" on its own,
-        a pre-existing characteristic of that column this task doesn't
-        touch."""
         collections = [
             self._collection("alpha", "/short/path"),
             self._collection("beta", "/short/path2"),
@@ -528,7 +540,7 @@ class TestInspectListViewPathRendering:
         monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: collections)
 
         wide_runner = CliRunner(env={"COLUMNS": "100"})
-        result = wide_runner.invoke(inspect_cmd.app, [])
+        result = wide_runner.invoke(inspect_cmd.app, ["--verbose"])
 
         assert result.exit_code == 0, result.stdout
         assert "…" not in result.stdout
@@ -616,7 +628,186 @@ def _real_engine_at(tmp_path, monkeypatch):
     return tmp_path
 
 
+@pytest.fixture
+def selected_workspace(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    selection = workspace / "indexed.toml"
+    selection.write_text(
+        'version = 1\n\n[collections]\nuse = ["wiki", "issues", "code"]\n',
+        encoding="utf-8",
+    )
+    home = tmp_path / "home"
+    home.mkdir()
+    store = home / ".indexed" / "data" / "collections"
+    env = {**os.environ, "HOME": str(home), "TERM": "dumb", "FORCE_COLOR": ""}
+    env.pop("NO_COLOR", None)
+
+    def run(*args, width=80, **environment):
+        return subprocess.run(
+            [sys.executable, "-m", "indexed.cli.app", *args],
+            cwd=workspace,
+            env={**env, "COLUMNS": str(width), **environment},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    return run, store, selection
+
+
+@pytest.mark.parametrize("command", [("inspect",), ("index", "inspect")])
+@pytest.mark.parametrize("available", [False, True])
+@pytest.mark.parametrize("width", [48, 80])
+def test_inspect_groups_missing_workspace_collections(
+    selected_workspace, command, available, width
+):
+    run, store, selection = selected_workspace
+    if available:
+        _write_v1_manifest(store, "issues", {"type": "jira"})
+
+    result = run(*command, width=width)
+
+    assert result.returncode == 0, result.stderr
+    names = "wiki, code" if available else "wiki, issues, code"
+    facts = [
+        "  Workspace  indexed.toml",
+        f"! Missing    {names}",
+        "",
+        "› Next       indexed index create --help",
+    ]
+    assert result.stdout.count("indexed index create --help") == 1
+    lines = result.stdout.splitlines()
+    assert lines[-4:] == facts
+    assert result.stdout.count("Collections  ") == 1
+    assert str(store) not in result.stdout and str(selection) not in result.stdout
+    assert "indexed index inspect" not in result.stdout
+    if available:
+        assert any(line.strip().startswith("issues") for line in lines[:-4])
+        assert lines[0].endswith("Collections  1 indexed")
+    else:
+        assert lines == ["⌜▪⌟ Collections  0 indexed", *facts]
+
+
+def test_inspect_keeps_structured_output_and_detailed_selection_reasons(
+    selected_workspace,
+):
+    run, store, selection = selected_workspace
+    _write_v1_manifest(store, "issues", {"type": "jira"})
+
+    machine = run("--simple-output", "index", "inspect")
+    verbose = run("inspect", "--verbose", width=120)
+
+    assert machine.returncode == 0, machine.stderr
+    assert verbose.returncode == 0, verbose.stderr
+    assert [row["name"] for row in json.loads(machine.stdout)] == ["issues"]
+    assert str(selection) in machine.stderr
+    for output in (machine.stderr, _normalized(verbose.stdout)):
+        assert "selects collection 'wiki'" in output
+        assert "selects collection 'code'" in output
+
+
+@pytest.mark.parametrize("names", [[], ["wiki"]])
+def test_inspect_distinguishes_stale_id_from_missing_name(selected_workspace, names):
+    run, _, selection = selected_workspace
+    unknown_id = "0123456789abcdef0123456789abcdef"
+    selection.write_text(
+        f"version = 1\n\n[collections]\nuse = {json.dumps([unknown_id, *names])}\n",
+        encoding="utf-8",
+    )
+
+    result = run("inspect", width=120)
+
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    warning = f"! Missing    {unknown_id} (unknown ID)"
+    if names:
+        warning += ", wiki"
+    expected = [
+        "⌜▪⌟ Collections  0 indexed",
+        "  Workspace  indexed.toml",
+        warning,
+        "",
+        "› Next       Replace unknown collection IDs with names in indexed.toml.",
+    ]
+    if names:
+        expected.append("             indexed index create --help")
+    assert lines == expected
+
+
+def test_inspect_wraps_unicode_names_to_the_same_value_column(selected_workspace):
+    from rich.cells import cell_len
+
+    run, _, selection = selected_workspace
+    names = ["資料[保留]", "collection-name-with-many-characters", "文書"]
+    selection.write_text(
+        "version = 1\n\n[collections]\nuse = "
+        + json.dumps(names, ensure_ascii=False)
+        + "\n",
+        encoding="utf-8",
+    )
+
+    result = run("inspect", width=48)
+
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert all(cell_len(line) <= 48 for line in lines)
+    missing_lines = lines[2 : lines.index("")]
+    assert len(missing_lines) > 1
+    assert all(line.startswith(" " * 13) for line in missing_lines[1:])
+    assert "".join(line[13:].replace(" ", "") for line in missing_lines) == ",".join(
+        names
+    )
+
+
+def test_inspect_empty_selection_in_ascii_no_color(selected_workspace):
+    run, _, _ = selected_workspace
+
+    result = run("inspect", width=48, PYTHONIOENCODING="ascii", NO_COLOR="1")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "Collections  0 indexed",
+        "  Workspace  indexed.toml",
+        "! Missing    wiki, issues, code",
+        "",
+        "> Next       indexed index create --help",
+    ]
+
+
+def test_inspect_values_and_next_use_terminal_foreground(selected_workspace):
+    run, _, _ = selected_workspace
+
+    result = run("inspect", TERM="xterm-256color", FORCE_COLOR="1")
+
+    assert result.returncode == 0, result.stderr
+    assert "\x1b[1mCollections\x1b[0m  0 indexed" in result.stdout
+    assert (
+        "\x1b[38;5;27m›\x1b[0m \x1b[2mNext\x1b[0m       indexed index create --help"
+        in result.stdout
+    )
+    assert "\x1b[2mWorkspace\x1b[0m  indexed.toml" in result.stdout
+    assert (
+        "\x1b[33m!\x1b[0m \x1b[2mMissing\x1b[0m    wiki, issues, code" in result.stdout
+    )
+
+
 class TestInspectSourceMetadata:
+    def test_detail_preserves_multiline_query(self, monkeypatch):
+        collection = _make_collection("jira", "jira")
+        collection.source_url = JIRA_URL
+        collection.source_query = "project = TEST [literal]\nAND status != Done"
+        monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: [collection])
+
+        result = runner.invoke(inspect_cmd.app, ["jira"])
+
+        assert result.exit_code == 0, result.stdout
+        lines = result.stdout.splitlines()
+        query_start = next(
+            i for i, line in enumerate(lines) if "project = TEST [literal]" in line
+        )
+        assert lines[query_start + 1].strip() == "AND status != Done"
+
     """#108 slice A — inspect must say *where* the data comes from, not just
     which engine type was used, and must not mislabel the storage directory as
     the source."""
@@ -762,17 +953,7 @@ class TestInspectSourceMetadata:
         assert JIRA_QUERY in out
         assert "…" not in result.stdout
 
-    def test_long_source_values_fold_instead_of_truncating(self):
-        """The row rule is label-agnostic: a long Query folds and an
-        unbreakable long URL (no spaces to wrap on) folds too — neither is
-        ellipsis-truncated. The old rule only folded the literal ``Path``
-        label, so any other long row silently lost its tail."""
-        from io import StringIO
-
-        from rich.console import Console
-
-        from indexed.cli.utils.components.cards import create_detail_card
-
+    def test_long_source_values_stay_copyable(self, monkeypatch):
         query = (
             "project = ABC AND status != Done AND labels in (alpha, beta) "
             "AND updated >= -30d ORDER BY updated DESC"
@@ -781,30 +962,27 @@ class TestInspectSourceMetadata:
             "https://example.atlassian.net/wiki/spaces/ENG/pages/123456789/"
             "Some+Very+Long+Page+Title+That+Keeps+Going"
         )
-        stream = StringIO()
-        console = Console(file=stream, width=100, force_terminal=False)
-        console.print(
-            create_detail_card(
-                title="jira-proj", rows=[("Query", query), ("URL", long_url)]
-            )
-        )
-        rendered = stream.getvalue()
+        collection = _make_collection("jira-proj", "jira")
+        collection.source_url = long_url
+        collection.source_query = query
+        monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: [collection])
 
-        assert query in _normalized(rendered)
-        # Folding chops an unbreakable token across lines without changing it,
-        # so the value survives when the card's line breaks are removed.
-        assert "".join(long_url.split()) in "".join(rendered.replace("│", "").split())
-        assert "…" not in rendered
+        result = CliRunner(env={"COLUMNS": "48"}).invoke(inspect_cmd.app, ["jira-proj"])
 
-    def test_brief_list_uses_the_storage_label(self, _real_engine_at):
-        """The compact list keeps its shape but names the directory honestly."""
+        assert result.exit_code == 0, result.stdout
+        assert query in result.stdout and long_url in result.stdout
+
+    def test_verbose_list_uses_the_storage_label(self, _real_engine_at):
+        """The verbose list distinguishes source from storage."""
         _write_v1_manifest(
             _real_engine_at,
             "jira-proj",
             {"type": "jira", "baseUrl": JIRA_URL, "query": JIRA_QUERY},
         )
 
-        result = CliRunner(env={"COLUMNS": "200"}).invoke(inspect_cmd.app, [])
+        result = CliRunner(env={"COLUMNS": "200"}).invoke(
+            inspect_cmd.app, ["--verbose"]
+        )
 
         assert result.exit_code == 0, result.stdout
         assert "Storage" in result.stdout

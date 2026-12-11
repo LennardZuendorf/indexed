@@ -95,6 +95,121 @@ def _read_entry(host: str) -> Any:
     )
 
 
+@pytest.mark.parametrize("host", spec.names())
+def test_foreign_only_removal_reports_skip_without_exposing_credentials(
+    host: str, host_home: Path
+) -> None:
+    descriptor = spec.get(host)
+    path = _host_file(host)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    token = "test-foreign-token"
+    if descriptor.config_format == "toml":
+        foreign = (
+            '[mcp_servers.indexed]\ncommand = "/somebody/else"\nargs = ["serve"]\n'
+            f'[mcp_servers.indexed.env]\nAPI_TOKEN = "{token}"\n'
+        )
+    else:
+        entry = {
+            "command": "/somebody/else",
+            "args": ["serve"],
+            "env": {"API_TOKEN": token},
+        }
+        if descriptor.entry_shape == "opencode-local":
+            entry = {
+                "type": "local",
+                "command": ["/somebody/else", "serve"],
+                "environment": {"API_TOKEN": token},
+            }
+        foreign = formats.fresh(descriptor.config_format, descriptor.server_key, entry)
+    path.write_text(foreign, encoding="utf-8")
+
+    conflict = CliRunner(env={"COLUMNS": "48"}).invoke(
+        _app(), ["install", host, "--dry-run"]
+    )
+    assert conflict.exit_code == 1, conflict.output
+    assert any(str(path) in line for line in conflict.output.splitlines()), (
+        conflict.output
+    )
+    assert descriptor.server_key_label in conflict.output
+    assert "--force" in conflict.output
+    assert token not in conflict.output
+
+    for flags in (["--dry-run"], []):
+        removal = runner.invoke(_app(), ["install", host, "--remove", *flags])
+        assert removal.exit_code == 0, removal.output
+        output = _clean(removal.output)
+        assert (
+            descriptor.title in output and "skipped" in output and str(path) in output
+        )
+        assert "Removed indexed" not in output
+        assert token not in output
+
+    assert path.read_text(encoding="utf-8") == foreign
+    assert not path.with_name(path.name + ".bak").exists()
+
+
+@pytest.mark.parametrize("host", spec.names())
+def test_preview_names_host_config_path_and_planned_action(host: str, host_home: Path):
+    result = CliRunner(env={"COLUMNS": "48"}).invoke(
+        _app(), ["install", host, "--dry-run"]
+    )
+
+    assert result.exit_code == 0, result.output
+    output = _clean(result.output)
+    assert spec.get(host).title in output
+    assert any(
+        "would create" in line and str(_host_file(host)) in line
+        for line in output.splitlines()
+    )
+    assert output.count(str(_host_file(host))) == 1
+    assert "HOME  " not in output and "INDEXED_WORKSPACE  " not in output
+    assert not _host_file(host).exists()
+
+
+@pytest.mark.parametrize("host", spec.names())
+def test_preview_prints_only_explicit_mcp_scope(
+    host: str, host_home: Path, monkeypatch
+):
+    collection_home = host_home / "collections[archive]"
+    workspace = host_home / "repo[scope]"
+    monkeypatch.setenv("INDEXED_UNRELATED_TOKEN", "test-token-is-hidden")
+    result = CliRunner(env={"COLUMNS": "48"}).invoke(
+        _app(),
+        [
+            "install",
+            host,
+            "--dry-run",
+            "--home",
+            str(collection_home),
+            "--workspace",
+            str(workspace),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert _clean(result.output).splitlines().count(f"HOME  {collection_home}") == 1
+    assert (
+        _clean(result.output).splitlines().count(f"INDEXED_WORKSPACE  {workspace}") == 1
+    )
+    assert "test-token-is-hidden" not in result.output
+    assert not _host_file(host).exists()
+
+
+def test_preview_quotes_the_server_command(
+    host_home: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(
+        install_module,
+        "resolve_cli_command",
+        lambda: ["/opt/my tools/indexed", "mcp", "run"],
+    )
+
+    result = runner.invoke(_app(), ["install", "claude-code", "--dry-run"])
+
+    assert result.exit_code == 0, result.output
+    assert "'/opt/my tools/indexed' mcp run" in _clean(result.output)
+
+
 def _seed(host: str) -> str:
     """A config the user already had: another server, a setting, and a comment.
 
@@ -286,7 +401,7 @@ class TestGenericInstall:
 
         assert second.exit_code == 0
         assert path.read_bytes() == first
-        assert "already registered" in _clean(second.output)
+        assert "Config  unchanged" in _clean(second.output)
 
     @pytest.mark.parametrize("host", GENERIC_HOSTS)
     def test_preserves_the_users_own_settings(self, host: str, host_home: Path):
@@ -471,11 +586,10 @@ class TestCommandSurface:
             assert result.exit_code == 0, output
             assert "".join(spec.get(host).docs.split()) in output
 
-    def test_the_top_level_help_shows_the_new_commands(self):
+    def test_the_top_level_help_points_to_host_list(self):
         result = runner.invoke(_app(), ["--help"])
         output = _clean(result.output)
-        for host in GENERIC_HOSTS:
-            assert f"install {host}" in output
+        assert "install --help" in output
 
 
 # --------------------------------------------------------------------------- #

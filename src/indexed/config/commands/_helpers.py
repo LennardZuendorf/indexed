@@ -182,6 +182,30 @@ def _mask_sensitive_raw(data: dict) -> dict:
     return masked
 
 
+def _describe_value_origin(key: str, layers: dict[str, dict[str, Any]]) -> str:
+    """Name the winning layer and any differing value it overrides."""
+    from indexed.config.path_utils import get_by_path
+
+    present = [
+        (origin, value)
+        for origin, layer in layers.items()
+        if (value := get_by_path(layer, key)) is not None
+    ]
+    if not present:
+        return "Resolved configuration"
+
+    origin, value = present[0]
+    if isinstance(value, dict) and any(
+        isinstance(item, dict) for _, item in present[1:]
+    ):
+        return ", ".join(name for name, _ in present)
+    if len(present) > 1:
+        previous_origin, previous = present[1]
+        if previous != value:
+            return f"{origin} (overrides {_masked_config_value(key, previous)} from {previous_origin})"
+    return origin
+
+
 # ---------------------------------------------------------------------------
 # Defaults schema + merge (used by `list`)
 # ---------------------------------------------------------------------------

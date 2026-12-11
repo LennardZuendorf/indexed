@@ -56,8 +56,9 @@ from typing import (
     runtime_checkable,
 )
 
-from indexed.protocols import BaseConnector, SourceConfig
+from indexed.protocols import BaseConnector, PhasedProgressCallback, SourceConfig
 from indexed.protocols.models import ReaderDetails
+from indexed.utils import emit_status
 
 from indexed.core.errors import CoreV2Error
 from indexed.core.v2._common import collections_base, resolve_embedding_config
@@ -135,11 +136,7 @@ def _create_one(
     reader = connector.reader
     converter = connector.converter
 
-    if phased_progress:
-        phased_progress.start_phase("Fetching Documents")
-    documents = _read_documents(reader, converter)
-    if phased_progress:
-        phased_progress.finish_phase("Fetching Documents")
+    documents = _read_documents(reader, converter, phased_progress)
 
     if not documents:
         # Typed IndexedError so the service boundary's ``_wrap`` passes it through
@@ -152,6 +149,9 @@ def _create_one(
     nodes: list["TextNode"] = []
     for doc in documents:
         nodes.extend(to_nodes(doc, cfg.name))
+
+    if phased_progress:
+        phased_progress.start_phase("Generating Embeddings")
 
     embed_config = resolve_embedding_config()
     embed_model = build_embed_model(embed_config)
@@ -166,6 +166,8 @@ def _create_one(
     # ``VectorStoreIndex`` then reuses these vectors — ``embed_nodes`` embeds
     # only nodes whose ``embedding is None``.
     embed_content_only(nodes, embed_model)
+    if phased_progress:
+        phased_progress.advance("Generating Embeddings", len(nodes))
 
     # Explicit embed_model + transformations=[embed_model] ONLY: the pre-chunked
     # nodes must NOT be re-split, so no node parser is in the pipeline. Settings
@@ -286,11 +288,7 @@ def _update_one(
     deletions = list(run.deletions or [])
     post_run = run.post_run
 
-    if phased_progress:
-        phased_progress.start_phase("Fetching Documents")
-    documents = _read_documents(reader, converter)
-    if phased_progress:
-        phased_progress.finish_phase("Fetching Documents")
+    documents = _read_documents(reader, converter, phased_progress)
 
     now = datetime.now(timezone.utc).isoformat()
 
@@ -302,6 +300,7 @@ def _update_one(
         _atomic_write(manifest_path, _json_dumps(manifest.to_disk()))
         if post_run is not None:
             post_run()
+        emit_status("Collection content unchanged")
         return
 
     # Load the LIVE storage context fully into memory (SimpleVectorStore +
@@ -325,8 +324,8 @@ def _update_one(
     for doc_id in deletions:
         index.delete_ref_doc(doc_id, delete_from_docstore=True)
 
-    if phased_progress:
-        phased_progress.start_phase("Generating Embeddings")
+    embeddings_started = False
+    content_changed = bool(deletions)
 
     # Incremental upsert keyed on ref_doc_id via the docstore's per-doc hash
     # (DocstoreStrategy.UPSERTS semantics): unchanged hash → SKIP (no re-embed,
@@ -340,18 +339,24 @@ def _update_one(
         exists = docstore.get_ref_doc_info(doc_id) is not None
         if exists and docstore.get_document_hash(doc_id) == new_hash:
             continue
+        content_changed = True
         if exists:
             index.delete_ref_doc(doc_id, delete_from_docstore=True)
         nodes = to_nodes(doc, cfg.name)
         if nodes:
+            if phased_progress and not embeddings_started:
+                phased_progress.start_phase("Generating Embeddings")
+                embeddings_started = True
             # Content-only vectors on the incremental path too: unchanged docs
             # are skipped by hash, but every changed/new doc is re-embedded, so
             # it must use the same content-only text as create (#403).
             embed_content_only(nodes, embed_model)
+            if phased_progress:
+                phased_progress.advance("Generating Embeddings", len(nodes))
             index.insert_nodes(nodes)
         docstore.set_document_hash(doc_id, new_hash)
 
-    if phased_progress:
+    if embeddings_started:
         phased_progress.finish_phase("Generating Embeddings")
 
     # Recompute counts from the mutated docstore (distinct source documents /
@@ -397,6 +402,8 @@ def _update_one(
     # change-tracker sidecar is stale → the next update re-scans, still correct).
     if post_run is not None:
         post_run()
+    if not content_changed:
+        emit_status("Collection content unchanged")
 
 
 def _document_hash(doc: dict[str, Any]) -> str:
@@ -429,17 +436,27 @@ def _atomic_write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def _read_documents(reader: Any, converter: Any) -> list[dict[str, Any]]:
+def _read_documents(
+    reader: Any,
+    converter: Any,
+    phased_progress: PhasedProgressCallback | None = None,
+) -> list[dict[str, Any]]:
     """Read + convert every source document into on-disk ConvertedDocument dicts.
 
     Mirrors ``DocumentCollectionCreator.__read_documents`` (minus the disk
     persistence): today's converters return the dict arm of the protocol union.
     """
     documents: list[dict[str, Any]] = []
+    if phased_progress is not None:
+        phased_progress.start_phase("Fetching Documents")
     for raw in reader.read_all_documents():
         for converted in converter.convert(raw):
             assert isinstance(converted, dict)
             documents.append(converted)
+        if phased_progress is not None:
+            phased_progress.advance("Fetching Documents")
+    if phased_progress is not None:
+        phased_progress.finish_phase("Fetching Documents")
     return documents
 
 

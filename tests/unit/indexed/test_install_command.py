@@ -42,7 +42,7 @@ class TestInstallCommandHelp:
     def test_appears_in_help(self):
         result = runner.invoke(_get_app(), ["--help"])
         assert result.exit_code == 0
-        assert "install claude-code" in _strip_ansi(result.output)
+        assert "install --help" in _strip_ansi(result.output)
 
     def test_has_own_help(self):
         result = runner.invoke(_get_app(), ["install", "claude-code", "--help"])
@@ -162,7 +162,7 @@ class TestClaudeCodeInstall:
         assert config_path.read_bytes() == config_bytes
         assert skill_path.read_bytes() == skill_bytes
         assert json.loads(config_path.read_text())["mcpServers"].keys() == {"indexed"}
-        assert "already registered" in _strip_ansi(second.output)
+        assert "Config  unchanged" in _strip_ansi(second.output)
 
     def test_preserves_unrelated_config(self, fake_home: Path):
         config_path = fake_home / ".claude.json"

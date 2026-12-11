@@ -516,18 +516,19 @@ class TestReportSelectionNotices:
 
         assert printed == []
 
-    def test_unresolved_entry_is_reported_with_its_remedy(self, tmp_path, monkeypatch):
-        entry = UnresolvedEntry(
-            entry="ghost", name="ghost", reason="create 'ghost' first", position=1
-        )
-        printed: list[str] = []
-        monkeypatch.setattr(
-            "indexed.cli.utils.components.print_warning", printed.append
-        )
+    def test_unresolved_entries_share_one_notice(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.setattr("indexed.cli.utils.logging.is_verbose_mode", lambda: False)
+        entries = [
+            UnresolvedEntry(entry=name, name=name, reason=f"create '{name}' first")
+            for name in ("ghost", "wiki", "code")
+        ]
 
-        report_selection_notices(self._context(tmp_path, unresolved=[entry]))
+        report_selection_notices(self._context(tmp_path, unresolved=entries))
 
-        assert printed == ["create 'ghost' first"]
+        assert capsys.readouterr().out.splitlines() == [
+            "  Workspace  indexed.toml",
+            "! Missing    ghost, wiki, code",
+        ]
 
     def test_resolver_warnings_are_reported_too(self, tmp_path, monkeypatch):
         printed: list[str] = []
@@ -551,7 +552,7 @@ class TestReportSelectionNotices:
             ),
         )
         monkeypatch.setattr(
-            "indexed.cli.utils.simple_output.is_simple_output", lambda: True
+            "indexed.cli.utils.storage_info.is_simple_output", lambda: True
         )
         entry = UnresolvedEntry(
             entry="ghost", name="ghost", reason="no ghost yet", position=0
@@ -560,3 +561,34 @@ class TestReportSelectionNotices:
         report_selection_notices(self._context(tmp_path, unresolved=[entry]))
 
         assert echoed == [("no ghost yet", True)]
+
+
+@pytest.mark.parametrize("mode", ["local", "global"])
+def test_storage_indicator_uses_plain_text_on_ascii_stream(mode):
+    from io import BytesIO, TextIOWrapper
+
+    raw = BytesIO()
+    output = TextIOWrapper(raw, encoding="ascii")
+    target = Console(file=output, color_system=None)
+    print_storage_info(target, mode, Path("/opt/indexed"), "via config setting")
+    output.flush()
+
+    assert raw.getvalue().decode("ascii").strip() == (
+        f"Storage    {mode.capitalize()} (/opt/indexed) - via config setting"
+    )
+
+
+def test_storage_indicator_shortens_only_paths_under_home(tmp_path, monkeypatch):
+    home = tmp_path / "actual-home"
+    home.mkdir()
+    alias = tmp_path / "home-alias"
+    alias.symlink_to(home, target_is_directory=True)
+    monkeypatch.setattr(Path, "home", lambda: alias)
+
+    under_home = get_storage_indicator("global", home / ".indexed")
+    outside = get_storage_indicator(
+        "local", tmp_path / "home-alias-external" / ".indexed"
+    )
+
+    assert "(~/.indexed)" in under_home
+    assert f"({tmp_path / 'home-alias-external' / '.indexed'})" in outside

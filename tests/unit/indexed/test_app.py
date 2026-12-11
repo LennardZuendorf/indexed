@@ -125,6 +125,33 @@ class TestInitApp:
 class TestAppCommands:
     """Test app command registration."""
 
+    def test_welcome_gives_a_short_entry_point(self):
+        result = runner.invoke(app, [])
+        assert result.exit_code == 0
+        assert "index search" in result.stdout
+        assert "indexed --help" in result.stdout
+        assert len(result.stdout.splitlines()) < 15
+
+    def test_help_and_welcome_preserve_first_init(self, tmp_path, monkeypatch):
+        from indexed.cli import init as init_command
+        from indexed.config import reload as reload_config
+
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setattr("pathlib.Path.home", lambda: home)
+        monkeypatch.chdir(tmp_path)
+        reload_config()
+        mark = Mock()
+        monkeypatch.setattr(init_command, "should_print_banner", lambda **kwargs: True)
+        monkeypatch.setattr(init_command, "print_indexed_banner", mark)
+        for args in (["--help"], [], ["--log-level", "DEBUG", "index", "--help"]):
+            result = runner.invoke(app, args)
+            assert result.exit_code == 0, result.output
+        for _ in range(2):
+            result = runner.invoke(app, ["init", "--skip-model"])
+            assert result.exit_code == 0, result.output
+        mark.assert_called_once()
+
     def test_help_shows_commands(self):
         """Should show help text with available commands."""
         result = runner.invoke(app, ["--help"])
@@ -221,11 +248,10 @@ class TestMainFunction:
 
     @patch("indexed.cli.app.app")
     @patch("indexed.cli.app.bootstrap_logging")
-    def test_main_renders_indexed_error_as_bordered_panel(
+    def test_main_renders_indexed_error_as_plain_diagnostic(
         self, mock_bootstrap, mock_app, capsys
     ):
-        """R1: an IndexedError from app() renders as a bordered `✗` panel,
-        not bare styled text (matches print_error's alert panel style)."""
+        """A typed error gets a labeled diagnostic in normal scrollback."""
         from indexed.core.errors import EngineMismatchError
 
         mock_app.side_effect = EngineMismatchError("my-coll", found="1", requested="2")
@@ -237,4 +263,143 @@ class TestMainFunction:
 
         captured = capsys.readouterr()
         assert "✗" in captured.out
-        assert "╭" in captured.out and "╰" in captured.out
+        assert "Error" in captured.out and "my-coll" in captured.out
+        assert "╭" not in captured.out
+
+    @pytest.mark.parametrize(
+        "route", [("create",), ("index", "create"), ("knowledge", "create")]
+    )
+    @pytest.mark.parametrize("width", [48, 80])
+    def test_create_without_source_reports_available_sources(
+        self, route, width, monkeypatch, capsys
+    ):
+        from indexed.cli.app import main
+        from indexed.cli.knowledge.commands._create_commands import app
+
+        monkeypatch.setattr(sys, "argv", ["indexed", *route])
+        monkeypatch.setenv("COLUMNS", str(width))
+        with pytest.raises(SystemExit) as exc:
+            main()
+
+        assert exc.value.code == 2
+        captured = capsys.readouterr()
+        assert not captured.out
+        assert "Choose a collection source" in captured.err
+        assert "Missing command" not in captured.err
+        assert "╭" not in captured.err
+        sources = ", ".join(command.name for command in app.registered_commands)
+        assert sources in " ".join(captured.err.split())
+        if width == 48:
+            assert "\n           github\n" in captured.err
+        assert f"indexed {' '.join(route)} --help" in captured.err
+
+    @pytest.mark.parametrize(
+        ("args", "reason", "help_route"),
+        [
+            (["index", "serch"], "No such command 'serch'.", "indexed index"),
+            (["index", "search"], "Missing argument 'query'.", "indexed index search"),
+            (
+                ["index", "search", "needle", "--limt"],
+                "Possible options: --limit",
+                "indexed index search",
+            ),
+            (
+                ["index", "search", "needle", "--limit"],
+                "Option '--limit' requires an argument.",
+                "indexed index search",
+            ),
+            (
+                ["search", "needle", "--limit", "nope"],
+                "'nope' is not a valid int.",
+                "indexed search",
+            ),
+            (
+                ["--engine"],
+                "Option '--engine' requires an argument.",
+                "indexed",
+            ),
+            (
+                ["mcp", "run", "--transport", "nope"],
+                "expected one of 'stdio', 'http', 'sse', 'streamable-http'",
+                "indexed mcp run",
+            ),
+        ],
+    )
+    def test_usage_error_retains_the_parser_reason_and_route(
+        self, args, reason, help_route, monkeypatch, capsys
+    ):
+        from indexed.cli.app import main
+
+        monkeypatch.setattr(sys, "argv", ["indexed", *args])
+        with pytest.raises(SystemExit) as exc:
+            main()
+
+        assert exc.value.code == 2
+        captured = capsys.readouterr()
+        assert not captured.out
+        assert reason in " ".join(captured.err.split())
+        assert f"{help_route} --help" in captured.err
+        assert "Usage:" not in captured.err and "╭" not in captured.err
+
+
+@pytest.mark.parametrize("width", [48, 80])
+@pytest.mark.parametrize(
+    ("args", "content"),
+    [
+        ([], ("Setup", "index search", "--install-completion", "Agent interfaces")),
+        (["index", "search"], ("query", "--collection", "-c", "--min-relevance")),
+        (["search"], ("query", "--collection", "-c", "--min-relevance")),
+        (
+            ["install", "hermes"],
+            ("Source for the path", "https://", "Examples:", "--dry-run"),
+        ),
+    ],
+)
+def test_help_is_borderless_and_keeps_navigation(width, args, content):
+    result = runner.invoke(
+        app, [*args, "--help"], terminal_width=width, prog_name="indexed"
+    )
+    assert result.exit_code == 0, result.output
+    assert "Usage:" in result.stdout
+    assert (
+        "⌜▪⌟" in result.stdout and "╭" not in result.stdout and "│" not in result.stdout
+    )
+    for value in content:
+        assert value in result.stdout
+    assert all(len(line) <= width for line in result.stdout.splitlines())
+
+
+def test_root_help_alone_requests_the_wordmark(monkeypatch):
+    from indexed.cli.utils import banner
+
+    mark = Mock()
+    monkeypatch.setattr(
+        banner, "should_print_banner", lambda **kwargs: not kwargs["json_mode"]
+    )
+    monkeypatch.setattr(banner, "print_indexed_banner", mark)
+    for args in (
+        ["--help"],
+        ["install", "--help"],
+        ["search", "--help"],
+        ["--simple-output", "--help"],
+    ):
+        result = runner.invoke(app, args)
+        assert result.exit_code == 0, result.output
+    mark.assert_called_once()
+
+
+def test_root_help_prioritizes_collection_commands():
+    result = runner.invoke(app, ["--help"], terminal_width=80)
+    lines = result.stdout.splitlines()
+    for name in ("index create", "index search"):
+        assert next(i for i, line in enumerate(lines) if name in line) < 14
+    assert result.stdout.index("⌜▪⌟ Resources") < result.stdout.index("⌜▪⌟ Options")
+    assert result.stdout.count("⌜▪⌟ Options") == 1
+    assert "Usage Options" not in result.stdout
+
+
+def test_narrow_help_gives_long_descriptions_a_full_line():
+    result = runner.invoke(
+        app, ["index", "create", "files", "--help"], terminal_width=48
+    )
+    assert "  --include <str>\n    List of regex patterns for" in result.stdout

@@ -31,20 +31,20 @@ import tempfile
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, NoReturn, Optional, Sequence
 
 import typer
 
 from indexed.cli.utils.components import (
     get_dim_style,
-    get_heading_style,
-    get_label_style,
     print_error,
     print_success,
     print_warning,
 )
 from indexed.cli.installer import spec as hosts
-from indexed.cli.utils.console import console, render_user_text
+from indexed.cli.utils.console import can_encode, console, render_user_text
+from indexed.cli.utils.components.theme import locator_heading
+from rich.text import Text
 from indexed.utils.version import installed_version
 
 # Must stay "indexed": Claude Code exposes MCP tools as mcp__<server>__<tool>,
@@ -561,22 +561,75 @@ def _prune_empty_dirs(directory: Path) -> None:
 # --------------------------------------------------------------------------- #
 # Output
 # --------------------------------------------------------------------------- #
-def _print_path(label: str, value: object) -> None:
-    label_style = get_label_style()
-    dim = get_dim_style()
-    console.print(f"  [{label_style}]{label}[/{label_style}]")
-    console.print(render_user_text(value, style=dim), soft_wrap=True)
+def print_install_fact(label: str, value: object) -> None:
+    row = Text()
+    row.append(label + "  ", style="dim")
+    row.append_text(render_user_text(value, target=console))
+    console.print(row, soft_wrap=True)
 
 
-def _print_plan(changes: Sequence[Change]) -> None:
-    """Print one line per artifact the command will touch."""
+def refuse_foreign_registration(path: Path, key: str) -> NoReturn:
+    print_error("MCP registration belongs to another server")
+    print_install_fact("File", path)
+    print_install_fact("Entry", key)
+    print_warning(
+        "Re-run with --force to replace it (a .bak copy of the file is kept)."
+    )
+    raise typer.Exit(1)
+
+
+def print_install_preview_scope(
+    entry: dict[str, Any], *, home: str | None, workspace: str | None
+) -> None:
+    """Show only explicitly requested scope present in the planned registration."""
+    env = entry.get("env") or entry.get("environment") or {}
+    if home and (home_path := env.get("HOME")):
+        print_install_fact("HOME", home_path)
+    if workspace or os.environ.get(hosts.WORKSPACE_ENV, "").strip():
+        if workspace_path := env.get(hosts.WORKSPACE_ENV):
+            print_install_fact(hosts.WORKSPACE_ENV, workspace_path)
+
+
+def print_install_heading(host: str, *, remove: bool, dry_run: bool) -> None:
+    action = "Remove" if remove else "Install"
+    console.print(locator_heading(f"{action} · {host}", "preview" if dry_run else ""))
+
+
+def print_change_plan(changes: Sequence[Change], *, preview: bool = False) -> None:
     for change in changes:
-        if change.action == "unchanged":
-            _print_path(change.label, f"{change.path} (already current)")
-        elif change.action == "skipped":
-            _print_path(change.label, f"{change.path} (not ours - left alone)")
+        action = change.action
+        if action == "skipped":
+            state, style = "skipped (not ours)", "yellow"
+        elif action == "unchanged":
+            state, style = "unchanged", "dim"
+        elif preview:
+            state = {
+                "created": "would create",
+                "updated": "would update",
+                "removed": "would remove",
+            }[action]
+            style = "dim"
         else:
-            _print_path(change.label, f"{change.path} ({change.action})")
+            state, style = action, "green"
+        marker = {"green": "✓", "yellow": "!", "dim": "·"}[style]
+        row = Text(marker + " " if can_encode(console, marker) else "", style=style)
+        row.append(change.label + "  ", style="bold default")
+        row.append(state, style=style)
+        row.append("  ")
+        row.append_text(render_user_text(change.path, style="dim"))
+        console.print(row, soft_wrap=True)
+
+
+def nothing_to_remove(host: str, changes: Sequence[Change]) -> bool:
+    if any(change.writes or change.action == "removed" for change in changes):
+        return False
+    skipped = [change for change in changes if change.action == "skipped"]
+    if skipped:
+        print_warning(f"No owned artifacts to remove from {host}")
+        print_change_plan(skipped)
+    else:
+        print_success(f"indexed is not installed in {host} - nothing to remove")
+    return True
 
 
 def _print_preview(
@@ -585,15 +638,18 @@ def _print_preview(
     changes: Sequence[Change],
     existing_server: Optional[dict[str, Any]],
     removing: bool,
+    *,
+    home: str | None = None,
+    workspace: str | None = None,
 ) -> None:
     dim = get_dim_style()
     verb = "remove" if removing else "write"
     console.print(f"[{dim}]Would {verb}:[/{dim}]")
-    _print_path("Config", config_path)
-    command = entry.get("command")
-    args = entry.get("args") or []
-    line = " ".join(str(part) for part in [command, *args])
-    _print_path(f"Server ({SERVER_NAME})", line)
+    if not removing:
+        command = str(entry["command"])
+        args = map(str, entry.get("args") or [])
+        print_install_fact(f"Server ({SERVER_NAME})", shlex.join([command, *args]))
+        print_install_preview_scope(entry, home=home, workspace=workspace)
     if existing_server is not None and existing_server != entry and not removing:
         print_warning(
             f"An existing mcpServers.{SERVER_NAME} entry would be replaced "
@@ -603,7 +659,7 @@ def _print_preview(
         f"[{dim}]Other keys in that file - projects, credentials, other servers - "
         f"are preserved and are deliberately not printed here.[/{dim}]"
     )
-    _print_plan(changes)
+    print_change_plan(changes, preview=True)
     console.print(
         f"[{dim}]Preview only - nothing was written (drop --dry-run to apply).[/{dim}]"
     )
@@ -662,9 +718,7 @@ def claude_code(
         indexed install claude-code --remove   # Undo, keep everything else
         indexed install claude-code --home /data --dry-run
     """
-    heading = get_heading_style()
-    console.print()
-    console.print(f"[{heading}]Claude Code Setup[/{heading}]")
+    print_install_heading("Claude Code", remove=remove, dry_run=dry_run)
     console.print()
 
     command = resolve_cli_command()
@@ -690,8 +744,8 @@ def claude_code(
         # panel paragraph, where an 80-column terminal used to split the reason
         # mid-phrase (#357).
         print_error(f"Claude Code config {exc.headline}")
-        _print_path("File", exc.path)
-        _print_path("Reason", exc.reason)
+        print_install_fact("File", exc.path)
+        print_install_fact("Reason", exc.reason)
         raise typer.Exit(1) from exc
     except (FileNotFoundError, OSError) as exc:
         print_error(str(exc))
@@ -711,8 +765,7 @@ def claude_code(
             hook_path=hook_path,
             manifest_path=manifest_path,
         )
-        if not any(change.action != "unchanged" for change in changes):
-            print_success("indexed is not installed in Claude Code - nothing to remove")
+        if nothing_to_remove("Claude Code", changes):
             return
         if dry_run:
             _print_preview(config_path, entry, changes, existing_server, removing=True)
@@ -724,7 +777,7 @@ def claude_code(
             raise typer.Exit(1) from exc
         print_success("Removed indexed from Claude Code")
         console.print()
-        _print_plan(changes)
+        print_change_plan(changes)
         console.print()
         console.print(
             f"[{get_dim_style()}]Kept everything else in {config_path.name} and "
@@ -738,21 +791,12 @@ def claude_code(
         and not server_entry_is_ours(existing_server)
         and not force
     ):
-        print_error(
-            f"{config_path} already registers an mcpServers.{SERVER_NAME} entry "
-            "that points somewhere else."
-        )
-        _print_path("Existing", json.dumps(existing_server))
-        _print_path("Wanted", json.dumps(entry))
-        print_warning(
-            "Refusing to overwrite it. Re-run with --force to replace it "
-            "(a .bak copy of the file is kept)."
-        )
-        raise typer.Exit(1)
+        refuse_foreign_registration(config_path, f"mcpServers.{SERVER_NAME}")
 
     if foreign_hook is not None and not force:
-        print_error(f"{hook_path} already exists and was not written by indexed.")
-        _print_path("First line", foreign_hook.splitlines()[0] if foreign_hook else "")
+        print_error("Hook script already exists and was not written by indexed")
+        print_install_fact("File", hook_path)
+
         print_warning(
             "Refusing to replace it. Re-run with --force to install over it "
             "(a .bak copy of the file is kept)."
@@ -774,7 +818,15 @@ def claude_code(
     )
 
     if dry_run:
-        _print_preview(config_path, entry, changes, existing_server, removing=False)
+        _print_preview(
+            config_path,
+            entry,
+            changes,
+            existing_server,
+            removing=False,
+            home=home,
+            workspace=workspace,
+        )
         return
 
     try:
@@ -783,18 +835,13 @@ def claude_code(
         print_error(f"Could not write Claude Code configuration: {exc}")
         raise typer.Exit(1) from exc
 
-    by_label = {change.label: change for change in changes}
     print_success("Claude Code is set up for indexed")
     console.print()
-    _print_path("Config", config_path)
-    _print_path("Server", " ".join(command))
-    _print_path("Skill", skill_path)
-    _print_path("Hook", hook_path)
-    _print_path("Settings", settings_path)
+    print_install_fact("Server", shlex.join(command))
     collections = (home_override or Path.home()) / ".indexed" / "data" / "collections"
-    _print_path("Collections", collections)
+    print_install_fact("Collections", collections)
     console.print()
-    _report_install(by_label)
+    print_change_plan(changes)
     console.print()
     console.print(
         f"[{get_dim_style()}]Restart Claude Code, then run /{SKILL_NAME}.[/{get_dim_style()}]"
@@ -937,29 +984,3 @@ def _owned_file_removal(
     if not is_ours(text):
         return Change(label, path, "skipped")
     return _deletion(label, path, keep_backup=keep_backup)
-
-
-def _report_install(by_label: dict[str, Change]) -> None:
-    """Say what changed, in the terms a user can check against their own files."""
-    config = by_label.get("Config")
-    if config is not None and config.writes:
-        console.print("[dim]Registered MCP server 'indexed'.[/dim]")
-    else:
-        print_warning("MCP server 'indexed' already registered - left unchanged.")
-
-    skill = by_label.get("Skill")
-    if skill is not None and skill.writes:
-        console.print(f"[dim]Installed the {SKILL_NAME} skill.[/dim]")
-    else:
-        print_warning(f"The {SKILL_NAME} skill was already up to date.")
-
-    hook = by_label.get("Hook script")
-    settings = by_label.get("Settings")
-    hook_current = hook is not None and hook.writes
-    settings_current = settings is not None and settings.writes
-    if hook_current or settings_current:
-        console.print(
-            "[dim]Installed the PreToolUse search hook (Grep/Glob \u2192 MCP search).[/dim]"
-        )
-    else:
-        print_warning("The PreToolUse search hook was already up to date.")

@@ -21,7 +21,7 @@ The invariants, in the order they matter:
 from __future__ import annotations
 
 import contextlib
-import json
+import shlex
 from pathlib import Path
 from typing import Any, Optional, Sequence
 
@@ -32,13 +32,10 @@ from indexed.cli.installer import formats
 from indexed.cli.installer.spec import HostSpec, config_path, install_workspace
 from indexed.cli.utils.components import (
     get_dim_style,
-    get_heading_style,
-    get_label_style,
     print_error,
     print_success,
-    print_warning,
 )
-from indexed.cli.utils.console import console, render_user_text
+from indexed.cli.utils.console import console
 
 SERVER_NAME = "indexed"
 SERVER_ARGS = ("mcp", "run")
@@ -232,35 +229,22 @@ def _prune_emptied(directory: Path) -> None:
 # --------------------------------------------------------------------------- #
 # Output
 # --------------------------------------------------------------------------- #
-def _print_path(label: str, value: object) -> None:
-    console.print(f"  [{get_label_style()}]{label}[/{get_label_style()}]")
-    console.print(render_user_text(value, style=get_dim_style()), soft_wrap=True)
-
-
-def _print_plan(changes: Sequence[base.Change]) -> None:
-    for change in changes:
-        if change.action == "unchanged":
-            _print_path(change.label, f"{change.path} (already current)")
-        elif change.action == "skipped":
-            _print_path(change.label, f"{change.path} (not ours - left alone)")
-        else:
-            _print_path(change.label, f"{change.path} ({change.action})")
 
 
 def _print_entry(spec: HostSpec, entry: dict[str, Any]) -> None:
     """The line a user can check: what the host will run, under which key."""
     if spec.entry_shape == "opencode-local":
-        line = " ".join(entry.get("command") or [])
+        line = shlex.join(entry.get("command") or [])
     else:
-        line = " ".join([str(entry.get("command", "")), *entry.get("args", [])])
-    _print_path(f"Server ({spec.server_key_label})", line.strip())
+        line = shlex.join([str(entry.get("command", "")), *entry.get("args", [])])
+    base.print_install_fact(f"Server ({spec.server_key_label})", line.strip())
 
 
 def _fail_format(exc: formats.FormatError) -> "typer.Exit":
     """Report a config refusal the way a user should see it."""
     print_error(f"{exc.path.name} {exc.headline}")
-    _print_path("File", exc.path)
-    _print_path("Reason", exc.reason)
+    base.print_install_fact("File", exc.path)
+    base.print_install_fact("Reason", exc.reason)
     return typer.Exit(1)
 
 
@@ -283,8 +267,7 @@ def run(
     ``INDEXED_WORKSPACE`` already exported), so running the install inside a
     repository produces a server that answers clients with no MCP roots.
     """
-    console.print()
-    console.print(f"[{get_heading_style()}]{spec.title} Setup[/{get_heading_style()}]")
+    base.print_install_heading(spec.title, remove=remove, dry_run=dry_run)
     console.print()
 
     command = base.resolve_cli_command()
@@ -307,17 +290,7 @@ def run(
                     and not entry_is_ours(spec, existing)
                     and not force
                 ):
-                    print_error(
-                        f"{path} already registers a {spec.server_key_label} entry "
-                        "that points somewhere else."
-                    )
-                    _print_path("Existing", json.dumps(existing))
-                    _print_path("Wanted", json.dumps(entry))
-                    print_warning(
-                        "Refusing to overwrite it. Re-run with --force to replace "
-                        "it (a .bak copy of the file is kept)."
-                    )
-                    raise typer.Exit(1)
+                    base.refuse_foreign_registration(path, spec.server_key_label)
             changes = _plan_install(
                 spec,
                 command=command,
@@ -327,15 +300,16 @@ def run(
     except formats.FormatError as exc:
         raise _fail_format(exc) from exc
 
-    if remove and not any(change.action != "unchanged" for change in changes):
-        print_success(f"indexed is not installed in {spec.title} - nothing to remove")
+    if remove and base.nothing_to_remove(spec.title, changes):
         return
 
     verb = "remove" if remove else "write"
     if dry_run:
         console.print(f"[{get_dim_style()}]Would {verb}:[/{get_dim_style()}]")
-        _print_entry(spec, entry)
-        _print_plan(changes)
+        if not remove:
+            _print_entry(spec, entry)
+            base.print_install_preview_scope(entry, home=home, workspace=workspace)
+        base.print_change_plan(changes, preview=True)
         if not remove:
             console.print(
                 f"[{get_dim_style()}]Other keys in that file are preserved and are "
@@ -357,7 +331,7 @@ def run(
     if remove:
         print_success(f"Removed indexed from {spec.title}")
         console.print()
-        _print_plan(changes)
+        base.print_change_plan(changes)
         console.print()
         console.print(
             f"[{get_dim_style()}]Kept everything else in {path.name} "
@@ -367,23 +341,15 @@ def run(
 
     print_success(f"{spec.title} is set up for indexed")
     console.print()
-    _print_path("Config", path)
     _print_entry(spec, entry)
     if workspace_path is not None:
-        _print_path("Workspace", workspace_path)
-    _print_path(
+        base.print_install_fact("Workspace", workspace_path)
+    base.print_install_fact(
         "Collections",
         (home_override or Path.home()) / ".indexed" / "data" / "collections",
     )
     console.print()
-    if changes[0].writes:
-        console.print(
-            f"[dim]Registered MCP server '{SERVER_NAME}' as {spec.server_key_label}.[/dim]"
-        )
-    else:
-        print_warning(
-            f"MCP server '{SERVER_NAME}' already registered - left unchanged."
-        )
+    base.print_change_plan(changes)
     console.print()
     console.print(
         f"[{get_dim_style()}]Restart {spec.title} to pick the server up. "

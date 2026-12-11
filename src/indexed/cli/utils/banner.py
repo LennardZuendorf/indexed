@@ -18,6 +18,8 @@ from art import text2art
 from rich.console import Console
 from rich.text import Text
 
+from .console import can_encode
+
 # The `tarty1` art is 9 columns per glyph. Below this width Rich wraps it and
 # it stops reading as a mark, so a narrow terminal simply gets no banner.
 MIN_BANNER_WIDTH = 72
@@ -35,13 +37,19 @@ def should_print_banner(*, json_mode: bool = False) -> bool:
         return False
     if os.getenv("CI"):
         return False
-    console = Console(stderr=True)
-    return console.is_terminal and console.width >= MIN_BANNER_WIDTH
+    stderr = Console(stderr=True)
+    stdout = Console()
+    return stderr.width >= MIN_BANNER_WIDTH and all(
+        target.is_terminal and target.file.isatty() for target in (stdout, stderr)
+    )
 
 
 def print_indexed_banner() -> None:
     """Print the ``INDEXED`` ASCII art in the terminal's default foreground."""
     console = Console(stderr=True)
+    wordmark = text2art("INDEXED", font="tarty1").rstrip("\n")
+    if not can_encode(console, wordmark):
+        return
     console.print()
-    console.print(Text(text2art("INDEXED", font="tarty1").rstrip("\n")))
+    console.print(Text(wordmark))
     console.print()

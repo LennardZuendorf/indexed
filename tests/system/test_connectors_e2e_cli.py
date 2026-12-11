@@ -193,6 +193,7 @@ def test_outline_e2e_create_and_search(
             "--collection",
             "ol-e2e",
             "--compact",
+            "--verbose",
         ],
         catch_exceptions=False,
     )
@@ -320,6 +321,7 @@ def test_outline_e2e_attachments_and_redirect(
             "--collection",
             "ol-e2e-attach",
             "--compact",
+            "--verbose",
         ],
         catch_exceptions=False,
     )
@@ -397,6 +399,7 @@ def test_outline_e2e_pagination_multi_page(
             "--collection",
             "ol-e2e-paged",
             "--compact",
+            "--verbose",
         ],
         catch_exceptions=False,
     )
@@ -455,6 +458,7 @@ def test_jira_server_e2e_create_and_search(
             "--collection",
             "jira-e2e",
             "--compact",
+            "--verbose",
         ],
         catch_exceptions=False,
     )
@@ -555,6 +559,7 @@ def test_confluence_server_e2e_create_and_search(
             "--collection",
             "conf-e2e",
             "--compact",
+            "--verbose",
         ],
         catch_exceptions=False,
     )
@@ -672,6 +677,7 @@ def test_confluence_server_e2e_default_read_all_comments(
             "--collection",
             "conf-e2e-allcomments",
             "--compact",
+            "--verbose",
         ],
         catch_exceptions=False,
     )

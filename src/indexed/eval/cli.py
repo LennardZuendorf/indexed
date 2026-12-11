@@ -16,11 +16,12 @@ provisioning — the report records the cache state).
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Optional
 
 import typer
+
+from indexed.cli.help import IndexedGroup
 
 from indexed.eval.cases import EvalDataError, write_json
 from indexed.eval.compare import compare_reports, exit_code, format_summary
@@ -29,6 +30,7 @@ from indexed.eval.runner import RunConfig, run_eval
 DEFAULT_BASELINE = Path("eval/baseline.json")
 
 app = typer.Typer(
+    cls=IndexedGroup,
     add_completion=False,
     help="Retrieval evaluation: measure hit-rate/MRR on the pinned case set.",
     no_args_is_help=True,
@@ -37,7 +39,9 @@ app = typer.Typer(
 
 def main() -> None:
     """Console-script entry point (``indexed-eval``)."""
-    app()
+    from indexed.cli.usage_errors import run_cli
+
+    run_cli(app)
 
 
 @app.command("run")
@@ -177,4 +181,4 @@ def compare_command(
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(app())
+    main()

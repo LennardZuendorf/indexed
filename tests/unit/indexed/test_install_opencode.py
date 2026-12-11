@@ -486,6 +486,18 @@ class TestOwnership:
         assert result.exit_code == 0
         assert _config(config_dir).read_text(encoding="utf-8") == original
 
+    def test_remove_reports_an_unowned_nested_registration(self, config_dir: Path):
+        config_dir.mkdir(parents=True)
+        config = _config(config_dir)
+        original = '{"mcp":{"servers":{"indexed":{"type":"local","command":["/other/serve"]}}}}'
+        config.write_text(original, encoding="utf-8")
+
+        result = runner.invoke(_get_app(), ["install", "opencode", "--remove"])
+
+        assert result.exit_code == 0, result.output
+        assert "skipped" in result.output and str(config) in result.output
+        assert config.read_text(encoding="utf-8") == original
+
 
 class TestCrlfLifecycle:
     """A Windows-editor CRLF config must come back byte for byte.

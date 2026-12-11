@@ -12,10 +12,16 @@ Non-interactive environments (piped output, CI) degrade gracefully via
 Console.is_terminal auto-detection.
 """
 
+import re
 from typing import Optional
 
 from rich.console import Console
 from rich.text import Text
+
+from indexed.core.result_identity import strip_control
+
+# OSC strings can end with BEL or ST, in either its 7-bit or 8-bit encoding.
+_OSC = re.compile(r"(?:\x1b\]|\x9d).*?(?:\x07|\x1b\\|\x9c|\Z)", re.DOTALL)
 
 # Single shared console instance — ALL human-facing CLI output goes through this.
 # Uses stdout (default) for compatibility with Typer's CliRunner in tests.
@@ -32,7 +38,18 @@ def is_interactive() -> bool:
     return console.is_terminal
 
 
-def render_user_text(value: object, style: Optional[str] = None) -> Text:
+def can_encode(target: Console, text: str) -> bool:
+    """Whether a terminal can display the supplied graphic."""
+    try:
+        text.encode(target.encoding)
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def render_user_text(
+    value: object, style: Optional[str] = None, *, target: Console | None = None
+) -> Text:
     """Wrap user-/content-derived text so it is never markup-parsed.
 
     ``console`` above has Rich markup enabled (required for the app's own
@@ -53,7 +70,11 @@ def render_user_text(value: object, style: Optional[str] = None) -> Text:
     ``Text`` degrades back into an unsafe plain string. Use
     ``rich.markup.escape`` for that sink instead.
     """
-    return Text(str(value), style=style or "")
+    text = strip_control(_OSC.sub("", str(value)).replace("\r", ""), keep_newlines=True)
+    encoding = (target or console).encoding
+    return Text(
+        text.encode(encoding, "backslashreplace").decode(encoding), style=style or ""
+    )
 
 
-__all__ = ["console", "is_interactive", "log_console", "render_user_text"]
+__all__ = ["can_encode", "console", "is_interactive", "log_console", "render_user_text"]
