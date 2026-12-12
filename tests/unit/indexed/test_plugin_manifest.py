@@ -17,6 +17,15 @@ which is also what lets a fix merged to `main` reach plugin users without a rele
 
 These checks mirror the two rules `claude plugin validate` enforces, so the
 regression is caught by the test suite rather than by a release.
+
+A plugin also needs a **marketplace** to be installable, and that is a second
+file: `.claude-plugin/marketplace.json` at the marketplace root, listing each
+plugin and where to fetch it. Without it `claude plugin marketplace add
+LennardZuendorf/indexed` fails with "Marketplace file not found", so the plugin
+this repo maintains — and the nudge its hook ships — could not be installed at
+all. The checks below keep the entry name, the plugin name and the entry's
+`source` pointing at this same root, because the nudge spells the install's tool
+names as `mcp__plugin_<plugin>_<server>__*`.
 """
 
 from __future__ import annotations
@@ -127,3 +136,70 @@ def test_plugin_hook_commands_point_inside_the_plugin_root():
         target = (PLUGIN_ROOT / relative.lstrip("/")).resolve()
         assert target.is_relative_to(PLUGIN_ROOT), f"{command!r} escapes {PLUGIN_ROOT}"
         assert target.exists(), f"hook command {command!r} names a missing script"
+
+
+MARKETPLACE_MANIFEST = PLUGIN_ROOT / ".claude-plugin" / "marketplace.json"
+
+
+def _marketplace() -> dict:
+    assert MARKETPLACE_MANIFEST.is_file(), (
+        f"{MARKETPLACE_MANIFEST} is missing; without a marketplace manifest the "
+        "plugin cannot be installed at all"
+    )
+    return json.loads(MARKETPLACE_MANIFEST.read_text(encoding="utf-8"))
+
+
+def test_a_marketplace_manifest_makes_the_plugin_installable():
+    """Without it `claude plugin marketplace add <repo>` fails: nothing to install."""
+    assert MARKETPLACE_MANIFEST.is_file(), (
+        "`.claude-plugin/marketplace.json` is missing. The plugin manifest alone is "
+        "not installable: `claude plugin marketplace add LennardZuendorf/indexed` "
+        "stops with `Marketplace file not found at .claude-plugin/marketplace.json`."
+    )
+    marketplace = _marketplace()
+    for key in ("name", "owner", "plugins"):
+        assert marketplace.get(key), f"`marketplace.json` has no `{key}`"
+    assert marketplace["owner"].get("name"), "`marketplace.json` has no `owner.name`"
+    assert isinstance(marketplace["plugins"], list) and marketplace["plugins"], (
+        "`marketplace.json` lists no plugins, so installing from it finds nothing"
+    )
+
+
+def test_marketplace_entry_installs_this_plugin_from_this_root():
+    """A wrong `source` passes validation and fails at install, on the user's machine."""
+    entries = {entry.get("name"): entry for entry in _marketplace()["plugins"]}
+    name = _manifest()["name"]
+    assert name in entries, (
+        f"`marketplace.json` lists {sorted(entries)} but the plugin manifest is "
+        f"named {name!r}; users install `<entry-name>@<marketplace>` and the entry's "
+        "name is the namespace every component gets"
+    )
+
+    source = entries[name].get("source")
+    assert isinstance(source, str) and source.startswith("./"), (
+        f"`plugins.{name}.source` is {source!r}; a relative source must be a path "
+        "from the marketplace root starting with `./`"
+    )
+    assert ".." not in PurePosixPath(source).parts, (
+        f"`plugins.{name}.source` {source!r} escapes the marketplace root, which "
+        "`claude plugin validate` reports as a path traversal"
+    )
+    resolved = (MARKETPLACE_MANIFEST.parent.parent / source).resolve()
+    assert resolved == PLUGIN_ROOT.resolve(), (
+        f"`plugins.{name}.source` {source!r} resolves to {resolved}, not to the "
+        f"plugin root {PLUGIN_ROOT}; the entry would ship some other directory"
+    )
+    assert (resolved / ".claude-plugin" / "plugin.json").is_file(), (
+        f"{resolved} has no `.claude-plugin/plugin.json`, so the entry installs a "
+        "plugin with no manifest and none of this repo's components"
+    )
+
+
+def test_marketplace_name_is_a_legal_identifier():
+    """`claude plugin validate` fails a name it cannot put in `plugin@marketplace`."""
+    name = _marketplace()["name"]
+    assert name[0].isalnum() and all(c.isalnum() or c in "._-" for c in name), (
+        f"marketplace name {name!r} may only use letters, digits, `.`, `_` and `-`, "
+        "starting with a letter or digit"
+    )
+    assert ".." not in name, f"marketplace name {name!r} contains `..`"
