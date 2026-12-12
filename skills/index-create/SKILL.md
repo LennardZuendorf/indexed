@@ -57,4 +57,6 @@ Verify the collection was created:
 indexed index inspect <collection-name>
 ```
 
-Then use `/index-use` or `mcp__indexed__search` to query it.
+Then use `/index-use` or `mcp__indexed__search` to query it — or
+`mcp__plugin_indexed_indexed__search` when the Claude Code plugin provides the
+server (see `/index-use`).

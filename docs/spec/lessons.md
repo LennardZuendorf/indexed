@@ -1,12 +1,96 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## An unpatched advisory needs a version-keyed, expiring exemption — never a package-level ignore (2026-12-12)
+
+**Outcome (2026-12-12):** Indexed removed `orjson` from its direct and
+transitive dependencies and restored the strict OSV audit. The V1 hot path
+uses `meteorjson`. Its maintainer security commitment ends 2027-05-31.
+The exemption below describes the earlier workaround.
+
+**Pattern:** the OSV step inside `Full Test Suite with Coverage` reds every PR
+on four `orjson 3.13.0` advisories that have no published fix: 3.13.0 is the
+newest PyPI release and all four ranges end at `last_affected 3.13.0` with no
+`fixed` event. The floor-bump that closed the filelock cluster twice has no
+target here, so the choice is between a permanently red gate and an exemption.
+The dangerous version of that exemption is the easy one — `pip-audit
+--ignore-vuln` for the four IDs, written into the workflow, where it also
+suppresses the same IDs on any future orjson release that still carries the bug.
+
+- **Key the exemption to the exact installed version, not the package.**
+  `scripts/osv_audit_ignores.py` holds `{version: (ids,)}` and returns nothing
+  for any other version, so a downgrade, a re-published wheel or a later release
+  audits clean and the exemption dies with the version it was written for.
+- **An exemption with no expiry is a policy change nobody voted for.** The
+  review date lives beside the table, and a unit test fails once it passes, so
+  the gate asks for a decision instead of silently keeping the hole.
+- **Keep one copy of the IDs, next to the version.** The workflow calls the
+  script and holds none of the advisory IDs; a test asserts that, because the
+  copy in the workflow is the one that survives the fix.
+- **Reproduce both directions before claiming the gate works.** On the real
+  environment: `pip-audit --vulnerability-service osv --path <site-packages>` →
+  `Found 4 known vulnerabilities in 1 package`; with the script's flags for
+  3.13.0 → `No known vulnerabilities found, 4 ignored`; with any other version
+  string the flags are empty. A green audit alone does not prove the exemption
+  is narrow.
+**Tags:** security, dependencies, ci
+
+## A hand-maintained copy of a release-computed value drifts, so delete the copy (2026-12-08)
+
+**Pattern:** `.claude-plugin/plugin.json` carried a static `version`. The wheel's
+version is computed by hatch-vcs from the git tag at build time, so the only
+thing keeping the two equal was a human remembering to bump the JSON in the same
+change that cuts the release. v0.3.0 shipped with the manifest at 0.2.0, v0.3.1
+with it at 0.3.0 — both left `main` red on every PR (a guard test comparing the
+two) and, worse, pinned everyone who installed the plugin to that release's
+commit: `claude plugin update` reported "already at the latest version" while
+merged fixes sat on `main`.
+
+- **Two spellings of one version is a defect, not a chore.** A guard that
+  compares them turns every release into a follow-up PR, and a guard that only
+  warns lets the pin persist invisibly. Remove the second source.
+- **Ask the consumer's documented contract before inventing a mechanism.** For a
+  plugin installed from a git repository Claude Code documents omitting
+  `version` and tracking the commit SHA — which is also what a project that ships
+  from `main` wants. The "guard" only existed because the field did.
+- **A test that depends on installed metadata hides the failure locally.** The
+  stale shared venv said 0.3.0, so the suite passed on the developer machine and
+  failed in CI (where `uv sync` reads the new tag). Reproduce by building the
+  wheel from the tree (`uv build`) and installing it with `--no-deps --target`;
+  that gives the real dist metadata without a second venv.
+
+**Tags:** release, versioning, plugin, ci, packaging
+
+## An artifact no test executes is the copy that ships broken (2026-12-08)
+
+**Pattern:** the repo held two copies of the Claude Code nudge hook —
+`installers/claude-code/indexed-suggest-mcp.sh`, exercised by the wheel smoke
+job, and `.claude/hooks/suggest-mcp.sh`, which the plugin manifest ships and
+nothing ran. The untested copy had drifted into emitting `permissionDecision:
+"allow"` (auto-approving every Grep/Glob, including outside the project) and
+into requiring `jq` where the reference copy needs only bash. Correcting the
+manifest path is what made Claude Code finally load it — a latent fault became
+live the moment the component was wired correctly.
+
+- **Wire a shipped artifact to a test in the same change that ships it.** The
+  manifest test named the hook file and checked that it existed; existing is not
+  working, and a JSON-emitting script is cheap to execute in a unit test.
+- **A copy without a test drifts toward the copy's own author's belief, not the
+  reference.** Diff a duplicated script against its reference before shipping it,
+  and pin the contract the test asserts (here: `additionalContext` only, exit 0,
+  no external tool required).
+- **Check the CI path filter when you add the test.** A test only runs on changes
+  the workflow watches; `.claude-plugin/**` was watched, `.claude/hooks/**` was
+  not, so a hook-only change ran no suite at all.
+
+**Tags:** plugin, hooks, testing, ci, drift
 
 ## A process-wide default must never outrank per-request identity (2026-12-07)
 
