@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from indexed.config.errors import ConfigurationError, IndexedError, StorageError
+from pydantic import ValidationError
+
+from indexed.config.errors import (
+    ConfigValidationError,
+    ConfigurationError,
+    IndexedError,
+    StorageError,
+)
 
 EXIT_CODES: dict[type[IndexedError], int] = {
     ConfigurationError: 2,
@@ -19,6 +26,14 @@ class MCPError(IndexedError):
 
 
 def format_cli_error(exc: IndexedError) -> str:
+    cause = exc.__cause__
+    if isinstance(exc, ConfigValidationError) and isinstance(cause, ValidationError):
+        lines = ["Invalid configuration"]
+        for issue in cause.errors(include_input=False, include_url=False):
+            field = ".".join((exc.path, *map(str, issue["loc"])))
+            reason = issue.get("ctx", {}).get("error") or issue["msg"]
+            lines.append(f"  {field}  {reason}")
+        return "\n".join(lines)
     return str(exc)
 
 

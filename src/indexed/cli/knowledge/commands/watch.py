@@ -11,7 +11,11 @@ import typer
 from loguru import logger
 
 from ...utils.components import print_error
-from ...utils.console import console
+from ...utils.console import console, render_user_text
+from ...utils.components.info_row import print_fact_rows
+from ...utils.components.theme import locator_heading
+from ...utils.simple_output import is_simple_output
+from indexed.core.result_identity import strip_control
 from ...watch_config import resolve_watch_config
 
 app = typer.Typer(help="Watch a collection and update it as its files change")
@@ -153,10 +157,16 @@ def watch(
     if target is None:
         reader_cfg = _read_manifest_reader_config(collection, collections_path)
         base_path = str(reader_cfg.get("basePath") or "")
-        print_error(
-            f"Source path '{base_path or '<unset>'}' of '{collection}' is not a "
-            "directory — refusing to watch: an unreachable source would empty the "
-            "collection on the next update."
+        print_error(f"Cannot watch '{collection}'")
+        print_fact_rows(
+            console,
+            [
+                ("Source", base_path or "<unset>"),
+                (
+                    "Reason",
+                    "Source path is not a directory. Restore it before watching.",
+                ),
+            ],
         )
         raise typer.Exit(2)
     base_path = target.base_path
@@ -185,26 +195,37 @@ def watch(
 
     if once:
         if scan() is None:
-            print_error(f"Source path '{base_path}' is not readable")
+            print_error(f"Cannot watch '{collection}'")
+            print_fact_rows(
+                console,
+                [("Source", str(base_path)), ("Reason", "Source path is not readable")],
+            )
             raise typer.Exit(2)
         apply_update()
         console.print("Update pass finished.")
         return
 
-    console.print(
-        f"Watching {base_path} for '{collection}' "
-        f"(debounce {debounce_seconds:g}s, poll {poll_seconds:g}s) — Ctrl-C to stop."
-    )
+    simple = is_simple_output()
+    if simple:
+        console.print(
+            f"Watching {base_path} for '{collection}' "
+            f"(debounce {debounce_seconds:g}s, poll {poll_seconds:g}s) — Ctrl-C to stop."
+        )
+    else:
+        console.print(locator_heading("Watching", collection, target=console))
+        print_fact_rows(console, [("Source", str(base_path))])
+        console.print(
+            f"  Debounce {debounce_seconds:g}s, poll {poll_seconds:g}s. Ctrl-C to stop."
+        )
 
     def report_progress(message: str) -> None:
-        """Show the loop's success events at the default log level.
-
-        Applied updates and the resume after a vanished source are INFO in the
-        loop, and the CLI console level defaults to WARNING — a logger-only
-        channel leaves the command silent while it reindexes, which is why the
-        resume README describes had nothing to observe.
-        """
-        console.print(message)
+        if simple:
+            console.print(message)
+        else:
+            console.print(
+                render_user_text(f"  {strip_control(message)}", target=console),
+                soft_wrap=True,
+            )
         logger.info(message)
 
     try:

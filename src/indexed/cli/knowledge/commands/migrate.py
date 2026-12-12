@@ -7,21 +7,21 @@ migration lives in ``indexed.core.v2.migration``. Heavy/core imports stay lazy
 (``__getattr__``) so CLI startup stays <1s.
 """
 
+from pathlib import Path
+from shlex import join
 from typing import Annotated, Optional
 
 import typer
 
 from ...utils.console import console
 from ...utils.components import (
-    create_detail_card,
-    create_summary,
-    get_accent_style,
-    get_heading_style,
     print_error,
     print_info,
     print_success,
     print_warning,
 )
+from ...utils.components.info_row import print_fact_rows
+from ...utils.components.theme import locator_heading
 from ...utils.logging import is_verbose_mode
 from ...utils.simple_output import is_simple_output, print_json
 from ...utils.storage_info import (
@@ -123,10 +123,10 @@ def migrate(
         mode_override=mode_override, strict_selection=False
     )
     collections_path = str(cli_ctx.collections_path)
-    report_selection_notices(cli_ctx)
 
     effective_level = log_level or ("INFO" if verbose else None)
     setup_root_logger_svc(level_str=effective_level, json_mode=json_logs)
+    report_selection_notices(cli_ctx)
 
     simple = is_simple_output()
     if not is_verbose_mode() and not simple:
@@ -149,14 +149,17 @@ def migrate(
         if simple:
             print_json({"status": "error", "collection": collection, "error": str(e)})
             raise typer.Exit(1)
-        print_error(f"Failed to migrate '{collection}': {e}")
+        print_error(f"Failed to migrate '{collection}'")
+        print_fact_rows(console, [("Reason", str(e))])
         raise typer.Exit(1)
 
-    _render_result(result, simple)
+    _render_result(result, simple, Path(collections_path), purge_backup)
 
 
-def _render_result(result, simple: bool) -> None:
-    """Render a MigrationResult as ``--simple-output`` JSON or a Rich card."""
+def _render_result(
+    result, simple: bool, collections_path: Path, purge_requested: bool
+) -> None:
+    """Render a MigrationResult as ``--simple-output`` JSON or a human report."""
     if simple:
         print_json(
             {
@@ -175,51 +178,53 @@ def _render_result(result, simple: bool) -> None:
         )
         return
 
+    backup = result.backup_path or str(collections_path / f"{result.name}.v1-backup")
     if result.action == "purge-backup":
-        console.print()
-        print_success(f"Removed the v1 backup for '{result.name}'")
+        console.print(locator_heading("v1 backup cleanup", result.name, target=console))
+        print_fact_rows(console, [("Backup", backup)])
+        if result.backup_purged:
+            print_success(f"Removed the v1 backup for '{result.name}'")
+        else:
+            print_warning(
+                "The v1 backup remains. Check the directory and retry cleanup."
+            )
         return
 
-    console.print()
-    if result.dry_run:
-        console.print(
-            f"[{get_heading_style()}]Migration preview for "
-            f"[{get_accent_style()}]{result.name}[/{get_accent_style()}] "
-            f"(v1 -> v2):[/{get_heading_style()}]"
-        )
-    else:
-        console.print(
-            f"[{get_heading_style()}]Migrated "
-            f"[{get_accent_style()}]{result.name}[/{get_accent_style()}] "
-            f"to the v2 engine:[/{get_heading_style()}]"
-        )
-    console.print()
-
+    heading = "Migration preview" if result.dry_run else "Migration complete"
+    disposition = "Planned (v1 to v2)" if result.dry_run else "Migrated (v1 to v2)"
+    console.print(locator_heading(heading, result.name, target=console))
     rows = [
+        ("Source", "live source" if result.from_source else "v1 stored content"),
+        ("Destination", str(collections_path / result.name)),
+        ("Disposition", disposition),
         ("Documents", str(result.number_of_documents)),
         ("Chunks", str(result.number_of_chunks)),
         ("Embedding model", result.embedding_model),
         ("Vector store", result.vector_store),
-        ("Source", "live source" if result.from_source else "stored content"),
     ]
-    console.print(create_detail_card(title=result.name, rows=rows))
-
+    if result.validated:
+        rows.append(("Validation", "Passed"))
     if result.dry_run:
-        console.print()
-        print_info("Dry run: no files were changed. Re-run without --dry-run.")
-        return
-
-    console.print()
-    print_success(f"Collection '{result.name}' is now a v2 collection")
-    if result.backup_purged:
-        print_info("The v1 backup was removed (--purge-backup).")
-    elif result.backup_path:
-        print_warning(
-            f"The original v1 collection is preserved at '{result.name}.v1-backup'. "
-            f"Remove it with: indexed index migrate {result.name} --purge-backup"
+        if not purge_requested:
+            rows.append(("Planned backup", backup))
+    elif result.backup_purged:
+        rows.append(("Backup", f"Removed ({backup})"))
+    elif result.backup_path or purge_requested:
+        rows.append(("Backup", backup))
+        rows.append(("Rollback", "Restore the v1 collection from this backup."))
+        rows.append(
+            (
+                "Remove backup",
+                join(
+                    ["indexed", "index", "migrate", "--purge-backup", "--", result.name]
+                ),
+            )
         )
-    console.print()
-    console.print(create_summary("Migrated", f"{result.name} to v2."))
+    print_fact_rows(console, rows)
+    if result.dry_run:
+        print_info("Dry run: no files were changed. Re-run without --dry-run.")
+    elif purge_requested and not result.backup_purged:
+        print_warning("The v1 backup remains. Check the directory and retry cleanup.")
 
 
 def __getattr__(name: str):

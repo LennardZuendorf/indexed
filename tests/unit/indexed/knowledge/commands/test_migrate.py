@@ -61,11 +61,16 @@ def _install_svc(monkeypatch, fn):
 
 
 def test_migrate_success_rich_render(monkeypatch: pytest.MonkeyPatch) -> None:
-    _install_svc(monkeypatch, lambda *a, **k: _result())
+    backup = "/collections/[archive]/" + "nested/" * 16 + "c1.v1-backup"
+    _install_svc(monkeypatch, lambda *a, **k: _result(backup_path=backup))
     result = runner.invoke(migrate_cmd.app, ["c1"])
     assert result.exit_code == 0, result.stdout
     assert "v2" in result.stdout
-    assert "c1.v1-backup" in result.stdout  # backup-preserved hint
+    assert "stored content" in result.stdout
+    assert "Destination" in result.stdout
+    assert "Disposition" in result.stdout
+    assert backup in result.stdout
+    assert "Rollback" in result.stdout
 
 
 def test_migrate_dry_run_rich_render(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -119,13 +124,17 @@ def test_migrate_error_simple_output_exits_nonzero(
 
 
 def test_migrate_error_rich_exits_nonzero(monkeypatch: pytest.MonkeyPatch) -> None:
+    path = "/collections/[archive]/" + "nested/" * 16 + "c1"
+
     def _boom(*a, **k):
-        raise CoreV2Error("boom")
+        raise CoreV2Error(f"Cannot read '{path}'. Restore the manifest and retry.")
 
     _install_svc(monkeypatch, _boom)
     result = runner.invoke(migrate_cmd.app, ["c1"])
     assert result.exit_code == 1
     assert "Failed to migrate" in result.stdout
+    assert path in result.stdout
+    assert "Restore the manifest and retry." in result.stdout
 
 
 def test_migrate_offline_passes_no_manifest_factory(

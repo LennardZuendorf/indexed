@@ -102,18 +102,27 @@ def test_update_reembeds_only_changed_and_new_docs(tmp_path: Path) -> None:
 
 def test_update_no_op_when_nothing_changed_does_not_reembed(tmp_path: Path) -> None:
     """Re-supplying identical docs re-embeds nothing (all hashes match → skip)."""
+    from indexed.utils import bootstrap_logging, subscribe_status, unsubscribe_status
+
     cols = tmp_path / "cols"
     docs = [make_doc("alpha", ["alpha one"]), make_doc("beta", ["beta one"])]
     _create(cols, "c1", docs)
 
-    with recording_embedding(embed_dim=8) as embedded:
-        ingestion.update(
-            [_cfg("c1")],
-            collections_path=str(cols),
-            manifest_factory=make_update_manifest_factory(
-                [make_doc("alpha", ["alpha one"]), make_doc("beta", ["beta one"])]
-            ),
-        )
+    messages: list[str] = []
+    bootstrap_logging("WARNING")
+    token = subscribe_status(messages.append)
+    try:
+        with recording_embedding(embed_dim=8) as embedded:
+            ingestion.update(
+                [_cfg("c1")],
+                collections_path=str(cols),
+                manifest_factory=make_update_manifest_factory(
+                    [make_doc("alpha", ["alpha one"]), make_doc("beta", ["beta one"])]
+                ),
+            )
+    finally:
+        unsubscribe_status(token)
+    assert messages == ["Collection content unchanged"]
     assert embedded == [], "identical docs must not be re-embedded"
 
 

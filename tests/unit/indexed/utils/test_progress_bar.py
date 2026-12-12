@@ -1,113 +1,119 @@
-"""Tests for progress bar utilities."""
+"""Tests for the human phase display."""
 
-from indexed.cli.utils.progress_bar import (
-    RichPhasedProgress,
-    PlainPhasedProgress,
-    create_phased_progress,
-)
+from io import StringIO
+
+import pytest
+from rich.console import Console
+
+from indexed.cli.utils import progress_bar
+from indexed.utils import bootstrap_logging, emit_status
 
 
-class TestPhasedProgress:
-    """Test phased progress implementations."""
+class _Terminal(StringIO):
+    def isatty(self) -> bool:
+        return True
 
-    def test_plain_phased_progress_protocol(self):
-        """PlainPhasedProgress should implement the protocol methods."""
-        progress = PlainPhasedProgress()
 
-        with progress:
-            progress.start_phase("Phase 1", total=10)
-            progress.advance("Phase 1", amount=5)
-            progress.finish_phase("Phase 1")
-            progress.log("A log message")
+@pytest.mark.parametrize("ci,terminal", [(False, False), (True, True)])
+def test_static_progress_emits_one_start_and_one_measured_finish(
+    monkeypatch, ci, terminal
+):
+    output = StringIO()
+    target = Console(file=output, force_terminal=terminal, color_system=None)
+    monkeypatch.setattr(progress_bar, "console", target)
+    monkeypatch.delenv("CI", raising=False)
+    if ci:
+        monkeypatch.setenv("CI", "true")
 
-    def test_rich_phased_progress_protocol(self):
-        """RichPhasedProgress should implement the protocol methods."""
-        progress = RichPhasedProgress()
+    with progress_bar.create_phased_progress() as progress:
+        progress.start_phase("Generating Embeddings")
+        progress.start_phase("Generating Embeddings", total=256)
+        progress.advance("Generating Embeddings", 160)
+        progress.finish_phase("Generating Embeddings")
 
-        with progress:
-            progress.start_phase("Phase 1", total=10)
-            progress.advance("Phase 1", amount=5)
-            progress.finish_phase("Phase 1")
-            progress.start_phase("Phase 2")
-            progress.finish_phase("Phase 2")
-            progress.log("A log message")
+    text = output.getvalue()
+    assert text.count("Generating Embeddings") == 2
+    assert text.count("160 / 256 chunks") == 1
+    assert "256 / 256" not in text
+    assert "\x1b[" not in text
 
-    def test_rich_phased_tracks_tasks(self):
-        """RichPhasedProgress should track tasks by name."""
-        progress = RichPhasedProgress()
 
-        with progress:
-            progress.start_phase("Phase A", total=10)
-            assert "Phase A" in progress._tasks
-            progress.finish_phase("Phase A")
+def test_interactive_frame_moves_from_spinner_to_one_measured_bar(monkeypatch):
+    monkeypatch.setenv("TERM", "xterm-256color")
+    output = _Terminal()
+    target = Console(file=output, force_terminal=True, color_system=None)
+    monkeypatch.setattr(progress_bar, "console", target)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setattr(progress_bar.time, "monotonic", lambda: 10.0)
 
-    def test_rich_phased_no_op_before_enter(self):
-        """RichPhasedProgress methods are no-ops before __enter__."""
-        progress = RichPhasedProgress()
+    progress = progress_bar.create_phased_progress()
+    monkeypatch.setattr(progress._live, "auto_refresh", False)
+    with progress:
+        progress.start_phase("Fetching Documents")
+        assert "⠋" in output.getvalue()
+        assert progress._render_frame().plain == "⠋ Fetching Documents"
+        monkeypatch.setattr(progress_bar.time, "monotonic", lambda: 10.16)
+        progress._live.refresh()
+        assert "⠙" in output.getvalue()
+        progress.advance("Fetching Documents", 8)
+        assert progress._render_frame().plain == "⠙ Fetching Documents · 8 documents"
+        progress.start_phase("Generating Embeddings")
+        progress.start_phase("Generating Embeddings", total=256)
+        latest_row = output.getvalue().split("\x1b[2K")[-1]
+        assert f"{'⣀' * 16} 0 / 256 chunks" in latest_row
+        progress.advance("Generating Embeddings", 160)
+        progress._live.refresh()
+        latest_row = output.getvalue().split("\x1b[2K")[-1]
+        assert "160 / 256 chunks" in latest_row
+        assert f"{'⣿' * 10}{'⣀' * 6}" in latest_row
+        assert "Fetching Documents" not in latest_row
+        progress.start_phase("Custom phase", total=9)
+        progress.advance("Custom phase", 2)
+        progress._live.refresh()
+        latest_row = output.getvalue().split("\x1b[2K")[-1]
+        assert latest_row.rstrip().endswith("2 / 9")
+        progress.finish_phase("Custom phase")
 
-        # These should not raise
-        progress.start_phase("Phase A")
-        progress.advance("Phase A")
-        progress.finish_phase("Phase A")
-        assert len(progress._tasks) == 0
+    assert not progress._live.is_started
 
-    def test_rich_phased_advance_unknown_phase(self):
-        """Advance on unknown phase should be no-op."""
-        progress = RichPhasedProgress()
 
-        with progress:
-            # Should not raise
-            progress.advance("nonexistent")
+@pytest.mark.parametrize("exc", [RuntimeError, KeyboardInterrupt])
+def test_interrupted_progress_retains_last_count_and_unsubscribes(monkeypatch, exc):
+    monkeypatch.setenv("TERM", "xterm-256color")
+    output = _Terminal()
+    target = Console(file=output, force_terminal=True, color_system=None)
+    monkeypatch.setattr(progress_bar, "console", target)
+    monkeypatch.delenv("CI", raising=False)
 
-    def test_rich_phased_finish_unknown_phase(self):
-        """Finish on unknown phase should be no-op."""
-        progress = RichPhasedProgress()
+    bootstrap_logging("WARNING")
+    with pytest.raises(exc, match="test interruption"):
+        with progress_bar.create_phased_progress() as progress:
+            progress.start_phase("Fetching Documents", total=12)
+            progress.advance("Fetching Documents", 3)
+            emit_status("Visible status")
+            raise exc("test interruption")
 
-        with progress:
-            # Should not raise
-            progress.finish_phase("nonexistent")
+    emit_status("No subscriber")
+    assert not progress._live.is_started
+    assert "Last progress: Fetching Documents · 3 / 12 documents" in output.getvalue()
+    assert "Visible status" in output.getvalue()
+    assert "No subscriber" not in output.getvalue()
 
-    def test_rich_phased_restart_existing_phase(self):
-        """Starting an existing phase should update it, not create a duplicate."""
-        progress = RichPhasedProgress()
 
-        with progress:
-            progress.start_phase("Phase A")
-            progress.start_phase("Phase A", total=10)
-            # Should still be one task
-            assert len(progress._tasks) == 1
+def test_force_color_does_not_animate_a_pipe(monkeypatch):
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.delenv("CI", raising=False)
+    output = StringIO()
+    target = Console(file=output)
+    monkeypatch.setattr(progress_bar, "console", target)
+    assert target.is_terminal
 
-    def test_plain_phased_tracks_order(self):
-        """PlainPhasedProgress should track phase order."""
-        progress = PlainPhasedProgress()
+    with progress_bar.create_phased_progress() as progress:
+        progress.start_phase("Fetching Documents")
+        progress.finish_phase("Fetching Documents")
 
-        with progress:
-            progress.start_phase("First")
-            progress.start_phase("Second")
-            assert progress._phase_order == ["First", "Second"]
-
-    def test_plain_phased_no_duplicate_order(self):
-        """Restarting a phase should not duplicate it in order."""
-        progress = PlainPhasedProgress()
-
-        with progress:
-            progress.start_phase("First")
-            progress.start_phase("First")
-            assert progress._phase_order == ["First"]
-
-    def test_create_phased_progress_returns_instance(self):
-        """create_phased_progress should return a valid context manager."""
-        progress = create_phased_progress("Test Title")
-        assert progress is not None
-        assert hasattr(progress, "__enter__")
-        assert hasattr(progress, "__exit__")
-
-    def test_create_phased_progress_with_title(self):
-        """RichPhasedProgress should store the title."""
-        progress = RichPhasedProgress(title="My Title")
-        assert progress._title == "My Title"
-
-    def test_create_phased_progress_without_title(self):
-        """RichPhasedProgress should work without a title."""
-        progress = RichPhasedProgress()
-        assert progress._title == ""
+    text = output.getvalue()
+    assert text.count("Fetching Documents") == 1
+    assert "\x1b[?25" not in text
+    assert "\x1b[2K" not in text

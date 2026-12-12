@@ -2,6 +2,7 @@
 
 import webbrowser
 import pytest
+from click import unstyle
 from typer.testing import CliRunner
 from indexed.cli.app import app
 
@@ -13,17 +14,31 @@ def test_cli_help(benchmark):
     def run_help():
         result = runner.invoke(app, ["--help"])
         assert result.exit_code == 0
-        stdout = result.stdout.lower()
-        assert "help" in stdout
-        assert "options" in stdout
-        assert "logging" in stdout
-        assert "knowledge" in stdout
-        assert "configuration management" in stdout
-        assert "mcp server" in stdout
-        assert "resources" in stdout
+        stdout = unstyle(result.stdout)
+        for label in (
+            "--help",
+            "--log-level",
+            "Setup",
+            "install --help",
+            "Collections",
+            "index search",
+            "Configuration and storage",
+            "config get",
+            "Agent interfaces",
+            "mcp inspect",
+            "Resources",
+            "docs",
+            "license",
+        ):
+            assert label in stdout
 
     # Run performance benchmark on the CLI help invocation (includes all assertions)
     benchmark(run_help)
+
+    hosts = runner.invoke(app, ["install", "--help"])
+    assert hosts.exit_code == 0
+    assert "claude-code" in unstyle(hosts.stdout)
+    assert "codex" in unstyle(hosts.stdout)
 
 
 @pytest.mark.benchmark(min_rounds=3, max_time=1.0)

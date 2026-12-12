@@ -1,16 +1,6 @@
-try:
-    import orjson
-
-    def _json_loads(data):
-        return orjson.loads(data)
-except ImportError:
-    import json
-
-    def _json_loads(data):
-        return json.loads(data)
-
-
 from typing import Any
+
+import meteorjson
 
 from indexed.core.source_metadata import source_metadata
 
@@ -38,7 +28,7 @@ class DocumentCollectionSearcher:
         """Lazy-load and cache the index-document mapping."""
         if self._index_document_mapping is None:
             indexes_base_path = f"{self.collection_name}/indexes"
-            self._index_document_mapping = _json_loads(
+            self._index_document_mapping = meteorjson.loads(
                 self.persister.read_text_file(
                     f"{indexes_base_path}/index_document_mapping.json"
                 )
@@ -104,7 +94,7 @@ class DocumentCollectionSearcher:
         if self._manifest is _UNSET:
             manifest = {}
             try:
-                raw = _json_loads(
+                raw = meteorjson.loads(
                     self.persister.read_text_file(
                         f"{self.collection_name}/manifest.json"
                     )
@@ -230,7 +220,7 @@ class DocumentCollectionSearcher:
     def __get_document(self, document_path):
         """Load a document with caching to avoid repeated disk I/O."""
         if document_path not in self._document_cache:
-            self._document_cache[document_path] = _json_loads(
+            self._document_cache[document_path] = meteorjson.loads(
                 self.persister.read_text_file(document_path)
             )
         return self._document_cache[document_path]

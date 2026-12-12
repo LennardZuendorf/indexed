@@ -115,6 +115,15 @@ class ConfigService:
             raw = deep_merge(raw, self._overlay)
         return raw
 
+    def value_layers(self) -> Dict[str, Dict[str, Any]]:
+        """Return the layers of the resolved raw config, highest priority first."""
+        mode = self._resolve_persist_mode()
+        return {
+            "Runtime override": self._overlay,
+            "Environment": self._store._env_to_mapping(),
+            str(self._store.resolved_config_path(mode=mode)): self._disk_baseline(mode),
+        }
+
     def save_raw(
         self, data: Dict[str, Any], mode: Optional[StorageMode] = None
     ) -> None:
@@ -216,7 +225,7 @@ class ConfigService:
 
     # ── Validation ───────────────────────────────────────────────────────
 
-    def validate(self) -> List[Tuple[str, str]]:
+    def validate(self, *, field_errors: bool = False) -> List[Tuple[str, str]]:
         """Validate all registered specs against merged config."""
         raw = self.load_raw()
         raw.pop("_schema_version", None)
@@ -228,7 +237,12 @@ class ConfigService:
             try:
                 spec.model_validate(payload)  # type: ignore[arg-type]
             except ValidationError as exc:
-                errors.append((path, str(exc)))
+                if field_errors:
+                    for error in exc.errors(include_input=False, include_url=False):
+                        key = ".".join((path, *map(str, error["loc"])))
+                        errors.append((key, error["msg"]))
+                else:
+                    errors.append((path, str(exc)))
         return errors
 
     def validate_requirements(

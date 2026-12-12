@@ -89,6 +89,45 @@ def test_adopt_policy_marks_identical_copies(
     assert [item.action for item in report.collections] == ["adopt"]
 
 
+def test_cli_reports_migration_paths_and_reverse_paths_on_rollback(
+    workspace: Path, registry: CollectionRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typer.testing import CliRunner
+
+    from indexed.cli.storage.commands.migrate import app
+
+    local = _fake_collection(workspace / ".indexed" / "data" / "collections", "docs")
+    shared = registry.global_root / "data" / "collections" / "docs"
+    monkeypatch.chdir(workspace)
+    monkeypatch.setattr(_migration, "CollectionRegistry", lambda: registry)
+    runner = CliRunner(env={"COLUMNS": "48"})
+
+    moved = runner.invoke(app, [])
+
+    assert moved.exit_code == 0, moved.stdout
+    assert any(
+        "Source" in line and str(local) in line for line in moved.stdout.splitlines()
+    )
+    assert any(
+        "Destination" in line and str(shared) in line
+        for line in moved.stdout.splitlines()
+    )
+    assert "Disposition  Move" in moved.stdout
+    assert "indexed storage migrate --rollback" in moved.stdout
+
+    restored = runner.invoke(app, ["--rollback"])
+
+    assert restored.exit_code == 0, restored.stdout
+    assert any(
+        "Source" in line and str(shared) in line
+        for line in restored.stdout.splitlines()
+    )
+    assert any(
+        "Destination" in line and str(local) in line
+        for line in restored.stdout.splitlines()
+    )
+
+
 def test_rename_policy_targets_a_distinct_name(
     workspace: Path, registry: CollectionRegistry
 ) -> None:

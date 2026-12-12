@@ -10,15 +10,15 @@ from typing import Optional
 
 import typer
 
-from ...utils.console import console
+from ...utils.console import console, render_user_text
 from ...utils.components import (
-    create_detail_card,
-    get_heading_style,
     print_error,
     print_info,
     print_success,
     print_warning,
 )
+from ...utils.components.info_row import print_fact_rows
+from ...utils.components.theme import locator_heading
 from ...utils.logging import setup_root_logger
 from ...utils.simple_output import is_simple_output, print_json
 
@@ -98,18 +98,18 @@ def migrate(
         if simple:
             print_json({"status": "error", "error": str(exc)})
             raise typer.Exit(1)
-        print_error(str(exc))
+        print_error("Shared-store migration failed")
+        print_fact_rows(console, [("Reason", str(exc))])
         raise typer.Exit(1)
 
     if simple:
         print_json(report.to_dict())
         return
-    _render(report, workspace)
+    _render(report)
 
 
-def _render(report, workspace: Path) -> None:
-    """Render a MigrationReport as a Rich card."""
-    console.print()
+def _render(report) -> None:
+    """Render a MigrationReport as a human report."""
     if report.action == "noop":
         print_info("Nothing to migrate: this workspace has no local collections.")
         return
@@ -119,19 +119,32 @@ def _render(report, workspace: Path) -> None:
         heading = "Rolled back the shared-store migration"
     else:
         heading = "Moved collections into the shared store"
-    console.print(f"[{get_heading_style()}]{heading}:[/{get_heading_style()}]")
-    console.print()
+    console.print(locator_heading(heading, target=console))
 
     for item in report.collections:
+        console.print()
+        console.print(render_user_text(item.name, "bold"), soft_wrap=True)
+        if report.action == "rollback":
+            source, destination = item.target, item.source
+            disposition = (
+                "Restore local copy"
+                if item.action == "adopt"
+                else "Restore local collection"
+            )
+        else:
+            source, destination = item.source, item.target
+            disposition = item.action.capitalize()
+
         rows = [
+            ("Source", source),
+            ("Destination", destination),
+            ("Disposition", disposition),
             ("Engine", f"v{item.engine}"),
-            ("From", item.source),
-            ("To", item.target),
             ("Data", f"{item.size_bytes / 1024:.1f} KiB"),
         ]
-        console.print(create_detail_card(title=item.name, rows=rows))
         if item.collision:
-            print_warning(f"{item.name}: {item.collision}")
+            rows.append(("Collision", item.collision))
+        print_fact_rows(console, rows)
 
     console.print()
     if report.collisions:
@@ -150,10 +163,17 @@ def _render(report, workspace: Path) -> None:
         print_info(message)
     if report.resumed:
         print_info("Resumed an interrupted migration; no data was duplicated.")
-    print_success(
-        f"{len(report.collections)} collection(s) now live in the shared store; "
-        f"this workspace points at {report.global_collections}."
-        if report.action == "migrate"
-        else f"{len(report.collections)} collection(s) restored to "
-        f"{report.local_collections}."
-    )
+    if report.action == "migrate":
+        print_success(
+            f"{len(report.collections)} collection(s) now live in the shared store"
+        )
+        print_fact_rows(
+            console,
+            [
+                ("Store", report.global_collections),
+                ("Rollback", "indexed storage migrate --rollback"),
+            ],
+        )
+    else:
+        print_success(f"{len(report.collections)} collection(s) restored")
+        print_fact_rows(console, [("Store", report.local_collections)])

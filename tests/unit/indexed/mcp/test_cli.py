@@ -217,22 +217,30 @@ class TestRunImpl:
 
 class TestInspectImpl:
     @patch("indexed.mcp.server.mcp")
-    def test_renders_panel(self, mock_mcp: MagicMock) -> None:
-        # is_simple_output is imported lazily inside inspect_impl from
-        # indexed.utils.simple_output; patch the originating module so the
-        # lazy import sees the mock.
+    def test_inspect_renders_server_and_component_facts(
+        self, mock_mcp: MagicMock
+    ) -> None:
         from indexed.cli.utils import simple_output
 
         with patch.object(simple_output, "is_simple_output", return_value=False):
             tool = MagicMock()
             tool.name = "search"
-            mock_mcp.name = "Indexed MCP Server"
+            mock_mcp.name = "Indexed MCP Server [literal]"
             mock_mcp.list_tools = MagicMock(return_value=_async_value([tool]))
             mock_mcp.list_resources = MagicMock(return_value=_async_value([]))
             mock_mcp.list_resource_templates = MagicMock(return_value=_async_value([]))
             mock_mcp.list_prompts = MagicMock(return_value=_async_value([]))
 
-            inspect_impl()
+            result = CliRunner(env={"COLUMNS": "48"}).invoke(app, ["inspect"])
+
+        assert result.exit_code == 0, result.stdout
+        output = _strip_ansi(result.stdout)
+        lines = output.splitlines()
+        assert "  Server Info" in lines and "  MCP Components" in lines
+        assert any(
+            line.strip().startswith("Name ") and mock_mcp.name in line for line in lines
+        )
+        assert any(line.split() == ["Available", "Tools", "1"] for line in lines)
 
     @patch("indexed.mcp.server.mcp")
     def test_failure_exits_one(self, mock_mcp: MagicMock) -> None:

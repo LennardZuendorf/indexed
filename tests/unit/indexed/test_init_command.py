@@ -239,3 +239,23 @@ class TestInitCommand:
             result = runner.invoke(_get_app(), ["init", "--skip-model"])
             assert result.exit_code == 0
             assert "skipped" in result.output.lower()
+
+
+def test_first_init_uses_root_state_before_startup_side_effects(tmp_path, monkeypatch):
+    from indexed.cli import init as init_command
+
+    home = tmp_path / "fresh-home"
+    home.mkdir()
+    monkeypatch.setattr("pathlib.Path.home", lambda: home)
+    monkeypatch.setattr(init_command, "should_print_banner", lambda **kwargs: True)
+    monkeypatch.setattr(init_command, "print_indexed_banner", lambda: print("WORDMARK"))
+
+    first = runner.invoke(_get_app(), ["init", "--skip-model"])
+    second = runner.invoke(_get_app(), ["init", "--skip-model"])
+
+    assert first.exit_code == second.exit_code == 0
+    assert first.output.count("WORDMARK") == 1
+    assert "WORDMARK" not in second.output
+    assert str(home / ".indexed") in first.output
+    assert "Model download skipped" in first.output
+    assert "Download embedding model" not in first.output

@@ -5,28 +5,30 @@ contains all formatter logic (previously in inspect_formatter.py) for displaying
 with Rich or JSON. Presentation and command logic are now unified in this file.
 """
 
-import typer
+from os.path import abspath
 from typing import Dict, List, Optional, TYPE_CHECKING
-from rich.columns import Columns
-from rich.markup import escape
 
-from ...utils.console import console
+import typer
+from rich.table import Table
+
+from indexed.core.result_identity import strip_control
+
+from ...utils.console import console, render_user_text
 from ...utils.simple_output import is_simple_output, print_json
-from ...utils.storage_info import report_selection_notices
+from ...utils.storage_info import print_workspace_summary, report_selection_notices
 from ...utils.components import (
-    create_info_card,
-    create_detail_card,
-    get_heading_style,
     get_dim_style,
     create_summary,
     print_error,
 )
+from ...utils.components.info_row import print_fact_rows
+from ...utils.components.theme import locator_heading
 
 if TYPE_CHECKING:
     from indexed.core.engine import CollectionInfo, EngineDescriptor
 
 # ---- Use format_size and format_time from @format.py ----
-from ...utils.format import format_size, format_time
+from ...utils.format import format_size, format_source_type, format_time
 
 
 def _format_engine_indicator(desc: "Optional[EngineDescriptor]") -> Optional[str]:
@@ -51,22 +53,11 @@ def _format_engine_indicator(desc: "Optional[EngineDescriptor]") -> Optional[str
 
 def _build_collection_rows(
     coll: "CollectionInfo",
-    include_index: bool = False,
-    include_created: bool = False,
     engine: "Optional[EngineDescriptor]" = None,
-    include_freshness: bool = False,
-    include_source: bool = False,
 ) -> list[tuple[str, str]]:
     """Build standard info rows for a collection.
 
-    Centralizes row construction so all views (brief, verbose, detail)
-    use the same labels and formatting. An engine indicator (R13) is prepended
-    when a descriptor is supplied.
-
-    ``relative_path`` is the collection's STORAGE directory, so it is labelled
-    ``Storage`` — the ``Source`` row (only in the detail/verbose views) is
-    where the data came from. A collection whose manifest records no source
-    says ``not recorded`` rather than leaving the reader to guess.
+    Storage names the collection directory. Source names the files it reads.
     """
     rows = []
     indicator = _format_engine_indicator(engine)
@@ -74,32 +65,27 @@ def _build_collection_rows(
         rows.append(("Engine", indicator))
     rows.append(("Type", coll.source_type or "Unknown"))
     if coll.relative_path:
-        rows.append(("Storage", coll.relative_path))
-    if include_source:
-        # One row per recorded fact; a reader with no source at all gets the
-        # honest placeholder. `source_path` is files-only, so a URL-only
-        # reader (Jira, Confluence) shows URL/Query and no Source row — never
-        # "not recorded" beside a URL that plainly *is* recorded (#108).
-        if coll.source_path:
-            rows.append(("Source", coll.source_path))
-        if coll.source_url:
-            rows.append(("URL", coll.source_url))
-        if coll.source_query:
-            rows.append(("Query", coll.source_query))
-        if not (coll.source_path or coll.source_url or coll.source_query):
-            rows.append(("Source", "not recorded"))
+        rows.append(("Storage", abspath(coll.relative_path)))
+    if coll.source_path:
+        rows.append(("Source", coll.source_path))
+    if coll.source_url:
+        rows.append(("URL", coll.source_url))
+    if coll.source_query:
+        rows.append(("Query", coll.source_query))
+    if not (coll.source_path or coll.source_url or coll.source_query):
+        rows.append(("Source", "not recorded"))
     rows.append(("Documents", str(coll.number_of_documents)))
     rows.append(("Chunks", str(coll.number_of_chunks)))
     if coll.disk_size_bytes:
         rows.append(("Size", format_size(coll.disk_size_bytes)))
-    if include_index and coll.index_size_bytes:
+    if coll.index_size_bytes:
         rows.append(("Index", format_size(coll.index_size_bytes)))
-    if include_created and coll.created_time:
+    if coll.created_time:
         rows.append(("Created", format_time(coll.created_time)))
     if coll.updated_time:
         rows.append(("Updated", format_time(coll.updated_time)))
     verdict = getattr(coll, "freshness", None)
-    if include_freshness and isinstance(verdict, dict):
+    if isinstance(verdict, dict):
         # The verdict's own `summary` is the single wording used by every
         # surface (search advisory, MCP), so it is never re-worded here.
         rows.append(("Freshness", str(verdict.get("summary") or verdict.get("status"))))
@@ -116,57 +102,61 @@ def format_collection_list(
     if verbose:
         _show_verbose_list(collections, engines)
     else:
-        _show_brief_list(collections, engines)
+        _show_brief_list(collections)
 
 
-def _show_brief_list(
-    collections: List["CollectionInfo"],
-    engines: "Dict[str, EngineDescriptor]",
-) -> None:
-    """Show minimal collection info in compact cards."""
-    console.print()
-    count = len(collections)
-    plural = "Collection" if count == 1 else "Collections"
+def _show_brief_list(collections: List["CollectionInfo"]) -> None:
+    """Compare the same collection facts side by side or in stacked rows."""
     console.print(
-        f"[{get_heading_style()}]{count} {plural} Details:[/{get_heading_style()}]"
+        locator_heading("Collections", f"{len(collections)} indexed", target=console)
     )
-    console.print()
-
-    panels = []
-    total_docs = 0
-    total_chunks = 0
-
+    labels = ("Collection", "Source", "Documents", "Chunks", "Updated", "Freshness")
+    table = Table(box=None, pad_edge=False, header_style="bold")
+    wide = console.width >= 80
+    if wide:
+        for label in labels:
+            table.add_column(label, min_width=len(label), overflow="fold")
     for coll in collections:
-        total_docs += coll.number_of_documents
-        total_chunks += coll.number_of_chunks
-
-        rows = _build_collection_rows(coll, engine=engines.get(coll.name))
-        card = create_info_card(title=coll.name, rows=rows)
-        panels.append(card)
-
-    if panels:
-        console.print(Columns(panels, equal=True, expand=True))
-
-    # Summary
-    console.print()
+        verdict = coll.freshness or {}
+        values = (
+            coll.name,
+            format_source_type(coll.source_type),
+            str(coll.number_of_documents),
+            str(coll.number_of_chunks),
+            format_time(coll.updated_time),
+            str(verdict.get("status") or "not recorded"),
+        )
+        if wide:
+            table.add_row(
+                *(
+                    render_user_text(strip_control(value), target=console)
+                    for value in values
+                )
+            )
+        else:
+            console.print()
+            console.print(
+                render_user_text(strip_control(coll.name), "bold", target=console),
+                soft_wrap=True,
+            )
+            print_fact_rows(console, list(zip(labels[1:], values[1:], strict=True)))
+    if wide:
+        console.print(table)
+    total_docs = sum(coll.number_of_documents for coll in collections)
+    total_chunks = sum(coll.number_of_chunks for coll in collections)
     console.print(
         create_summary("Total", f"{total_docs} documents, {total_chunks} chunks")
     )
-    console.print()
 
 
 def _show_verbose_list(
     collections: List["CollectionInfo"],
     engines: "Dict[str, EngineDescriptor]",
 ) -> None:
-    """Show detailed collection info for all collections with unified design."""
-    console.print()
-    count = len(collections)
-    plural = "Collection" if count == 1 else "Collections"
+    """Show detailed collection info for all collections."""
     console.print(
-        f"[{get_heading_style()}]{count} {plural} Details:[/{get_heading_style()}]"
+        locator_heading("Collections", f"{len(collections)} indexed", target=console)
     )
-    console.print()
 
     total_docs = 0
     total_chunks = 0
@@ -178,15 +168,12 @@ def _show_verbose_list(
         if coll.disk_size_bytes:
             total_size += coll.disk_size_bytes
 
-        rows = _build_collection_rows(
-            coll,
-            include_index=True,
-            include_created=True,
-            engine=engines.get(coll.name),
-            include_source=True,
+        console.print()
+        console.print(
+            render_user_text(strip_control(coll.name), "bold", target=console),
+            soft_wrap=True,
         )
-        card = create_detail_card(title=coll.name, rows=rows)
-        console.print(card)
+        print_fact_rows(console, _build_collection_rows(coll, engines.get(coll.name)))
 
     console.print()
     console.print(
@@ -202,23 +189,11 @@ def format_collection_detail(
     info: "CollectionInfo", engine: "Optional[EngineDescriptor]" = None
 ) -> None:
     """Display detailed information about a specific collection."""
-    console.print()
     console.print(
-        f"[{get_heading_style()}]{escape(info.name)} Collection Details:[/{get_heading_style()}]"
+        locator_heading(f"{info.name} Collection Details:", target=console),
+        soft_wrap=True,
     )
-    console.print()
-
-    rows = _build_collection_rows(
-        info,
-        include_index=True,
-        include_created=True,
-        engine=engine,
-        include_freshness=True,
-        include_source=True,
-    )
-    card = create_detail_card(title=info.name, rows=rows)
-    console.print(card)
-    console.print()
+    print_fact_rows(console, _build_collection_rows(info, engine))
 
 
 def _engine_json_fields(
@@ -328,7 +303,11 @@ def inspect_collections(
         mode_override=mode_override, strict_selection=False
     )
     collections_path = str(cli_ctx.collections_path)
-    report_selection_notices(cli_ctx)
+    simple = is_simple_output()
+    compact = not (simple or name or verbose)
+    selection = getattr(cli_ctx, "selection", None)
+    unresolved = getattr(selection, "unresolved", ())
+    report_selection_notices(cli_ctx, include_unresolved=not compact, detailed=True)
 
     # Pass an explicit --engine through so the facade raises on a wrong engine
     # (R2); omit when unset so v1 behavior is unchanged.
@@ -380,14 +359,18 @@ def inspect_collections(
                         f"\n[{get_dim_style()}]Available collections:[/{get_dim_style()}]"
                     )
                     for coll in all_collections:
-                        console.print(f"  • {escape(coll.name)}")
+                        console.print(
+                            render_user_text(
+                                f"  - {strip_control(coll.name)}", target=console
+                            )
+                        )
                 console.print()
                 raise typer.Exit(1)
 
         # Format and display single collection
         descriptors = _descriptors_for(collections[:1])
         engine = descriptors.get(collections[0].name)
-        if is_simple_output():
+        if simple:
             format_collection_json(collections[0], engine)
         else:
             format_collection_detail(collections[0], engine)
@@ -396,20 +379,26 @@ def inspect_collections(
         collections = inspect_svc(collections_path=collections_path)
 
         if not collections:
-            console.print(
-                f"\n[{get_dim_style()}]No collections found[/{get_dim_style()}]"
-            )
-            console.print(
-                f"[{get_dim_style()}]Get started: indexed index create [source][/{get_dim_style()}]"
-            )
-            return
-
-        # Format and display list
-        descriptors = _descriptors_for(collections)
-        if is_simple_output():
-            format_collections_json(collections, descriptors)
+            if simple:
+                console.print("\nNo collections found", style=get_dim_style())
+                console.print(
+                    f"[{get_dim_style()}]Get started: indexed index create [source][/{get_dim_style()}]"
+                )
+            else:
+                heading = locator_heading("Collections", target=console)
+                heading.append("  0 indexed")
+                console.print(heading)
         else:
-            format_collection_list(collections, verbose=verbose, engines=descriptors)
+            descriptors = _descriptors_for(collections)
+            if simple:
+                format_collections_json(collections, descriptors)
+            else:
+                format_collection_list(
+                    collections, verbose=verbose, engines=descriptors
+                )
+
+        if (compact and unresolved) or not (simple or unresolved or collections):
+            print_workspace_summary(console, selection, suggest_create=True)
 
 
 def __getattr__(name: str):

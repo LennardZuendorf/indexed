@@ -599,6 +599,7 @@ class TestUpdateCommand:
 
         assert result.exit_code == 0
         assert "No collections found to update" in result.stdout
+        assert "Next       indexed index create --help" in result.stdout
 
     @patch("indexed.cli.knowledge.commands.update.setup_root_logger")
     @patch("indexed.cli.knowledge.commands.update.ConfigService")
@@ -1406,6 +1407,44 @@ class TestIncludedPatternsDisplay:
         )
         assert "* (all files)" in output
 
+    @pytest.mark.parametrize(
+        ("source_type", "key", "label", "value"),
+        [
+            (
+                "localFiles",
+                "basePath",
+                "Path",
+                "/tmp/work[space]/" + "nested/" * 9 + "docs",
+            ),
+            (
+                "jira",
+                "baseUrl",
+                "URL",
+                "https://example.com/[literal]/" + "nested/" * 9,
+            ),
+        ],
+    )
+    def test_source_reference_stays_copyable_at_48_columns(
+        self, source_type, key, label, value
+    ):
+        from io import StringIO
+
+        from rich.console import Console
+
+        from indexed.cli.knowledge.commands.update_service import (
+            _display_collection_update_header,
+        )
+
+        stream = StringIO()
+        _display_collection_update_header(
+            "docs", source_type, {key: value}, console=Console(file=stream, width=48)
+        )
+
+        assert any(
+            line.startswith(label) and value in line
+            for line in stream.getvalue().splitlines()
+        )
+
     def test_custom_glob_pattern_shows_literal_text_never_translated(self):
         """New-style manifest (Part A): ["*.py"] stored literally, and the
         display must never show its fnmatch.translate() form."""
@@ -1468,3 +1507,44 @@ class TestIncludedPatternsDisplay:
             assert label.rstrip() != label, repr(line)
             assert len(label.rstrip()) <= label_width - 1, repr(line)
             assert line[label_width] != " ", repr(line)
+
+
+def test_update_reports_confirmed_unchanged_content_and_inspect_scope(
+    tmp_path, monkeypatch
+):
+    from indexed.cli.app import app
+    from indexed.config import get_collections_path, get_local_root
+    from indexed.core.v2 import ingestion
+    from indexed.protocols import SourceConfig
+    from tests.unit.indexed.core.v2._engine_helpers import (
+        make_connector_factory,
+        make_doc,
+        make_update_manifest_factory,
+        mock_embedding,
+    )
+
+    monkeypatch.chdir(tmp_path)
+    store = get_collections_path(get_local_root(tmp_path))
+    docs = [make_doc("alpha", ["alpha one", "alpha two"])]
+    source = SourceConfig(
+        name="docs[one]", type="localFiles", base_url_or_path="/corpus"
+    )
+    monkeypatch.setattr(
+        "indexed.cli.composition.wiring_kwargs_for_update",
+        lambda ctx: {
+            "collections_path": str(store),
+            "manifest_factory": make_update_manifest_factory(docs),
+        },
+    )
+    with mock_embedding(embed_dim=8):
+        ingestion.create(
+            [source],
+            collections_path=str(store),
+            connector_factory=make_connector_factory(docs),
+        )
+        result = runner.invoke(app, ["--local", "index", "update", "docs[one]"])
+
+    assert result.exit_code == 0, result.output
+    assert "Collection content unchanged" in result.output
+    assert "indexed --local index inspect 'docs[one]'" in result.output
+    assert "Generating Embeddings" not in result.output

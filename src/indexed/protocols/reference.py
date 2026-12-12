@@ -56,6 +56,26 @@ def encode_reference(ref: ResultReference) -> str:
     return REFERENCE_PREFIX + encoded
 
 
+def reference_for_chunk(
+    collection: str, document_id: str, chunk_number: object, text: str
+) -> str | None:
+    """Return a handle only for an identified chunk with original text."""
+    if (
+        not isinstance(collection, str)
+        or not collection
+        or not isinstance(document_id, str)
+        or not document_id
+        or not isinstance(chunk_number, int)
+        or isinstance(chunk_number, bool)
+        or chunk_number < 0
+        or not text
+    ):
+        return None
+    return encode_reference(
+        ResultReference(collection, document_id, chunk_number, chunk_digest(text))
+    )
+
+
 def _invalid(detail: str) -> ValueError:
     return ValueError(detail)
 
@@ -117,4 +137,5 @@ __all__ = [
     "chunk_digest",
     "decode_reference",
     "encode_reference",
+    "reference_for_chunk",
 ]

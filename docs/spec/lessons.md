@@ -10,6 +10,11 @@ Accumulated mistakes and earned defaults. Read at session start.
 
 ## An unpatched advisory needs a version-keyed, expiring exemption — never a package-level ignore (2026-12-12)
 
+**Outcome (2026-12-12):** Indexed removed `orjson` from its direct and
+transitive dependencies and restored the strict OSV audit. The V1 hot path
+uses `meteorjson`. Its maintainer security commitment ends 2027-05-31.
+The exemption below describes the earlier workaround.
+
 **Pattern:** the OSV step inside `Full Test Suite with Coverage` reds every PR
 on four `orjson 3.13.0` advisories that have no published fix: 3.13.0 is the
 newest PyPI release and all four ranges end at `last_affected 3.13.0` with no
@@ -3259,3 +3264,27 @@ confident, one blaming the source — for a request that was never meaningful.
   v1's confident 20 and v2's TypeError were invisible to each other; one dogfood query
   per engine is what surfaced the second.
 **Tags:** search, validation, cli, mcp, dogfood
+
+### A terminal renderer can change which stream carries an event
+
+**Pattern:** the watch redesign printed disappearing-source errors to stdout.
+With `--json-logs` they appeared on both streams, and root DEBUG stopped
+persisting them because the default path bypassed the logger. The regression
+surfaced when the installed watcher lost its source during terminal QA.
+**Rule:** when changing how a CLI event looks, keep its existing stream and
+log sinks. Exercise a real event through the installed command with stdout
+and stderr captured separately. Check the default, log flags and DEBUG file
+output for missing or duplicate events.
+**Tags:** cli, logging, rendering, regression
+**Date:** 2026-12-11
+
+### Rich shares a style's ANSI cache across output consoles
+
+**Pattern:** rendering the cobalt meter on a standard ANSI console could cache
+its downgraded ANSI code on the parsed Rich style. A separate truecolor
+console in the same process then reused that code for the same style.
+**Rule:** select a distinct palette color for each console depth before rendering.
+Verify emitted ANSI from two consoles with different depths in the same process.
+**Tags:** cli, rendering, rich, regression
+**Date:** 2026-12-12
+**Pinned-by:** `test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill`

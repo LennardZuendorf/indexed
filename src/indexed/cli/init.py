@@ -8,20 +8,23 @@ Idempotent — safe to run multiple times.
 from typing import Optional
 
 import typer
-from rich.markup import escape
 from rich.text import Text
 
 from indexed.cli.utils.banner import print_indexed_banner, should_print_banner
 from indexed.cli.utils.components import (
     get_dim_style,
-    get_heading_style,
     get_label_style,
     print_success,
     print_warning,
 )
+from indexed.cli.utils.components.theme import locator_heading
 from indexed.cli.utils.console import console, render_user_text
 from indexed.cli.utils.progress_bar import create_phased_progress
-from indexed.cli.utils.storage_info import display_storage_mode_for_command
+from indexed.cli.utils.simple_output import is_simple_output
+from indexed.cli.utils.storage_info import (
+    display_storage_mode_for_command,
+    get_context_value,
+)
 
 
 def init(
@@ -66,70 +69,49 @@ def init(
 
     model_name = model or DEFAULT_MODEL
 
-    # The first init is the only moment the wordmark earns a place here: the
-    # data root does not exist yet, so nothing has printed above it. Checked
-    # before get_config(), which creates that root.
-    if not get_global_root().exists() and should_print_banner():
+    if get_context_value("first_init") and should_print_banner(
+        json_mode=is_simple_output()
+    ):
         print_indexed_banner()
 
-    # Initialize ConfigService and display storage mode. Deliberately strict: a
-    # definition that names collections this store lacks fails `init` loudly
-    # (#340 review — the indicator must never turn that into "Setup complete").
-    # `index create` is the command that resolves it; see the bootstrap rule.
     get_config()
     display_storage_mode_for_command(console)
-
-    heading = get_heading_style()
-    dim = get_dim_style()
-    title = f"[{heading}]Initializing Indexed[/{heading}]"
-
     root = get_global_root()
 
-    with create_phased_progress(title=title, show_bar=False) as progress:
-        # Phase 1: Create data directories
-        progress.start_phase("Creating data directories")
+    with create_phased_progress(
+        title=locator_heading("Initializing Indexed")
+    ) as progress:
+        progress.start_phase("Preparing data directories")
         ensure_storage_dirs(root)
-        progress.finish_phase("Creating data directories")
+        progress.finish_phase("Preparing data directories")
 
-        # Phase 2: Validate configuration
-        progress.start_phase("Validating configuration")
-        try:
-            get_config()
-        except Exception as e:
-            print_warning(str(e))
-        progress.finish_phase("Validating configuration")
-
-        # Phase 3: Embedding model
         if skip_model:
-            progress.start_phase("Download embedding model")
-            progress.log("skipped (--skip-model)")
-            progress.finish_phase("Download embedding model")
+            progress.log("Model download skipped (--skip-model)")
         elif is_model_cached(model_name) and not force:
-            progress.start_phase("Download embedding model")
-            progress.log(f"{model_name} already cached")
-            # Complete a cache from before the ONNX export was pre-fetched:
-            # without it this install keeps paying the torch import on every
-            # one-shot search, and `--force` was the only remedy.
-            ensure_onnx_export(model_name)
-            progress.finish_phase("Download embedding model")
+            progress.log(f"Model {model_name} already cached")
+            phase_name = "Checking ONNX model export"
+            progress.start_phase(phase_name)
+            if ensure_onnx_export(model_name):
+                progress.finish_phase(phase_name)
+            else:
+                progress.finish_phase(phase_name, transient=True)
+                print_warning("ONNX model export unavailable")
         else:
             action = "Re-downloading" if force else "Downloading"
-            # model_name is the user's --model value; this phase name reaches
-            # RichPhasedProgress.start_phase()/finish_phase(), which embed it
-            # in a Progress task description re-parsed as markup by
-            # TextColumn (same sink as build_search_phase_label) — escape it
-            # here, matching that precedent.
-            phase_name = f"{action} model {escape(model_name)}"
+            phase_name = f"{action} model {model_name}"
             progress.start_phase(phase_name)
             ensure_model(model_name, force=force)
-            progress.finish_phase(phase_name)
+            progress.finish_phase(phase_name, transient=True)
+            print_success(f"Model {model_name} downloaded")
 
     # Summary
     info = get_cache_info()
     label = get_label_style()
+    dim = get_dim_style()
 
     console.print()
-    print_success("Setup complete!")
+    print_success("Setup complete")
+    console.print(render_user_text(f"  {root}"), soft_wrap=True)
     console.print()
 
     # Model name / cache dir are content-derived (HF model id, filesystem

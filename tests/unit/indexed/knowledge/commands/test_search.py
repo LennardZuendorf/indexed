@@ -14,6 +14,7 @@ from typing import Any, Dict, List
 from unittest.mock import MagicMock, patch
 
 import pytest
+from rich.console import Console
 from typer.testing import CliRunner
 
 from indexed.cli.knowledge.commands import search as search_cmd
@@ -69,6 +70,7 @@ class TestSearchCommand:
 
         assert result.exit_code == 0
         assert "No collections found to search" in result.stdout
+        assert "Next       indexed index create --help" in result.stdout
 
     def test_missing_specific_collection_exits_with_error(self, monkeypatch):
         """Searching a non-existent collection returns a clear error and exit 1."""
@@ -125,7 +127,6 @@ class TestIsContentFree:
             doc_id="src/auth.py",
             path="/p",
             chunk={"score": 0.1, "content": {"indexedData": "src/auth.py"}},
-            chunk_index=1,
         )
         assert search_render._is_content_free(chunk_info) is True
 
@@ -135,7 +136,6 @@ class TestIsContentFree:
             doc_id="src/nested/auth.py",
             path="/p",
             chunk={"score": 0.1, "content": {"indexedData": "auth.py"}},
-            chunk_index=1,
         )
         assert search_render._is_content_free(chunk_info) is True
 
@@ -148,7 +148,6 @@ class TestIsContentFree:
                 "score": 0.1,
                 "content": {"indexedData": "def authenticate(): ..."},
             },
-            chunk_index=1,
         )
         assert search_render._is_content_free(chunk_info) is False
 
@@ -160,7 +159,6 @@ class TestIsContentFree:
             doc_id="src/auth.py",
             path="/p",
             chunk={"score": 0.1},
-            chunk_index=1,
         )
         assert search_render._is_content_free(chunk_info) is False
 
@@ -173,7 +171,6 @@ class TestIsContentFree:
             doc_id="src/auth.py",
             path="/p",
             chunk={"score": 0.1, "content": {"indexedData": ""}},
-            chunk_index=1,
         )
         assert search_render._is_content_free(chunk_info) is True
 
@@ -185,7 +182,6 @@ class TestIsContentFree:
             doc_id="src/auth.py",
             path="/p",
             chunk={"score": 0.1, "content": {"indexedData": None}},
-            chunk_index=1,
         )
         assert search_render._is_content_free(chunk_info) is False
 
@@ -197,7 +193,6 @@ class TestIsContentFree:
             doc_id="src/auth.py",
             path="/p",
             chunk={"score": 0.1, "content": {"metadata": {}}},
-            chunk_index=1,
         )
         assert search_render._is_content_free(chunk_info) is False
 
@@ -207,7 +202,6 @@ class TestIsContentFree:
             doc_id="src/auth.py",
             path="/p",
             chunk={"score": 0.1, "content": "plain string"},
-            chunk_index=1,
         )
         assert search_render._is_content_free(chunk_info) is False
 
@@ -219,9 +213,7 @@ class TestFormatSearchResults:
         """If no results are present, print_warning should be called."""
         from unittest.mock import patch
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": lambda *a, **kw: None})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
 
         with patch.object(search_render, "print_warning") as mock_warn:
             search_render.format_search_results("query", results={})
@@ -241,9 +233,8 @@ class TestFormatSearchResults:
             text = " ".join(str(a) for a in args)
             outputs.append(text)
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": fake_print})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
 
         # Two collections: one with an error, one with results
         results: Dict[str, Any] = {
@@ -275,7 +266,7 @@ class TestFormatSearchResults:
 
         # We at least expect the header for the best match section and no crash
         joined = "\n".join(outputs)
-        assert "Best Matched Search Result" in joined
+        assert "2 hits across 1 collection" in joined
         # Detailed Rich rendering of chunks is handled by components and not
         # asserted here to avoid coupling tests to layout details.
 
@@ -293,16 +284,6 @@ class TestFormatSearchResults:
         top result, not the lowest — the CLI twin of the MCP formatting fix.
         A v1 collection (no 'scoreKind' key) keeps the existing ascending
         sort byte-identical (R6)."""
-        captured: Dict[str, Any] = {}
-
-        def fake_show_top(chunk_info, **kwargs):
-            captured["top"] = chunk_info
-
-        monkeypatch.setattr(
-            search_render, "_show_top_result_split_cards", fake_show_top
-        )
-        monkeypatch.setattr(search_render, "_show_compact_match", lambda *_, **__: None)
-
         results: Dict[str, Any] = {
             "v2-coll": {
                 "scoreKind": "cosine",
@@ -323,30 +304,15 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results("query", results=results, limit=5)
+        ranked = search_render._ranked_hits(results, documents=False)
 
-        assert captured["top"]["doc_id"] == "best"
+        assert ranked[0]["doc_id"] == "best"
 
     def test_mixed_engines_rank_on_unified_relevance(self, monkeypatch):
         """R11 (CLI): with BOTH engines merged, chunks rank on one comparable
         measure — cosine, v1's squared-L2 mapped ``sim = 1 - d²/2`` — so a
         better v2 hit outranks a worse v1 hit AND a truly-better v1 hit still
         leads (not 'v2 always first')."""
-        order: List[str] = []
-        monkeypatch.setattr(
-            search_render,
-            "_show_top_result_split_cards",
-            lambda ci, **kw: order.append(ci["doc_id"]),
-        )
-        monkeypatch.setattr(
-            search_render,
-            "_show_compact_match",
-            lambda ci, **kw: order.append(ci["doc_id"]),
-        )
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": lambda *a, **kw: None})()
-        )
-
         results: Dict[str, Any] = {
             "v1-coll": {
                 "results": [
@@ -383,29 +349,19 @@ class TestFormatSearchResults:
             },
         }
 
-        search_render.format_search_results("query", results=results, limit=5)
+        ranked = search_render._ranked_hits(results, documents=False)
 
         # relevances: v1-strong .95 > v2-strong .90 > v2-weak .40 > v1-weak .20
-        assert order == ["v1-strong", "v2-strong", "v2-weak", "v1-weak"]
+        assert [hit["doc_id"] for hit in ranked] == [
+            "v1-strong",
+            "v2-strong",
+            "v2-weak",
+            "v1-weak",
+        ]
 
     def test_v1_only_keeps_ascending_raw_score_order(self, monkeypatch):
         """R6 (CLI): a v1-only view (no scoreKind anywhere) keeps the EXACT
         pre-feature ascending raw-distance order — unchanged by the R11 work."""
-        order: List[str] = []
-        monkeypatch.setattr(
-            search_render,
-            "_show_top_result_split_cards",
-            lambda ci, **kw: order.append(ci["doc_id"]),
-        )
-        monkeypatch.setattr(
-            search_render,
-            "_show_compact_match",
-            lambda ci, **kw: order.append(ci["doc_id"]),
-        )
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": lambda *a, **kw: None})()
-        )
-
         results: Dict[str, Any] = {
             "v1-coll": {
                 "results": [
@@ -431,16 +387,12 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results("query", results=results, limit=5)
+        ranked = search_render._ranked_hits(results, documents=False)
 
-        assert order == ["best", "mid", "worst"]
+        assert [hit["doc_id"] for hit in ranked] == ["best", "mid", "worst"]
 
-    def test_mixed_engines_top_card_shows_relevance_row(self, monkeypatch):
-        """M2/R11 (CLI display): when a v2 collection is present, the top
-        result's meta card surfaces a comparable 'Relevance' row (unified
-        cosine measure) right after the raw 'Score' row, so v2's ~0.0-0.6
-        cosine score is no longer uninterpretable next to v1's ~1.0-2.0
-        squared-L2 distance."""
+    def test_mixed_engines_show_raw_and_unified_scores(self, monkeypatch):
+        """The displayed relevance is comparable across the two engines."""
         from rich.console import Console
 
         record_console = Console(record=True, width=100, no_color=True)
@@ -473,15 +425,13 @@ class TestFormatSearchResults:
         search_render.format_search_results("query", results=results, limit=5)
 
         text = record_console.export_text()
-        assert "Relevance" in text
+        assert "rel 0.8000" in text
         assert "Score" in text
         # v1-doc (top): raw score 0.4 -> unified relevance 1 - 0.4/2 = 0.8000
         assert "0.8000" in text
 
-    def test_v1_only_top_card_has_no_relevance_row(self, monkeypatch):
-        """R6: a v1-only search (no scoreKind anywhere) renders EXACTLY as
-        before the M2 feature — no 'Relevance' row/label anywhere in the
-        rendered output."""
+    def test_v1_only_shows_raw_distance_and_relevance(self, monkeypatch):
+        """Preserve the raw squared-L2 score beside its derived relevance."""
         from rich.console import Console
 
         record_console = Console(record=True, width=100, no_color=True)
@@ -503,21 +453,18 @@ class TestFormatSearchResults:
         search_render.format_search_results("query", results=results, limit=5)
 
         text = record_console.export_text()
-        assert "Relevance" not in text
-        assert "Score" in text
+        assert "rel 0.8000" in text
+        assert "Score 0.4000" in text
 
-    def test_mixed_engines_compact_match_shows_rel_suffix(self, monkeypatch):
-        """M2/R11 (CLI display): the compact 'Other matches' lines append the
-        unified relevance (` / rel X.XXXX`) after the raw score, so v1 and v2
-        rows can be compared visually."""
+    def test_later_hits_use_unified_relevance(self, monkeypatch):
+        """Subsequent hits use the same score scale as the first."""
         outputs: List[str] = []
 
         def fake_print(*args, **kwargs):
             outputs.append(" ".join(str(a) for a in args))
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": fake_print})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
 
         results: Dict[str, Any] = {
             "v1-coll": {
@@ -554,22 +501,20 @@ class TestFormatSearchResults:
         # Order: v1-a (rel .8, top card) > v1-b (rel .5) > v2-a (rel .3).
         v1_b_line = next(line for line in outputs if "v1-b" in line)
         v2_a_line = next(line for line in outputs if "v2-a" in line)
-        assert "1.0000" in v1_b_line  # raw score unchanged
-        assert "/ rel 0.5000" in v1_b_line
+        assert any("Score 1.0000" in line for line in outputs)  # raw score unchanged
+        assert "rel 0.5000" in v1_b_line
         assert "0.3000" in v2_a_line  # v2 raw score IS its relevance
-        assert "/ rel 0.3000" in v2_a_line
+        assert "rel 0.3000" in v2_a_line
 
-    def test_v1_only_compact_match_has_no_rel_suffix(self, monkeypatch):
-        """R6: a v1-only compact match line stays exactly as before — no
-        ' / rel' suffix."""
+    def test_v1_only_later_hits_show_relevance(self, monkeypatch):
+        """The grid shows comparable relevance throughout a v1 collection."""
         outputs: List[str] = []
 
         def fake_print(*args, **kwargs):
             outputs.append(" ".join(str(a) for a in args))
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": fake_print})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
 
         results: Dict[str, Any] = {
             "v1-coll": {
@@ -593,7 +538,7 @@ class TestFormatSearchResults:
         search_render.format_search_results("query", results=results, limit=5)
 
         joined = "\n".join(outputs)
-        assert "/ rel" not in joined
+        assert "rel " in joined
 
     def test_freshness_advisory_prints_the_verdict_words(self, monkeypatch):
         """#146 slice 1: the search advisory is the inspect verdict, verbatim."""
@@ -613,7 +558,9 @@ class TestFormatSearchResults:
 
         assert warnings[0] == f"docs: {summary}"
 
-    def test_format_search_results_compact_handles_no_results(self, monkeypatch):
+    def test_format_search_results_compact_handles_no_results(
+        self, monkeypatch, capsys
+    ):
         """Compact formatter should also show a friendly message when empty."""
         outputs: List[str] = []
 
@@ -621,25 +568,23 @@ class TestFormatSearchResults:
             text = " ".join(str(a) for a in args)
             outputs.append(text)
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": fake_print})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
 
         search_render.format_search_results_compact("query", results={})
 
-        assert any("No results found" in line for line in outputs)
+        assert "No results found" in capsys.readouterr().out
 
-    def test_show_all_results_compact_groups_by_collection(self, monkeypatch):
-        """_show_all_results_compact should group and count results per collection."""
+    def test_compact_lists_documents_and_counts_collections(self, monkeypatch):
+        """List document names and the measured total of collections."""
         outputs: List[str] = []
 
         def fake_print(*args, **kwargs):
             text = " ".join(str(a) for a in args)
             outputs.append(text)
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": fake_print})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
 
         results: Dict[str, Any] = {
             "coll1": {"results": [{"id": "a"}, {"id": "b"}]},
@@ -647,16 +592,16 @@ class TestFormatSearchResults:
         }
 
         # Call the internal helper to keep behavior focused
-        search_render._show_all_results_compact(results, limit=10)
+        search_render.format_search_results_compact("query", results, limit=10)
 
         joined = "\n".join(outputs)
         # Should mention collections and correct counts
         assert "coll1" in joined
-        assert "(2 results)" in joined
+        assert "coll1 / a" in joined and "coll1 / b" in joined
         assert "coll2" in joined
-        assert "(1 results)" in joined
+        assert "coll2 / c" in joined
         # And a summary line
-        assert "Search Result" in joined
+        assert "documents across" in joined
 
     def test_format_search_results_no_content_calls_compact(self, monkeypatch):
         """show_content=False should use the compact display path."""
@@ -666,9 +611,8 @@ class TestFormatSearchResults:
             text = " ".join(str(a) for a in args)
             outputs.append(text)
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": fake_print})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
 
         results: Dict[str, Any] = {
             "coll1": {"results": [{"id": "doc1"}]},
@@ -682,47 +626,58 @@ class TestFormatSearchResults:
         # The compact path should list the collection
         assert "coll1" in joined
 
-    def test_show_top_result_split_cards_non_dict_content(self, monkeypatch):
-        """When chunk content is not a dict, it should be coerced to string."""
+    def test_passage_preserves_string_content(self, monkeypatch):
+        """A chunk may contain plain text instead of a content mapping."""
         outputs: List[str] = []
 
         def fake_print(*args, **kwargs):
             outputs.append(str(args))
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": fake_print})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
 
         chunk_info = search_render.ChunkInfo(
             collection="col",
             doc_id="doc1",
             path="/p",
             chunk={"score": 0.1, "content": "plain string content"},
-            chunk_index=1,
         )
         # Should not raise even with string content
-        search_render._show_top_result_split_cards(chunk_info)
+        search_render.format_search_results(
+            "q",
+            {
+                "col": {
+                    "results": [{"id": "doc1", "matchedChunks": [chunk_info["chunk"]]}]
+                }
+            },
+        )
+        assert any("plain string content" in row for row in outputs)
 
-    def test_show_compact_match_non_float_score(self, monkeypatch):
-        """_show_compact_match with a non-float score should not raise."""
+    def test_passage_preserves_unknown_score(self, monkeypatch):
+        """Retain the raw label when the score cannot produce a relevance value."""
         outputs: List[str] = []
 
         def fake_print(*args, **kwargs):
             text = " ".join(str(a) for a in args)
             outputs.append(text)
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": fake_print})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
 
         chunk_info = search_render.ChunkInfo(
             collection="col",
             doc_id="doc1",
             path="/p",
             chunk={"score": "high", "content": {"indexedData": "text"}},
-            chunk_index=1,
         )
-        search_render._show_compact_match(chunk_info)
+        search_render.format_search_results(
+            "q",
+            {
+                "col": {
+                    "results": [{"id": "doc1", "matchedChunks": [chunk_info["chunk"]]}]
+                }
+            },
+        )
 
         joined = "\n".join(outputs)
         assert "col" in joined
@@ -740,16 +695,15 @@ class TestFormatSearchResults:
             text = " ".join(str(a) for a in args)
             outputs.append(text)
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": fake_print})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
 
         with patch.object(search_render, "print_error") as mock_error:
             results: Dict[str, Any] = {
                 "error-coll": {"error": "unavailable"},
                 "empty-coll": {"results": []},
             }
-            search_render._show_all_results_compact(results, limit=10)
+            search_render.format_search_results_compact("query", results, limit=10)
 
         # The failed collection is reported via print_error, naming both the
         # collection and the underlying error.
@@ -805,7 +759,7 @@ class TestFormatSearchResults:
         assert "AUTH_MARKER" in text
         # The excerpt panel body itself (not just the Document meta row)
         # must carry the real-content marker.
-        excerpt_start = text.index("Top Result Excerpt")
+        excerpt_start = text.index("⌜\n")
         assert "AUTH_MARKER" in text[excerpt_start:]
 
     def test_top_result_falls_back_to_first_chunk_when_all_content_free(
@@ -813,20 +767,6 @@ class TestFormatSearchResults:
     ):
         """If every candidate chunk is content-free (all filename-only), fall
         back to all_chunks[0] exactly as before the fix."""
-        captured: Dict[str, Any] = {}
-
-        monkeypatch.setattr(
-            search_render,
-            "_show_top_result_split_cards",
-            lambda ci, **kw: captured.setdefault("top", ci),
-        )
-        monkeypatch.setattr(
-            search_render, "_show_compact_match", lambda *_a, **_kw: None
-        )
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": lambda *a, **kw: None})()
-        )
-
         results: Dict[str, Any] = {
             "coll1": {
                 "results": [
@@ -841,30 +781,16 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results("query", results=results, limit=5)
+        ranked = search_render._ranked_hits(results, documents=False)
 
         # Both candidates are content-free -> fall back to all_chunks[0]
         # (the first-ranked chunk, score 0.1).
-        assert captured["top"]["chunk"]["score"] == 0.1
+        assert ranked[0]["chunk"]["score"] == 0.1
 
     def test_top_result_unchanged_when_content_absent(self, monkeypatch):
         """When matched-chunk content wasn't requested (no 'content' key at
         all), selection must be unchanged — still all_chunks[0] — since
         there's nothing to compare against the filename."""
-        captured: Dict[str, Any] = {}
-
-        monkeypatch.setattr(
-            search_render,
-            "_show_top_result_split_cards",
-            lambda ci, **kw: captured.setdefault("top", ci),
-        )
-        monkeypatch.setattr(
-            search_render, "_show_compact_match", lambda *_a, **_kw: None
-        )
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": lambda *a, **kw: None})()
-        )
-
         results: Dict[str, Any] = {
             "coll1": {
                 "results": [
@@ -879,9 +805,9 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results("query", results=results, limit=5)
+        ranked = search_render._ranked_hits(results, documents=False)
 
-        assert captured["top"]["chunk"]["score"] == 0.1
+        assert ranked[0]["chunk"]["score"] == 0.1
 
     def test_other_matches_excludes_promoted_top(self, monkeypatch):
         """When a content-free #1 chunk causes some all_chunks[k] (k>=1) to
@@ -891,19 +817,6 @@ class TestFormatSearchResults:
         Matches" must also draw from the same content-free-filtered pool as
         the top pick (R5), so the content-free chunk itself never leaks into
         Other Matches either."""
-        others: List[Any] = []
-        monkeypatch.setattr(
-            search_render, "_show_top_result_split_cards", lambda *a, **kw: None
-        )
-        monkeypatch.setattr(
-            search_render,
-            "_show_compact_match",
-            lambda ci, **kw: others.append(ci["chunk"]["score"]),
-        )
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": lambda *a, **kw: None})()
-        )
-
         results: Dict[str, Any] = {
             "coll1": {
                 "results": [
@@ -925,14 +838,14 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results("query", results=results, limit=5)
+        ranked = search_render._ranked_hits(results, documents=False)
 
         # all_chunks[0] (score 0.1) is content-free, so all_chunks[1] (score
         # 0.3) is promoted to the highlighted top. "Other Matches" must draw
         # from the SAME content-free-filtered pool as the top pick (R5), so
         # the content-free 0.1 chunk must never leak into either section —
         # only the remaining real-content chunk, 0.5, should show.
-        assert others == [0.5]
+        assert [hit["chunk"]["score"] for hit in ranked[1:]] == [0.5]
 
     def test_other_matches_falls_back_to_all_chunks_when_all_content_free(
         self, monkeypatch
@@ -940,19 +853,6 @@ class TestFormatSearchResults:
         """R5: when every chunk is content-free, "Other Matches" falls back
         to the unfiltered ``all_chunks`` pool (same fallback as the top
         pick) instead of ending up empty."""
-        others: List[Any] = []
-        monkeypatch.setattr(
-            search_render, "_show_top_result_split_cards", lambda *a, **kw: None
-        )
-        monkeypatch.setattr(
-            search_render,
-            "_show_compact_match",
-            lambda ci, **kw: others.append(ci["chunk"]["score"]),
-        )
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": lambda *a, **kw: None})()
-        )
-
         results: Dict[str, Any] = {
             "coll1": {
                 "results": [
@@ -967,12 +867,12 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results("query", results=results, limit=5)
+        ranked = search_render._ranked_hits(results, documents=False)
 
         # Both chunks are content-free -> top falls back to all_chunks[0]
         # (score 0.1); "Other Matches" must fall back the same way and still
         # show the remaining chunk (score 0.3), not come up empty.
-        assert others == [0.3]
+        assert [hit["chunk"]["score"] for hit in ranked[1:]] == [0.3]
 
     def test_rerank_score_kind_labels_top_result_score(self, monkeypatch):
         """R6: a result with scoreKind 'rerank' renders a distinguishing
@@ -1010,9 +910,8 @@ class TestFormatSearchResults:
         def fake_print(*args, **kwargs):
             outputs.append(" ".join(str(a) for a in args))
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": fake_print})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
 
         results: Dict[str, Any] = {
             "cosine-coll": {
@@ -1037,7 +936,11 @@ class TestFormatSearchResults:
         search_render.format_search_results("query", results=results, limit=5)
 
         doc_b_line = next(line for line in outputs if "doc-b" in line)
-        assert "0.3000 (cosine)" in doc_b_line
+        assert "rel 0.3000" in doc_b_line
+        assert any(
+            "Score 0.3000 (cosine)" in line
+            for line in outputs[outputs.index(doc_b_line) :]
+        )
         assert "(rerank)" not in doc_b_line
 
     def test_rerank_and_cosine_score_kind_labels_not_cross_confused(self, monkeypatch):
@@ -1077,11 +980,7 @@ class TestFormatSearchResults:
         search_render.format_search_results("query", results=results, limit=5)
 
         text = record_console.export_text()
-        # rerank's raw score (6.27) beats cosine's (0.5) on the unified
-        # relevance measure, so rerank-doc is promoted to Top Result and
-        # cosine-doc lands in Other Matches — split on that heading to check
-        # each section carries only its own label.
-        split_at = text.index("Other Search Query Matches")
+        split_at = text.index("⌟\n") + 2
         top_section = text[:split_at]
         others_section = text[split_at:]
 
@@ -1167,12 +1066,7 @@ class TestFormatSearchResults:
         assert "(cosine)" not in text
         assert "(rerank)" not in text
 
-        # Sort-order fallback: ascending raw score (v1-style), so the
-        # lower-scored chunk is Top Result and the higher-scored one lands
-        # in Other Matches — the opposite of what higher-is-better would do.
-        # "Other Matches" renders only collection/doc/chunk/score metadata
-        # (no excerpt text), so assert on the score value there instead.
-        split_at = text.index("Other Search Query Matches")
+        split_at = text.index("⌟\n") + 2
         top_section = text[:split_at]
         others_section = text[split_at:]
         assert "lower score text" in top_section
@@ -1181,10 +1075,7 @@ class TestFormatSearchResults:
         assert "0.4000" not in others_section
 
     def test_compact_view_labels_rerank_score_kind(self, monkeypatch):
-        """R6 (final-review I4): `index search --compact` routes through
-        `format_search_results_compact`, which rendered a bare `[6.2700]` and
-        never read `scoreKind`. It must carry the same label the meta card and
-        `_show_compact_match` render."""
+        """The compact view preserves the raw rerank score and scale."""
         from rich.console import Console
 
         record_console = Console(record=True, width=100, no_color=True)
@@ -1224,9 +1115,8 @@ class TestFormatSearchResults:
         assert "0.3000 (cosine)" in text
         assert "(rerank)" not in text
 
-    def test_compact_view_v1_score_has_no_scale_label(self, monkeypatch):
-        """R6 byte-stability: a v1 collection carries no `scoreKind`, so the
-        `--compact` line must stay exactly as it rendered before."""
+    def test_verbose_compact_identifies_raw_v1_distance(self, monkeypatch):
+        """Verbose output identifies the distance behind the relevance meter."""
         from rich.console import Console
 
         record_console = Console(record=True, width=100, no_color=True)
@@ -1236,10 +1126,12 @@ class TestFormatSearchResults:
             "v1-coll": {"results": [{"id": "v1-doc", "score": 0.75}]},
         }
 
-        search_render.format_search_results_compact("query", results=results, limit=10)
+        search_render.format_search_results_compact(
+            "query", results=results, limit=10, verbose=True
+        )
 
         text = record_console.export_text()
-        assert "v1-doc [0.7500]" in text
+        assert "v1-doc" in text and "0.7500 (l2_squared)" in text
         assert "(cosine)" not in text
         assert "(rerank)" not in text
 
@@ -1251,9 +1143,8 @@ class TestFormatSearchResults:
             text = " ".join(str(a) for a in args)
             outputs.append(text)
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": fake_print})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
 
         results: Dict[str, Any] = {
             "coll1": {
@@ -1269,8 +1160,8 @@ class TestFormatSearchResults:
         assert "coll1" in joined
         assert "doc-a" in joined
         assert "doc-b" in joined
-        assert "0.7500" in joined
-        assert "Search Result" in joined
+        assert "rel 0.6250" in joined
+        assert "documents across" in joined
 
 
 class TestSearchCommandExecution:
@@ -1439,10 +1330,12 @@ class TestSearchCommandExecution:
         result = runner.invoke(search_cmd.app, ["my-query"])
 
         assert result.exit_code == 0
-        assert "Searching for" in result.stdout
+        assert phased_mock.start_phase.call_args.args[0].startswith(
+            "Searching 2 collections"
+        )
 
     def test_search_specific_collection_compact_output(self, monkeypatch):
-        """--compact flag should use compact formatter path."""
+        """--compact retains the raw rerank score alongside the relevance."""
         from unittest.mock import Mock, MagicMock
 
         statuses = [self._make_status("myCol")]
@@ -1450,6 +1343,7 @@ class TestSearchCommandExecution:
         monkeypatch.setattr(search_cmd, "status", lambda *a, **kw: statuses)
         monkeypatch.setattr(search_cmd, "setup_root_logger", lambda **kw: None)
         monkeypatch.setattr(search_cmd, "is_verbose_mode", lambda: False)
+        monkeypatch.setattr(search_render, "console", Console(width=80))
 
         fake_source_config = Mock()
         monkeypatch.setattr(search_cmd, "SourceConfig", lambda **kw: fake_source_config)
@@ -1463,7 +1357,12 @@ class TestSearchCommandExecution:
             score_threshold=None,
             collections_path=None,
         ):
-            return {"myCol": {"results": [{"id": "d1", "score": 0.5}]}}
+            return {
+                "myCol": {
+                    "scoreKind": "rerank",
+                    "results": [{"id": "d1", "score": 2.5}],
+                }
+            }
 
         monkeypatch.setattr(search_cmd, "svc_search", fake_svc_search)
 
@@ -1475,13 +1374,16 @@ class TestSearchCommandExecution:
         )
 
         result = runner.invoke(
-            search_cmd.app, ["my-query", "--collection", "myCol", "--compact"]
+            search_cmd.app,
+            ["my-query", "--collection", "myCol", "--compact", "--min-relevance", "0"],
         )
 
         assert result.exit_code == 0
+        assert "2.5000 (rerank)" in result.stdout
+        assert "rel 0.9241" in result.stdout
 
-    def test_search_verbose_mode_uses_noop_context(self, monkeypatch):
-        """In verbose mode the NoOpContext path should be taken."""
+    def test_verbose_search_skips_progress(self, monkeypatch):
+        """Verbose searches run without a progress display."""
         from unittest.mock import Mock
 
         statuses = [self._make_status("col1")]
@@ -1506,13 +1408,8 @@ class TestSearchCommandExecution:
 
         monkeypatch.setattr(search_cmd, "svc_search", fake_svc_search)
 
-        from contextlib import contextmanager
-
-        @contextmanager
-        def fake_noop():
-            yield
-
-        monkeypatch.setattr(search_cmd, "NoOpContext", fake_noop)
+        progress = Mock(side_effect=AssertionError("verbose search started a spinner"))
+        monkeypatch.setattr(search_cmd, "create_phased_progress", progress)
 
         result = runner.invoke(search_cmd.app, ["my-query"])
 
@@ -1681,10 +1578,8 @@ class TestSearchStatusMessages:
         s.indexers = ["default"]
         return s
 
-    def test_single_collection_no_in_1_collection_headline(self, monkeypatch):
-        """Single-collection search: no 'in 1 Collection:' headline, and the phase
-        label (the only text the plain/non-Rich path shows) still carries the
-        collection and query — not just a bare 'Searching outline'."""
+    def test_search_phase_names_one_collection(self, monkeypatch):
+        """A single search phase names the selected collection."""
         from unittest.mock import Mock
 
         statuses = [self._make_status("outline")]
@@ -1714,8 +1609,8 @@ class TestSearchStatusMessages:
             def start_phase(self, label: str):
                 phase_labels.append(label)
 
-            def finish_phase(self, label: str):
-                pass
+            def finish_phase(self, label: str, *, transient: bool):
+                assert transient
 
             def __enter__(self):
                 return self
@@ -1730,15 +1625,13 @@ class TestSearchStatusMessages:
         result = runner.invoke(search_cmd.app, ["my-query", "--collection", "outline"])
 
         assert result.exit_code == 0
-        assert "in 1 Collection:" not in result.stdout
-        # Plain path shows only phase labels — they must carry collection + query.
-        assert any(
-            '"outline"' in lbl and "my-query" in lbl and "Collection for:" in lbl
-            for lbl in phase_labels
-        )
+        assert len(phase_labels) == 1
+        headline, names = phase_labels[0].splitlines()
+        assert headline == "Searching 1 collection…"
+        assert names.strip() == "outline"
 
-    def test_multi_collection_headline_contains_n_collections(self, monkeypatch):
-        """Multi-collection search must print headline with N Collections and use per-collection phase labels."""
+    def test_search_phase_names_all_selected_collections(self, monkeypatch):
+        """One phase covers the whole cross-collection request."""
         from unittest.mock import Mock
 
         statuses = [self._make_status("col1"), self._make_status("col2")]
@@ -1766,8 +1659,8 @@ class TestSearchStatusMessages:
             def start_phase(self, label: str):
                 phase_labels.append(label)
 
-            def finish_phase(self, label: str):
-                pass
+            def finish_phase(self, label: str, *, transient: bool):
+                assert transient
 
             def __enter__(self):
                 return self
@@ -1782,7 +1675,8 @@ class TestSearchStatusMessages:
         result = runner.invoke(search_cmd.app, ["my-query"])
 
         assert result.exit_code == 0
-        assert "in 2 Collections:" in result.stdout
+        assert len(phase_labels) == 1
+        assert phase_labels[0].splitlines()[0] == "Searching 2 collections…"
         assert any("col1" in lbl for lbl in phase_labels)
         assert any("col2" in lbl for lbl in phase_labels)
 
@@ -2396,9 +2290,7 @@ class TestGitFilterSkipRendering:
     def test_skipped_filter_warns_with_collection_and_ref(self, monkeypatch):
         from unittest.mock import patch
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": lambda *a, **kw: None})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
         results: Dict[str, Any] = {
             "nogit": {
                 "results": [
@@ -2429,9 +2321,7 @@ class TestGitFilterSkipRendering:
     def test_applied_filter_prints_no_skip_warning(self, monkeypatch):
         from unittest.mock import patch
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": lambda *a, **kw: None})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
         results: Dict[str, Any] = {
             "c1": {
                 "results": [
@@ -2472,9 +2362,7 @@ class TestGitAnnotationSkipRendering:
     ):
         from unittest.mock import patch
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": lambda *a, **kw: None})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
         results: Dict[str, Any] = {
             "v1demo": {
                 "results": [
@@ -2501,9 +2389,7 @@ class TestGitAnnotationSkipRendering:
     def test_applied_annotation_prints_no_skip_warning(self, monkeypatch):
         from unittest.mock import patch
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": lambda *a, **kw: None})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
         results: Dict[str, Any] = {
             "c1": {
                 "results": [
@@ -2538,9 +2424,8 @@ class TestFormatSearchResultsCompactEdgeCases:
             text = " ".join(str(a) for a in args)
             outputs.append(text)
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": fake_print})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
 
         with patch.object(search_render, "print_error") as mock_error:
             results: Dict[str, Any] = {
@@ -2558,7 +2443,7 @@ class TestFormatSearchResultsCompactEdgeCases:
         assert "error-coll" in error_message
         assert "unavailable" in error_message
 
-    def test_compact_skips_empty_collections(self, monkeypatch):
+    def test_compact_skips_empty_collections(self, monkeypatch, capsys):
         """format_search_results_compact should skip collections with no results."""
         outputs: List[str] = []
 
@@ -2566,9 +2451,8 @@ class TestFormatSearchResultsCompactEdgeCases:
             text = " ".join(str(a) for a in args)
             outputs.append(text)
 
-        monkeypatch.setattr(
-            search_render, "console", type("C", (), {"print": fake_print})()
-        )
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
 
         results: Dict[str, Any] = {
             "empty-coll": {"results": []},
@@ -2577,7 +2461,7 @@ class TestFormatSearchResultsCompactEdgeCases:
 
         joined = "\n".join(outputs)
         assert "empty-coll" not in joined
-        assert "No results found" in joined
+        assert "No results found" in capsys.readouterr().out
 
 
 def test_v1_invalid_ref_is_shape_problem_not_ref_problem(monkeypatch, git_repo):

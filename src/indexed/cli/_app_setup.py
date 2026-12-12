@@ -12,11 +12,11 @@ from __future__ import annotations
 
 import typer
 
-KNOWLEDGE_PANEL = "Knowledge / Index Management"
-CONFIG_PANEL = "Configuration Management"
-STORAGE_PANEL = "Shared Collection Store"
-MCP_PANEL = "MCP Server"
-LSP_PANEL = "Language Server (LSP)"
+KNOWLEDGE_PANEL = "Collections"
+CONFIG_PANEL = "Configuration and storage"
+STORAGE_PANEL = CONFIG_PANEL
+MCP_PANEL = "Agent interfaces"
+LSP_PANEL = MCP_PANEL
 RESOURCES_PANEL = "Resources"
 
 
@@ -45,22 +45,24 @@ def register_commands(app: typer.Typer) -> None:
     app.add_typer(
         install_cmd.app,
         name="install",
-        help="Install Indexed Integrations For Coding Agents",
+        help="Connect a coding agent. See install --help for hosts.",
         rich_help_panel="Setup",
-        hidden=True,
     )
     app.command(
         "install claude-code",
+        hidden=True,
         rich_help_panel="Setup",
         help="Register MCP Server And Skill With Claude Code",
     )(install_cmd.claude_code)
     app.command(
         "install codex",
+        hidden=True,
         rich_help_panel="Setup",
         help="Register MCP Server And Skill With Codex",
     )(install_codex_cmd.codex)
     app.command(
         "install opencode",
+        hidden=True,
         rich_help_panel="Setup",
         help="Register MCP Server And Skill With OpenCode",
     )(install_opencode_cmd.opencode)
@@ -72,7 +74,7 @@ def register_commands(app: typer.Typer) -> None:
         # No explicit `help=`: typer would then drop the docstring, and the
         # docstring is where the citation for this host's path and schema lives.
         install_cmd.app.command(_host)(_command)
-        app.command(f"install {_host}", rich_help_panel="Setup")(_command)
+        app.command(f"install {_host}", hidden=True)(_command)
 
     app.add_typer(
         knowledge.app,

@@ -1,61 +1,55 @@
 ---
 type: tech
-updated: 2026-12-05
+updated: 2026-12-12
 applies: "src/indexed/cli/**"
 ---
 
 # Rich UI Patterns
 
-All terminal output via `rich`:
-
-- **Info cards** — `Panel`-based cards for search results / object summaries
-- **Status indicators** — colored icons (`✓`, `✗`, `!`)
-- **Progress** — spinner + bar for long-running indexing
+Rich groups human output with short headings, indented rows and blank lines.
+Typer help uses the command tree to group commands and options by task. The
+first search passage has open corners in the shared result grid. Notices use
+a status word and symbol, with the reason and any available next step on
+separate lines.
 
 ## Theme
-
-The v10 "Locator" identity (2026-12-04) governs terminal colour:
 
 - **Values** — the terminal's own foreground (`default`), never a brand hex
 - **Labels** — `dim` (the Rich attribute, so it tracks the user's theme)
 - **Headers** — `bold`, no colour
-- **States** — semantic `green` / `yellow` / `red` only
-- **Cobalt `#2340FF` is graphics-only** — meter fill and current-step markers. It
-  sits at 3.0:1 on a dark terminal, so it is never text there, never a highlight
-  behind words. There is no accent hex in `theme.py`; `get_accent_style()` is
-  `bold`.
+- **States** use green, yellow or red symbols and words that work with `NO_COLOR`.
+- **Graphics** use cobalt for the center of the `⌜▪⌟` heading marker,
+  spinners and filled meter cells. Indexed selects the color for each output
+  console: `#2340FF` for truecolor, `color(27)` for 256-color,
+  `color(12)` for standard ANSI and `color(4)` for legacy Windows.
+  Plain equivalents keep output readable when the stream cannot encode the graphics.
 
-The wordmark banner (`cli/utils/banner.py`) follows the same rule: the `INDEXED`
-ASCII art is printed as unstyled `Text`, so it emits no ANSI SGR sequence at all
-and reads correctly on light and dark terminals. It goes to **stderr** (stdout is
-the machine stream) and only where a human is watching —
-`should_print_banner()` returns False for a pipe, `--json`/`--simple-output`, a
-`CI` environment, or a terminal narrower than 72 columns. It is shown for a bare
-`indexed` and the first `indexed init` only.
+The `INDEXED` wordmark uses `text2art("INDEXED", font="tarty1")` in the
+terminal foreground on stderr. Bare `indexed`, root `indexed --help` and
+first `indexed init` display it with both output streams attached to a
+terminal and stderr at least 72 columns wide. CI and machine modes omit it.
+
+## Progress
+
+Interactive search and indexing show one active row. A phase with an unknown
+total uses a one-cell spinner. A measured phase uses a 16-cell meter and the
+reported count. Completed work collapses to a checkmarked row where applicable.
+On failure or interruption the display retains the last measured count, when
+available. CI and redirected output use static lines.
 
 ## Markup safety
 
-User-supplied query text and indexed content are **Rich-escaped**
-(`rich.markup.escape` / `Text`) before display — never build markup from
-untrusted content. A `[/...]` or `arr[i]` in a query or document must render
-literally, never raise `MarkupError` and never silently drop the text.
+User-supplied values and indexed content go through `render_user_text`. It
+removes terminal controls, preserves line breaks and produces literal Rich
+`Text`. Bracketed values such as `arr[i]` remain intact.
 
-The same parser also runs over **static option help text** — a bracketed
-`[dotted.config.key]` inside a `typer.Option(help=...)` string is parsed as a
-style tag and silently dropped from rendered `--help` output (no error, no
-warning). Never write a bracketed config key in a `help=` string; write it
-unbracketed (`core.v1.search.max_docs`, not `[core.v1.search.max_docs]`) as
-`--limit` and `--rerank` both do. A test asserting a `--help` string names a
-config key must assert the key text itself appears in rendered output, not
-just that the flag exists.
+Typer's stock Rich help parses bracketed config keys as style tags. For
+portable option help, write keys such as `core.v1.search.max_docs` without
+brackets and check the rendered key text.
 
 ## Narrow terminals
 
-Panels wrap at the live terminal width (60–120 chars). A **failure message is
-not one paragraph**: a long path followed by the actionable reason folds the
-reason mid-phrase at 80 columns, which is exactly the case a user has to act
-on — the reason stops being readable and stops being greppable. Render the
-failure as a short static headline in the panel plus one detail line per fact
-(`_print_path` uses `soft_wrap=True`, so the path and the reason stay on one
-line and stay copyable). The installer's unreadable-config path carries its
-parts on a `ConfigFileError` rather than in one flat string (#357).
+Help can move descriptions below long option names. Search can move scores
+below filenames for the whole grid. Inspect can stack facts below each name.
+Command hints use shell-quoted arguments and soft wrapping so paths and
+commands stay copyable.
