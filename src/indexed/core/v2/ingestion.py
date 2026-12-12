@@ -42,6 +42,7 @@ here (see the task report).
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import uuid
 from datetime import datetime, timezone
@@ -66,22 +67,13 @@ from indexed.core.v2._common import collections_base, resolve_embedding_config
 if TYPE_CHECKING:
     from llama_index.core.schema import TextNode
 
-try:
-    import orjson
 
-    def _json_dumps(data: Any) -> str:
-        return orjson.dumps(data, option=orjson.OPT_INDENT_2).decode("utf-8")
+def _json_dumps(data: Any) -> str:
+    return json.dumps(data, indent=2, ensure_ascii=False)
 
-    def _json_loads(data: str) -> Any:
-        return orjson.loads(data)
-except ImportError:  # pragma: no cover - orjson is a hard dep, fallback for safety
-    import json
 
-    def _json_dumps(data: Any) -> str:
-        return json.dumps(data, indent=2, ensure_ascii=False)
-
-    def _json_loads(data: str) -> Any:
-        return json.loads(data)
+def _json_loads(data: str) -> Any:
+    return json.loads(data)
 
 
 @runtime_checkable

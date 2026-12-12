@@ -1,3 +1,4 @@
+import json
 import os
 import uuid
 from collections.abc import Callable
@@ -7,25 +8,6 @@ from typing import Optional
 
 import numpy as np
 from loguru import logger
-
-try:
-    import orjson
-
-    def _json_loads(data):
-        return orjson.loads(data)
-
-    def _json_dumps(data, indent=False):
-        opts = orjson.OPT_INDENT_2 if indent else 0
-        return orjson.dumps(data, option=opts | orjson.OPT_NON_STR_KEYS).decode("utf-8")
-except ImportError:
-    import json
-
-    def _json_loads(data):
-        return json.loads(data)
-
-    def _json_dumps(data, indent=False):
-        return json.dumps(data, indent=2 if indent else None, ensure_ascii=False)
-
 
 # Core accepts optional progress callbacks for CLI/UI visibility into long-running operations.
 from indexed.utils import emit_status
@@ -43,6 +25,10 @@ from indexed.protocols import (
     DocumentReader,
     PhasedProgressCallback,
 )
+
+
+def _json_dumps(data):
+    return json.dumps(data, indent=2, ensure_ascii=False)
 
 
 class OPERATION_TYPE(Enum):
@@ -144,9 +130,7 @@ class DocumentCollectionCreator:
                     f"Expected number of documents: {number_of_expected_documents} does not match actual number of read documents: {len(document_ids)}. Usually it happens when an error occurs during document reading. Please check logs for more details."
                 )
 
-            logger.info(
-                f"Collection successfully created: \n{_json_dumps(manifest, indent=True)}"
-            )
+            logger.info(f"Collection successfully created: \n{_json_dumps(manifest)}")
         except Exception:
             # Discard only the aside directory — the prior collection (if any)
             # was never removed and is still intact.
@@ -166,7 +150,7 @@ class DocumentCollectionCreator:
                 f"Collection {self.collection_name} does not exist. Please create it first."
             )
 
-        manifest = _json_loads(
+        manifest = json.loads(
             self.persister.read_text_file(self.__build_manifest_path())
         )
 
@@ -207,7 +191,7 @@ class DocumentCollectionCreator:
             manifest["numberOfChunks"] = self.document_indexers[0].get_size()
             self.__save_json_file(manifest, self.__build_manifest_path())
             logger.info(
-                f"Collection successfully updated (deletions only): \n{_json_dumps(manifest, indent=True)}"
+                f"Collection successfully updated (deletions only): \n{_json_dumps(manifest)}"
             )
             return True
 
@@ -231,9 +215,7 @@ class DocumentCollectionCreator:
                 f"Expected number of documents: {number_of_expected_documents} does not match actual number of read documents: {len(document_ids)}. Usually it happens when an error occurs during document reading. Please check logs for more details."
             )
 
-        logger.info(
-            f"Collection successfully updated: \n{_json_dumps(manifest, indent=True)}"
-        )
+        logger.info(f"Collection successfully updated: \n{_json_dumps(manifest)}")
         return True
 
     def __read_documents(self):
@@ -287,13 +269,13 @@ class DocumentCollectionCreator:
         )
 
     def __index_documents_for_existing_collection(self, document_ids):
-        index_mapping = _json_loads(
+        index_mapping = json.loads(
             self.persister.read_text_file(self.__build_index_mapping_path())
         )
-        reverse_index_mapping = _json_loads(
+        reverse_index_mapping = json.loads(
             self.persister.read_text_file(self.__build_reverse_index_mapping_path())
         )
-        index_info = _json_loads(
+        index_info = json.loads(
             self.persister.read_text_file(self.__build_index_info_path())
         )
         last_index_item_id = index_info["lastIndexItemId"]
@@ -329,7 +311,7 @@ class DocumentCollectionCreator:
                 f"{self.collection_name}/documents/{document_id}.json"
             )
 
-            converted_document = _json_loads(
+            converted_document = json.loads(
                 self.persister.read_text_file(physical_document_path)
             )
 
@@ -432,10 +414,10 @@ class DocumentCollectionCreator:
             if self.persister.is_path_exists(doc_file):
                 self.persister.remove_file(doc_file)
 
-        index_mapping = _json_loads(
+        index_mapping = json.loads(
             self.persister.read_text_file(self.__build_index_mapping_path())
         )
-        reverse_index_mapping = _json_loads(
+        reverse_index_mapping = json.loads(
             self.persister.read_text_file(self.__build_reverse_index_mapping_path())
         )
 
@@ -537,4 +519,4 @@ class DocumentCollectionCreator:
         }
 
     def __save_json_file(self, content, file_path):
-        self.persister.save_text_file(_json_dumps(content, indent=True), file_path)
+        self.persister.save_text_file(_json_dumps(content), file_path)
