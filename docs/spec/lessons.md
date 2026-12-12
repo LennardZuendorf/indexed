@@ -1,12 +1,41 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-08
+updated: 2026-12-12
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## An unpatched advisory needs a version-keyed, expiring exemption — never a package-level ignore (2026-12-12)
+
+**Pattern:** the OSV step inside `Full Test Suite with Coverage` reds every PR
+on four `orjson 3.13.0` advisories that have no published fix: 3.13.0 is the
+newest PyPI release and all four ranges end at `last_affected 3.13.0` with no
+`fixed` event. The floor-bump that closed the filelock cluster twice has no
+target here, so the choice is between a permanently red gate and an exemption.
+The dangerous version of that exemption is the easy one — `pip-audit
+--ignore-vuln` for the four IDs, written into the workflow, where it also
+suppresses the same IDs on any future orjson release that still carries the bug.
+
+- **Key the exemption to the exact installed version, not the package.**
+  `scripts/osv_audit_ignores.py` holds `{version: (ids,)}` and returns nothing
+  for any other version, so a downgrade, a re-published wheel or a later release
+  audits clean and the exemption dies with the version it was written for.
+- **An exemption with no expiry is a policy change nobody voted for.** The
+  review date lives beside the table, and a unit test fails once it passes, so
+  the gate asks for a decision instead of silently keeping the hole.
+- **Keep one copy of the IDs, next to the version.** The workflow calls the
+  script and holds none of the advisory IDs; a test asserts that, because the
+  copy in the workflow is the one that survives the fix.
+- **Reproduce both directions before claiming the gate works.** On the real
+  environment: `pip-audit --vulnerability-service osv --path <site-packages>` →
+  `Found 4 known vulnerabilities in 1 package`; with the script's flags for
+  3.13.0 → `No known vulnerabilities found, 4 ignored`; with any other version
+  string the flags are empty. A green audit alone does not prove the exemption
+  is narrow.
+**Tags:** security, dependencies, ci
 
 ## A hand-maintained copy of a release-computed value drifts, so delete the copy (2026-12-08)
 
