@@ -686,6 +686,16 @@ def test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill(monkeypatc
     )
     assert standard_fill.color == Color.parse("color(12)")
 
+    forwarded_stream = StringIO()
+    eight_bit = Console(
+        file=forwarded_stream,
+        force_terminal=True,
+        color_system="256",
+        no_color=False,
+    )
+    plain = Console(file=StringIO(), color_system=None)
+    eight_bit.print(search_render.locator_heading("Collection", target=plain))
+
     stream = StringIO()
     tty = Console(
         file=stream,
@@ -703,3 +713,4 @@ def test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill(monkeypatc
     assert score.dim and track.dim
     assert fill.color == Color.parse("#2340ff")
     assert not fill.dim and not fill.bold
+    assert "\x1b[38;" not in forwarded_stream.getvalue()

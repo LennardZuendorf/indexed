@@ -14,13 +14,14 @@ _GRAPHICS_PALETTE = {
     "standard": "color(12)",
     "256": "color(27)",
     "windows": "color(4)",
+    "truecolor": "#2340FF",
 }
 
 
 def graphics_style(target: Console) -> str:
     """Use cobalt on terminal graphics and let the user's terminal style text."""
     # Rich caches ANSI codes on the parsed style without keying on color depth.
-    return _GRAPHICS_PALETTE.get(target.color_system or "", "#2340FF")
+    return _GRAPHICS_PALETTE.get(target.color_system or "", "")
 
 
 def locator_heading(
