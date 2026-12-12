@@ -670,6 +670,22 @@ def test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill(monkeypatc
     from rich.color import Color
     from rich.text import Text
 
+    standard_stream = StringIO()
+    standard = Console(
+        file=standard_stream,
+        width=80,
+        force_terminal=True,
+        color_system="standard",
+        no_color=False,
+    )
+    monkeypatch.setattr(search_render, "console", standard)
+    search_render.format_search_results("query", _results(score=0.5))
+    parsed_standard = Text.from_ansi(standard_stream.getvalue())
+    standard_fill = parsed_standard.get_style_at_offset(
+        standard, parsed_standard.plain.index("⣿")
+    )
+    assert standard_fill.color == Color.parse("color(12)")
+
     stream = StringIO()
     tty = Console(
         file=stream,

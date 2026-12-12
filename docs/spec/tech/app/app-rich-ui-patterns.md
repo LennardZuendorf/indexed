@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-11
+updated: 2026-12-12
 applies: "src/indexed/cli/**"
 ---
 
@@ -18,9 +18,11 @@ separate lines.
 - **Labels** — `dim` (the Rich attribute, so it tracks the user's theme)
 - **Headers** — `bold`, no colour
 - **States** use green, yellow or red symbols and words that work with `NO_COLOR`.
-- **Graphics** use cobalt `#2340FF` for the center of the `⌜▪⌟` heading marker,
-  spinners and filled meter cells. Rich adapts to terminal color depth. Plain
-  equivalents keep output readable when the stream cannot encode the graphics.
+- **Graphics** use cobalt for the center of the `⌜▪⌟` heading marker,
+  spinners and filled meter cells. Indexed selects the color for each output
+  console: `#2340FF` for truecolor, `color(27)` for 256-color,
+  `color(12)` for standard ANSI and `color(4)` for legacy Windows.
+  Plain equivalents keep output readable when the stream cannot encode the graphics.
 
 The `INDEXED` wordmark uses `text2art("INDEXED", font="tarty1")` in the
 terminal foreground on stderr. Bare `indexed`, root `indexed --help` and

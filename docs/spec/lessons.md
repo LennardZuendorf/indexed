@@ -3277,3 +3277,14 @@ and stderr captured separately. Check the default, log flags and DEBUG file
 output for missing or duplicate events.
 **Tags:** cli, logging, rendering, regression
 **Date:** 2026-12-11
+
+### Rich shares a style's ANSI cache across output consoles
+
+**Pattern:** rendering the cobalt meter on a standard ANSI console could cache
+its downgraded ANSI code on the parsed Rich style. A separate truecolor
+console in the same process then reused that code for the same style.
+**Rule:** select a distinct palette color for each console depth before rendering.
+Verify emitted ANSI from two consoles with different depths in the same process.
+**Tags:** cli, rendering, rich, regression
+**Date:** 2026-12-12
+**Pinned-by:** `test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill`

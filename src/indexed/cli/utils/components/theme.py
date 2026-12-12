@@ -10,9 +10,17 @@ from rich.text import Text
 from ..console import can_encode, console, render_user_text
 
 
+_GRAPHICS_PALETTE = {
+    "standard": "color(12)",
+    "256": "color(27)",
+    "windows": "color(4)",
+}
+
+
 def graphics_style(target: Console) -> str:
     """Use cobalt on terminal graphics and let the user's terminal style text."""
-    return "color(27)" if target.color_system == "256" else "#2340FF"
+    # Rich caches ANSI codes on the parsed style without keying on color depth.
+    return _GRAPHICS_PALETTE.get(target.color_system or "", "#2340FF")
 
 
 def locator_heading(
