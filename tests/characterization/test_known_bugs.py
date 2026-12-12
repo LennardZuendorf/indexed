@@ -648,23 +648,30 @@ def test_bug_e1_missing_collection_fails_cleanly(local_workspace) -> None:
     assert update.exit_code != 0, "update of a missing collection must exit non-zero"
 
 
-def test_bug_e2_rich_markup_injection_does_not_crash() -> None:
-    """E2: rendering a search result whose content carries Rich markup like
-    ``[/bold]`` (or ``arr[i]``) must not crash and must show both substrings
-    verbatim (the card row builder feeds untrusted content straight into
-    ``Text.from_markup`` today → ``MarkupError``)."""
+def test_bug_e2_rich_markup_injection_does_not_crash(monkeypatch) -> None:
+    """E2: a search passage must render indexed Rich markup literally."""
     import io
 
     from rich.console import Console
 
-    from indexed.cli.utils.components.cards import create_info_rows_with_spacing
+    from indexed.cli.knowledge.commands import search_render
 
     content = "match: arr[i] returned [/bold] unexpectedly"
-    renderables = create_info_rows_with_spacing([("Excerpt", content)])
-
     console = Console(file=io.StringIO(), width=200, force_terminal=False)
-    for renderable in renderables:
-        console.print(renderable)
+    monkeypatch.setattr(search_render, "console", console)
+    search_render.format_search_results(
+        "match",
+        {
+            "docs": {
+                "results": [
+                    {
+                        "id": "test",
+                        "matchedChunks": [{"content": {"indexedData": content}}],
+                    }
+                ]
+            }
+        },
+    )
     output = console.file.getvalue()
 
     assert "arr[i]" in output and "[/bold]" in output, (

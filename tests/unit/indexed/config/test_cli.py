@@ -21,6 +21,71 @@ pytestmark = pytest.mark.unit
 runner = CliRunner()
 
 
+def test_list_reports_environment_override_and_masks_secret(tmp_path, monkeypatch):
+    from indexed.cli.app import app
+    from indexed.config.service import ConfigService
+
+    config = ConfigService(workspace=tmp_path, mode_override="local")
+    config.store.workspace_path.parent.mkdir(parents=True)
+    config.store.workspace_path.write_text('[logging]\nlevel = "INFO"\n')
+    monkeypatch.setenv("INDEXED__LOGGING__LEVEL", "DEBUG")
+    monkeypatch.setenv("INDEXED__SOURCES__JIRA__API_TOKEN", "test-token-hidden")
+    monkeypatch.setattr("indexed.config.commands.list.get_config", lambda: config)
+
+    result = runner.invoke(app, ["config", "list"])
+
+    assert result.exit_code == 0, result.stdout
+    assert "logging.level" in result.stdout
+    assert "DEBUG" in result.stdout and "Environment" in result.stdout
+    assert "INFO" in result.stdout and "overrides" in result.stdout.lower()
+    assert "api_token" in result.stdout and "*****" in result.stdout
+    assert "test-token-hidden" not in result.stdout
+
+
+def test_get_shows_effective_origin(tmp_path, monkeypatch):
+    from indexed.cli.app import app
+    from indexed.config.service import ConfigService
+
+    config = ConfigService(workspace=tmp_path, mode_override="local")
+    config.store.workspace_path.parent.mkdir(parents=True)
+    config.store.workspace_path.write_text('[logging]\nlevel = "INFO"\n')
+    monkeypatch.setattr("indexed.config.commands.get._resolve_config", lambda: config)
+
+    result = runner.invoke(app, ["config", "get", "logging.level"])
+
+    assert result.exit_code == 0, result.stdout
+    assert "INFO" in result.stdout
+    assert (
+        "Origin" in result.stdout and str(config.store.workspace_path) in result.stdout
+    )
+
+
+def test_validate_reports_the_invalid_field_without_echoing_its_input(
+    tmp_path, monkeypatch
+):
+    from pydantic import BaseModel
+
+    from indexed.cli.app import app
+    from indexed.config.service import ConfigService
+
+    class Settings(BaseModel):
+        private_token: int
+
+    config = ConfigService(workspace=tmp_path, mode_override="local")
+    config.register(Settings, path="test_settings")
+    config.set("test_settings.private_token", "hidden-invalid-input")
+    monkeypatch.setattr("indexed.config.commands.validate.get_config", lambda: config)
+
+    result = runner.invoke(app, ["config", "validate"])
+
+    assert result.exit_code == 1, result.stdout
+    assert any(
+        "test_settings.private_token" in line and "valid integer" in line
+        for line in result.stdout.splitlines()
+    )
+    assert "hidden-invalid-input" not in result.stdout
+
+
 class TestCoerceValue:
     """Test _coerce_value function."""
 
@@ -191,6 +256,7 @@ class TestList:
     def test_list_no_arguments(self, mock_config_service):
         """Should display full config overview without arguments."""
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {
             "sources": {"jira": {"url": "https://company.atlassian.net"}}
         }
@@ -214,6 +280,7 @@ class TestList:
         )
 
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {"sources": {"files": {"path": "/data"}}}
         mock_config.get_workspace_config.return_value = None
         mock_config_service.return_value = mock_config
@@ -236,6 +303,7 @@ class TestList:
         (no --show-defaults) — the Core Settings panel must not be gated on
         show_defaults when should_show_key already says to include the row."""
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {
             "core": {"v1": {"indexing": {"chunk_size": 256}}}
         }
@@ -256,6 +324,7 @@ class TestList:
         list` — the logging/mcp/performance panel must not be gated on
         show_defaults when should_show_key already says to include the row."""
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {"logging": {"level": "DEBUG"}}
         mock_config.get_workspace_config.return_value = None
         mock_config_service.return_value = mock_config
@@ -275,6 +344,7 @@ class TestList:
         )
 
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {
             "sources": {"jira": {"api_token": "supersecret123"}}
         }
@@ -312,6 +382,7 @@ class TestListMarkupSafety:
         ``result.exception``), rather than merely dropping text.
         """
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {"sources": {"jira": {"url": "https://x"}}}
         mock_config.get_workspace_config.return_value = None
         mock_config_service.return_value = mock_config
@@ -328,6 +399,7 @@ class TestListMarkupSafety:
         ``config set <arbitrary.key> <value>`` — it reaches the "Overall: N
         keys set manually for ..." summary line raw."""
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {"weird[section]": {"key": "v"}}
         mock_config.get_workspace_config.return_value = None
         mock_config_service.return_value = mock_config
@@ -346,6 +418,7 @@ class TestGetConfig:
     def test_get_existing_key(self, mock_config_service):
         """Should render the value at a dot-path from merged config."""
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {
             "core": {"v1": {"indexing": {"chunk_size": 1024}}}
         }
@@ -361,6 +434,7 @@ class TestGetConfig:
     def test_get_masks_secret(self, mock_config_service):
         """C1: a sensitive value must be masked, never echoed in cleartext."""
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {
             "sources": {"jira": {"api_token": "supersecret123"}}
         }
@@ -378,6 +452,7 @@ class TestGetConfig:
         """C1: --simple-output on an ancestor/section path must recursively mask
         nested secret leaves, never dumping them in cleartext."""
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {
             "sources": {
                 "jira": {
@@ -403,6 +478,7 @@ class TestGetConfig:
     def test_get_missing_key(self, mock_config_service):
         """Should inform the user when the key is not set."""
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {}
         mock_config_service.return_value = mock_config
 
@@ -418,6 +494,7 @@ class TestGetConfig:
         core.engine` must surface the effective default ("1") marked as a
         default, not "Key not found"."""
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {}
         mock_config_service.return_value = mock_config
 
@@ -454,6 +531,7 @@ class TestGetConfig:
         ``.bind()`` on either config object, so the command succeeds.
         """
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {}
         mock_resolve_config.return_value = mock_config
 
@@ -476,6 +554,7 @@ class TestGetConfig:
         """When ``core.engine`` IS explicitly set, show the set value as-is
         with no "(default)" marker."""
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {"core": {"engine": "2"}}
         mock_config_service.return_value = mock_config
 
@@ -491,6 +570,7 @@ class TestGetConfig:
         """A genuinely unknown key (not ``core.engine``) still says "Key not
         found" — only ``core.engine`` gets the default-resolution treatment."""
         mock_config = Mock()
+        mock_config.value_layers.return_value = {}
         mock_config.load_raw.return_value = {}
         mock_config_service.return_value = mock_config
 

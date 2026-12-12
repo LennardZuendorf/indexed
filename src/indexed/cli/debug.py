@@ -6,12 +6,11 @@ import platform
 import sys
 
 import typer
+from rich.text import Text
 
 from .utils.console import console
-from .utils.components import (
-    create_key_value_panel,
-    get_heading_style,
-)
+from .utils.components.info_row import print_fact_rows
+from .utils.components.theme import locator_heading
 
 
 def _pkg_version(name: str) -> str:
@@ -70,37 +69,12 @@ def debug(
         console.print_json(json_mod.dumps(data))
         return
 
-    console.print()
-    console.print(f"[{get_heading_style()}]Indexed Debug Info[/{get_heading_style()}]")
-    console.print()
-    console.print(
-        create_key_value_panel(
-            "Build",
-            rows_build,
-            show_category=False,
-            show_headers=False,
-            key_width=22,
-            value_max_len=80,
-        )
-    )
-    console.print(
-        create_key_value_panel(
-            "Environment",
-            rows_env,
-            show_category=False,
-            show_headers=False,
-            key_width=22,
-            value_max_len=80,
-        )
-    )
-    console.print(
-        create_key_value_panel(
-            "Dependencies",
-            rows_deps,
-            show_category=False,
-            show_headers=False,
-            key_width=25,
-            value_max_len=40,
-        )
-    )
-    console.print()
+    console.print(locator_heading("Indexed Debug Info", target=console))
+    for section, rows in (
+        ("Build", rows_build),
+        ("Environment", rows_env),
+        ("Dependencies", rows_deps),
+    ):
+        console.print()
+        console.print(Text(f"  {section}", style="bold"))
+        print_fact_rows(console, rows, indent=4)

@@ -67,16 +67,17 @@ class UnresolvedEntry:
 
     Data, not an exception. Two consumers read it, and neither may swallow it:
     a *search* degrades per source — it reports this entry as a `missing` source
-    and answers from the rest (#340 R4); a *store command* (`index create`,
-    `update`, `remove`, `watch`, `migrate`, `inspect`) keeps running and prints
-    the same reason as one notice line, because a collection the definition
-    names and the store lacks is a bootstrap step, not a lock (#344 follow-up).
+    and answers from the rest (#340 R4). A *store command* (`index create`,
+    `update`, `remove`, `watch`, `migrate`, `inspect`) keeps running and
+    reports the entry so a user can resolve it (#344 follow-up).
     """
 
     entry: str
     name: str
     reason: str
     position: int = 0
+    #: An ID unknown to this store must be replaced with a name in the definition.
+    unknown_id: bool = False
 
 
 @dataclass(frozen=True)
@@ -254,7 +255,11 @@ def resolve_entries(
                     raise WorkspaceSelectionError(reason)
                 unresolved.append(
                     UnresolvedEntry(
-                        entry=entry, name=entry, reason=reason, position=position
+                        entry=entry,
+                        name=entry,
+                        reason=reason,
+                        position=position,
+                        unknown_id=True,
                     )
                 )
                 continue

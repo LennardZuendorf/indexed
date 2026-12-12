@@ -1,41 +1,43 @@
 ---
 type: concept
-updated: 2026-11-28
+updated: 2026-12-11
 ---
 
 # Output Formats
 
 | Format | Use Case | Example |
 |--------|----------|---------|
-| **Card** | Rich terminal display | Default for `search` |
+| **Ranked passages** | Search with locators and excerpts | Default for `index search` |
 | **Table** | Structured comparison | `inspect` collections |
-| **Compact** | Quick scanning | Titles only |
+| **Compact** | Quick scanning | `index search --compact` lists ranked documents and scores |
 | **JSON** | Scripting/piping | `--json` flag |
+
+## Search output (`indexed index search`)
+
+Search shows the displayed and total counts when results are capped. Every
+row shares the same rank and filename columns. The relevance score and
+eight-cell meter move below the filename on narrow terminals. Compact and
+no-content views show collection names and raw scores alongside relevance.
+The passage view adds available locators and excerpts. When the first hit has
+a valid reference, a copyable `indexed index expand` command follows the list
+and includes `--local` for a local-store search.
 
 ## Inspect output (`indexed inspect`)
 
-The inspect card distinguishes **where the collection is stored** from **where
-its content came from**. `Storage` is the collection directory under
-`.indexed/data/collections/<name>` (or `~/.indexed/...` in global mode); it was
-previously labelled `Path`, which read as if it *were* the source. The old
-label is gone from every view (brief list, `--verbose`, detail); `Storage`
-carries the same value.
-
-The detail and `--verbose` views also render the source block, read from the
-manifest's `reader`:
+The brief inventory shows collection, source type, document and chunk counts,
+update time and freshness. On narrow terminals it stacks those facts below
+each collection name. Detail and `--verbose` views show `Storage` for the
+collection directory and read source facts from the manifest's `reader`.
 
 | Row | Manifest field | Notes |
 |-----|----------------|-------|
-| `Source` | `reader.basePath` | Files collections; shown when the reader records a path. When the manifest records no source at all the card says `Source` / `not recorded`. |
+| `Source` | `reader.basePath` | Files collections. When the manifest records no source at all the detail says `Source` / `not recorded`. |
 | `URL` | first of `reader.baseUrl`, `reader.graphqlUrl`, `reader.host` | Omitted when absent (Jira/Confluence/Outline; GitHub). |
 | `Query` | `reader.query` | Omitted when absent (Jira JQL, Confluence CQL). |
 
-Each row is rendered only from a field the manifest actually recorded: a Jira
-collection shows `URL` + `Query` and no `Source` row (it has no local path),
-never `not recorded` beside a URL that is right there.
-
-Long values (paths, JQL) fold onto extra lines; they are never
-ellipsis-truncated. The brief list keeps its compact shape.
+The source rows use recorded fields. A Jira collection with a URL and query
+shows those two rows. Long paths and queries remain intact and can wrap in the
+terminal. Continuation lines in multiline values align below the value column.
 
 `--simple-output` / `--json` emits one object per collection (an array for a
 listing) with these keys, in addition to the pre-existing `source_type` and

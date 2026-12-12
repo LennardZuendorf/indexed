@@ -15,6 +15,79 @@ from indexed.cli.knowledge.commands.create import (
 pytestmark = pytest.mark.unit
 
 
+def test_files_prompt_shows_compact_workspace_context(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    home = tmp_path / "home"
+    home.mkdir()
+    workspace = tmp_path / "work[space]"
+    workspace.mkdir()
+    selection = workspace / "indexed.toml"
+    definition = 'version = 1\n\n[collections]\nuse = ["wiki", "issues", "code"]\n'
+    selection.write_text(definition, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-m", "indexed.cli.app", "create", "files"],
+        cwd=workspace,
+        env={**os.environ, "HOME": str(home), "COLUMNS": "80", "TERM": "dumb"},
+        input="\n",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 1, result.stdout
+    assert result.stdout.splitlines()[:6] == [
+        "⌜▪⌟ Files  Create collection",
+        "  Storage    Global (~/.indexed)",
+        "  Workspace  indexed.toml",
+        "! Missing    wiki, issues, code",
+        "",
+        "› Path to files or directory: ✗ Error  Path is required",
+    ]
+    assert not (home / ".indexed" / "data" / "collections").exists()
+    assert selection.read_text(encoding="utf-8") == definition
+
+
+def test_declined_overwrite_keeps_index_and_skips_credential_setup(
+    tmp_path, monkeypatch
+):
+    from typer.testing import CliRunner
+
+    from indexed.cli.app import app
+    from indexed.config import reload
+
+    workspace = tmp_path / "workspace[archive]"
+    collection = workspace / ".indexed" / "data" / "collections" / "jira"
+    collection.mkdir(parents=True)
+    manifest = collection / "manifest.json"
+    manifest.write_text('{"collectionName": "jira"}', encoding="utf-8")
+    env_file = workspace / ".indexed" / ".env"
+    env_file.write_text("OTHER_KEY=keep-this\n", encoding="utf-8")
+    monkeypatch.chdir(workspace)
+    monkeypatch.setenv("OTHER_KEY", "existing")
+    monkeypatch.delenv("ATLASSIAN_TOKEN", raising=False)
+    monkeypatch.delenv("ATLASSIAN_EMAIL", raising=False)
+
+    reload()
+    try:
+        result = CliRunner(env={"COLUMNS": "48"}).invoke(
+            app,
+            ["--local", "index", "create", "jira", "--url", "https://x.atlassian.net"],
+            input="\n",
+        )
+    finally:
+        reload()
+
+    assert result.exit_code == 0, result.output
+    assert result.output.index(str(collection)) < result.output.index("Overwrite?")
+    assert "Cancelled" in result.output
+    assert "Credentials Required" not in result.output
+    assert manifest.read_text(encoding="utf-8") == '{"collectionName": "jira"}'
+    assert env_file.read_text(encoding="utf-8") == "OTHER_KEY=keep-this\n"
+
+
 class TestIsCloud:
     """Test _is_cloud function."""
 
@@ -1803,7 +1876,7 @@ class TestStorageIndicatorOrdering:
     def test_jira_indicator_before_configuration_heading(
         self, mock_console, mock_verbose, mock_config_service, mock_execute
     ):
-        """Indicator must appear before 'Jira Configuration' heading."""
+        """Indicator must appear before the Jira create heading."""
         mock_config = Mock()
         mock_config.get.return_value = None
         mock_config_service.return_value = mock_config
@@ -1816,7 +1889,7 @@ class TestStorageIndicatorOrdering:
             call_order.append("indicator")
 
         def track_print(*args, **kwargs):
-            if args and "Jira Configuration" in str(args[0]):
+            if args and "Jira  Create collection" in str(args[0]):
                 call_order.append("heading")
 
         mock_console.print.side_effect = track_print
@@ -2120,7 +2193,9 @@ class TestCreateCliAcquisitionFailure:
             cause="unreachable",
         )
 
-        def _fail(*args, **kwargs):
+        def _fail(*args, phased_progress, **kwargs):
+            phased_progress.start_phase("Generating Embeddings", total=256)
+            phased_progress.advance("Generating Embeddings", 160)
             raise err
 
         monkeypatch.setattr(engine, "create", _fail)
@@ -2142,3 +2217,89 @@ class TestCreateCliAcquisitionFailure:
         assert result.exit_code == 1
         assert "created with" not in result.output.lower()
         assert result.exception is err
+        assert "160 / 256 chunks" in result.output
+
+
+def test_create_files_reports_measured_counts_and_effective_inspect_scope(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from typer.testing import CliRunner
+
+    import indexed.core.engine as engine
+    from indexed.cli.app import app
+
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "source files"
+    source.mkdir()
+    name = "docs[one]"
+    monkeypatch.setattr(engine, "create", lambda *a, **kw: None)
+    monkeypatch.setattr(
+        engine,
+        "status",
+        lambda *a, **kw: [
+            SimpleNamespace(
+                number_of_documents=3,
+                number_of_chunks=11,
+                updated_time="2026-12-10T00:00:00Z",
+            )
+        ],
+    )
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "--local",
+            "index",
+            "create",
+            "files",
+            "--collection",
+            name,
+            "--path",
+            str(source),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "3 documents" in result.output
+    assert "11 chunks" in result.output
+    assert "indexed --local index inspect 'docs[one]'" in result.output
+    assert "Preparing" not in result.output
+
+
+def test_create_default_no_preserves_existing_index(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from indexed.cli.app import app
+    from indexed.config import get_collections_path, get_local_root
+
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "source files"
+    source.mkdir()
+    collection = get_collections_path(get_local_root(tmp_path)) / "my-docs"
+    collection.mkdir(parents=True)
+    data = collection / "manifest.json"
+    data.write_bytes(b'{"collectionName":"my-docs"}')
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "--local",
+            "index",
+            "create",
+            "files",
+            "--collection",
+            "my-docs",
+            "--path",
+            str(source),
+        ],
+        input="\n",
+    )
+
+    assert result.exit_code == 0, result.output
+    assert data.read_bytes() == b'{"collectionName":"my-docs"}'
+    assert str(collection) in result.output
+    assert "replaces its stored index" in result.output
+    assert "[y/N]" in result.output
+    assert "Cancelled" in result.output

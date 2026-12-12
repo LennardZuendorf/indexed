@@ -1,6 +1,6 @@
 ---
 type: area
-updated: 2026-12-06
+updated: 2026-12-11
 code: [src/indexed/cli]
 ---
 
@@ -20,4 +20,4 @@ code: [src/indexed/cli]
 | **Migrate to v2** | ✅ Shipped | `indexed index migrate` — dry-run/backup/rollback-safe v1→v2 conversion |
 | **Shared Collections** | ✅ Shipped | `indexed storage migrate` — stable collection ids in the global store; dry-run, resume, rollback, and `--on-collision adopt` so two projects read one on-disk index |
 | Interactive TUI | 📋 Planned | Full-screen interactive mode |
-| Progress Indicators | ⚠️ Partial | Spinners exist, bars planned |
+| Progress Indicators | ✅ Shipped | Spinner for unknown totals, count and meter for measured progress, static lines in CI and pipes |

@@ -1,31 +1,17 @@
-"""Rendering helpers for the search command.
+"""Rank search passages and render the human result grid."""
 
-Extracted from ``search.py`` (thin command, fat service): the command parses
-args, runs the search, and delegates all result formatting here. These helpers
-own the card-based display of search results, including the Foundation markup
-escaping (foundation/6c bug E2) and per-collection failure surfacing
-(foundation/6 E10, CLI twin of the MCP formatting bug).
-"""
-
+import shlex
+from itertools import groupby, islice
+from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, List, NotRequired, TypedDict
 
-# Raw Panel needed — free-text excerpt content doesn't fit card components
-from rich.panel import Panel
-from rich.markup import escape
+from rich.cells import cell_len
+from rich.text import Text
 
-from ...utils.console import console
-from ...utils.components.theme import get_heading_style, get_accent_style
-from ...utils.components import (
-    create_summary,
-    create_detail_card,
-    get_card_border_style,
-    get_card_padding,
-    get_secondary_style,
-    get_dim_style,
-    print_error,
-    print_warning,
-)
-from ...utils.components.theme import get_detail_card_width
+from ...utils.console import can_encode, console, render_user_text
+from ...utils.components.theme import graphics_style, locator_heading
+from ...utils.components import print_error, print_warning
+from indexed.protocols.reference import reference_for_chunk
 from indexed.core.result_identity import (
     ResultIdentity,
     display_path,
@@ -41,8 +27,8 @@ from indexed.utils.git_meta import (
     provenance_skip_message,
     rerank_skip_message,
 )
-from indexed.utils.provenance import strip_context_prefix
-from indexed.utils.relevance import HIGHER_IS_BETTER, unified_relevance
+from indexed.utils.provenance import build_locator, chunk_parts, strip_context_prefix
+from indexed.utils.relevance import HIGHER_IS_BETTER, V1_SCORE_KIND, unified_relevance
 
 
 class ChunkInfo(TypedDict):
@@ -50,7 +36,7 @@ class ChunkInfo(TypedDict):
     doc_id: str
     path: str
     chunk: Dict[str, Any]
-    chunk_index: int
+    score: NotRequired[Any]
     # The document's own url (may be relative) and its full text when the search
     # carried it — both feed the shared identity projection (#109).
     url: NotRequired[str]
@@ -76,12 +62,6 @@ def _source_path(raw_path: Any, url: Any) -> str:
     return display_path(raw_path, url) or ""
 
 
-def _chunk_content(chunk_info: ChunkInfo) -> Dict[str, Any]:
-    """A matched chunk's ``content`` block as a dict (never anything else)."""
-    content = chunk_info["chunk"].get("content")
-    return content if isinstance(content, dict) else {}
-
-
 def _heading_from_chunk(chunk: Any) -> str | None:
     """The deepest non-empty heading a chunk recorded, if any.
 
@@ -105,46 +85,11 @@ def _heading_from_chunk(chunk: Any) -> str | None:
     return None
 
 
-def _best_chunk_heading(chunks: Any) -> str | None:
-    """The heading of a document's best-scoring matched chunk, if any."""
-    if not isinstance(chunks, list):
-        return None
-    best: Any = None
-    best_score = float("-inf")
-    for chunk in chunks:
-        if not isinstance(chunk, dict):
-            continue
-        score = chunk.get("score")
-        value = (
-            float(score)
-            if isinstance(score, (int, float)) and not isinstance(score, bool)
-            else float("-inf")
-        )
-        if best is None or value > best_score:
-            best, best_score = chunk, value
-    return _heading_from_chunk(best)
-
-
-def _chunk_heading(chunk_info: ChunkInfo) -> str | None:
-    """The deepest non-empty heading the matched chunk recorded, if any."""
-    return _heading_from_chunk(chunk_info["chunk"])
-
-
-def _chunk_text(chunk_info: ChunkInfo) -> str | None:
-    """The matched chunk's text with its code context prefix removed."""
-    content = _chunk_content(chunk_info)
-    raw = content.get("indexedData")
-    if not isinstance(raw, str):
-        return None
-    metadata = content.get("metadata")
-    return strip_context_prefix(raw, metadata if isinstance(metadata, dict) else {})
-
-
 def _identity(chunk_info: ChunkInfo) -> ResultIdentity:
     """The one identity projection the card, the list and the payload share."""
     return result_identity(
         document_id=chunk_info["doc_id"],
-        heading=chunk_info.get("heading") or _chunk_heading(chunk_info),
+        heading=chunk_info.get("heading"),
         text=chunk_info.get("text"),
         url=chunk_info.get("url"),
         path=chunk_info.get("path"),
@@ -152,44 +97,23 @@ def _identity(chunk_info: ChunkInfo) -> ResultIdentity:
     )
 
 
-def _doc_identity(doc: Dict[str, Any], source_url: Any) -> ResultIdentity:
-    """The identity of a document listed without a matched-chunk card.
-
-    The list-only views (``--compact``, ``--no-content``) still have to name a
-    hit; they use the same projection as the card, taking the heading from the
-    document's best matched chunk when it carried one.
-    """
-    chunks = doc.get("matchedChunks") or doc.get("matched_chunks") or []
-    doc_url = doc.get("url")
-    return result_identity(
-        document_id=doc.get("id"),
-        heading=_best_chunk_heading(chunks),
-        text=doc.get("text"),
-        url=doc_url,
-        path=_source_path(doc.get("path"), doc_url),
-        base_url=source_url,
-    )
-
-
-def _doc_label(doc: Dict[str, Any], source_url: Any) -> str:
-    """The name a document row prints — the label, else the raw id (never blank)."""
-    identity = _doc_identity(doc, source_url)
-    return identity.label or str(doc.get("id", "Unknown"))
-
-
-def _location_row(identity: ResultIdentity) -> tuple[str, str] | None:
-    """``("Path", …)`` or ``("URL", …)`` — never an invented absolute link.
-
-    A local location (a ``file://`` url, an absolute/Windows path) collapses to
-    the path row; a web address keeps its url, and a relative url the projection
-    could not resolve keeps its value and says so.
-    """
+def _location(identity: ResultIdentity) -> str | None:
+    """Show file locations as paths and mark an unresolved relative URL."""
     url, path = identity.url, identity.path
     if url and not is_local_location(url):
-        return ("URL", url if identity.resolved else f"{url} (relative)")
+        return url if identity.resolved else f"{url} (relative)"
     if path or url:
-        return ("Path", path or url or "")
+        return path or url
     return None
+
+
+def _display_location(location: str, *, verbose: bool) -> str:
+    path = Path(location)
+    if not verbose and path.is_absolute() and ".." not in path.parts:
+        cwd = Path.cwd()
+        if path.is_relative_to(cwd):
+            return str(path.relative_to(cwd))
+    return location
 
 
 def _git_label(git: Dict[str, Any]) -> str:
@@ -299,11 +223,248 @@ def _print_freshness_advisories(verdicts: List[tuple[str, Dict[str, Any]]]) -> N
         summary = str(verdict.get("summary") or verdict.get("status") or "")
         if verdict.get("status") == "fresh":
             console.print(
-                f"[{get_dim_style()}]{escape(collection_name)}: {escape(summary)}"
-                f"[/{get_dim_style()}]"
+                render_user_text(
+                    strip_control(f"{collection_name}: {summary}"),
+                    style="dim",
+                    target=console,
+                )
             )
         else:
             print_warning(f"{collection_name}: {summary}")
+
+
+def _advisories(results: Dict[str, Any]) -> None:
+    failed_collections = [
+        (name, data["error"]) for name, data in results.items() if "error" in data
+    ]
+    if failed_collections:
+        _print_collection_errors(failed_collections)
+        console.print()
+
+    for key, message in (
+        ("gitFilter", filter_skip_message),
+        ("gitRerank", rerank_skip_message),
+        ("gitProvenance", provenance_skip_message),
+        ("gitLineBlame", line_blame_skip_message),
+    ):
+        skips = _git_option_skips(results, key)
+        if skips:
+            _print_git_option_skips(skips, message)
+            console.print()
+
+    freshness_verdicts = _freshness_verdicts(results)
+    if freshness_verdicts:
+        _print_freshness_advisories(freshness_verdicts)
+        console.print()
+
+
+def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]:
+    hits: list[ChunkInfo] = []
+    for name, source in results.items():
+        if "error" in source:
+            continue
+        kind = _score_kind(source)
+        for doc in source.get("results", []):
+            chunks = doc.get("matchedChunks") or doc.get("matched_chunks") or []
+            best = max(
+                chunks,
+                key=lambda chunk: _relevance(chunk.get("score"), kind),
+                default={},
+            )
+            heading = _heading_from_chunk(best) or ""
+            for chunk in [best] if documents else chunks:
+                hits.append(
+                    ChunkInfo(
+                        collection=name,
+                        doc_id=doc.get("id") or "",
+                        path=_source_path(doc.get("path"), doc.get("url")),
+                        chunk=chunk,
+                        url=doc.get("url") or "",
+                        text=doc.get("text") or "",
+                        source_url=source.get("sourceUrl") or "",
+                        heading=heading,
+                        git=doc.get("git") or {},
+                        score=doc.get("score", chunk.get("score"))
+                        if documents
+                        else chunk.get("score"),
+                    )
+                )
+    if documents:
+        return hits
+    hits.sort(
+        key=lambda hit: _relevance(
+            hit.get("score"), _score_kind(results[hit["collection"]])
+        ),
+        reverse=True,
+    )
+    return [hit for hit in hits if not _is_content_free(hit)] or hits
+
+
+def _score_kind(source: dict, *, label_v1: bool = False) -> str:
+    kind = source.get("scoreKind")
+    if label_v1 and kind in (None, V1_SCORE_KIND):
+        return V1_SCORE_KIND
+    return kind if kind in HIGHER_IS_BETTER else ""
+
+
+def _relevance(score: Any, kind: str) -> float:
+    return (
+        unified_relevance(score, kind)
+        if isinstance(score, (int, float))
+        else float("-inf")
+    )
+
+
+def _raw_score(score: Any, kind: str) -> str:
+    value = f"{score:.4f}" if isinstance(score, float) else str(score)
+    return strip_control(f"{value} ({kind})" if kind else value)
+
+
+def _hit_details(
+    hit: ChunkInfo, *, first: bool, show_content: bool, verbose: bool, kind: str
+) -> list[Text]:
+    raw, meta = chunk_parts(hit["chunk"])
+    identity = _identity(hit)
+    location = _location(identity)
+    locator = build_locator(meta, hit.get("url", ""))
+    headings = locator.get("headings", [])
+    parts = []
+    if locator.get("kind") == "line_span":
+        dash = "–" if can_encode(console, "–") else "-"
+        parts.append(f"L{locator.get('start_line')}{dash}{locator.get('end_line')}")
+    elif locator.get("kind") == "page":
+        parts.append(f"page {locator.get('page')}")
+    elif locator.get("kind") == "headings":
+        separator = " › " if can_encode(console, "›") else " > "
+        parts.append(separator.join(headings))
+    comment = meta.get("commentUrl")
+    if isinstance(comment, str) and comment:
+        parts.insert(0, comment)
+    else:
+        address = meta.get("file_path") or location
+        if isinstance(address, str) and address:
+            parts.append(_display_location(address, verbose=verbose))
+    rows = [Text(strip_control(part), style="dim") for part in parts]
+    if show_content:
+        passage = strip_control(
+            strip_context_prefix(raw, meta), keep_newlines=True
+        ).strip()
+        first_line, _, remainder = passage.partition("\n")
+        if headings and first_line in (
+            headings[-1],
+            " > ".join(headings),
+            " › ".join(headings),
+        ):
+            passage = remainder.lstrip("\n")
+        if _is_content_free(hit):
+            passage = "Matched by document name — no passage of this document contained the query."
+        elif not first:
+            passage = preview(passage) or ""
+        elif len(passage) > 1500:
+            passage = passage[:1500] + "..."
+        if passage or not raw.strip():
+            rows.append(Text(passage or "(no matched text)"))
+    score = hit.get("score")
+    if show_content and score is not None:
+        rows.append(Text(f"Score {_raw_score(score, kind)}", style="dim"))
+    if verbose:
+        rows.append(Text(strip_control(f"Document {hit['doc_id']}"), style="dim"))
+        if match_id := hit["chunk"].get("id"):
+            rows.append(Text(strip_control(f"Match ID {match_id}"), style="dim"))
+    if git := hit.get("git"):
+        rows.append(Text(strip_control(f"Last commit {_git_label(git)}"), style="dim"))
+    blame = hit["chunk"].get("git")
+    if isinstance(blame, dict):
+        commit = "uncommitted" if blame.get("uncommitted") else _git_label(blame)
+        span = (
+            f" (lines {blame['startLine']}-{blame['endLine']})"
+            if blame.get("startLine") and blame.get("endLine")
+            else ""
+        )
+        rows.append(Text(strip_control(f"Lines commit {commit}{span}"), style="dim"))
+    return rows
+
+
+def _render_grid(
+    hits: list[ChunkInfo], results: dict, *, show_content: bool, verbose: bool
+) -> None:
+    unicode = can_encode(console, "⌜⌟⣿⣀")
+    filled, empty = ("⣿", "⣀") if unicode else ("#", "-")
+    rank_width = len(str(len(hits)))
+    inset = rank_width + 5
+    score_cells: list[tuple[Text, str, int | None]] = []
+    for hit in hits:
+        kind = _score_kind(results[hit["collection"]], label_v1=verbose)
+        score = hit.get("score")
+        raw = Text()
+        if not show_content and score is not None:
+            value = _raw_score(score, kind)
+            raw = render_user_text(
+                f"Score {value}" if verbose else value, style="dim", target=console
+            )
+        if isinstance(score, (int, float)):
+            relevance = _relevance(score, kind)
+            label = f"rel {relevance:.4f}"
+            score_cells.append((raw, label, round(8 * max(0, min(1, relevance)))))
+        else:
+            score_cells.append((raw, "rel n/a", None))
+    raw_width = max(raw.cell_len for raw, _, _ in score_cells)
+    raw_column = raw_width + 2 if raw_width else 0
+    label_width = max(cell_len(label) for _, label, _ in score_cells)
+    width = console.width
+    line_width = max(1, width - inset)
+    score_width = raw_column + label_width + 10
+    wide = line_width - score_width - 2 >= 26
+    if score_width > line_width:
+        raw_column = 0
+    name_width = line_width - score_width - 2 if wide else line_width
+    for rank, (hit, (raw, label, fill)) in enumerate(zip(hits, score_cells), 1):
+        first = rank == 1
+        if first and show_content:
+            console.print(Text("⌜" if unicode else "+", style="dim"))
+        identity = _identity(hit)
+        name = identity.label or hit["doc_id"] or "Unknown"
+        if identity.path and (not identity.url or is_local_location(identity.url)):
+            name = PureWindowsPath(identity.path).name or name
+        title = render_user_text(
+            strip_control(f"{hit['collection']} / {name}"), style="bold", target=console
+        )
+        score_cell = Text()
+        if raw_column:
+            score_cell.append_text(raw)
+            score_cell.append(" " * (raw_column - raw.cell_len))
+        score_cell.append(label.ljust(label_width) + "  ", style="dim")
+        if fill is not None:
+            score_cell.append(filled * fill, style=graphics_style(console))
+            score_cell.append(empty * (8 - fill), style="dim")
+        for index, part in enumerate(title.wrap(console, name_width, overflow="fold")):
+            prefix = f"   {rank:>{rank_width}}  " if index == 0 else " " * inset
+            line = Text(prefix) + part
+            if wide and index == 0:
+                line.append(" " * (name_width - part.cell_len + 2))
+                line.append_text(score_cell)
+            console.print(line)
+        if not wide:
+            score_rows = [score_cell, raw] if raw and not raw_column else [score_cell]
+            for row in score_rows:
+                for part in row.wrap(console, line_width, overflow="fold"):
+                    console.print(Text(" " * inset) + part)
+        if not show_content and not verbose:
+            continue
+        for detail in _hit_details(
+            hit,
+            first=first,
+            show_content=show_content,
+            verbose=verbose,
+            kind=_score_kind(results[hit["collection"]], label_v1=verbose),
+        ):
+            detail = render_user_text(
+                detail.plain, style=str(detail.style), target=console
+            )
+            for part in detail.wrap(console, line_width, overflow="fold"):
+                console.print(Text(" " * inset) + part)
+        if first and show_content:
+            console.print(Text("⌟" if unicode else "+", style="dim"), justify="right")
 
 
 def format_search_results(
@@ -312,516 +473,72 @@ def format_search_results(
     limit: int = 5,
     show_content: bool = True,
     verbose: bool = False,
+    *,
+    local_store: bool = False,
+    abstained: bool = False,
 ) -> None:
-    """Display search results with single top result and compact list of others.
-
-    Shows the single most relevant chunk with full content excerpt in a card,
-    then lists the next 4 matches in a compact format showing collection/label/chunk.
-
-    Args:
-        query: The search query
-        results: Dictionary with collection names as keys and result data as values
-        limit: Maximum number of total results to show (unused, kept for compatibility)
-        show_content: Whether to show content previews
-        verbose: Also print the raw document id (an opaque store identity, not
-            a name) — the human label is the default identity row (#109)
-    """
-    console.print()
-
-    if not show_content:
-        # If content hidden, use compact format
-        _show_all_results_compact(results, limit)
-        return
-
-    # Collect all chunks across all collections with their metadata
-    all_chunks: List[ChunkInfo] = []
-    total_docs = 0
-    failed_collections: List[tuple[str, Any]] = []
-    # Per-collection score direction (v2's "scoreKind"; v1 has none, so it
-    # defaults to the ascending/lower-is-better convention — R6 byte-stable).
-    higher_is_better_by_collection: Dict[str, bool] = {}
-    # Raw scoreKind string per collection ("cosine"/"rerank"), threaded through
-    # so rendered scores can carry a scale label (R6) — v1 collections have no
-    # scoreKind key and stay absent from this dict (unlabeled, byte-stable).
-    score_kind_by_collection: Dict[str, str] = {}
-
-    for collection_name, collection_results in results.items():
-        if "error" in collection_results:
-            failed_collections.append((collection_name, collection_results["error"]))
-            continue
-
-        # Restrict to the known kinds: an unrecognized string (a malformed or
-        # future-versioned manifest) must never be treated as higher-is-better
-        # nor rendered as a trustworthy scale label — it's dropped to the same
-        # "absent" state as a v1 collection instead.
-        raw_score_kind = collection_results.get("scoreKind")
-        is_known_score_kind = raw_score_kind in HIGHER_IS_BETTER
-        higher_is_better_by_collection[collection_name] = is_known_score_kind
-        if is_known_score_kind:
-            score_kind_by_collection[collection_name] = raw_score_kind
-
-        documents = collection_results.get("results", [])
-        total_docs += len(documents)
-
-        for doc in documents:
-            doc_id = doc.get("id", "Unknown")
-            # Identity inputs (#109): the document's own url (which may be
-            # relative) plus the collection reader's base URL, so the renderer
-            # can resolve it exactly as the machine payload does.
-            doc_url = doc.get("url")
-            doc_text = doc.get("text")
-            source_url = collection_results.get("sourceUrl")
-            path = _source_path(doc.get("path"), doc_url)
-            matched_chunks = doc.get("matchedChunks", []) or doc.get(
-                "matched_chunks", []
-            )
-            git = doc.get("git")
-            if not isinstance(git, dict):
-                git = {}
-            # One label per document: every chunk of it is named by the heading
-            # of the document's best-scoring chunk (#109). Previews stay
-            # chunk-specific.
-            doc_heading = _best_chunk_heading(matched_chunks)
-
-            for i, chunk in enumerate(matched_chunks):
-                all_chunks.append(
-                    ChunkInfo(
-                        collection=collection_name,
-                        doc_id=doc_id,
-                        path=path,
-                        chunk=chunk,
-                        chunk_index=i + 1,  # 1-indexed for display
-                        url=doc_url if isinstance(doc_url, str) else "",
-                        text=doc_text if isinstance(doc_text, str) else "",
-                        source_url=source_url if isinstance(source_url, str) else "",
-                        heading=doc_heading or "",
-                        git=git,
-                    )
-                )
-
-    if failed_collections:
-        _print_collection_errors(failed_collections)
-        console.print()
-
-    for key, message in (
-        ("gitFilter", filter_skip_message),
-        ("gitRerank", rerank_skip_message),
-        ("gitProvenance", provenance_skip_message),
-        ("gitLineBlame", line_blame_skip_message),
-    ):
-        skips = _git_option_skips(results, key)
-        if skips:
-            _print_git_option_skips(skips, message)
-            console.print()
-
-    freshness_verdicts = _freshness_verdicts(results)
-    if freshness_verdicts:
-        _print_freshness_advisories(freshness_verdicts)
-        console.print()
-
-    if not all_chunks:
-        if not failed_collections:
+    """Render the ranked passages, or a list of documents when content is hidden."""
+    _advisories(results)
+    hits = _ranked_hits(results, documents=not show_content)
+    if not hits:
+        if not abstained and not any("error" in data for data in results.values()):
             print_warning(
-                f'No results found for "{query}". '
-                f"Try broadening your search terms or checking collection contents."
+                f'No results found for "{query}". Try broadening your search terms or checking collection contents.'
             )
-        console.print()
         return
-
-    # Sort chunks best-first. When a v2 collection is present (mixed or
-    # v2-only) rank ALL chunks on one comparable measure — cosine relevance,
-    # v1's squared-L2 mapped ``sim = 1 - d²/2`` (R11) — descending. When the
-    # view is v1-only (no scoreKind anywhere) keep the EXACT pre-feature sort
-    # (ascending raw distance), so v1-only display order is byte-identical (R6).
-    # The displayed score is always the untouched raw score (preserved).
-    any_v2 = any(higher_is_better_by_collection.values())
-    if any_v2:
-
-        def _sort_key(x: ChunkInfo) -> float:
-            score_kind = score_kind_by_collection.get(x["collection"], "")
-            return -unified_relevance(x["chunk"].get("score", 999), score_kind)
+    if show_content:
+        selected = hits[:limit]
     else:
-
-        def _sort_key(x: ChunkInfo) -> float:
-            return x["chunk"].get("score", 999)
-
-    all_chunks.sort(key=_sort_key, reverse=False)
-
-    # Show top result with split meta/excerpt cards
-    console.print(
-        f"[{get_heading_style()}]Best Matched Search Result:[/{get_heading_style()}]"
+        selected = [
+            hit
+            for _, group in groupby(hits, key=lambda row: row["collection"])
+            for hit in islice(group, max(limit, 0))
+        ]
+    count = len(hits)
+    scope = len({hit["collection"] for hit in hits})
+    noun = "hit" if show_content else "document"
+    heading = f"{count} {noun}{'s' if count != 1 else ''} across {scope} collection{'s' if scope != 1 else ''}"
+    if len(selected) != count:
+        heading = f"{len(selected)} of {heading}"
+    console.print(locator_heading(heading, target=console))
+    if not selected:
+        return
+    _render_grid(selected, results, show_content=show_content, verbose=verbose)
+    if not show_content:
+        return
+    first = selected[0]
+    raw, _ = chunk_parts(first["chunk"])
+    token = reference_for_chunk(
+        first["collection"], first["doc_id"], first["chunk"].get("chunkNumber"), raw
     )
-    console.print()
-    # M1: chunk_number 0 is always just the document's filename — for NL
-    # queries it often out-scores real content, so surfacing it as the
-    # highlighted excerpt is a useless first impression. Pick the
-    # highest-ranked chunk with real content instead; fall back to
-    # all_chunks[0] if every candidate is content-free. Other Matches (below)
-    # draws from this SAME filtered pool (R5) — otherwise a content-free
-    # chunk skipped here survives unfiltered into Other Matches, ranked above
-    # wherever the promoted top actually landed.
-    non_free = [c for c in all_chunks if not _is_content_free(c)]
-    top = non_free[0] if non_free else all_chunks[0]
-    _show_top_result_split_cards(
-        top,
-        show_relevance=any_v2,
-        score_kind_by_collection=score_kind_by_collection,
-        verbose=verbose,
-    )
-
-    # Show next 4 results in compact format, excluding whichever chunk got
-    # promoted to the highlighted top — by identity, so only the exact
-    # promoted object is skipped, not other chunks with an equal score
-    # (review finding: a content-free #1 promotes some all_chunks[k], k>=1,
-    # which the old positional all_chunks[1:5] slice could still include,
-    # duplicating it in both the highlight and the list). Drawn from
-    # `non_free` (R5) so a content-free chunk never leaks into this list
-    # either; falls back to `all_chunks` only when every chunk is
-    # content-free (matching the fallback used for `top` above).
-    others = [c for c in (non_free or all_chunks) if c is not top][:4]
-    if others:
-        console.print()
-        console.print(
-            f"[{get_heading_style()}]Other Search Query Matches[/{get_heading_style()}]"
-        )
-        console.print()
-
-        for chunk_info in others:
-            _show_compact_match(
-                chunk_info,
-                show_relevance=any_v2,
-                score_kind_by_collection=score_kind_by_collection,
-            )
-
-    # Summary
-    console.print()
-    summary = create_summary(
-        "Search Result",
-        f"Found {len(all_chunks)} matching chunks across {total_docs} documents",
-    )
-    console.print(summary)
-    console.print()
-
-
-def _show_top_result_split_cards(
-    chunk_info: ChunkInfo,
-    show_relevance: bool = False,
-    score_kind_by_collection: Dict[str, str] | None = None,
-    verbose: bool = False,
-) -> None:
-    """Show the top result chunk in two cards: Meta and Excerpt."""
-
-    collection = chunk_info["collection"]
-    doc_id = chunk_info["doc_id"]
-    chunk = chunk_info["chunk"]
-    chunk_index = chunk_info["chunk_index"]
-    identity = _identity(chunk_info)
-
-    # --- METADATA CARD ---
-    # Values enter `create_detail_card` as plain strings and are rendered through
-    # a `rich.text.Text` sink, which is literal by construction — escaping here
-    # would print the backslashes (docs/spec/lessons.md, 2026-09-03). Safety comes
-    # from the projection, which strips ANSI/control characters (#109).
-    meta_rows = []
-    meta_rows.append(("Collection", collection))
-    # Identity is a NAME first (#109): the raw document id names nothing and is
-    # an opaque store key, so it only rides along when verbose.
-    if identity.label:
-        meta_rows.append(("Title", identity.label))
-    location = _location_row(identity)
-    if location is not None:
-        meta_rows.append(location)
-
-    score = chunk.get("score")
-    score_str = (
-        f"{score:.4f}"
-        if isinstance(score, float)
-        else (str(score) if score is not None else "N/A")
-    )
-    # R6: label the score with its scale (cosine/rerank) when known, so a
-    # rerank score's unbounded range isn't mistaken for cosine's [0, 1].
-    score_kind = (score_kind_by_collection or {}).get(collection)
-    if score_kind:
-        score_str = f"{score_str} ({score_kind})"
-    meta_rows.append(("Score", score_str))
-
-    # Mixed v1+v2 view: surface one comparable relevance measure right after
-    # the raw score (M2/R11 CLI display) — v1-only view stays byte-identical
-    # (R6), since ``show_relevance`` is only True when a v2 collection is
-    # present in the result set.
-    if show_relevance and isinstance(score, (int, float)):
-        rel = unified_relevance(float(score), score_kind or "")
-        meta_rows.append(("Relevance", f"{rel:.4f}"))
-
-    meta_rows.append(("Chunk", str(chunk_index)))
-
-    # Only in verbose: the raw ids are store identities, not names — the default
-    # card's identity rows are Title/URL/Path (#109).
-    chunk_id = chunk.get("id")
-    if verbose:
-        meta_rows.append(("Document", identity.document_id or doc_id))
-        if chunk_id:
-            meta_rows.append(("Match ID", chunk_id))
-
-    # Additive: absent unless git provenance was requested and git answered.
-    git = chunk_info.get("git")
-    if git:
-        meta_rows.append(("Last commit", _git_label(git)))
-    # Additive: per-chunk blame, present only for chunks that recorded a line
-    # span and only when --git-line-blame was requested.
-    line_git = chunk.get("git")
-    if isinstance(line_git, dict):
-        span = ""
-        if line_git.get("startLine") and line_git.get("endLine"):
-            span = f"lines {line_git['startLine']}-{line_git['endLine']}"
-        if line_git.get("uncommitted"):
-            meta_rows.append(("Lines commit", f"uncommitted ({span})"))
-        else:
-            meta_rows.append(("Lines commit", f"{_git_label(line_git)} ({span})"))
-
-    meta_card = create_detail_card(title="Top Result Meta", rows=meta_rows)
-    console.print(meta_card)
-
-    # --- EXCERPT CARD ---
-    # Get chunk excerpt
-    chunk_content_obj = chunk.get("content", {})
-    if isinstance(chunk_content_obj, dict):
-        chunk_content = chunk_content_obj.get("indexedData", "")
-    else:
-        chunk_content = chunk_content_obj
-    # Indexed content is untrusted: strip terminal control characters before it
-    # reaches the terminal (line breaks are legitimate here; the markup `escape`
-    # below covers Rich syntax).
-    excerpt = (
-        strip_control(str(chunk_content), keep_newlines=True).strip()
-        if chunk_content
-        else ""
-    )
-    max_length = 1500
-    display_excerpt = (
-        excerpt if len(excerpt) <= max_length else excerpt[:max_length] + "..."
-    )
-    if _is_content_free(chunk_info):
-        # The only surviving hit is the document's own name: presenting the path
-        # as an "excerpt" reads like an empty result. Say what matched instead.
-        display_excerpt = "Matched by document name — no passage of this document contained the query."
-
-    # Use a subtle dim/muted style for the excerpt card with same width as meta card.
-    # `display_excerpt` is indexed document content — untrusted — so it must be
-    # escaped before entering this markup string; the surrounding dim-style
-    # tags are ours and stay as-is (foundation/6c bug E2).
-    excerpt_panel = Panel(
-        f"[{get_dim_style()}]{escape(display_excerpt)}[/{get_dim_style()}]"
-        if excerpt
-        else f"[{get_dim_style()}][No excerpt available][/{get_dim_style()}]",
-        title="Top Result Excerpt",
-        border_style=get_card_border_style(),
-        padding=get_card_padding(),
-        style=get_secondary_style(),
-        width=get_detail_card_width(),  # Match the meta card width
-    )
-    console.print(excerpt_panel)
-
-
-def _show_compact_match(
-    chunk_info: ChunkInfo,
-    show_relevance: bool = False,
-    score_kind_by_collection: Dict[str, str] | None = None,
-) -> None:
-    """Show a compact match: one identity line plus one excerpt-preview line."""
-    collection = chunk_info["collection"]
-    chunk = chunk_info["chunk"]
-    chunk_index = chunk_info["chunk_index"]
-    identity = _identity(chunk_info)
-    score = chunk.get("score", "N/A")
-    if isinstance(score, float):
-        chunk_score = f"{score:.4f}"
-    else:
-        chunk_score = str(score)
-
-    # R6: same scale label as the top-result meta card, kept before the
-    # relevance suffix so both stay readable on one compact line.
-    score_kind = (score_kind_by_collection or {}).get(collection)
-    if score_kind:
-        chunk_score = f"{chunk_score} ({score_kind})"
-
-    # Mixed v1+v2 view: append the same comparable relevance measure shown on
-    # the top card (M2/R11) — v1-only view stays byte-identical (R6).
-    rel_suffix = ""
-    if show_relevance and isinstance(score, (int, float)):
-        rel = unified_relevance(float(score), score_kind or "")
-        rel_suffix = f" / rel {rel:.4f}"
-
-    # An opaque id names nothing (#109): the line carries the human label —
-    # collection / label / chunk / score. Every value here is content-derived
-    # and this is a markup-parsed `console.print`, so each one is escaped.
-    label = identity.label or str(chunk_info["doc_id"])
-    console.print(
-        f"  • [{get_accent_style()}]{escape(collection)}[/{get_accent_style()}] / "
-        f"{escape(label)} / "
-        f"[{get_dim_style()}]Chunk {chunk_index}[/{get_dim_style()}] / "
-        f"[{get_dim_style()}]{escape(chunk_score)}[/{get_dim_style()}]{rel_suffix}"
-    )
-
-    # A second, indented line with a one-line excerpt preview: the label says
-    # which document, this says whether it is worth opening. A chunk that
-    # carried no text says so instead of printing a blank line.
-    excerpt = preview(_chunk_text(chunk_info))
-    if excerpt is None:
-        excerpt = "(no matched text)"
-    # `soft_wrap` keeps it ONE line: a narrow terminal crops the tail instead of
-    # folding a second line into the list.
-    console.print(
-        f"     [{get_dim_style()}]{escape(excerpt)}[/{get_dim_style()}]",
-        soft_wrap=True,
-    )
-
-
-def _show_all_results_compact(results: Dict[str, Any], limit: int) -> None:
-    """Show all results in compact format when content is hidden."""
-    total_results = 0
-    failed_collections: List[tuple[str, Any]] = []
-
-    for collection_name, collection_results in results.items():
-        if "error" in collection_results:
-            failed_collections.append((collection_name, collection_results["error"]))
-            continue
-
-        documents = collection_results.get("results", [])
-        if not documents:
-            continue
-
-        total_results += len(documents)
-
-        # Collection header — collection_name/doc_id are content-derived, so
-        # escape them before entering markup (foundation/6c bug E2).
-        console.print(
-            f"[{get_accent_style()}]{escape(collection_name)}[/{get_accent_style()}] [{get_dim_style()}]({len(documents)} results)[/{get_dim_style()}]"
-        )
-
-        # List results
-        for i, doc in enumerate(documents[:limit], 1):
-            doc_id = _doc_label(doc, collection_results.get("sourceUrl"))
-            console.print(f"  {i}. {escape(doc_id)}")
-
-        console.print()
-
-    if failed_collections:
-        _print_collection_errors(failed_collections)
-        console.print()
-
-    for key, message in (
-        ("gitFilter", filter_skip_message),
-        ("gitRerank", rerank_skip_message),
-        ("gitProvenance", provenance_skip_message),
-        ("gitLineBlame", line_blame_skip_message),
-    ):
-        skips = _git_option_skips(results, key)
-        if skips:
-            _print_git_option_skips(skips, message)
-            console.print()
-
-    freshness_verdicts = _freshness_verdicts(results)
-    if freshness_verdicts:
-        _print_freshness_advisories(freshness_verdicts)
-        console.print()
-
-    # Summary
-    console.print()
-    if total_results > 0:
-        console.print(create_summary("Search Result", f"{total_results} results"))
-    elif not failed_collections:
-        console.print(f"[{get_dim_style()}]No results found[/{get_dim_style()}]")
-
-    console.print()
+    if token:
+        command = [
+            "indexed",
+            *(["--local"] if local_store else []),
+            "index",
+            "expand",
+            token,
+        ]
+        console.print(Text("Expand hit 1", style="dim"))
+        console.print(Text(shlex.join(command)), soft_wrap=True)
 
 
 def format_search_results_compact(
     query: str,
     results: Dict[str, Any],
     limit: int = 10,
+    *,
+    local_store: bool = False,
+    verbose: bool = False,
+    abstained: bool = False,
 ) -> None:
-    """Display search results in compact list format.
-
-    Args:
-        query: The search query
-        results: Dictionary with collection names as keys and result data as values
-        limit: Maximum number of results to show per collection
-    """
-
-    total_results = 0
-    failed_collections: List[tuple[str, Any]] = []
-
-    for collection_name, collection_results in results.items():
-        if "error" in collection_results:
-            failed_collections.append((collection_name, collection_results["error"]))
-            continue
-
-        documents = collection_results.get("results", [])
-        if not documents:
-            continue
-
-        total_results += len(documents)
-
-        # R6: same scale label the meta card and `_show_compact_match` render.
-        # This loop is already scoped to one collection, so the per-collection
-        # lookup those functions do through `score_kind_by_collection` reduces
-        # to reading the collection's own raw `scoreKind` here. v1 collections
-        # carry no `scoreKind` key and stay unlabeled (byte-stable); an
-        # unrecognized kind (malformed/future manifest) is treated the same
-        # way — never rendered as a trustworthy label.
-        raw_score_kind = collection_results.get("scoreKind")
-        score_kind = raw_score_kind if raw_score_kind in HIGHER_IS_BETTER else None
-
-        # Collection header — collection_name/doc_id are content-derived, so
-        # escape them before entering markup (foundation/6c bug E2).
-        console.print(
-            f"[{get_accent_style()}]{escape(collection_name)}[/{get_accent_style()}] [{get_dim_style()}]({len(documents)} results)[/{get_dim_style()}]"
-        )
-
-        # List results
-        for i, doc in enumerate(documents[:limit], 1):
-            doc_id = _doc_label(doc, collection_results.get("sourceUrl"))
-            score = doc.get("score")
-
-            if score is not None:
-                score_text = f"{score:.4f}" if isinstance(score, float) else str(score)
-                if score_kind:
-                    score_text = f"{score_text} ({score_kind})"
-                score_str = f" [{score_text}]"
-                console.print(
-                    f"  {i}. {escape(doc_id)}[{get_dim_style()}]{score_str}[/{get_dim_style()}]"
-                )
-            else:
-                console.print(f"  {i}. {escape(doc_id)}")
-
-        console.print()
-
-    if failed_collections:
-        _print_collection_errors(failed_collections)
-        console.print()
-
-    for key, message in (
-        ("gitFilter", filter_skip_message),
-        ("gitRerank", rerank_skip_message),
-        ("gitProvenance", provenance_skip_message),
-        ("gitLineBlame", line_blame_skip_message),
-    ):
-        skips = _git_option_skips(results, key)
-        if skips:
-            _print_git_option_skips(skips, message)
-            console.print()
-
-    freshness_verdicts = _freshness_verdicts(results)
-    if freshness_verdicts:
-        _print_freshness_advisories(freshness_verdicts)
-        console.print()
-
-    # Summary
-    console.print()
-    if total_results > 0:
-        console.print(create_summary("Search Result", f"{total_results} results"))
-    elif not failed_collections:
-        console.print(f"[{get_dim_style()}]No results found[/{get_dim_style()}]")
-
-    console.print()
+    """List matching documents without passage excerpts."""
+    format_search_results(
+        query,
+        results,
+        limit,
+        show_content=False,
+        verbose=verbose,
+        local_store=local_store,
+        abstained=abstained,
+    )

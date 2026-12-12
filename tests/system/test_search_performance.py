@@ -2,7 +2,7 @@
 
 Tests the performance-critical paths that were optimized:
 - CLI search command startup (lazy imports, no model load for --help)
-- DocumentCollectionSearcher with cached mapping + orjson
+- DocumentCollectionSearcher with cached mapping and MeteorJSON decoding
 - FAISS index save/load via native format (mmap) vs legacy pickle
 - Embedding batch size impact
 """
@@ -336,39 +336,8 @@ def test_faiss_load_legacy_pickle(benchmark, mock_collection):
 
 
 @pytest.mark.benchmark(min_rounds=5, max_time=2.0)
-def test_orjson_loads_mapping(benchmark, mock_collection):
-    """Benchmark: orjson.loads on the index-document mapping file.
-
-    Measures JSON parse speed for a realistic mapping file (10,000 entries).
-    """
-    try:
-        import orjson
-    except ImportError:
-        pytest.skip("orjson not installed")
-
-    mapping_path = os.path.join(
-        mock_collection["base_path"],
-        mock_collection["collection_name"],
-        "indexes",
-        "index_document_mapping.json",
-    )
-
-    with open(mapping_path, "rb") as f:
-        raw_bytes = f.read()
-
-    def parse_orjson():
-        result = orjson.loads(raw_bytes)
-        assert len(result) == mock_collection["total_chunks"]
-
-    benchmark(parse_orjson)
-
-
-@pytest.mark.benchmark(min_rounds=5, max_time=2.0)
 def test_stdlib_json_loads_mapping(benchmark, mock_collection):
-    """Benchmark: stdlib json.loads on the index-document mapping file.
-
-    Comparison baseline against orjson for the same data.
-    """
+    """Benchmark: the standard-library decoder on the same mapping data."""
     mapping_path = os.path.join(
         mock_collection["base_path"],
         mock_collection["collection_name"],

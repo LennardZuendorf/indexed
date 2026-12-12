@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
 from indexed.core.result_identity import is_identity_text, result_identity
-from indexed.protocols.reference import ResultReference, chunk_digest, encode_reference
+from indexed.protocols.reference import reference_for_chunk
 from indexed.protocols.results import SEARCH_SCHEMA, Hit, SourceState, SourceStatus
 from indexed.utils.git_meta import (
     filter_skip_message,
@@ -359,19 +359,11 @@ def build_search_payload(
                     # hit, and the documented payload ceiling is a promise to the
                     # caller. Admission happens once the payload is assembled, so
                     # the ceiling wins and the best-ranked hits keep their handle.
-                    pending_refs.append(
-                        (
-                            hit,
-                            encode_reference(
-                                ResultReference(
-                                    collection_name,
-                                    doc_id,
-                                    chunk_number,
-                                    chunk_digest(text),
-                                )
-                            ),
-                        )
+                    token = reference_for_chunk(
+                        collection_name, doc.get("id"), chunk_number, text
                     )
+                    if token is not None:
+                        pending_refs.append((hit, token))
                 # A comment has its own address under the issue: state it on the
                 # hit, because "the issue" would send a reader to the wrong place
                 # (#340 R1). Only when it says more than the document already does.

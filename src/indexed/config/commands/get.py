@@ -8,17 +8,16 @@ import typer
 # tests can patch this seam without shadowing the Typer command.
 from indexed.config import get_config as _resolve_config
 from indexed.cli.utils.console import console
-from indexed.cli.utils.components import (
-    create_detail_card,
-    get_heading_style,
-    print_info,
-)
+from indexed.cli.utils.components import print_info
+from indexed.cli.utils.components.info_row import print_fact_rows
+from indexed.cli.utils.components.theme import locator_heading
 
 from ._helpers import (
     setup_command_logging,
     _is_sensitive_key,
     _mask_sensitive_raw,
     _masked_config_value,
+    _describe_value_origin,
 )
 
 
@@ -95,14 +94,13 @@ def get_config(
         console.print()
         return
 
-    console.print()
-    console.print(f"[{get_heading_style()}]Configuration Value[/{get_heading_style()}]")
-    console.print()
-
     display_value = _masked_config_value(key, value)
     if is_default:
         display_value = f"{display_value} (default)"
-    rows = [("Key", key), ("Value", display_value)]
-    card = create_detail_card(title="Configuration Value", rows=rows)
-    console.print(card)
-    console.print()
+    origin = (
+        "Default" if is_default else _describe_value_origin(key, config.value_layers())
+    )
+    console.print(locator_heading("Configuration Value", target=console))
+    print_fact_rows(
+        console, [("Key", key), ("Value", display_value), ("Origin", origin)]
+    )

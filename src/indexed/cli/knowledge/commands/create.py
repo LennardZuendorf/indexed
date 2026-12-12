@@ -20,13 +20,20 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 import typer
 from loguru import logger
+from rich.text import Text
 
 # Imported at module level so the create tests can patch these seams.
 from indexed.config import ConfigService, ValidationResult, get_config
 
 from ...utils.logging import is_verbose_mode
-from ...utils.console import console
-from ...utils.components.theme import get_heading_style, get_accent_style
+from ...utils.console import can_encode, console
+from ...utils.components.theme import (
+    get_heading_style,
+    get_accent_style,
+    graphics_style,
+    locator_heading,
+)
+from ...utils.simple_output import is_simple_output
 from ...utils.components import print_error
 from ...utils.credentials import (
     prompt_credential_field,
@@ -56,13 +63,21 @@ _LAZY_COMMANDS = {
 
 def _config_header(display_name: str) -> None:
     console.print()
-    console.print(
-        f"[{get_heading_style()}]{display_name} Configuration[/{get_heading_style()}]"
-    )
-    console.print()
+    if is_simple_output():
+        console.print(
+            f"[{get_heading_style()}]{display_name} Configuration[/{get_heading_style()}]"
+        )
+        console.print()
+    else:
+        target = (
+            console if isinstance(getattr(console, "encoding", None), str) else None
+        )
+        console.print(locator_heading(display_name, "Create collection", target=target))
 
 
-def _display_storage_indicator(verbose: bool, log_level: Optional[str]) -> None:
+def _display_storage_indicator(
+    verbose: bool, log_level: Optional[str], *, local: bool
+) -> None:
     """Print the storage-mode indicator unless verbose/debug output is active.
 
     Permissive resolution: `create` is the command that makes a collection the
@@ -72,7 +87,12 @@ def _display_storage_indicator(verbose: bool, log_level: Optional[str]) -> None:
     if not _is_pre_setup_verbose(verbose, log_level):
         from ...utils.storage_info import display_storage_mode_for_command
 
-        display_storage_mode_for_command(console, strict_selection=False)
+        display_storage_mode_for_command(
+            console,
+            strict_selection=False,
+            newline_after=is_simple_output(),
+            mode_override="local" if local else None,
+        )
 
 
 def _resolve_url(
@@ -146,7 +166,8 @@ def _prompt_missing_fields(
     if not missing:
         return
 
-    if not header_shown and not is_verbose_mode():
+    files_context_shown = spec.namespace == "sources.files" and not is_simple_output()
+    if not (header_shown or files_context_shown or is_verbose_mode()):
         _config_header(spec.display_name)
 
     for name in missing:
@@ -161,9 +182,27 @@ def _prompt_missing_fields(
         else:
             fs = spec.fields_by_name.get(name)
             if fs is not None:
-                raw = console.input(
-                    f"[{get_accent_style()}]{fs.label}[/{get_accent_style()}]{fs.suffix}: "
-                )
+                if (
+                    spec.namespace == "sources.files"
+                    and name == "path"
+                    and not is_simple_output()
+                ):
+                    target = (
+                        console
+                        if isinstance(getattr(console, "encoding", None), str)
+                        else None
+                    )
+                    arrow = "›" if target is None or can_encode(target, "›") else ">"
+                    prompt = Text.assemble(
+                        (f"{arrow} ", graphics_style(target or console)),
+                        (fs.label, get_accent_style()),
+                        ": ",
+                    )
+                    raw = console.input(prompt)
+                else:
+                    raw = console.input(
+                        f"[{get_accent_style()}]{fs.label}[/{get_accent_style()}]{fs.suffix}: "
+                    )
                 try:
                     value = fs.parse(raw)
                 except ValueError:
@@ -201,10 +240,11 @@ def _create(
     """Resolve source type + URL from the spec, then run the shared create flow."""
     spec = SOURCE_SPECS[spec_key]
 
-    # Storage indicator prints once here, before any connector header/prompt
-    # (critical-bugs/4); execute_create_command no longer prints it.
+    # URL prompts need storage context here. Files can group it with setup once
+    # the shared flow has resolved the required fields.
     config = get_config(mode_override="local" if local else None)
-    _display_storage_indicator(verbose, log_level)
+    if spec_key != "files" or is_simple_output():
+        _display_storage_indicator(verbose, log_level, local=local)
 
     resolved_url: Optional[str] = None
     url_was_prompted = False

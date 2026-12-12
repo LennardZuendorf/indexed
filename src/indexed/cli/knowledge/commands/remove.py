@@ -1,21 +1,16 @@
 """Remove command for removing collections."""
 
-from typing import Annotated, Callable, Optional, TYPE_CHECKING
+from pathlib import Path
+from typing import Annotated, Callable, Optional
 
 import typer
 from rich.markup import escape
 from rich.prompt import Confirm
 
-if TYPE_CHECKING:
-    pass
-
 from ...utils.console import console
+from ...utils.components.info_row import print_fact_rows
+from ...utils.components.theme import locator_heading
 from ...utils.components import (
-    create_detail_card,
-    create_summary,
-    get_heading_style,
-    get_error_style,
-    get_accent_style,
     get_dim_style,
     print_success,
     print_error,
@@ -28,10 +23,24 @@ from ...utils.progress_bar import create_phased_progress, build_progress_title
 from ...utils.context_managers import NoOpContext
 from ...utils.storage_info import (
     display_storage_mode_for_command,
+    print_create_help,
     report_selection_notices,
 )
 
 app = typer.Typer(help="Remove collections")
+
+
+def _confirm_removal(path: Path) -> None:
+    print_fact_rows(
+        console,
+        [
+            ("Target", str(path)),
+            ("Effect", "Delete the stored index. Source files are kept."),
+        ],
+    )
+    if not Confirm.ask("Continue?", default=False):
+        console.print(f"[{get_dim_style()}]Cancelled[/{get_dim_style()}]")
+        raise typer.Exit(0)
 
 
 def _remove_corrupt_collection(
@@ -67,12 +76,7 @@ def _remove_corrupt_collection(
     print_warning(f"Collection '{collection}' is present but corrupt/unreadable")
 
     if not force:
-        if not Confirm.ask(
-            f"[{get_error_style()}]This action cannot be undone! Remove it anyway?[/{get_error_style()}]",
-            default=False,
-        ):
-            console.print(f"[{get_dim_style()}]Cancelled[/{get_dim_style()}]")
-            raise typer.Exit(0)
+        _confirm_removal(Path(collections_path) / collection)
 
     try:
         clear_svc([collection], collections_path=collections_path)
@@ -152,7 +156,6 @@ def remove(
         mode_override=mode_override, strict_selection=False
     )
     collections_path = str(cli_ctx.collections_path)
-    report_selection_notices(cli_ctx)
 
     # Pass an explicit --engine through so removing a wrong-engine collection
     # raises EngineMismatchError (R2); omit when unset (v1 behavior unchanged).
@@ -162,6 +165,7 @@ def remove(
     # Setup logging based on options
     effective_level = log_level or ("INFO" if verbose else None)
     setup_root_logger_svc(level_str=effective_level, json_mode=json_logs)
+    report_selection_notices(cli_ctx)
 
     simple = is_simple_output()
 
@@ -194,9 +198,12 @@ def remove(
             console.print(
                 f"\n[{get_dim_style()}]No collections found[/{get_dim_style()}]"
             )
-            console.print(
-                f"[{get_dim_style()}]Get started: indexed index create [source][/{get_dim_style()}]"
-            )
+            if simple:
+                console.print(
+                    f"[{get_dim_style()}]Get started: indexed index create [source][/{get_dim_style()}]"
+                )
+            else:
+                print_create_help(console)
             return
 
         print_error(f"Collection '{collection}' not found")
@@ -218,18 +225,11 @@ def remove(
             raise typer.Exit(1)
         return
 
-    # Show collection details
-    console.print()
-    console.print(
-        f"[{get_heading_style()}]Removing [{get_accent_style()}]{escape(collection)}[/{get_accent_style()}] Collection:[/{get_heading_style()}]"
-    )
-    console.print()
+    console.print(locator_heading("Remove collection", collection, target=console))
 
     rows = []
     if target_collection.source_type:
         rows.append(("Type", target_collection.source_type))
-    if target_collection.relative_path:
-        rows.append(("Path", target_collection.relative_path))
     rows.append(("Documents", str(target_collection.number_of_documents)))
     rows.append(("Chunks", str(target_collection.number_of_chunks)))
     if target_collection.disk_size_bytes:
@@ -237,22 +237,14 @@ def remove(
     if target_collection.updated_time:
         rows.append(("Updated", format_time(target_collection.updated_time)))
 
-    card = create_detail_card(title=collection, rows=rows)
-    console.print(card)
+    print_fact_rows(console, rows)
 
     # Show confirmation dialog
     if not force:
-        console.print()
-        console.print(
-            f"[{get_heading_style()}]You are about to remove:[/{get_heading_style()}] {target_collection.number_of_documents} documents, {target_collection.number_of_chunks} chunks, {format_size(target_collection.disk_size_bytes)} size."
+        path = target_collection.relative_path or str(
+            Path(collections_path) / collection
         )
-
-        if not Confirm.ask(
-            f"[{get_error_style()}]This action cannot be undone! Continue?[/{get_error_style()}]",
-            default=False,
-        ):
-            console.print(f"[{get_dim_style()}]Cancelled[/{get_dim_style()}]")
-            raise typer.Exit(0)
+        _confirm_removal(Path(path).absolute())
 
     # Execute removal
     try:
@@ -277,10 +269,6 @@ def remove(
 
         console.print()
         print_success(f"Collection '{collection}' removed")
-
-        # Show summary
-        console.print()
-        console.print(create_summary("Removed", f"{collection} collection."))
 
     except Exception as e:
         print_error(f"Failed to remove '{collection}': {e}")

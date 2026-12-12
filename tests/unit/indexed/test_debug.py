@@ -1,6 +1,7 @@
 """Tests for the debug command module."""
 
 import json
+from io import BytesIO, TextIOWrapper
 from unittest.mock import patch
 
 from indexed.cli.debug import _pkg_version
@@ -50,13 +51,34 @@ class TestDebugCommand:
                 assert "faiss-cpu" in deps
 
     def test_rich_output(self):
-        with patch("indexed.cli.debug.console") as mock_console:
-            with patch("indexed.cli.debug._pkg_version", return_value="0.1.0"):
-                with patch("indexed.cli.debug.create_key_value_panel") as mock_panel:
-                    mock_panel.return_value = "panel"
-                    from indexed.cli.debug import debug
+        from typer.testing import CliRunner
 
-                    debug(json_output=False)
+        from indexed.cli.app import app
 
-                    assert mock_console.print.called
-                    assert mock_panel.call_count == 3
+        executable = "/opt/[app]/" + "nested/" * 16 + "python"
+        with patch("indexed.cli.debug.sys.executable", executable):
+            result = CliRunner(env={"COLUMNS": "48"}).invoke(app, ["debug"])
+
+        assert result.exit_code == 0, result.stdout
+        lines = result.stdout.splitlines()
+        assert all(
+            f"  {section}" in lines
+            for section in ("Build", "Environment", "Dependencies")
+        )
+        assert any(line.strip().startswith("Version ") for line in lines)
+        assert executable in result.stdout
+
+    def test_rich_output_degrades_paths_to_ascii(self):
+        from rich.console import Console
+
+        from indexed.cli.debug import debug
+
+        raw = BytesIO()
+        stream = TextIOWrapper(raw, encoding="ascii", write_through=True)
+        with (
+            patch("indexed.cli.debug.console", Console(file=stream, width=48)),
+            patch("indexed.cli.debug.sys.executable", "/opt/[app]/caf\u00e9/python"),
+        ):
+            debug(json_output=False)
+
+        assert b"/opt/[app]/caf\\xe9/python" in raw.getvalue()

@@ -58,7 +58,8 @@ dependencies = [
     # module's safetensors file; importing it directly makes that a declared
     # dependency instead of a transitive one.
     "safetensors>=0.8.0",
-    "orjson>=3.11.9",
+    # Keep the v1 cold-search JSON reader on the patched native codec.
+    "meteorjson>=3.13.0",
     # connectors
     "requests>=2.34.2",
     "httpx>=0.28.1",
@@ -187,6 +188,8 @@ constraint-dependencies = [
     "httpcore2>=2.10.0",
     "httpx2>=2.12.0",
     "joserfc>=1.7.6",
+    # LangSmith 0.16.11 removes the transitive orjson dependency.
+    "langsmith>=0.16.11",
     "mail-parser>=4.6.3",
     "multidict>=6.9.1",
     "oauthlib>=4.0.1",

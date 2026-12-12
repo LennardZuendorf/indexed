@@ -258,7 +258,7 @@ class TestInstall:
         assert second.exit_code == 0
         assert (seeded_home / ".codex/config.toml").read_bytes() == config_bytes
         assert (seeded_home / ".codex/hooks.json").read_bytes() == hooks_bytes
-        assert "already registered" in _strip_ansi(second.output)
+        assert "Config  unchanged" in _strip_ansi(second.output)
         assert len(_our_groups(_hooks(seeded_home))) == 1
 
     def test_home_override_reaches_the_server_and_the_hook(self, fake_home: Path):
