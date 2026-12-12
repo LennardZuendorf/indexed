@@ -98,16 +98,3 @@ Configure it once per clone:
 git config user.name "Lennard Zündorf"
 git config user.email "l.p.zuendorf@gmail.com"
 ```
-
-<!-- vibe:active-rules:start -->
-<!-- Generated from the spec lessons.md by regen-active-rules.sh. Do not edit by hand;
-     edit lessons.md and re-run during compound. Top 5, pinned first. -->
-
-### Active Rules
-
-- **A terminal renderer can change which stream carries an event** — when changing how a CLI event looks, keep its existing stream and log sinks. Exercise a real event through the installed command with stdout and stderr captured separately. Check the default, log flags and DEBUG file output for missing or duplicate events.
-- **A zero-hit answer is not evidence of an empty corpus (2026-11-26)** — a payload that aggregates sources states the *intended* scope beside the answered one, and a source that indexes nothing is never `ok` with zero hits. Detect emptiness from the index the search actually opened (`ntotal`), not only from the manifest — a half-rebuilt collection still claims documents it cannot match. And a locator that knows a path must keep it, or a prose hit cannot be opened at its file.
-- **One field, two producers, two spellings (2026-11-26)** — when two paths feed one contract field, the test asserts byte equality of their outputs, never a prefix — and the reference states the normalisation rule (here: zero offset is `Z`, exactly as `%cI`) instead of leaving it to whichever library runs last.
-- **Process state is not a scope (2026-11-26)** — in a process that serves more than one client, request identity must travel with the request (MCP roots, a header, a session id) and everything derived from it — scope, store, credentials — is recomputed per request, never captured at startup. A surface that cannot be told who the caller is fails closed with a typed error instead of falling back to "everything"; and it may be stricter than the single-user CLI, provided it documents the divergence instead of sharing the lenient code path.
-- **`ctx` is not an argument in FastMCP (2026-11-26)** — test a FastMCP resource by binding the fake context to `fastmcp.server.context._current_context` (carrying the attributes the dependency wrapper touches) and calling the resource's own function without `ctx`; assert what the server would compute, not what `read_resource` returns.
-<!-- vibe:active-rules:end -->
