@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "indexed",
+  "description": "The indexed plugin: semantic document search for Claude Code, via the indexed MCP server.",
+  "owner": {
+    "name": "Lennard Zuendorf",
+    "email": "lennard@zuendorf.me",
+    "url": "https://indexed.sh"
+  },
+  "plugins": [
+    {
+      "name": "indexed",
+      "source": "./",
+      "description": "Semantic search over your documents and code via the indexed MCP server. Bundles the index-create, index-use and index-update skills, a PreToolUse nudge that steers Claude away from Grep/Glob, and MCP server registration.",
+      "category": "search",
+      "keywords": ["search", "indexing", "semantic", "mcp", "faiss", "codebase"]
+    }
+  ]
+}

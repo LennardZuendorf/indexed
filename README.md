@@ -202,6 +202,18 @@ Grep/Glob calls — it never approves, blocks or prompts, so your permission rul
 and directory prompts behave exactly as before. Set
 `INDEXED_HOOK_LOG=/path/to/log` to trace its firings.
 
+Or install it as a Claude Code plugin, which also carries the `index-create`,
+`index-use` and `index-update` skills and updates by repository commit:
+
+```bash
+claude plugin marketplace add LennardZuendorf/indexed
+claude plugin install indexed@indexed
+```
+
+The plugin's MCP server is provided by the plugin, so its tools are namespaced
+`mcp__plugin_indexed_indexed__search` and
+`mcp__plugin_indexed_indexed__search_collection` rather than `mcp__indexed__*`.
+
 Restart Claude Code, then use `/index-use`.
 
 Manual alternative (registers the server only — no skill, no hook):
