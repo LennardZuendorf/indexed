@@ -203,3 +203,47 @@ def test_marketplace_name_is_a_legal_identifier():
         "starting with a letter or digit"
     )
     assert ".." not in name, f"marketplace name {name!r} contains `..`"
+
+
+MCP_CONFIG = PLUGIN_ROOT / ".mcp.json"
+
+
+def _plugin_server_entry() -> dict:
+    """The MCP server entry the plugin registers, by the name the skills use."""
+    servers = json.loads(MCP_CONFIG.read_text(encoding="utf-8"))["mcpServers"]
+    assert "indexed" in servers, (
+        f"{MCP_CONFIG} registers {sorted(servers)}; the skills call the "
+        "`indexed` server"
+    )
+    return servers["indexed"]
+
+
+def test_the_plugin_server_workspace_is_the_client_project():
+    """A plugin install must search the user's project, never this repository.
+
+    Without a workspace the server falls through to the nearest `indexed.toml`,
+    and the bundle ships this repository's own — the plugin's server started
+    from the cache answered "where is the rate limiter" with hits from indexed's
+    changelog. `CLAUDE_PROJECT_DIR` is the client's project directory; Claude
+    Code substitutes it in a plugin `.mcp.json` env (verified on 2.1.283).
+    """
+    env = _plugin_server_entry().get("env", {})
+    assert env.get("INDEXED_WORKSPACE") == "${CLAUDE_PROJECT_DIR}", (
+        f"`.mcp.json` sets no INDEXED_WORKSPACE for the plugin's server (env: "
+        f"{env}). Point it at `${{CLAUDE_PROJECT_DIR}}` so the plugin scopes to "
+        "the project the client opened, not to the directory this bundle was "
+        "installed into."
+    )
+
+
+def test_the_plugin_server_entry_hardcodes_no_paths_or_versions():
+    """A committed absolute path or a pinned release is wrong on every other machine."""
+    entry = _plugin_server_entry()
+    assert entry.get("args"), "the plugin's server entry runs no command arguments"
+
+    strings = [entry.get("command", ""), *entry["args"], *entry.get("env", {}).values()]
+    for value in strings:
+        assert not str(value).startswith("/"), (
+            f"the plugin's server entry carries the absolute path {value!r}; it "
+            "cannot exist on the user's machine"
+        )

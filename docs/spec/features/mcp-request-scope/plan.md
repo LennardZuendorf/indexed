@@ -3,7 +3,7 @@ type: feature-plan
 feature: mcp-request-scope
 sibling: tech.md
 parent: ../../plan.md
-updated: 2026-11-27
+updated: 2026-12-13
 ---
 
 # Feature: MCP Request Scope — Plan
@@ -18,6 +18,7 @@ updated: 2026-11-27
 | 1 | `mcp/scope.py` — roots → one definition, three named errors | two roots, two definitions, two answers; zero and two definitions each raise their own type | ✅ DONE |
 | 2 | tools and resources resolve scope per request | one server, two clients, `search` and `resource://collections*` each scoped to their own client | ✅ DONE |
 | 3 | CLI and LSP resolve the same fixture to the same names | one fixture, three surfaces, identical collection names | ✅ DONE |
+| 4 | An installation's own definition is never a scope | a roots-less client started in a plugin-cache bundle gets `NoRequestScopeError` naming the refused file, never the bundle's collections; the plugin's entry names `${CLAUDE_PROJECT_DIR}`; a plain repository still scopes by its own file | ✅ DONE |
 
 ## Acceptance test (can go red)
 

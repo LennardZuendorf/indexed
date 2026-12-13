@@ -16,6 +16,8 @@ import pytest
 
 from indexed.config.collections_registry import CollectionRegistry
 from indexed.config.workspace_selection import (
+    PLUGIN_DATA_ENV,
+    PLUGIN_ROOT_ENV,
     SELECTION_FILENAME,
     SelectedCollection,
     WorkspaceSelection,
@@ -23,6 +25,8 @@ from indexed.config.workspace_selection import (
     add_collection,
     find_definition,
     find_git_root,
+    installation_root,
+    installation_trees,
     load_selection,
     read_definition,
     remove_collection,
@@ -332,3 +336,74 @@ def test_remove_collection_drops_the_entry_then_the_file(tmp_path: Path):
     assert remove_collection(tmp_path, "bbb") is True
     assert not (tmp_path / SELECTION_FILENAME).exists()
     assert remove_collection(tmp_path, "bbb") is False
+
+
+# --- installation trees ------------------------------------------------------
+#
+# An installed plugin bundle is a copy of this repository, its `indexed.toml`
+# included. A definition found inside one describes the *installation*, so scope
+# resolution must never adopt it: a roots-less client started in the plugin cache
+# would otherwise answer every question about the user's project from indexed's
+# own changelog (`NoRequestScopeError` is the honest answer).
+
+
+def test_the_package_directory_is_an_installation_tree(tmp_path: Path):
+    package = tmp_path / "site-packages" / "indexed"
+    package.mkdir(parents=True)
+
+    assert package in installation_trees(package_dir=package)
+    assert installation_root(package, trees=(package,)) == package
+    assert installation_root(package / SELECTION_FILENAME, trees=(package,)) == package
+
+
+def test_a_plugin_root_from_the_environment_is_an_installation_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    bundle = tmp_path / "cache" / "indexed" / "indexed" / "abc123"
+    bundle.mkdir(parents=True)
+    monkeypatch.setenv(PLUGIN_ROOT_ENV, str(bundle))
+
+    assert bundle.resolve() in installation_trees()
+    assert installation_root(bundle / SELECTION_FILENAME) == bundle.resolve()
+
+
+def test_the_host_plugin_install_dirs_are_installation_trees(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """`CLAUDE_PLUGIN_DATA` names the host's plugins dir; its caches hold bundles."""
+    host_plugins = tmp_path / ".claude" / "plugins"
+    data = host_plugins / "data" / "indexed-indexed"
+    data.mkdir(parents=True)
+    monkeypatch.setenv(PLUGIN_DATA_ENV, str(data))
+
+    trees = installation_trees()
+    assert (host_plugins / "cache").resolve() in trees
+    assert (host_plugins / "marketplaces").resolve() in trees
+
+
+def test_a_plugin_cache_layout_is_recognised_without_any_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A roots-less `uvx indexed-sh mcp run` from the cache has no host env at all."""
+    monkeypatch.delenv(PLUGIN_ROOT_ENV, raising=False)
+    monkeypatch.delenv(PLUGIN_DATA_ENV, raising=False)
+    bundle = tmp_path / ".claude" / "plugins" / "cache" / "indexed" / "indexed" / "abc"
+    bundle.mkdir(parents=True)
+
+    assert installation_root(bundle / SELECTION_FILENAME) == (
+        tmp_path / ".claude" / "plugins" / "cache"
+    ).resolve()
+
+
+def test_a_project_is_not_an_installation_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A normal checkout, even one with a `plugins/` directory of its own."""
+    monkeypatch.delenv(PLUGIN_ROOT_ENV, raising=False)
+    monkeypatch.delenv(PLUGIN_DATA_ENV, raising=False)
+    repo = tmp_path / "projects" / "demo"
+    (repo / "plugins" / "cache").mkdir(parents=True)
+    (repo / "src" / "demo").mkdir(parents=True)
+
+    assert installation_root(repo / SELECTION_FILENAME) is None
+    assert installation_root(repo / "plugins" / "cache" / SELECTION_FILENAME) is None

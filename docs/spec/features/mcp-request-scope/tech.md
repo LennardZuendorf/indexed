@@ -3,7 +3,7 @@ type: feature-tech
 feature: mcp-request-scope
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-07
+updated: 2026-12-13
 ---
 
 # Feature: MCP Request Scope — Tech
@@ -39,6 +39,45 @@ A root URI is a `file://` URL; anything else (a remote root) cannot hold a
 worktree definition and is ignored for scope. Roots are directories, or a file
 whose parent is used.
 
+### An installation is never a workspace
+
+A definition found inside an *installation tree* is refused by every source —
+roots, `CLAUDE_PLUGIN_ROOT`, `INDEXED_WORKSPACE`, the CWD fallback — so it can
+never become a request's scope:
+
+| Tree | Why it holds an `indexed.toml` |
+|---|---|
+| the running package dir (`<site-packages>/indexed`, `<repo>/src/indexed`) | it is the package |
+| `CLAUDE_PLUGIN_ROOT` | the plugin directory the host launched this server from |
+| `<host dir>/plugins/{cache,marketplaces}` | `claude plugin install` clones the marketplace, and this plugin's `source` is the repository root, so the bundle is a full copy of this repo — `indexed.toml` included |
+
+The reported failure: a clean-`HOME` install, a client that does not answer
+`roots/list`, and a server started in the plugin cache resolved the *bundle's*
+definition and answered every question from indexed's own twelve documents —
+`['wiki', 'issues', 'code']`. Nothing failed and the payload was valid, which is
+the #397 class again: a plausible answer about the wrong corpus costs more than
+a refusal. The guard is the invariant; the plugin's entry also names the client's
+project (`INDEXED_WORKSPACE=${CLAUDE_PROJECT_DIR}`, substituted by Claude Code
+2.1.283 — verified, and a host that leaves the literal behind now fails at the
+`is_dir` check instead of resolving it against the CWD), and the bundle still
+carries this repo's `indexed.toml`, which is now harmless.
+
+Recognition is by location, not by content: `installation_trees()` reports the
+package directory, the plugin root, and the host's plugin install dirs;
+`installation_root()` also reads the `<dot>/plugins/{cache,marketplaces}` shape
+off the path itself, so a roots-less `uvx indexed-sh mcp run` started in a cache
+with *no host environment at all* is still recognised. Content markers
+(`.claude-plugin/plugin.json`, a `pyproject.toml` naming `indexed-sh`) were
+rejected as the test: indexed's own repository is both a plugin bundle and the
+place Lennard works, and refusing its definition would take the MCP server away
+from the repository it was written for. A checkout keeps working because its
+definition sits at the repository root, outside the package directory.
+
+The refusal is not a silent skip: the definition and the tree it belongs to are
+named in the `NoRequestScopeError` (`Refused: '<path>' sits inside the indexed
+installation at '<tree>' …`), and on the CLI — used by a human who chose that
+directory — the file is still honoured.
+
 ### The roots call is bounded
 
 `ctx.list_roots()` is wrapped in `asyncio.wait_for(...)` with
@@ -67,6 +106,9 @@ CWD               → find_definition → 0 → NoRequestScopeError
 - `find_definition` is the workspace-selection discovery: nearest
   `indexed.toml` at or above the root, stopping before `$HOME`. Same rule for
   CLI, LSP and MCP — the parity requirement is one fixture, three surfaces.
+  A definition inside an installation tree is refused on every source (see
+  above); that check is MCP-only, so the CLI keeps honouring a definition in a
+  directory its user named.
 - Roots that resolve to **no** definition contribute nothing and never widen a
   request to the whole store. A root set with exactly one definition is scoped
   to it even if another root (a scratch directory, a tool cache) has none.

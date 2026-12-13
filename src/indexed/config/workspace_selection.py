@@ -16,6 +16,7 @@ This is the ``config`` layer: it may import the registry but never ``core`` or
 
 from __future__ import annotations
 
+import os
 import re
 import tomllib
 from dataclasses import dataclass
@@ -150,6 +151,96 @@ def find_git_root(workspace: Path) -> Optional[Path]:
         if parent == current:
             return None
         current = parent
+
+
+# --- installation trees -------------------------------------------------------
+
+#: The plugin root a host exports to the server process it launches.
+PLUGIN_ROOT_ENV = "CLAUDE_PLUGIN_ROOT"
+
+#: A host's per-plugin data directory (``<host dir>/plugins/data/<plugin>``),
+#: exported by Claude Code; its parent is the directory that holds the
+#: ``cache/`` and ``marketplaces/`` copies.
+PLUGIN_DATA_ENV = "CLAUDE_PLUGIN_DATA"
+
+#: Sibling directories of :data:`PLUGIN_DATA_ENV` that hold *installed* copies of
+#: a plugin. Claude Code clones the marketplace here, so a plugin whose
+#: ``source`` is the repository itself is installed as a full copy of it —
+#: ``indexed.toml`` and all.
+_PLUGIN_INSTALL_DIRS = ("cache", "marketplaces")
+
+
+def installation_trees(package_dir: Optional[Path] = None) -> tuple[Path, ...]:
+    """Directories that hold an *installed copy* of indexed, not a project.
+
+    Three ways a machine gets one, and a definition found inside any of them
+    describes the installation rather than the work in front of the user:
+
+    * the package this process imported (``<site-packages>/indexed``, or
+      ``src/indexed`` in a checkout) — a definition inside it belongs to indexed;
+    * ``CLAUDE_PLUGIN_ROOT``, the plugin directory the host exports to the
+      server it launches;
+    * a host's plugin install directory (``.claude/plugins/cache`` and
+      ``.claude/plugins/marketplaces``), which is where an installed plugin
+      bundle lives and where Claude Code runs a plugin's server from.
+    """
+    package = (
+        Path(package_dir)
+        if package_dir is not None
+        else Path(__file__).resolve().parent.parent
+    )
+    trees: list[Path] = [package.expanduser().resolve()]
+
+    plugin_root = os.environ.get(PLUGIN_ROOT_ENV, "").strip()
+    if plugin_root:
+        trees.append(Path(plugin_root).expanduser().resolve())
+
+    plugin_data = os.environ.get(PLUGIN_DATA_ENV, "").strip()
+    if plugin_data:
+        # ``<host>/plugins/data/<plugin>-<marketplace>`` → ``<host>/plugins``.
+        plugins_dir = Path(plugin_data).expanduser().resolve().parent.parent
+        for name in _PLUGIN_INSTALL_DIRS:
+            trees.append(plugins_dir / name)
+
+    return tuple(dict.fromkeys(trees))
+
+
+def _host_install_tree(path: Path) -> Optional[Path]:
+    """The ``<host dir>/plugins/{cache,marketplaces}`` tree ``path`` sits in.
+
+    Read off the path itself, so a server started with no host environment at
+    all (a roots-less client, `uvx indexed-sh mcp run` by hand) still recognises
+    an installed bundle by where it lives.
+    """
+    parts = path.parts
+    for index, part in enumerate(parts):
+        if part != "plugins" or index == 0 or index + 1 >= len(parts):
+            continue
+        if not parts[index - 1].startswith("."):
+            continue  # `plugins/` in a project is the user's own directory
+        if parts[index + 1] in _PLUGIN_INSTALL_DIRS:
+            return Path(*parts[: index + 2])
+    return None
+
+
+def installation_root(
+    path: Path, *, trees: Optional[Sequence[Path]] = None
+) -> Optional[Path]:
+    """The installation tree ``path`` sits inside, or ``None`` for a project.
+
+    A definition found inside an installation tree describes the *installation*:
+    a plugin bundle ships this repository's own ``indexed.toml``, so falling
+    back to it scopes a user's request to indexed's changelog and source — a
+    plausible, well-formed, completely wrong answer. Scope resolution refuses
+    such a definition; it is never a silent fallback.
+    """
+    resolved = Path(path).expanduser().resolve()
+    for tree in installation_trees() if trees is None else trees:
+        resolved_tree = Path(tree).expanduser().resolve()
+        if resolved.is_relative_to(resolved_tree):
+            return resolved_tree
+    return _host_install_tree(resolved)
+
 
 
 # --- parsing -----------------------------------------------------------------

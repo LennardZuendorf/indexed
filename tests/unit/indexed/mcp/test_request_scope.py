@@ -18,6 +18,7 @@ import pytest
 from mcp.shared.exceptions import McpError
 from mcp.types import ErrorData
 
+from indexed.config import workspace_selection
 from indexed.mcp import scope as scope_module
 from indexed.mcp.scope import (
     AmbiguousRequestScopeError,
@@ -69,6 +70,8 @@ def _root(path: Path) -> _Root:
 def _no_ambient_workspace(monkeypatch: pytest.MonkeyPatch):
     """Every test starts with no configured scope, whatever the shell carries."""
     monkeypatch.delenv("INDEXED_WORKSPACE", raising=False)
+    monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
+    monkeypatch.delenv("CLAUDE_PLUGIN_DATA", raising=False)
     set_explicit_workspace(None)
     yield
     set_explicit_workspace(None)
@@ -509,3 +512,136 @@ def test_no_source_at_all_is_one_named_error_with_the_fix(
     assert "roots/list" in message
     assert "indexed.toml" in message
     assert str(nowhere) in message
+
+
+# --- an installation is never a scope ----------------------------------------
+#
+# `claude plugin install` copies this repository — `.mcp.json`, `indexed.toml`
+# and all — into the host's plugin cache, and runs its server from there. A
+# roots-less client then reaches the working-directory fallback, which used to
+# find the bundle's own definition and scope the user's request to indexed's
+# changelog. A well-formed answer about the wrong corpus is worse than a refusal
+# (the #397 class), so an installation's definition is never adopted.
+
+
+def _bundle(home: Path, *names: str) -> Path:
+    """An installed plugin bundle under a host's cache, with a definition."""
+    bundle = home / ".claude" / "plugins" / "cache" / "indexed" / "indexed" / "0f1e2d3c"
+    _define(bundle, *names)
+    return bundle
+
+
+def test_a_plugin_bundle_in_the_working_directory_is_never_a_scope(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The reported repro: `uvx indexed-sh mcp run` in the plugin cache."""
+    _store(home, "indexed-wiki")
+    bundle = _bundle(home, "indexed-wiki")
+    monkeypatch.chdir(bundle)
+
+    with pytest.raises(NoRequestScopeError) as raised:
+        _resolve(_FakeContext([]))
+
+    message = str(raised.value)
+    assert str(bundle / "indexed.toml") in message
+    assert "installation" in message
+
+
+def test_a_root_inside_a_plugin_bundle_is_never_a_scope(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A client rooted at the bundle gets the named error, not its collections."""
+    _store(home, "indexed-wiki")
+    bundle = _bundle(home, "indexed-wiki")
+    nowhere = tmp_path / "nowhere"
+    nowhere.mkdir()
+    monkeypatch.chdir(nowhere)
+
+    with pytest.raises(NoRequestScopeError) as raised:
+        _resolve(_FakeContext([_root(bundle)]))
+
+    assert str(bundle / "indexed.toml") in str(raised.value)
+
+
+def test_the_plugin_root_marks_an_installation(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """`CLAUDE_PLUGIN_ROOT` names the plugin directory the host launched us from."""
+    _store(home, "indexed-wiki")
+    bundle = tmp_path / "marketplace-source" / "indexed"
+    _define(bundle, "indexed-wiki")
+    monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(bundle))
+    monkeypatch.chdir(bundle)
+
+    with pytest.raises(NoRequestScopeError) as raised:
+        _resolve(_FakeContext([]))
+
+    assert "installation" in str(raised.value)
+
+
+def test_a_definition_inside_the_installed_package_directory_is_ignored(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The installed package directory is never a workspace, whatever it holds."""
+    _store(home, "indexed-wiki")
+    installed = tmp_path / "site-packages" / "indexed"
+    _define(installed, "indexed-wiki")
+    monkeypatch.setattr(
+        workspace_selection,
+        "installation_trees",
+        lambda package_dir=None: (installed,),
+    )
+    monkeypatch.chdir(installed)
+
+    with pytest.raises(NoRequestScopeError) as raised:
+        _resolve(_FakeContext([]))
+
+    message = str(raised.value)
+    assert str(installed / "indexed.toml") in message
+    assert str(installed) in message
+
+
+def test_a_configured_workspace_that_is_an_installation_is_refused(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """`indexed install` run inside a bundle must not hand out the bundle's corpus."""
+    _store(home, "indexed-wiki")
+    bundle = _bundle(home, "indexed-wiki")
+    monkeypatch.setenv("INDEXED_WORKSPACE", str(bundle))
+
+    with pytest.raises(NoRequestScopeError) as raised:
+        _resolve(None)
+
+    assert "installation" in str(raised.value)
+
+
+def test_an_unsubstituted_env_template_is_a_named_error(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A host that does not expand `${CLAUDE_PROJECT_DIR}` must fail, not resolve."""
+    _store(home, "alpha-docs")
+    alpha = tmp_path / "repos" / "alpha"
+    _define(alpha, "alpha-docs")
+    monkeypatch.chdir(alpha)
+    monkeypatch.setenv("INDEXED_WORKSPACE", "${CLAUDE_PROJECT_DIR}")
+
+    with pytest.raises(NoRequestScopeError) as raised:
+        _resolve(_FakeContext([]))
+
+    message = str(raised.value)
+    assert "${CLAUDE_PROJECT_DIR}" in message
+    assert "not a directory" in message
+
+
+def test_a_project_definition_still_scopes_a_roots_less_client(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Regression: a plain `uvx indexed-sh mcp run` in a repository still works."""
+    _store(home, "alpha-docs")
+    alpha = tmp_path / "repos" / "alpha"
+    _define(alpha, "alpha-docs")
+    monkeypatch.chdir(alpha)
+
+    scope = _resolve(_FakeContext(unsupported=True))
+
+    assert scope.selection.names == ("alpha-docs",)

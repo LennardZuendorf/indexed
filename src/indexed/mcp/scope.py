@@ -17,7 +17,12 @@ in this order:
    for a client the protocol could not place (no roots capability, no answer,
    or roots that carry no definition), never a lock on clients that can.
 4. The nearest ``indexed.toml`` at or above the server's working directory —
-   the same discovery and resolver the CLI and the LSP use.
+   the same discovery and resolver the CLI and the LSP use. A definition
+   inside an *installation* tree (the package directory, ``CLAUDE_PLUGIN_ROOT``,
+   a host's plugin cache) is never one: an installed plugin bundle ships this
+   repository's own ``indexed.toml``, and accepting it would answer a user's
+   "where is my rate limiter" with twelve confident hits about indexed's
+   changelog.
 5. ``NoRequestScopeError`` naming what is missing and the one-line fix.
 
 The server never guesses *which* repository a request belongs to. No source, a
@@ -45,6 +50,7 @@ from indexed.config.storage import get_collections_path, get_global_root
 from indexed.config.workspace_selection import (
     WorkspaceSelection,
     find_definition,
+    installation_root,
     load_selection,
 )
 
@@ -125,20 +131,42 @@ def _describe(paths: Iterable[Path]) -> str:
     return ", ".join(f"'{path}'" for path in paths) or "none"
 
 
-def _definitions_in(roots: Iterable[Path]) -> dict[Path, Path]:
+def _definitions_in(
+    roots: Iterable[Path],
+) -> tuple[dict[Path, Path], dict[Path, Path]]:
     """The distinct definitions a set of root paths carries (definition → root).
 
     Roots without a definition contribute nothing: a scratch directory beside a
     repository must not turn a scoped request into an unscoped one. Roots that
     resolve to the *same* definition (a repo root and a subdirectory) are one
-    scope, not an ambiguity.
+    scope, not an ambiguity. A root inside an *installation* (an installed
+    plugin bundle, the running package) contributes nothing either — the bundle
+    ships this repository's own ``indexed.toml``, and scoping a user's request
+    to it answers confidently about the wrong corpus. Those definitions are
+    returned separately so the no-scope error can name them.
     """
     definitions: dict[Path, Path] = {}
+    ignored: dict[Path, Path] = {}
     for root in roots:
         definition = find_definition(root)
-        if definition is not None:
-            definitions.setdefault(definition, root)
-    return definitions
+        if definition is None:
+            continue
+        installation = installation_root(definition)
+        if installation is not None:
+            ignored.setdefault(definition, installation)
+            continue
+        definitions.setdefault(definition, root)
+    return definitions, ignored
+
+
+def _installation_definition(definition: Path, installation: Path) -> str:
+    """One sentence for a definition that describes an installation, not a project."""
+    return (
+        f"'{definition}' sits inside the indexed installation at '{installation}', "
+        "which is a copy the tool installed rather than a project the user works "
+        "in (a plugin bundle ships this repository's own 'indexed.toml'), so it is "
+        "never used as a request's scope"
+    )
 
 
 def _scope_from_definitions(
@@ -161,14 +189,29 @@ def scope_from_workspace(workspace: Path, source: str) -> RequestScope:
     is not quietly replaced by the working directory, because a mistyped
     ``INDEXED_WORKSPACE`` must say so rather than serve a different
     repository. The env line is only *consulted* after the protocol could not
-    name a scope — but once it is, it decides.
+    name a scope — but once it is, it decides. It does not decide for an
+    installation's own definition either: an installation is never a scope,
+    however it was reached, and a value a host failed to substitute (a literal
+    ``${CLAUDE_PROJECT_DIR}``) is not a directory at all.
     """
     workspace = Path(workspace).expanduser()
+    if not workspace.is_dir():
+        raise NoRequestScopeError(
+            f"{source} names '{workspace}', which is not a directory this server "
+            f"can see. {NO_SCOPE_FIX}"
+        )
     definition = find_definition(workspace)
     if definition is None:
         raise NoRequestScopeError(
             f"{source} names '{workspace}', but no 'indexed.toml' was found at "
             f"or above it. {NO_SCOPE_FIX}"
+        )
+    installation = installation_root(definition)
+    if installation is not None:
+        raise NoRequestScopeError(
+            f"{source} names '{workspace}', but "
+            f"{_installation_definition(definition, installation)}. "
+            f"{NO_SCOPE_FIX}"
         )
     return _scope_from_definition(definition, (workspace,))
 
@@ -282,9 +325,14 @@ async def resolve_request_scope(ctx: Any) -> RequestScope:
     roots_note = (
         "no answer to 'roots/list' (the client does not present roots or did not reply)"
     )
+    ignored: list[str] = []
     roots = await request_roots(ctx)
     if roots is not None:
-        definitions = _definitions_in(roots)
+        definitions, installation_definitions = _definitions_in(roots)
+        ignored.extend(
+            _installation_definition(definition, installation)
+            for definition, installation in installation_definitions.items()
+        )
         if definitions:
             return _scope_from_definitions(definitions, roots)
         # The client answered, but no root carries a definition: the protocol
@@ -307,18 +355,28 @@ async def resolve_request_scope(ctx: Any) -> RequestScope:
     # Nothing named a scope: fall back to the repository the server was
     # started in. This is what makes a hand-written config work without an
     # env line when the host launches the server from the project directory.
+    # An installation's own tree is not a repository to fall back to: an
+    # installed plugin bundle contains this repository's `indexed.toml`, so
+    # accepting it would answer every question about the plugin's own source.
     working_directory = Path.cwd()
     definition = find_definition(working_directory)
     if definition is not None:
-        logger.debug("MCP scope fell back to {}", definition)
-        return _scope_from_definition(definition, (working_directory,))
+        installation = installation_root(definition)
+        if installation is None:
+            logger.debug("MCP scope fell back to {}", definition)
+            return _scope_from_definition(definition, (working_directory,))
+        logger.debug(
+            "MCP scope refused the installation definition {}", definition
+        )
+        ignored.append(_installation_definition(definition, installation))
 
+    detail = "".join(f" Refused: {note}." for note in ignored)
     raise NoRequestScopeError(
         "No workspace scope could be resolved for this MCP request. Missing: "
         f"no '--workspace' flag, {roots_note}, no "
         f"'{WORKSPACE_ENV}' in this server's environment, "
-        f"and no 'indexed.toml' at or above '{working_directory}'. "
-        f"{NO_SCOPE_FIX}"
+        f"and no 'indexed.toml' at or above '{working_directory}' that belongs "
+        f"to a project.{detail} {NO_SCOPE_FIX}"
     )
 
 

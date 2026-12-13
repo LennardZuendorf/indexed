@@ -3,7 +3,7 @@ type: feature-product
 feature: mcp-request-scope
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-12-07
+updated: 2026-12-13
 ---
 
 # Feature: MCP Request Scope — Product
@@ -37,7 +37,11 @@ hand-written configs. That default is a fallback, never a lock — a client that
 does answer roots always gets its own per-request scope.
 
 The server never falls back: no roots, no definition, or roots that disagree are
-an error the agent can read, not an unfiltered store.
+an error the agent can read, not an unfiltered store. In particular it never
+scopes a request to an *installation* — a plugin bundle ships this repository's
+own `indexed.toml`, so a fallback that accepted it would answer the user's
+question about their rate limiter from indexed's changelog, confidently and
+without one failed call.
 
 ## Requirements
 
@@ -65,6 +69,12 @@ an error the agent can read, not an unfiltered store.
   (R5). The MCP server is shared by unrelated projects, so there absence and
   out-of-scope names are errors. This divergence is deliberate and documented;
   the parity claim covers a workspace that *has* a definition.
+- **R6 — An installation is never a scope.** A definition inside an installed
+  copy of indexed — the package directory, the plugin root a host exports, a
+  host's plugin cache — is refused on every source, so an installed plugin can
+  never answer a user's search from this repository's own corpus. The refusal is
+  named (the definition and the tree), and the CLI, used by a person who chose
+  that directory, keeps honouring it.
 
 ## Non-goals
 

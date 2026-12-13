@@ -5,6 +5,7 @@
       "command": "uvx",
       "args": ["indexed-sh", "mcp", "run"],
       "env": {
+        "INDEXED_WORKSPACE": "${CLAUDE_PROJECT_DIR}",
         "INDEXED__general__log_level": "WARNING"
       }
     }

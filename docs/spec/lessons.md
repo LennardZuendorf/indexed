@@ -1,12 +1,44 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## A bundle's own config is never the user's workspace (2026-12-13)
+
+**Pattern:** the plugin's `.mcp.json` registered `uvx indexed-sh mcp run` with no
+workspace, so scope fell through `--workspace` → roots → `INDEXED_WORKSPACE` →
+nearest `indexed.toml` above the CWD. A client that does not answer `roots/list`
+skips to the last step, and the plugin's install directory is a full copy of this
+repository — its `indexed.toml` included. The server answered from indexed's own
+twelve documents (`['wiki', 'issues', 'code']`): schema-valid, well-formed and
+about the wrong corpus, so the user concluded search was bad, not that it looked
+in the wrong repository.
+
+- **Recognise an installation by where it is, not by what it declares.** A
+  content marker cannot separate "installed copy of indexed" from "indexed's own
+  checkout, which is where Lennard works" — both hold `.claude-plugin/` and a
+  `pyproject.toml` naming `indexed-sh`. Location can: the package directory,
+  `CLAUDE_PLUGIN_ROOT`, and `<host dir>/plugins/{cache,marketplaces}`. A
+  checkout's definition sits at the repository root, outside all three.
+- **A path shape is the only signal a roots-less client leaves.** With no host
+  env at all (`uvx indexed-sh mcp run` in a cache by hand) the `<dot>/plugins/
+  cache` segment is what identifies the bundle, so read the shape off the path
+  rather than only from environment variables.
+- **Verify a host's variable substitution before shipping it.** `${CLAUDE_PROJECT_DIR}`
+  in a plugin `.mcp.json` env *is* expanded (Claude Code 2.1.283, probed with a
+  logging MCP server: `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_ROOT` and `HOME` all
+  arrive substituted, and the server's CWD is the project). Had it not been, the
+  literal would have resolved against the CWD — which is the bundle.
+- **Refuse the literal too.** A configured workspace that is not a directory is a
+  named error, not a relative path: otherwise an unexpanded `${…}` silently
+  re-reproduces the bug on the host that failed to expand it.
+
+**Tags:** plugin, mcp, scope, fail-closed, verification
 
 ## An unpatched advisory needs a version-keyed, expiring exemption — never a package-level ignore (2026-12-12)
 

@@ -213,6 +213,10 @@ claude plugin install indexed@indexed
 The plugin's MCP server is provided by the plugin, so its tools are namespaced
 `mcp__plugin_indexed_indexed__search` and
 `mcp__plugin_indexed_indexed__search_collection` rather than `mcp__indexed__*`.
+It searches the project Claude Code was opened in (`INDEXED_WORKSPACE` is set to
+`${CLAUDE_PROJECT_DIR}`): commit an `indexed.toml` at the project root to name the
+collections it serves, and a project without one gets a named error with the
+one-line fix instead of an answer from some other repository.
 
 Restart Claude Code, then use `/index-use`.
 
