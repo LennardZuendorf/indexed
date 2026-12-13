@@ -378,6 +378,128 @@ class TestListOnlyViews:
         assert _DOC_UUID not in text
 
 
+def _identity_results() -> Dict[str, Any]:
+    """Two documents; the first matched by name only *and* by one real passage.
+
+    The numbers are the measured dogfood payload for
+    ``indexed search "abstention floor"`` (#427's case): the identity chunk
+    scores 0.3676 (rel 0.8162) while the document's best passage scores 0.8777
+    (rel 0.5611), so the name match out-scores the content. The second
+    document has one real passage at 0.7750 (rel 0.6125).
+    """
+    return {
+        "code": {
+            "scoreKind": "l2_squared",
+            "results": [
+                {
+                    "id": "docs/spec/eval/abstention-floor-2026-12-02.md",
+                    "path": "/repo/docs/spec/eval/abstention-floor-2026-12-02.md",
+                    "text": "The abstention floor on a real corpus",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 8,
+                            "score": 0.8777,
+                            "content": {
+                                "indexedData": (
+                                    "min **0.4714**, median **0.554**, max "
+                                    "**0.5931**. Ten of ten sit below `0.60`."
+                                )
+                            },
+                        },
+                        {
+                            "chunkNumber": 0,
+                            "score": 0.3676,
+                            "content": {
+                                "indexedData": (
+                                    "docs/spec/eval/abstention-floor-2026-12-02.md"
+                                )
+                            },
+                        },
+                    ],
+                },
+                {
+                    "id": "tests/test_v2_abstention_floor.py",
+                    "path": "/repo/tests/test_v2_abstention_floor.py",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 7,
+                            "score": 0.7750,
+                            "content": {"indexedData": "assert payload['abstained']"},
+                        }
+                    ],
+                },
+            ],
+        }
+    }
+
+
+class TestADocumentRowIsNeverItsFilenameChunk:
+    """#427 ordered the identity chunk last in the payload; the one-row views
+    must not resurrect it as the document's headline number (#449 rewrite)."""
+
+    def test_document_row_is_the_best_passage_not_the_name_match(self) -> None:
+        ranked = search_render._ranked_hits(_identity_results(), documents=True)
+
+        by_doc = {hit["doc_id"]: hit for hit in ranked}
+        row = by_doc["docs/spec/eval/abstention-floor-2026-12-02.md"]
+        assert row["chunk"]["chunkNumber"] == 8
+        assert row.get("score") == 0.8777
+
+    def test_one_row_views_keep_the_engine_document_order(self) -> None:
+        """The row is not a re-ranking: the engine admits a document where its
+        best chunk appears, and the payload keeps that order. Only the number
+        on the row changes, so the CLI cannot disagree with the payload."""
+        ranked = search_render._ranked_hits(_identity_results(), documents=True)
+
+        assert [hit["doc_id"] for hit in ranked] == [
+            "docs/spec/eval/abstention-floor-2026-12-02.md",
+            "tests/test_v2_abstention_floor.py",
+        ]
+
+    def test_the_per_chunk_view_still_lists_every_content_chunk(self) -> None:
+        ranked = search_render._ranked_hits(_identity_results(), documents=False)
+
+        # Two content hits; the identity chunk is not highlighted (card view
+        # renders it as "Matched by document name" only when it is all there is).
+        assert [hit["chunk"]["chunkNumber"] for hit in ranked] == [7, 8]
+
+    def test_a_name_only_document_keeps_its_identity_chunk(self) -> None:
+        results = {
+            "code": {
+                "scoreKind": "l2_squared",
+                "results": [
+                    {
+                        "id": "docs/CHANGELOG.md",
+                        "path": "/repo/docs/CHANGELOG.md",
+                        "matchedChunks": [
+                            {
+                                "chunkNumber": 0,
+                                "score": 0.31,
+                                "content": {"indexedData": "docs/CHANGELOG.md"},
+                            }
+                        ],
+                    }
+                ],
+            }
+        }
+
+        ranked = search_render._ranked_hits(results, documents=True)
+
+        assert len(ranked) == 1
+        assert ranked[0]["chunk"]["chunkNumber"] == 0
+
+    def test_compact_list_prints_the_passage_relevance(self, record_console) -> None:
+        search_render.format_search_results_compact(
+            "query", results=_identity_results(), limit=10
+        )
+
+        text = record_console.export_text()
+        # The document's best passage (0.8777 -> rel 0.5612), not the name
+        # match's 0.3676 -> rel 0.8162.
+        assert "rel 0.5612" in text
+        assert "rel 0.8162" not in text
+
+
 @pytest.mark.parametrize("compact", [False, True])
 @pytest.mark.parametrize("width", [48, 80])
 def test_document_lists_fold_long_filenames_and_keep_collection(

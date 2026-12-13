@@ -144,7 +144,23 @@ def _is_content_free(chunk_info: ChunkInfo) -> bool:
     present and is empty, or equals the doc id / path / basename, IS
     content-free.
     """
-    obj = chunk_info["chunk"].get("content")
+    return _chunk_is_content_free(
+        chunk_info["chunk"],
+        document_id=chunk_info["doc_id"],
+        path=chunk_info.get("path"),
+    )
+
+
+def _chunk_is_content_free(chunk: Any, *, document_id: str, path: Any) -> bool:
+    """The same verdict for a raw ``matchedChunks`` entry.
+
+    ``_ranked_hits`` chooses a document's one row from the raw payload, before
+    a ``ChunkInfo`` exists, so the rule lives on the chunk and both callers
+    share it — one definition of "this chunk only says the document's name".
+    """
+    if not isinstance(chunk, dict):
+        return False
+    obj = chunk.get("content")
     if not isinstance(obj, dict):
         return False
     raw = obj.get("indexedData")
@@ -152,11 +168,7 @@ def _is_content_free(chunk_info: ChunkInfo) -> bool:
         return False
     if not str(raw).strip():
         return True
-    return is_identity_text(
-        raw,
-        document_id=chunk_info["doc_id"],
-        path=chunk_info.get("path"),
-    )
+    return is_identity_text(raw, document_id=document_id, path=path)
 
 
 def _print_collection_errors(failed: List[tuple[str, Any]]) -> None:
@@ -258,6 +270,44 @@ def _advisories(results: Dict[str, Any]) -> None:
         console.print()
 
 
+def _row_chunk(
+    chunks: Any, kind: str, *, document_id: str, path: Any, content_only: bool
+) -> Dict[str, Any]:
+    """The chunk that speaks for its document in a one-row-per-document view.
+
+    Every document carries an identity chunk — ``chunk 0``, whose text is only
+    its file path — and on a natural-language query that chunk often
+    out-scores every real passage. Letting it be the document's row reports a
+    *name* match as if it were the document's best answer, and it ranks the
+    document by that number: measured on the dogfood scope, one document
+    showed ``rel 0.8162`` in the compact list while its best passage sat at
+    ``0.5611`` and the payload ordered the identity chunk last (#427).
+
+    ``content_only`` (the one-row views) therefore chooses among the chunks
+    that say something. A document whose only match *is* its name keeps that
+    chunk, so a filename search still returns it — the row is honest about
+    being the name match, it is only never allowed to outrank content.
+    """
+    if not isinstance(chunks, list):
+        return {}
+    ordered = chunks
+    if content_only:
+        content = [
+            chunk
+            for chunk in chunks
+            if not _chunk_is_content_free(chunk, document_id=document_id, path=path)
+        ]
+        if content:
+            ordered = content
+    return max(
+        ordered,
+        key=lambda chunk: _relevance(
+            chunk.get("score") if isinstance(chunk, dict) else None, kind
+        ),
+        default={},
+    )
+
+
 def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]:
     hits: list[ChunkInfo] = []
     for name, source in results.items():
@@ -266,18 +316,22 @@ def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]
         kind = _score_kind(source)
         for doc in source.get("results", []):
             chunks = doc.get("matchedChunks") or doc.get("matched_chunks") or []
-            best = max(
+            doc_id = doc.get("id") or ""
+            path = _source_path(doc.get("path"), doc.get("url"))
+            best = _row_chunk(
                 chunks,
-                key=lambda chunk: _relevance(chunk.get("score"), kind),
-                default={},
+                kind,
+                document_id=doc_id,
+                path=path,
+                content_only=documents,
             )
             heading = _heading_from_chunk(best) or ""
             for chunk in [best] if documents else chunks:
                 hits.append(
                     ChunkInfo(
                         collection=name,
-                        doc_id=doc.get("id") or "",
-                        path=_source_path(doc.get("path"), doc.get("url")),
+                        doc_id=doc_id,
+                        path=path,
                         chunk=chunk,
                         url=doc.get("url") or "",
                         text=doc.get("text") or "",
