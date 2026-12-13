@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Output Formats
@@ -21,6 +21,14 @@ no-content views show collection names and raw scores alongside relevance.
 The passage view adds available locators and excerpts. When the first hit has
 a valid reference, a copyable `indexed index expand` command follows the list
 and includes `--local` for a local-store search.
+
+A document row in the compact and no-content views carries its best
+**passage**: the identity chunk (`chunk 0`, whose text is only the file path)
+never speaks for a document that also matched on content, so a filename match
+cannot report a relevance its best passage does not have. A document matched
+only by name still lists, on that chunk. Rows are ranked by that relevance
+within their collection — rank 1 is the most relevant row — while collections
+keep their own order and the per-collection `--limit` still applies.
 
 ## Inspect output (`indexed inspect`)
 
