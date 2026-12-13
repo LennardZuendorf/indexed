@@ -478,7 +478,7 @@ search path over — no `--force`, no weight re-download.
 <summary>Alternative: run without installing</summary>
 
 ```bash
-uvx indexed-sh index search "your query"
+uvx --from indexed-sh indexed index search "your query"
 ```
 
 </details>
