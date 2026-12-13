@@ -390,9 +390,10 @@ def test_a_plugin_cache_layout_is_recognised_without_any_environment(
     bundle = tmp_path / ".claude" / "plugins" / "cache" / "indexed" / "indexed" / "abc"
     bundle.mkdir(parents=True)
 
-    assert installation_root(bundle / SELECTION_FILENAME) == (
-        tmp_path / ".claude" / "plugins" / "cache"
-    ).resolve()
+    assert (
+        installation_root(bundle / SELECTION_FILENAME)
+        == (tmp_path / ".claude" / "plugins" / "cache").resolve()
+    )
 
 
 def test_a_project_is_not_an_installation_tree(

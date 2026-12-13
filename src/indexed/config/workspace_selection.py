@@ -242,7 +242,6 @@ def installation_root(
     return _host_install_tree(resolved)
 
 
-
 # --- parsing -----------------------------------------------------------------
 
 

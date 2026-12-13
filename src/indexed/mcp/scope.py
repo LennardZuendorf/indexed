@@ -365,9 +365,7 @@ async def resolve_request_scope(ctx: Any) -> RequestScope:
         if installation is None:
             logger.debug("MCP scope fell back to {}", definition)
             return _scope_from_definition(definition, (working_directory,))
-        logger.debug(
-            "MCP scope refused the installation definition {}", definition
-        )
+        logger.debug("MCP scope refused the installation definition {}", definition)
         ignored.append(_installation_definition(definition, installation))
 
     detail = "".join(f" Refused: {note}." for note in ignored)
