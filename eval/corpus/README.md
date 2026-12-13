@@ -138,7 +138,7 @@ This installs `indexed` as a global CLI tool from [PyPI](https://pypi.org/projec
 <summary>Alternative: run without installing</summary>
 
 ```bash
-uvx --from indexed-sh indexed index search "your query"
+uvx indexed-sh index search "your query"
 ```
 
 </details>
