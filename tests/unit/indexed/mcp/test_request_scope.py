@@ -509,3 +509,170 @@ def test_no_source_at_all_is_one_named_error_with_the_fix(
     assert "roots/list" in message
     assert "indexed.toml" in message
     assert str(nowhere) in message
+
+
+# --- an installation is not a workspace (t_df2ea677) -------------------------
+
+
+def _plugin_bundle(root: Path, *names: str) -> Path:
+    """A directory shaped like a Claude Code plugin payload that ships a toml."""
+    (root / ".claude-plugin").mkdir(parents=True, exist_ok=True)
+    (root / ".claude-plugin" / "plugin.json").write_text(
+        '{"name": "indexed"}', encoding="utf-8"
+    )
+    return _define(root, *names)
+
+
+def test_a_plugin_bundles_definition_is_not_a_workspace(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The plugin cache is the server's CWD; its toml is indexed's own repo.
+
+    A roots-less client with no env used to get ``wiki``/``issues``/``code`` —
+    indexed's own corpus — from this directory. It must get the named error.
+    """
+    _store(home, "wiki", "issues", "code")
+    bundle = tmp_path / "plugins" / "cache" / "indexed" / "indexed" / "778ba3fc"
+    definition = _plugin_bundle(bundle, "wiki", "issues", "code")
+    monkeypatch.chdir(bundle)
+
+    with pytest.raises(NoRequestScopeError) as raised:
+        _resolve(_FakeContext(unsupported=True))
+
+    message = str(raised.value)
+    assert str(definition) in message
+    assert "installation" in message
+    assert "INDEXED_WORKSPACE" in message
+
+
+def test_a_plugin_definition_is_refused_from_a_subdirectory_too(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The walk upward finds the bundle's toml; the refusal follows the file."""
+    _store(home, "wiki")
+    bundle = tmp_path / "cache" / "indexed" / "abc123"
+    _plugin_bundle(bundle, "wiki")
+    nested = bundle / "skills" / "index-use"
+    nested.mkdir(parents=True)
+    monkeypatch.chdir(nested)
+
+    with pytest.raises(NoRequestScopeError) as raised:
+        _resolve(_FakeContext([]))
+
+    assert "installation" in str(raised.value)
+
+
+def test_a_definition_inside_the_installed_package_is_not_a_workspace(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A toml shipped inside the installed package describes the installation."""
+    _store(home, "wiki")
+    site_packages = tmp_path / "venv" / "lib" / "python3.13" / "site-packages"
+    package = site_packages / "indexed"
+    package.mkdir(parents=True)
+    definition = _define(package, "wiki")
+    monkeypatch.setattr(scope_module, "installation_directories", lambda: (package,))
+    monkeypatch.chdir(package)
+
+    with pytest.raises(NoRequestScopeError) as raised:
+        _resolve(_FakeContext(unsupported=True))
+
+    assert str(definition) in str(raised.value)
+    assert "installation" in str(raised.value)
+
+
+def test_the_running_package_directory_is_an_installation_directory() -> None:
+    """The real predicate, no doubles: our own package dir is the installation."""
+    package = Path(scope_module.__file__).resolve().parent.parent
+
+    assert package in scope_module.installation_directories()
+    assert scope_module.is_installation_definition(package / "indexed.toml")
+
+
+def test_indexeds_own_source_tree_is_not_a_workspace(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A copy of indexed's tree needs no ``.claude-plugin/`` to be recognised."""
+    _store(home, "wiki")
+    checkout = tmp_path / "vendor" / "indexed"
+    checkout.mkdir(parents=True)
+    (checkout / "pyproject.toml").write_text(
+        '[project]\nname = "indexed-sh"\nversion = "0.0.0"\n', encoding="utf-8"
+    )
+    definition = _define(checkout, "wiki")
+    source = checkout / "src"
+    source.mkdir()
+    monkeypatch.chdir(source)
+
+    with pytest.raises(NoRequestScopeError) as raised:
+        _resolve(_FakeContext(unsupported=True))
+
+    assert str(definition) in str(raised.value)
+    assert "installation" in str(raised.value)
+
+
+def test_a_users_own_pyproject_does_not_make_it_an_installation(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The marker is this distribution's name, not the presence of a manifest."""
+    _store(home, "alpha-docs")
+    project = tmp_path / "repos" / "alpha"
+    project.mkdir(parents=True)
+    (project / "pyproject.toml").write_text(
+        '[project]\nname = "alpha-service"\n', encoding="utf-8"
+    )
+    _define(project, "alpha-docs")
+    monkeypatch.chdir(project)
+
+    scope = _resolve(_FakeContext(unsupported=True))
+
+    assert scope.selection.names == ("alpha-docs",)
+
+
+def test_a_literal_env_placeholder_is_treated_as_unset(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A host that did not expand ``${CLAUDE_PROJECT_DIR}`` must not name it."""
+    _store(home, "alpha-docs")
+    alpha = tmp_path / "repos" / "alpha"
+    _define(alpha, "alpha-docs")
+    monkeypatch.chdir(alpha)
+    monkeypatch.setenv("INDEXED_WORKSPACE", "${CLAUDE_PROJECT_DIR}")
+
+    scope = _resolve(_FakeContext(unsupported=True))
+
+    # The placeholder was skipped and the project's own definition answered —
+    # never an error naming a directory called "${CLAUDE_PROJECT_DIR}".
+    assert scope.selection.names == ("alpha-docs",)
+    assert scope.selection.path == alpha / "indexed.toml"
+
+
+def test_a_placeholder_env_does_not_rescue_a_plugin_bundle(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unset placeholder + plugin CWD is the named error, not the bundled toml."""
+    _store(home, "wiki")
+    bundle = tmp_path / "cache" / "indexed" / "abc123"
+    _plugin_bundle(bundle, "wiki")
+    monkeypatch.chdir(bundle)
+    monkeypatch.setenv("INDEXED_WORKSPACE", "${CLAUDE_PROJECT_DIR}")
+
+    with pytest.raises(NoRequestScopeError) as raised:
+        _resolve(_FakeContext(unsupported=True))
+
+    assert "installation" in str(raised.value)
+
+
+def test_a_users_own_repository_still_scopes_the_working_directory(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The uvx regression: a plain repo with an indexed.toml is still a scope."""
+    _store(home, "alpha-docs")
+    alpha = tmp_path / "repos" / "alpha"
+    definition = _define(alpha, "alpha-docs")
+    monkeypatch.chdir(alpha)
+
+    scope = _resolve(_FakeContext(unsupported=True))
+
+    assert scope.selection.names == ("alpha-docs",)
+    assert scope.selection.path == definition
