@@ -445,16 +445,19 @@ class TestADocumentRowIsNeverItsFilenameChunk:
         assert row["chunk"]["chunkNumber"] == 8
         assert row.get("score") == 0.8777
 
-    def test_one_row_views_keep_the_engine_document_order(self) -> None:
-        """The row is not a re-ranking: the engine admits a document where its
-        best chunk appears, and the payload keeps that order. Only the number
-        on the row changes, so the CLI cannot disagree with the payload."""
+    def test_a_more_relevant_passage_ranks_its_document_first(self) -> None:
+        """Rank must follow the number in the row's own column. The engine
+        admitted the abstention document first because its identity chunk was
+        the best-scoring *chunk* — so its order still ranked a filename match
+        above a real passage (#427 fixed this inside a document's hits; this is
+        the same defect between documents)."""
         ranked = search_render._ranked_hits(_identity_results(), documents=True)
 
         assert [hit["doc_id"] for hit in ranked] == [
-            "docs/spec/eval/abstention-floor-2026-12-02.md",
             "tests/test_v2_abstention_floor.py",
+            "docs/spec/eval/abstention-floor-2026-12-02.md",
         ]
+        assert [hit.get("score") for hit in ranked] == [0.7750, 0.8777]
 
     def test_the_per_chunk_view_still_lists_every_content_chunk(self) -> None:
         ranked = search_render._ranked_hits(_identity_results(), documents=False)
@@ -498,6 +501,67 @@ class TestADocumentRowIsNeverItsFilenameChunk:
         # match's 0.3676 -> rel 0.8162.
         assert "rel 0.5612" in text
         assert "rel 0.8162" not in text
+        # And the list is ranked by that column: the stronger passage lists first.
+        assert text.index("test_v2_abstention_floor.py") < text.index(
+            "abstention-floor-2026-12-02.md"
+        )
+
+    def test_rows_sort_within_a_collection_and_collections_stay_grouped(
+        self,
+    ) -> None:
+        """:func:`_ranked_hits` sorts per collection on purpose: the compact view
+        caps ``--limit`` with a downstream ``groupby`` on the collection, which a
+        global re-sort would shred into one-row groups."""
+        results = {
+            "code": {
+                "scoreKind": "l2_squared",
+                "results": [
+                    {
+                        "id": "code/lo.py",
+                        "matchedChunks": [
+                            {
+                                "chunkNumber": 3,
+                                "score": 0.9,
+                                "content": {"indexedData": "lo"},
+                            }
+                        ],
+                    },
+                    {
+                        "id": "code/hi.py",
+                        "matchedChunks": [
+                            {
+                                "chunkNumber": 4,
+                                "score": 0.2,
+                                "content": {"indexedData": "hi"},
+                            }
+                        ],
+                    },
+                ],
+            },
+            "wiki": {
+                "scoreKind": "l2_squared",
+                "results": [
+                    {
+                        "id": "wiki/only.md",
+                        "matchedChunks": [
+                            {
+                                "chunkNumber": 1,
+                                "score": 0.5,
+                                "content": {"indexedData": "only"},
+                            }
+                        ],
+                    }
+                ],
+            },
+        }
+
+        ranked = search_render._ranked_hits(results, documents=True)
+
+        assert [(hit["collection"], hit["doc_id"]) for hit in ranked] == [
+            ("code", "code/hi.py"),
+            ("code", "code/lo.py"),
+            ("wiki", "wiki/only.md"),
+        ]
 
 
 @pytest.mark.parametrize("compact", [False, True])

@@ -308,6 +308,32 @@ def _row_chunk(
     )
 
 
+def _documents_by_relevance(
+    hits: list[ChunkInfo], results: Dict[str, Any]
+) -> list[ChunkInfo]:
+    """Order each collection's document rows by the relevance they print.
+
+    The engine admits a document under its best-scoring *chunk*, identity chunk
+    included — measured on the dogfood scope it listed the name match first —
+    so keeping its order prints a ranked list whose rank 1 is not its most
+    relevant row. #427 fixed that inside one document's hits; between documents
+    the row's own relevance has to decide.
+
+    Collections keep their order and stay contiguous: the no-content view caps
+    ``--limit`` per collection with a downstream ``groupby``. The sort is stable,
+    so equal relevance keeps the engine's order.
+    """
+    by_collection: Dict[str, list[ChunkInfo]] = {}
+    for hit in hits:
+        by_collection.setdefault(hit["collection"], []).append(hit)
+    ordered: list[ChunkInfo] = []
+    for collection, rows in by_collection.items():
+        kind = _score_kind(results[collection])
+        rows.sort(key=lambda hit: _relevance(hit.get("score"), kind), reverse=True)
+        ordered.extend(rows)
+    return ordered
+
+
 def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]:
     hits: list[ChunkInfo] = []
     for name, source in results.items():
@@ -344,7 +370,7 @@ def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]
                     )
                 )
     if documents:
-        return hits
+        return _documents_by_relevance(hits, results)
     hits.sort(
         key=lambda hit: _relevance(
             hit.get("score"), _score_kind(results[hit["collection"]])
