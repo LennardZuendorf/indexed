@@ -17,7 +17,12 @@ in this order:
    for a client the protocol could not place (no roots capability, no answer,
    or roots that carry no definition), never a lock on clients that can.
 4. The nearest ``indexed.toml`` at or above the server's working directory —
-   the same discovery and resolver the CLI and the LSP use.
+   the same discovery and resolver the CLI and the LSP use. A definition that
+   belongs to indexed's own installation — a plugin bundle shipped with an
+   ``indexed.toml``, a file inside the installed package, or indexed's own
+   source tree — is **not** a workspace: a server started from a plugin cache
+   would otherwise scope every roots-less client to indexed's own corpus
+   (kanban t_df2ea677).
 5. ``NoRequestScopeError`` naming what is missing and the one-line fix.
 
 The server never guesses *which* repository a request belongs to. No source, a
@@ -32,6 +37,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Optional
@@ -67,6 +73,78 @@ NO_SCOPE_FIX = (
 
 #: Set by `indexed mcp run --workspace`, which wins over every other source.
 _explicit_workspace: Optional[Path] = None
+
+#: A Claude Code plugin bundle's own manifests. A directory holding one of these
+#: is the plugin, not a repository a client opened: the payload ships the
+#: project's ``indexed.toml`` beside them, and treating that file as a workspace
+#: scopes every roots-less client to indexed's own tree (t_df2ea677).
+_PLUGIN_MANIFESTS = (
+    Path(".claude-plugin") / "plugin.json",
+    Path(".claude-plugin") / "marketplace.json",
+)
+
+#: Installed-package directories are an installation, never a workspace.
+_INSTALLED_DIR_NAMES = frozenset({"site-packages", "dist-packages"})
+
+#: The distribution name in indexed's own ``pyproject.toml``. A directory whose
+#: manifest declares it is indexed's tree, wherever the copy happens to live —
+#: a plugin cache, a vendored checkout, a CI archive.
+_OWN_DISTRIBUTION = "indexed-sh"
+
+
+def installation_directories() -> tuple[Path, ...]:
+    """The directories this process was *installed* into, if any.
+
+    The running package's own directory, plus the ``site-packages`` it sits in
+    when it was installed rather than run from a checkout. A definition found in
+    either describes the installation, not the client's project.
+    """
+    module = Path(__file__).resolve()
+    directories = [module.parent.parent]  # .../site-packages/indexed
+    directories.extend(
+        parent for parent in module.parents if parent.name in _INSTALLED_DIR_NAMES
+    )
+    return tuple(dict.fromkeys(directories))
+
+
+def _declares_indexed_itself(root: Path) -> bool:
+    """Whether ``root/pyproject.toml`` is indexed's own project manifest."""
+    manifest = root / "pyproject.toml"
+    try:
+        project = tomllib.loads(manifest.read_text(encoding="utf-8")).get("project")
+    except (OSError, tomllib.TOMLDecodeError):
+        return False
+    return isinstance(project, dict) and project.get("name") == _OWN_DISTRIBUTION
+
+
+def is_installation_definition(definition: Path) -> bool:
+    """Whether ``definition`` belongs to indexed's own installation.
+
+    Three shapes, one trap — a plausible corpus that is not the user's: a
+    plugin bundle (``indexed.toml`` beside ``.claude-plugin/``), a file inside
+    the installed package, and indexed's own source tree (its ``pyproject.toml``
+    names this distribution). All three are refused rather than resolved.
+    """
+    root = Path(definition).resolve().parent
+    if any((root / manifest).is_file() for manifest in _PLUGIN_MANIFESTS):
+        return True
+    if _declares_indexed_itself(root):
+        return True
+    return any(
+        root == directory or directory in root.parents
+        for directory in installation_directories()
+    )
+
+
+def _is_unexpanded_placeholder(value: str) -> bool:
+    """A ``${VAR}`` a host did not substitute is not a path.
+
+    Plugin manifests write ``${CLAUDE_PROJECT_DIR}`` and every host this ships
+    for expands it — but a host that does not would otherwise hand the server a
+    path made of dollar signs, and the error would name a directory that never
+    existed. Treat it as unset so the next source answers.
+    """
+    return value.startswith("$") or "${" in value
 
 
 def set_explicit_workspace(path: Optional[Path]) -> None:
@@ -301,6 +379,14 @@ async def resolve_request_scope(ctx: Any) -> RequestScope:
     # path with no definition is an error naming that path, not a silent
     # slide into a different repository.
     raw = os.environ.get(WORKSPACE_ENV, "").strip()
+    if raw and _is_unexpanded_placeholder(raw):
+        logger.warning(
+            "{} arrived as the literal placeholder '{}' — ignoring it; this "
+            "host did not expand the variable",
+            WORKSPACE_ENV,
+            raw,
+        )
+        raw = ""
     if raw:
         return scope_from_workspace(Path(raw).expanduser(), WORKSPACE_ENV)
 
@@ -309,6 +395,17 @@ async def resolve_request_scope(ctx: Any) -> RequestScope:
     # env line when the host launches the server from the project directory.
     working_directory = Path.cwd()
     definition = find_definition(working_directory)
+    if definition is not None and is_installation_definition(definition):
+        # The plugin cache is the server's working directory; its bundled
+        # indexed.toml describes indexed's own repository. Serving it would
+        # answer a user's question from the wrong corpus without failing —
+        # worse than refusing, so refuse and name the fix (t_df2ea677).
+        raise NoRequestScopeError(
+            f"Ignoring '{definition}': it belongs to indexed's own installation "
+            f"('{definition.parent}'), not to a project, so it cannot be this "
+            "request's workspace. "
+            f"{NO_SCOPE_FIX}"
+        )
     if definition is not None:
         logger.debug("MCP scope fell back to {}", definition)
         return _scope_from_definition(definition, (working_directory,))
