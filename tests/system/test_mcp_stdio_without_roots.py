@@ -199,6 +199,36 @@ def test_a_roots_less_client_gets_the_named_error_within_a_second(
         assert outcome["elapsed"] < 2.0, outcome["elapsed"]
 
 
+def test_a_plugin_bundle_is_never_the_scope(tmp_path: Path, session: Any) -> None:
+    """The installed plugin ships indexed's own ``indexed.toml`` (t_df2ea677).
+
+    A roots-less client started in the plugin cache used to get ``wiki``,
+    ``issues`` and ``code`` — indexed's own corpus — with no warning. The
+    process must refuse that definition by name, not serve it.
+    """
+    home, start = session
+    bundle = tmp_path / "plugins" / "cache" / "indexed" / "indexed" / "abc123"
+    (bundle / ".claude-plugin").mkdir(parents=True)
+    (bundle / ".claude-plugin" / "plugin.json").write_text(
+        '{"name": "indexed"}', encoding="utf-8"
+    )
+    (bundle / "indexed.toml").write_text(
+        'version = 1\n\n[collections]\nuse = ["wiki", "issues", "code"]\n',
+        encoding="utf-8",
+    )
+    client = start(bundle)
+    try:
+        outcome = client.call("search", {"query": "changelog"})
+    finally:
+        client.close()
+
+    payload = _payload(outcome["reply"])
+    assert payload["type"] == "NoRequestScopeError", payload
+    assert "installation" in payload["error"]
+    assert "wiki" not in json.dumps(payload.get("sources", []))
+    assert outcome["elapsed"] < 2.0, outcome["elapsed"]
+
+
 def test_indexed_workspace_answers_the_same_roots_less_client(
     tmp_path: Path, session: Any
 ) -> None:
