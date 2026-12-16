@@ -29,7 +29,17 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Optional, Sequence, Tuple
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Dict,
+    FrozenSet,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Tuple,
+)
 
 from loguru import logger
 
@@ -728,6 +738,57 @@ def _fusion_depth(scope_size: int) -> int:
     return max(scope_size, 1)
 
 
+def _document_key(node: Any) -> str:
+    """The id a chunk is grouped under — ``source_id``, else its own node id.
+
+    The same rule ``_group_by_document`` uses, so literal evidence is counted per
+    the document a caller will actually see one row for.
+    """
+    return str((node.metadata or {}).get("source_id") or node.node_id)
+
+
+def _literal_share(
+    docstores: Mapping[str, Mapping[str, Any]], literals: Sequence[str]
+) -> Dict[Tuple[str, str], float]:
+    """How strongly each DOCUMENT carries a literal the query names, in ``[0, 1]``.
+
+    A version is an identity token: ``v0.3.2`` names one release and nothing
+    else, so a page that contains it verbatim is evidence about *which* document
+    was asked for, not a statistical coincidence (lesson: 2026-12-16). The
+    signal is deliberately DOCUMENT-scoped as well as scope-normalised:
+
+    * per document, ``count`` = how many of its chunks contain the literal, and
+      ``top`` = the maximum such count over the scope, so the best-evidenced
+      document earns the full share and its rivals earn their ratio. A literal
+      the scope does not contain makes ``top == 0`` and the signal completely
+      inert.
+    * every chunk of a document gets the SAME lift, so a document still ranks by
+      its best chunk and the reported relevance stays monotone with the shown
+      order (#451: a row must never display a score that contradicts its place).
+    * several literals contribute their BEST share, not their sum: the lift is a
+      fraction of one bounded ``IDENTIFIER_BONUS``, never a multiple of it.
+
+    Costs one pass over the scope's chunk texts, and only when the query names a
+    literal at all.
+    """
+    best: Dict[Tuple[str, str], float] = {}
+    for literal in literals:
+        counts: Dict[Tuple[str, str], int] = {}
+        for collection, nodes in docstores.items():
+            for node in nodes.values():
+                if literal in node.get_content().lower():
+                    key = (collection, _document_key(node))
+                    counts[key] = counts.get(key, 0) + 1
+        top = max(counts.values(), default=0)
+        if not top:
+            continue
+        for key, count in counts.items():
+            share = count / top
+            if share > best.get(key, 0.0):
+                best[key] = share
+    return best
+
+
 def _fuse_candidates(
     prepared: Sequence[_Prepared],
     query: str,
@@ -738,11 +799,12 @@ def _fuse_candidates(
     """Fuse the dense and BM25 lists of the WHOLE scope into one order (#205).
 
     Nothing here looks at a source type: the pool is every collection's chunks,
-    the two rankings are global, and the same three signals score every hit —
+    the two rankings are global, and the same four signals score every hit —
     cosine (absolute), the reciprocal-rank agreement of the two retrievers
-    (bounded re-order) and verbatim quoted-identifier presence (evidence). That
-    is what makes the result one cross-source order rather than three orders
-    that happen to be concatenated.
+    (bounded re-order), verbatim quoted-identifier presence (evidence) and a
+    literal the query names (evidence, document-scoped). That is what makes the
+    result one cross-source order rather than three orders that happen to be
+    concatenated.
 
     The pool is the whole scope whatever the caller asked to *see*: scoring
     every candidate against the same two lists is what makes a hit's relevance
@@ -754,6 +816,7 @@ def _fuse_candidates(
         Bm25Index,
         fused_relevance,
         identifier_present,
+        literal_terms,
         quoted_identifiers,
         reciprocal_rank_fusion,
     )
@@ -782,6 +845,7 @@ def _fuse_candidates(
 
     fused = reciprocal_rank_fusion([dense_ranked, lexical_ranked])
     identifiers = quoted_identifiers(query)
+    literal_share = _literal_share(docstores, literal_terms(query))
 
     # Score every candidate in the pool, then materialise only what the output
     # cap keeps. The pool is the scope and the answer is still ``max_chunks`` per
@@ -813,6 +877,9 @@ def _fuse_candidates(
                     cosine,
                     fused[key],
                     identifier=identifier_present(node.get_content(), identifiers),
+                    literal_share=literal_share.get(
+                        (collection, _document_key(node)), 0.0
+                    ),
                 ),
                 node,
             )
