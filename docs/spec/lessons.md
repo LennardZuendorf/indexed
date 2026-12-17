@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-12
+updated: 2026-12-17
 ---
 
 # Lessons Learned
@@ -3288,3 +3288,48 @@ Verify emitted ANSI from two consoles with different depths in the same process.
 **Tags:** cli, rendering, rich, regression
 **Date:** 2026-12-12
 **Pinned-by:** `test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill`
+
+### A fix measured through the default path measures code that never ran
+
+**Pattern:** a version-ranking fix in `core/v2/lexical.py` was measured "before
+and after" across 24 cases and returned *the same numbers and the same rank for
+every single case*. That was recorded as "the fix is inert" and the branch was
+parked. The cause was upstream of the fix: the collections being searched were
+**v1** collections, and v1 has no lexical arm at all, so both "binaries" executed
+the same code. The measurement was real; the conclusion was wrong. Re-building
+the corpus as a v2 collection showed the fix moving hit@1 from 0.625 to 1.000.
+
+**Rule:** before measuring a fix, prove the changed module is on the path — print
+`module.__file__` per arm, or assert the new symbol exists. Check the collection's
+engine version, not just the package version. And treat *identical results in
+every case* as a suspect signal: two independent arms that agree perfectly are
+more likely to be one arm run twice than a genuinely inert change. When an engine
+migration is in flight, "which engine does this collection use" is a required
+input to every measurement.
+
+**Tags:** eval, measurement, engines, migration
+**Date:** 2026-12-16
+
+### A bound stated in a docstring is not a bound; compose it into one value and assert it
+
+**Pattern:** version-literal ranking reused the bounded `IDENTIFIER_BONUS`
+(0.15, the value a 0.60 relevance floor's margin was measured against) as
+"a share of the same constant, never a second bonus". The docstring said exactly
+that. The code added it twice — `if identifier: += BONUS` and then
+`+= BONUS * literal_share` — so a hit that quoted a token *and* named a version
+carried 0.30 of verbatim lift, and a fused score near the floor could turn an
+abstention into an answer no evidence supported. Separately, the evidence
+matched with `literal in text.lower()`, so a `v0.3.2` query was vouched for by a
+`v0.3.20` page: the one error the signal exists to prevent. Both were found in
+review, not by a test.
+
+**Rule:** when a second signal reuses a constant that a measured margin depends
+on, compute the composed lift as one value (`evidence = max(identifier, share)`)
+and assert the cap on the function that emits the score, not on its prose. And
+an identity match must be made in the unit the tokenizer emits — a whole dotted
+run — never with substring containment. A neighbouring version that contains the
+literal as a prefix is a wrong document, and wrong documents are the failure
+mode, not a near miss.
+
+**Tags:** ranking, bounds, tokenization, tests
+**Date:** 2026-12-17
