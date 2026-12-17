@@ -10,6 +10,7 @@ from indexed.core.v2.lexical import (
     Bm25Index,
     fused_relevance,
     identifier_present,
+    literal_terms,
     quoted_identifiers,
     reciprocal_rank_fusion,
     rrf_share,
@@ -23,6 +24,35 @@ def test_tokenize_splits_identifiers_the_same_way_on_both_sides() -> None:
     chunk = tokenize("DEFAULT_BATCH_SIZE = 64  # fail_on_empty")
     assert {"default", "batch", "size"} <= set(query)
     assert {"default", "batch", "size", "fail", "on", "empty"} <= set(chunk)
+
+
+def test_tokenize_keeps_a_version_whole_beside_its_split_parts() -> None:
+    """``v0.3.2`` names one release; ``v0 3 2`` names every release."""
+    tokens = tokenize("indexed v0.3.2 release notes")
+    assert "0.3.2" in tokens
+    # The split tokens stay: other queries (and chunks) still meet on them.
+    assert {"v0", "3", "2"} <= set(tokens)
+
+
+def test_tokenize_emits_no_dotted_token_for_a_date() -> None:
+    """``2026-12-16`` is dash-separated, so it is not a version literal."""
+    assert not [token for token in tokenize("2026-12-16") if "." in token]
+
+
+def test_tokenize_leaves_an_identifier_unchanged() -> None:
+    """No dots, no compound token: the split-only behaviour is preserved."""
+    assert tokenize("DEFAULT_BATCH_SIZE") == ["default", "batch", "size"]
+
+
+def test_literal_terms_are_the_dotted_runs_in_first_seen_order() -> None:
+    """Deduplicated, lowercased, order-preserving — the query's literals."""
+    assert literal_terms("What changed in Indexed V0.3.2 vs indexed v0.4.0?") == (
+        "0.3.2",
+        "0.4.0",
+    )
+    assert literal_terms("v0.3.2 and again v0.3.2") == ("0.3.2",)
+    assert literal_terms("no version named here") == ()
+    assert literal_terms("released 2026-12-16") == ()
 
 
 def test_bm25_ranks_the_chunk_holding_the_rare_identifier_first() -> None:
