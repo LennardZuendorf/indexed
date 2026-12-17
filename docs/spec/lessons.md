@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-12
+updated: 2026-12-17
 ---
 
 # Lessons Learned
@@ -3309,3 +3309,27 @@ input to every measurement.
 
 **Tags:** eval, measurement, engines, migration
 **Date:** 2026-12-16
+
+### A bound stated in a docstring is not a bound; compose it into one value and assert it
+
+**Pattern:** version-literal ranking reused the bounded `IDENTIFIER_BONUS`
+(0.15, the value a 0.60 relevance floor's margin was measured against) as
+"a share of the same constant, never a second bonus". The docstring said exactly
+that. The code added it twice — `if identifier: += BONUS` and then
+`+= BONUS * literal_share` — so a hit that quoted a token *and* named a version
+carried 0.30 of verbatim lift, and a fused score near the floor could turn an
+abstention into an answer no evidence supported. Separately, the evidence
+matched with `literal in text.lower()`, so a `v0.3.2` query was vouched for by a
+`v0.3.20` page: the one error the signal exists to prevent. Both were found in
+review, not by a test.
+
+**Rule:** when a second signal reuses a constant that a measured margin depends
+on, compute the composed lift as one value (`evidence = max(identifier, share)`)
+and assert the cap on the function that emits the score, not on its prose. And
+an identity match must be made in the unit the tokenizer emits — a whole dotted
+run — never with substring containment. A neighbouring version that contains the
+literal as a prefix is a wrong document, and wrong documents are the failure
+mode, not a near miss.
+
+**Tags:** ranking, bounds, tokenization, tests
+**Date:** 2026-12-17

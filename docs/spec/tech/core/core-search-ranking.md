@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-02
+updated: 2026-12-17
 applies: "src/indexed/core/v2/retrieval.py, src/indexed/core/v2/lexical.py"
 ---
 
@@ -47,7 +47,10 @@ the thing that was asked about" — which is why they share one bounded constant
 rather than getting one each. `literal_share` is `count / top` over the scope: a
 document that names the literal in every chunk earns the full bonus and one that
 names it nowhere earns nothing, so evidence can never exceed the constant the
-floor margin was measured against. Document-scoped rather than chunk-scoped so a
+floor margin was measured against. A literal counts only as a **whole dotted
+run**, using the same tokenizer the query went through: `v0.3.20` is not evidence
+for a `0.3.2` query, because crediting a neighbouring release is precisely the
+failure the signal exists to fix. Document-scoped rather than chunk-scoped so a
 document still ranks by its best chunk and no row displays a score that
 contradicts its place (#451). Measured in
 [the version-literal report](../../eval/version-literal-2026-12-16.md).

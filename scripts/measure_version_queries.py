@@ -127,6 +127,10 @@ def _engine_ranked(query: str, *, ranking: str, collections_path: Path) -> List[
         max_chunks=MAX_CHUNKS,
         collections_path=str(collections_path),
         ranking=ranking,
+        # Pinned, not inherited: with rerank on (and the model present) the
+        # cross-encoder replaces the fused scores and the ``dense``/``hybrid``
+        # labels would describe an order neither arm produced.
+        rerank=False,
     )
     entry = raw[COLLECTION]
     if entry.get("error"):
@@ -209,7 +213,7 @@ def _measure(
     return {
         "arm": arm,
         "hit@1": hit_at(1),
-        "hit@5": hit_at(k),
+        "hit@5": hit_at(5),
         "mrr": pooled["mrr"],
         "cases": len(records),
         # A case that missed the headline cut-off (rank 1) and one that missed

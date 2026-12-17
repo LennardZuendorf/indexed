@@ -1,3 +1,8 @@
+---
+type: report
+updated: 2026-12-17
+---
+
 # A version is an identity token, not two dotted numbers
 
 **Date:** 2026-12-16 · **Status:** measured · **Issue:** [indexed#463](https://github.com/LennardZuendorf/indexed/issues/463)
@@ -45,15 +50,17 @@ doc-level BM25 share 0.792, class-then-BM25 order 0.500, **document count share
   nothing that matched before stops matching. A date (`2026-12-16`) has no dots
   and produces no compound token.
 - **`literal_terms()`** returns the query's dotted-numeric literals.
-  **`_literal_share()`** counts, per *document*, how many of its chunks contain
-  the literal, and divides by the maximum such count over the scope: the
-  best-evidenced document earns the full lift and its rivals earn their ratio.
-  A literal the scope does not contain makes `top == 0` and the signal entirely
-  inert.
+  **`_literal_share()`** counts, per *document*, how many of its chunks carry
+  the literal **as a whole dotted run** — the same `tokenize` the query goes
+  through, so `v0.3.20` does not vouch for a `0.3.2` query — and divides by the
+  maximum such count over the scope: the best-evidenced document earns the full
+  lift and its rivals earn their ratio. A literal the scope does not contain
+  makes `top == 0` and the signal entirely inert.
 - The lift is **a share of the existing, bounded `IDENTIFIER_BONUS`**, never a
-  second bonus. Evidence therefore cannot exceed the constant whose floor margin
-  was measured (0.15 against a 0.60 harness floor). Several literals contribute
-  their best share, not their sum.
+  second bonus: a hit that quotes an identifier *and* names a literal takes the
+  stronger of the two once, not both. Evidence therefore cannot exceed the
+  constant whose floor margin was measured (0.15 against a 0.60 harness floor).
+  Several literals contribute their best share, not their sum.
 - **Document-scoped, not chunk-scoped:** every chunk of a document gets the same
   lift, so a document still ranks by its best chunk and the displayed relevance
   stays monotone with the shown order (#451).

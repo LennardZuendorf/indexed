@@ -169,3 +169,45 @@ def test_a_literal_the_scope_does_not_contain_is_inert() -> None:
     assert [node.node.metadata["source_id"] for node in absent] == [
         node.node.metadata["source_id"] for node in unnamed
     ]
+
+
+def _chunk_store(docs: Dict[str, str]) -> Dict[str, TextNode]:
+    """A collection's chunks, keyed as the docstore keys them."""
+    return {
+        node_id: TextNode(id_=node_id, text=text, metadata={"source_id": node_id})
+        for node_id, text in docs.items()
+    }
+
+
+def test_a_neighbouring_version_is_not_evidence() -> None:
+    """``v0.3.20`` contains ``0.3.2`` as a substring, not as a token."""
+    docs = {
+        "release-target": "indexed v0.3.2 release notes",
+        "release-neighbour": "indexed v0.3.20 release notes",
+        "release-far": "indexed release notes",
+    }
+    share = retrieval._literal_share({"wiki": _chunk_store(docs)}, ("0.3.2",))
+
+    assert share.get(("wiki", "release-target")) == 1.0
+    assert ("wiki", "release-neighbour") not in share, (
+        "a longer dotted run that happens to contain the literal must not vouch "
+        "for the release the question did not name"
+    )
+    assert ("wiki", "release-far") not in share
+
+
+def test_identifier_and_literal_evidence_share_one_budget() -> None:
+    """Quoted identifier + named literal is still ONE ``IDENTIFIER_BONUS``."""
+    from indexed.core.v2.lexical import fused_relevance
+
+    base = 0.50
+    identifier_only = fused_relevance(base, 0.0, identifier=True)
+    literal_only = fused_relevance(base, 0.0, identifier=False, literal_share=1.0)
+    both = fused_relevance(base, 0.0, identifier=True, literal_share=1.0)
+
+    assert both - base <= IDENTIFIER_BONUS + 1e-9, (
+        f"evidence lift {both - base} exceeds the constant the floor margin "
+        f"({IDENTIFIER_BONUS}) was measured against"
+    )
+    assert both == pytest.approx(identifier_only)
+    assert both == pytest.approx(literal_only)

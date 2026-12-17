@@ -767,18 +767,35 @@ def _literal_share(
       order (#451: a row must never display a score that contradicts its place).
     * several literals contribute their BEST share, not their sum: the lift is a
       fraction of one bounded ``IDENTIFIER_BONUS``, never a multiple of it.
+    * a literal matches as a WHOLE dotted run, using the same ``tokenize`` the
+      query went through: ``v0.3.20`` contains ``0.3.2`` as a substring but not
+      as a token, and crediting it would vouch for a release the question never
+      named — the one failure mode this signal exists to prevent.
 
     Costs one pass over the scope's chunk texts, and only when the query names a
     literal at all.
     """
+    if not literals:
+        return {}
+
+    from indexed.core.v2.lexical import tokenize
+
+    wanted = set(literals)
     best: Dict[Tuple[str, str], float] = {}
+    counts_of: Dict[str, Dict[Tuple[str, str], int]] = {
+        literal: {} for literal in literals
+    }
+    for collection, nodes in docstores.items():
+        for node in nodes.values():
+            present = {token for token in tokenize(node.get_content())} & wanted
+            if not present:
+                continue
+            key = (collection, _document_key(node))
+            for literal in present:
+                counts = counts_of[literal]
+                counts[key] = counts.get(key, 0) + 1
     for literal in literals:
-        counts: Dict[Tuple[str, str], int] = {}
-        for collection, nodes in docstores.items():
-            for node in nodes.values():
-                if literal in node.get_content().lower():
-                    key = (collection, _document_key(node))
-                    counts[key] = counts.get(key, 0) + 1
+        counts = counts_of[literal]
         top = max(counts.values(), default=0)
         if not top:
             continue

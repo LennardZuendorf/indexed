@@ -232,14 +232,20 @@ def fused_relevance(
     chunk contains a token the query quoted; ``literal_share`` is how strongly
     its DOCUMENT carries a literal the query names — ``count / top`` over the
     scope, so a document that names the literal in every chunk earns the full
-    ``IDENTIFIER_BONUS`` and one that names it nowhere earns nothing. It is a
-    share of the same bounded lift rather than a second one, so evidence can
-    never exceed the constant the floor margin was measured against.
+    ``IDENTIFIER_BONUS`` and one that names it nowhere earns nothing.
+
+    Both are the SAME signal (the text contains something the question named),
+    so they share ONE bounded lift: the stronger of the two sets the multiple of
+    ``IDENTIFIER_BONUS``, never their sum. Stacking them would hand a hit 0.30 of
+    verbatim lift where the floor margin (0.060) was measured against 0.15, and
+    a fused score near the floor could then turn an abstention into an answer
+    the evidence does not support.
     """
     relevance = cosine + LEXICAL_TIE_BREAK * rrf_share(rrf)
+    evidence = min(max(literal_share, 0.0), 1.0)
     if identifier:
-        relevance += IDENTIFIER_BONUS
-    relevance += IDENTIFIER_BONUS * min(max(literal_share, 0.0), 1.0)
+        evidence = 1.0
+    relevance += IDENTIFIER_BONUS * evidence
     return relevance
 
 
