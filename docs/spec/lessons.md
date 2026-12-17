@@ -3288,3 +3288,24 @@ Verify emitted ANSI from two consoles with different depths in the same process.
 **Tags:** cli, rendering, rich, regression
 **Date:** 2026-12-12
 **Pinned-by:** `test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill`
+
+### A fix measured through the default path measures code that never ran
+
+**Pattern:** a version-ranking fix in `core/v2/lexical.py` was measured "before
+and after" across 24 cases and returned *the same numbers and the same rank for
+every single case*. That was recorded as "the fix is inert" and the branch was
+parked. The cause was upstream of the fix: the collections being searched were
+**v1** collections, and v1 has no lexical arm at all, so both "binaries" executed
+the same code. The measurement was real; the conclusion was wrong. Re-building
+the corpus as a v2 collection showed the fix moving hit@1 from 0.625 to 1.000.
+
+**Rule:** before measuring a fix, prove the changed module is on the path — print
+`module.__file__` per arm, or assert the new symbol exists. Check the collection's
+engine version, not just the package version. And treat *identical results in
+every case* as a suspect signal: two independent arms that agree perfectly are
+more likely to be one arm run twice than a genuinely inert change. When an engine
+migration is in flight, "which engine does this collection use" is a required
+input to every measurement.
+
+**Tags:** eval, measurement, engines, migration
+**Date:** 2026-12-16
