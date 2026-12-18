@@ -391,7 +391,7 @@ class TestFormatSearchResults:
 
         assert [hit["doc_id"] for hit in ranked] == ["best", "mid", "worst"]
 
-    def test_mixed_engines_show_raw_and_unified_scores(self, monkeypatch):
+    def test_mixed_engines_show_one_unified_number(self, monkeypatch):
         """The displayed relevance is comparable across the two engines."""
         from rich.console import Console
 
@@ -426,12 +426,20 @@ class TestFormatSearchResults:
 
         text = record_console.export_text()
         assert "rel 0.8000" in text
-        assert "Score" in text
+        # One number per hit: the raw engine score waits for --verbose (#429).
+        assert "Score" not in text
         # v1-doc (top): raw score 0.4 -> unified relevance 1 - 0.4/2 = 0.8000
         assert "0.8000" in text
+        assert "0.4000" not in text
 
-    def test_v1_only_shows_raw_distance_and_relevance(self, monkeypatch):
-        """Preserve the raw squared-L2 score beside its derived relevance."""
+    def test_v1_only_shows_one_number_unless_verbose(self, monkeypatch):
+        """A v1 hit shows its relevance; the raw distance needs --verbose.
+
+        ``rel 0.8000`` and ``Score 0.4000`` are two scales with opposite
+        directions (1 - d^2/2 vs d^2), so printing both invites reading the
+        distance as a quality number. The default view prints the one the
+        relevance floor actually compares.
+        """
         from rich.console import Console
 
         record_console = Console(record=True, width=100, no_color=True)
@@ -454,7 +462,15 @@ class TestFormatSearchResults:
 
         text = record_console.export_text()
         assert "rel 0.8000" in text
-        assert "Score 0.4000" in text
+        assert "Score 0.4000" not in text
+
+        search_render.format_search_results(
+            "query", results=results, limit=5, verbose=True
+        )
+
+        verbose_text = record_console.export_text()
+        # Verbose keeps the raw number — and names its scale.
+        assert "Score 0.4000 (l2_squared)" in verbose_text
 
     def test_later_hits_use_unified_relevance(self, monkeypatch):
         """Subsequent hits use the same score scale as the first."""
@@ -501,10 +517,12 @@ class TestFormatSearchResults:
         # Order: v1-a (rel .8, top card) > v1-b (rel .5) > v2-a (rel .3).
         v1_b_line = next(line for line in outputs if "v1-b" in line)
         v2_a_line = next(line for line in outputs if "v2-a" in line)
-        assert any("Score 1.0000" in line for line in outputs)  # raw score unchanged
         assert "rel 0.5000" in v1_b_line
-        assert "0.3000" in v2_a_line  # v2 raw score IS its relevance
+        assert not any(
+            "Score 1.0000" in line for line in outputs
+        )  # raw waits for --verbose
         assert "rel 0.3000" in v2_a_line
+        assert "0.3000" in v2_a_line  # v2 raw score IS its relevance
 
     def test_v1_only_later_hits_show_relevance(self, monkeypatch):
         """The grid shows comparable relevance throughout a v1 collection."""
@@ -654,7 +672,12 @@ class TestFormatSearchResults:
         assert any("plain string content" in row for row in outputs)
 
     def test_passage_preserves_unknown_score(self, monkeypatch):
-        """Retain the raw label when the score cannot produce a relevance value."""
+        """An unparseable score is reported honestly, never as a bare value.
+
+        It cannot produce a relevance, so the default view says ``rel n/a``;
+        the raw string is retained in the ``--verbose`` view, where the number
+        is not competing with a scale it does not share.
+        """
         outputs: List[str] = []
 
         def fake_print(*args, **kwargs):
@@ -681,7 +704,20 @@ class TestFormatSearchResults:
 
         joined = "\n".join(outputs)
         assert "col" in joined
-        assert "high" in joined
+        assert "rel n/a" in joined
+        assert "high" not in joined
+
+        search_render.format_search_results(
+            "q",
+            {
+                "col": {
+                    "results": [{"id": "doc1", "matchedChunks": [chunk_info["chunk"]]}]
+                }
+            },
+            verbose=True,
+        )
+
+        assert "high" in "\n".join(outputs)
 
     def test_show_all_results_compact_skips_empty_but_surfaces_errors(
         self, monkeypatch
@@ -876,7 +912,10 @@ class TestFormatSearchResults:
 
     def test_rerank_score_kind_labels_top_result_score(self, monkeypatch):
         """R6: a result with scoreKind 'rerank' renders a distinguishing
-        label on the rendered score, not indistinguishable from cosine."""
+        label on the rendered score, not indistinguishable from cosine.
+
+        The raw number and its label are a ``--verbose`` view (#429).
+        """
         from rich.console import Console
 
         record_console = Console(record=True, width=100, no_color=True)
@@ -896,7 +935,9 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results("query", results=results, limit=5)
+        search_render.format_search_results(
+            "query", results=results, limit=5, verbose=True
+        )
 
         text = record_console.export_text()
         assert "6.2700 (rerank)" in text
@@ -904,7 +945,11 @@ class TestFormatSearchResults:
 
     def test_cosine_score_kind_labels_compact_match_score(self, monkeypatch):
         """R6: a result with scoreKind 'cosine' renders its own label on the
-        compact "Other Matches" score, not mislabeled as rerank."""
+        compact "Other Matches" score, not mislabeled as rerank.
+
+        The raw score is a ``--verbose`` view (#429), so the label is asserted
+        there — the place a reader can see the number together with its scale.
+        """
         outputs: List[str] = []
 
         def fake_print(*args, **kwargs):
@@ -937,11 +982,20 @@ class TestFormatSearchResults:
 
         doc_b_line = next(line for line in outputs if "doc-b" in line)
         assert "rel 0.3000" in doc_b_line
-        assert any(
-            "Score 0.3000 (cosine)" in line
-            for line in outputs[outputs.index(doc_b_line) :]
+        assert not any("Score 0.3000" in line for line in outputs)
+
+        verbose_outputs: List[str] = []
+
+        def fake_verbose_print(*args, **kwargs):
+            verbose_outputs.append(" ".join(str(a) for a in args))
+
+        monkeypatch.setattr(search_render.console, "print", fake_verbose_print)
+        search_render.format_search_results(
+            "query", results=results, limit=5, verbose=True
         )
-        assert "(rerank)" not in doc_b_line
+
+        assert any("Score 0.3000 (cosine)" in line for line in verbose_outputs)
+        assert not any("(rerank)" in line for line in verbose_outputs)
 
     def test_rerank_and_cosine_score_kind_labels_not_cross_confused(self, monkeypatch):
         """R6: with a rerank collection and a cosine collection both present,
@@ -977,7 +1031,9 @@ class TestFormatSearchResults:
             },
         }
 
-        search_render.format_search_results("query", results=results, limit=5)
+        search_render.format_search_results(
+            "query", results=results, limit=5, verbose=True
+        )
 
         text = record_console.export_text()
         split_at = text.index("⌟\n") + 2
@@ -1059,7 +1115,9 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results("query", results=results, limit=5)
+        search_render.format_search_results(
+            "query", results=results, limit=5, verbose=True
+        )
 
         text = record_console.export_text()
         assert "(some-future-kind)" not in text
@@ -1075,7 +1133,7 @@ class TestFormatSearchResults:
         assert "0.4000" not in others_section
 
     def test_compact_view_labels_rerank_score_kind(self, monkeypatch):
-        """The compact view preserves the raw rerank score and scale."""
+        """The compact view preserves the raw rerank score and scale on demand."""
         from rich.console import Console
 
         record_console = Console(record=True, width=100, no_color=True)
@@ -1088,7 +1146,9 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results_compact("query", results=results, limit=10)
+        search_render.format_search_results_compact(
+            "query", results=results, limit=10, verbose=True
+        )
 
         text = record_console.export_text()
         assert "6.2700 (rerank)" in text
@@ -1109,7 +1169,9 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results_compact("query", results=results, limit=10)
+        search_render.format_search_results_compact(
+            "query", results=results, limit=10, verbose=True
+        )
 
         text = record_console.export_text()
         assert "0.3000 (cosine)" in text
@@ -1335,7 +1397,7 @@ class TestSearchCommandExecution:
         )
 
     def test_search_specific_collection_compact_output(self, monkeypatch):
-        """--compact retains the raw rerank score alongside the relevance."""
+        """--compact prints one number per hit; --verbose adds the raw rerank score."""
         from unittest.mock import Mock, MagicMock
 
         statuses = [self._make_status("myCol")]
@@ -1379,8 +1441,24 @@ class TestSearchCommandExecution:
         )
 
         assert result.exit_code == 0
-        assert "2.5000 (rerank)" in result.stdout
         assert "rel 0.9241" in result.stdout
+        assert "2.5000 (rerank)" not in result.stdout
+
+        verbose_result = runner.invoke(
+            search_cmd.app,
+            [
+                "my-query",
+                "--collection",
+                "myCol",
+                "--compact",
+                "--verbose",
+                "--min-relevance",
+                "0",
+            ],
+        )
+
+        assert verbose_result.exit_code == 0
+        assert "2.5000 (rerank)" in verbose_result.stdout
 
     def test_verbose_search_skips_progress(self, monkeypatch):
         """Verbose searches run without a progress display."""

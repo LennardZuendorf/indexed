@@ -848,7 +848,12 @@ def test_compact_narrow_score_keeps_the_meter_beside_relevance(monkeypatch):
 
     output = target.export_text()
     assert "      rel 0.9241  ⣿⣿⣿⣿⣿⣿⣿⣀" in output
-    assert "      2.5000 (rerank)" in output
+    # The raw logit is a --verbose view — never a second number on the default row.
+    assert "2.5000" not in output
+
+    search_render.format_search_results_compact("q", data, verbose=True)
+
+    assert "Score 2.5000 (rerank)" in target.export_text()
 
 
 def test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill(monkeypatch):

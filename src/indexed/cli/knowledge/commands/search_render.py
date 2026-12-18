@@ -445,7 +445,7 @@ def _hit_details(
         if passage or not raw.strip():
             rows.append(Text(passage or "(no matched text)"))
     score = hit.get("score")
-    if show_content and score is not None:
+    if verbose and show_content and score is not None:
         rows.append(Text(f"Score {_raw_score(score, kind)}", style="dim"))
     if verbose:
         rows.append(Text(strip_control(f"Document {hit['doc_id']}"), style="dim"))
@@ -468,6 +468,16 @@ def _hit_details(
 def _render_grid(
     hits: list[ChunkInfo], results: dict, *, show_content: bool, verbose: bool
 ) -> None:
+    """Render the ranked rows: one comparable number, plus the raw score on demand.
+
+    The default view prints exactly one number per hit — the unified relevance
+    the floor and the meter already use. The raw engine score is a second
+    number on a *different* scale and is only honest when it carries that
+    scale's name, so it waits for ``--verbose`` (#429): on a ``v1`` collection
+    a hit reads ``rel 0.0735`` beside ``Score 1.8529``, where the second number
+    is a squared-L2 *distance* on a higher-is-worse scale. Users picked the
+    wrong row by reading it.
+    """
     unicode = can_encode(console, "⌜⌟⣿⣀")
     filled, empty = ("⣿", "⣀") if unicode else ("#", "-")
     rank_width = len(str(len(hits)))
@@ -477,10 +487,9 @@ def _render_grid(
         kind = _score_kind(results[hit["collection"]], label_v1=verbose)
         score = hit.get("score")
         raw = Text()
-        if not show_content and score is not None:
-            value = _raw_score(score, kind)
+        if verbose and not show_content and score is not None:
             raw = render_user_text(
-                f"Score {value}" if verbose else value, style="dim", target=console
+                f"Score {_raw_score(score, kind)}", style="dim", target=console
             )
         if isinstance(score, (int, float)):
             relevance = _relevance(score, kind)

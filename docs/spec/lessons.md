@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Lessons Learned
@@ -3333,3 +3333,24 @@ mode, not a near miss.
 
 **Tags:** ranking, bounds, tokenization, tests
 **Date:** 2026-12-17
+
+### A number a user reads must be the number the decision uses — two scales on one row is one number too many
+
+**Pattern:** the result row printed `rel 0.0735` (unified relevance, the value the
+abstention floor compares and the meter draws) beside `Score 1.8529` — a squared-L2
+*distance*, where higher is worse. On the v1 engine (still the `index create`
+default) the two numbers point in opposite directions, so the least relevant hit
+in a list carries the largest "score". The raw number existed because an earlier
+change wanted the engine's own value preserved, and nothing reconciled that with
+the meter sitting next to it. Fixed by making the default view print exactly one
+number per hit — the unified relevance — and moving the raw score behind
+`--verbose`, where it is printed with its scale's name (`Score 1.8093 (l2_squared)`).
+
+**Rule:** a value shown next to a quality meter has to be on that meter's scale.
+If the raw engine number is worth keeping for diagnosis, keep it in the diagnostic
+view and label it with its kind; never render it bare on a row a user is meant to
+rank by. When a display contract changes, the tests that encode it are the
+inventory — count them before claiming the change is small (this one touched eight).
+
+**Tags:** cli, rendering, relevance, engines
+**Date:** 2026-12-18
