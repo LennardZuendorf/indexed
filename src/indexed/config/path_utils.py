@@ -98,3 +98,21 @@ def deep_merge(base: Dict[str, Any], overlay: Mapping[str, Any]) -> Dict[str, An
         else:
             res[k] = v  # type: ignore[index]
     return res
+
+
+def apply_aliases(data: Dict[str, Any], aliases: Mapping[str, str]) -> Dict[str, Any]:
+    """Supply canonical keys from equivalent old keys within one config layer."""
+    missing = object()
+    mapped: Dict[str, Any] = {}
+    for canonical, legacy in aliases.items():
+        old_value = get_by_path(data, legacy, missing)
+        if old_value is missing or get_by_path(data, canonical, missing) is not missing:
+            continue
+        parts = canonical.split(".")
+        if any(
+            not isinstance(get_by_path(data, ".".join(parts[:end]), {}), Mapping)
+            for end in range(1, len(parts))
+        ):
+            continue
+        set_by_path(mapped, canonical, old_value)
+    return deep_merge(data, mapped) if mapped else data

@@ -40,7 +40,7 @@ from typer.testing import CliRunner
 
 from indexed.cli.app import app
 from indexed.config import reload as reload_config
-from indexed.core.v1.config_models import CoreV1SearchConfig
+from indexed.core.v2.config_models import CoreV2SearchConfig
 from tests.conftest import model_available
 
 runner = CliRunner()
@@ -72,7 +72,7 @@ UNANSWERABLE = (
 
 @pytest.fixture
 def real_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A v1 files collection over the frozen real corpus, at default config."""
+    """A v2 files collection over the frozen real corpus, at default config."""
     real_hf_home = Path(
         os.environ.get("HF_HOME") or Path(os.environ["HOME"]) / ".cache" / "huggingface"
     )
@@ -91,6 +91,7 @@ def real_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     # is about; the default is the subject, so clear the environment's claim on
     # it before the config is reloaded.
     monkeypatch.delenv("INDEXED__CORE__V1__SEARCH__MIN_RELEVANCE", raising=False)
+    monkeypatch.delenv("INDEXED__CORE__V2__SEARCH__MIN_RELEVANCE", raising=False)
     monkeypatch.setattr(Path, "home", lambda: home)
     reload_config()
 
@@ -110,16 +111,12 @@ def real_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     assert created.exit_code == 0, created.stdout + created.stderr
 
-    # The engine is v1 (the default, and what every collection in the dogfood
-    # scope uses): the frozen floor was measured on M2's hybrid v2, so a v1 net
-    # is the stricter check that the product default is not engine-specific.
-    # Only a v2 manifest records `version`/`engine`; a v1 one does not.
     manifest = json.loads(
         (
             home / ".indexed" / "data" / "collections" / COLLECTION / "manifest.json"
         ).read_text()
     )
-    assert "engine" not in manifest
+    assert manifest["version"] == "2"
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -151,8 +148,9 @@ def test_an_answerable_query_returns_its_document_at_the_default_floor(
         "the corpus contains the answer at ~0.57; the shipped floor must not "
         f"refuse it (floor {payload.get('min_relevance')})"
     )
-    assert payload["min_relevance"] == CoreV1SearchConfig().min_relevance
+    assert payload["min_relevance"] == CoreV2SearchConfig().min_relevance
     assert payload["documents"], "the answerable query must return its evidence"
+    assert payload["documents"][0]["score_kind"] == "hybrid"
     assert payload["documents"][0]["path"].endswith("search-output.md")
     assert payload["documents"][0]["hits"][0]["relevance"] > payload["min_relevance"]
 
@@ -172,7 +170,11 @@ def test_the_same_query_would_have_abstained_on_the_frozen_m2_floor(
     assert payload["abstained"] is True
     assert payload["documents"] == []
     assert payload["suppressed_hits"] > 0
-    assert payload["top_suppressed_relevance"] == pytest.approx(0.5707, abs=0.01)
+    assert (
+        CoreV2SearchConfig().min_relevance
+        < payload["top_suppressed_relevance"]
+        < FROZEN_M2_FLOOR
+    )
 
 
 def test_an_unanswerable_query_still_abstains_and_reports_the_cost(
@@ -186,7 +188,7 @@ def test_an_unanswerable_query_still_abstains_and_reports_the_cost(
         assert payload["counts"] == {"documents": 0, "hits": 0}, query
         # A refusal is not an absence: the evidence existed and the floor is
         # what removed it, by name and by count.
-        assert payload["min_relevance"] == CoreV1SearchConfig().min_relevance, query
+        assert payload["min_relevance"] == CoreV2SearchConfig().min_relevance, query
         assert payload["suppressed_hits"] > 0, query
         assert payload["suppressed_documents"] > 0, query
         assert payload["top_suppressed_relevance"] < payload["min_relevance"], query

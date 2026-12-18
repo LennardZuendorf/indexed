@@ -109,7 +109,7 @@ Indexed pre-computes a semantic search index over your code, docs, and project t
 - **Not just search.** A single index over one source is the easy part — every retrieval toolkit does that. The hard, useful part is that no single source has the answer: code doesn't explain *why*, a ticket doesn't show *what shipped*, history doesn't say *if it's still true*. Indexed's direction is one merged knowledge base per project — code, docs, issues, and wikis tied together, not five indexes you query separately. See [`docs/spec/concepts/vision.md`](docs/spec/concepts/vision.md) for where this is headed (structural graph relationships, graph-aware retrieval, optional local-model-driven merging).
 - **Not just code.** Index Markdown, PDFs, DOCX, PPTX, images, and 25+ formats via Docling. AST-aware code chunking via tree-sitter.
 - **Not just local files.** Native Jira, Confluence, Outline Wiki, and GitHub connectors pull tickets, pages, issues, and PRs into your index.
-- **Not cloud-dependent.** Runs entirely on your machine. Local embedding models, FAISS or LlamaIndex-managed vector storage. No API keys required.
+- **Not cloud-dependent.** Runs entirely on your machine with local embedding models and LlamaIndex-managed vector storage. No API keys required.
 - **Not one-shot.** Incremental updates via `indexed index update` keep your index fresh as your sources evolve.
 
 ## MCP Integration
@@ -507,17 +507,16 @@ indexed index create jira --collection jira-issues --url https://your-domain.atl
 indexed index create confluence --collection wiki --url https://your-domain.atlassian.net/wiki
 indexed index create outline --collection docs
 indexed index create github --collection my-repo --repo owner/repo
-indexed index create files --collection my-app --path ./src --engine v2
 
 # Search
 indexed index search "authentication flow"
 indexed index search "bug reports" --collection jira-issues
-indexed index search "why was this refactored" --rerank   # v2 collections only
+indexed index search "why was this refactored" --rerank
 indexed index search "authentication flow" --json        # indexed.search/1 payload
-indexed index search "recent work" --changed-since HEAD~5  # v2 files collections
-indexed index search "who wrote this" --git-provenance     # v2 files collections only
-indexed index search "who wrote these lines" --git-line-blame  # v2 files collections only
-indexed index search "what changed lately" --git-rerank    # v2 files collections only
+indexed index search "recent work" --changed-since HEAD~5  # files collections
+indexed index search "who wrote this" --git-provenance
+indexed index search "who wrote these lines" --git-line-blame
+indexed index search "what changed lately" --git-rerank
 indexed index search "auth" --freshness                    # warn if the index is behind
 # A filter a collection cannot honour warns per collection, never silently
 
@@ -526,7 +525,8 @@ indexed index inspect                    # list all collections
 indexed index inspect my-project         # inspect specific collection (+ freshness)
 indexed index update my-project          # update a collection
 indexed index remove my-project          # delete a collection
-indexed index migrate my-project         # migrate to the v2 engine
+indexed index migrate my-project --dry-run  # preview a legacy collection upgrade
+indexed index migrate my-project            # upgrade the saved snapshot and retain its backup
 
 # Keep a collection fresh while you work (opt-in, foreground)
 indexed index watch my-project           # Ctrl-C to stop
@@ -534,7 +534,8 @@ indexed index watch my-project --debounce 5 --poll-interval 1
 
 # Configuration
 indexed config list                              # resolved configuration
-indexed config set core.v1.search.max_docs 20    # set a value
+indexed config set core.v2.search.max_docs 20
+indexed config set core.v2.ranking.mode dense    # opt in to cosine-only ranking
 
 # Share one collection between projects (stable id in ~/.indexed)
 indexed storage migrate --dry-run         # report collisions and affected data
@@ -546,6 +547,40 @@ indexed storage migrate --rollback        # put this project's collections back
 # Editor integration (Language Server Protocol, stdio)
 indexed lsp                              # point your editor's LSP client here
 ```
+
+### Upgrading a v1 collection
+
+Indexed creates and searches v2 collections with hybrid ranking by default.
+Set `core.v2.ranking.mode` to `dense` for cosine-only ranking or `hybrid` to
+restore the default. Old v1 selectors in config and environment give upgrade
+guidance. Equivalent search settings under `core.v1.search` still resolve.
+Move those settings to `core.v2.search`. Set the v2 cosine threshold separately
+if you used the old squared-L2 threshold.
+
+Use `indexed index inspect` to identify a v1 collection. Stop older Indexed
+processes before conversion. Run `indexed index migrate NAME --dry-run` from
+the workspace that owns the collection. Use the same storage options for the
+preview and the upgrade. Run `indexed index migrate NAME` to re-embed the saved
+chunks and publish a validated v2 collection under the same name. The original
+is retained as `NAME.v1-backup` in the same store. Workspace links continue to
+use the original name and registry ID.
+
+A migrated snapshot can be searched and expanded. Live update and watch
+require recorded source settings that Indexed can verify. When those settings
+are incomplete, review the intended source and filters, create a collection
+under a new name, then update the workspace selection explicitly.
+
+Use `--from-source` only for a files collection whose original path and filters
+are recorded and still verifiable. Offline conversion can use the saved
+snapshot even when its source is unavailable.
+
+Keep the backup for rollback with the previous Indexed release. Before a
+manual restore, stop writers and preserve the current v2 directory separately.
+`indexed index migrate NAME --purge-backup` is a separate, permanent cleanup.
+It requires a verified association between the active collection and its backup.
+Older backups without that association remain available for manual recovery.
+
+### Sharing collections between workspaces
 
 `indexed storage migrate` gives a collection a stable id in the global store and
 records that id in a committed **`indexed.toml` at your repository root**, so a

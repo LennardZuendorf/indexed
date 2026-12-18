@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 
 from indexed.cli.knowledge.commands import search as search_cmd
 from indexed.cli.knowledge.commands import search_render
-from indexed.core.v1.config_models import CoreV1SearchConfig
+from indexed.core.facade_config import CoreV2SearchConfig
 
 pytestmark = pytest.mark.unit
 
@@ -1822,164 +1822,6 @@ class TestRerankFlag:
         assert captured.get("rerank") is False
         assert "no effect" not in result.stdout
 
-    def test_rerank_on_v1_only_search_prints_hint_and_does_not_crash(self, monkeypatch):
-        """--rerank passed explicitly, all searched collections resolve to
-        v1 → no crash, and a one-line hint is printed (never a silent
-        no-op), resolved via detect_engine_version per searched collection."""
-        self._wire_common(monkeypatch, [self._make_status("v1col")])
-        monkeypatch.setattr(
-            "indexed.core.versioning.detect_engine_version", lambda path: "1"
-        )
-        captured: Dict[str, Any] = {}
-
-        def fake_svc_search(query, **kwargs):
-            captured.update(kwargs)
-            return {"v1col": {"results": []}}
-
-        monkeypatch.setattr(search_cmd, "svc_search", fake_svc_search)
-
-        result = runner.invoke(search_cmd.app, ["my-query", "--rerank"])
-
-        assert result.exit_code == 0
-        assert captured.get("rerank") is True
-        assert "no effect" in result.stdout
-        assert "v2-only" in result.stdout
-
-    def test_rerank_v1_only_simple_output_stays_clean_json(self, monkeypatch):
-        """--rerank on an all-v1 fleet under --simple-output must NOT print
-        the Rich info panel: stdout there is a JSON envelope
-        (simple_output.py's contract), so the hint would otherwise break
-        json.loads() for any programmatic consumer (review finding #1)."""
-        import json
-
-        from indexed.cli.utils.simple_output import (
-            reset_simple_output,
-            set_simple_output,
-        )
-
-        self._wire_common(monkeypatch, [self._make_status("v1col")])
-        detect_calls: List[Any] = []
-        monkeypatch.setattr(
-            "indexed.core.versioning.detect_engine_version",
-            lambda path: detect_calls.append(path) or "1",
-        )
-
-        def fake_svc_search(query, **kwargs):
-            return {
-                "v1col": {
-                    "results": [
-                        {
-                            "id": "doc1",
-                            "matchedChunks": [{"chunkNumber": 0, "score": 0.1}],
-                        }
-                    ]
-                }
-            }
-
-        monkeypatch.setattr(search_cmd, "svc_search", fake_svc_search)
-
-        set_simple_output(True)
-        try:
-            result = runner.invoke(search_cmd.app, ["my-query", "--rerank"])
-
-            assert result.exit_code == 0
-            # Must parse as JSON outright — a leaked info panel above the
-            # JSON body would make this raise.
-            parsed = json.loads(result.stdout)
-            assert parsed["query"] == "my-query"
-            # The hint text must be nowhere in stdout, not even alongside
-            # valid JSON.
-            assert "no effect" not in result.stdout
-            # The all-v1-fleet check DOES still run in simple mode — the
-            # notice is merely rerouted to stderr (R2: never a silent
-            # no-op, on any surface), so detection must have happened.
-            assert detect_calls
-        finally:
-            reset_simple_output()
-
-    def test_rerank_v1_only_simple_output_emits_notice_on_stderr(self, monkeypatch):
-        """R2's "never a silent no-op" holds for --simple-output too: the
-        one-line notice is written to STDERR, keeping stdout a pure JSON
-        envelope while the machine-readable surface — the one an agent or
-        script is most likely to drive — still says the flag did nothing."""
-        import json
-
-        from indexed.cli.utils.simple_output import (
-            reset_simple_output,
-            set_simple_output,
-        )
-
-        self._wire_common(monkeypatch, [self._make_status("v1col")])
-        monkeypatch.setattr(
-            "indexed.core.versioning.detect_engine_version", lambda path: "1"
-        )
-
-        def fake_svc_search(query, **kwargs):
-            return {"v1col": {"results": []}}
-
-        monkeypatch.setattr(search_cmd, "svc_search", fake_svc_search)
-
-        set_simple_output(True)
-        try:
-            result = runner.invoke(search_cmd.app, ["my-query", "--rerank"])
-
-            assert result.exit_code == 0
-            # stdout: still pure JSON, with no notice text in it.
-            json.loads(result.stdout)
-            assert "no effect" not in result.stdout
-            # stderr: carries the notice, as one plain line (no Rich panel
-            # borders — the shared `console` is bound to stdout).
-            assert "no effect" in result.stderr
-            assert "v2-only" in result.stderr
-            assert "╭" not in result.stderr
-        finally:
-            reset_simple_output()
-
-    def test_rerank_on_mixed_v1_v2_search_prints_no_hint(self, monkeypatch):
-        """--rerank on a search spanning one v1 and one v2 collection prints
-        no hint — the flag DID apply, to the v2 collection."""
-        self._wire_common(
-            monkeypatch, [self._make_status("v1col"), self._make_status("v2col")]
-        )
-
-        def fake_detect(path):
-            return "2" if path.name == "v2col" else "1"
-
-        monkeypatch.setattr(
-            "indexed.core.versioning.detect_engine_version", fake_detect
-        )
-
-        def fake_svc_search(query, **kwargs):
-            return {"v1col": {"results": []}, "v2col": {"results": []}}
-
-        monkeypatch.setattr(search_cmd, "svc_search", fake_svc_search)
-
-        result = runner.invoke(search_cmd.app, ["my-query", "--rerank"])
-
-        assert result.exit_code == 0
-        assert "no effect" not in result.stdout
-
-    def test_rerank_none_default_prints_no_hint_even_if_v1_only(self, monkeypatch):
-        """Flag omitted (rerank stays None) → no hint at all, even against
-        an all-v1 fleet — the hint is only for an explicit, defeated --rerank."""
-        self._wire_common(monkeypatch, [self._make_status("v1col")])
-        detect_calls = []
-        monkeypatch.setattr(
-            "indexed.core.versioning.detect_engine_version",
-            lambda path: detect_calls.append(path) or "1",
-        )
-
-        def fake_svc_search(query, **kwargs):
-            return {"v1col": {"results": []}}
-
-        monkeypatch.setattr(search_cmd, "svc_search", fake_svc_search)
-
-        result = runner.invoke(search_cmd.app, ["my-query"])
-
-        assert result.exit_code == 0
-        assert "no effect" not in result.stdout
-        # detect_engine_version is only invoked when rerank is True.
-        assert detect_calls == []
 
 
 class TestGitFlags:
@@ -2027,7 +1869,7 @@ class TestGitFlags:
 
     def test_rerank_flag_and_config_default_reach_svc_search(self, monkeypatch):
         """Omitted → ``core.v1.search.git_rerank``; explicit --no-* wins (#144)."""
-        from indexed.core.v1.config_models import CoreV1SearchConfig
+        from indexed.core.facade_config import CoreV2SearchConfig
 
         self._wire_common(monkeypatch, [self._make_status("col1")])
         captured: List[Dict[str, Any]] = []
@@ -2040,7 +1882,7 @@ class TestGitFlags:
         monkeypatch.setattr(
             search_cmd,
             "_load_search_config",
-            lambda: CoreV1SearchConfig(git_rerank=True),
+            lambda: CoreV2SearchConfig(git_rerank=True),
         )
 
         assert runner.invoke(search_cmd.app, ["my-query"]).exit_code == 0
@@ -2116,7 +1958,6 @@ class TestGitFlags:
     def test_invalid_ref_exits_nonzero(self, monkeypatch, git_repo):
         """A typo'd ref must fail loud, not come back unfiltered."""
         self._wire_common(monkeypatch, [self._make_status("col1")])
-        monkeypatch.setattr(search_cmd, "_engine_of", lambda *a, **kw: "2")
         monkeypatch.setattr(
             search_cmd, "_files_base_path", lambda *a, **kw: str(git_repo)
         )
@@ -2153,7 +1994,6 @@ class TestGitFlags:
         )
 
         self._wire_common(monkeypatch, [self._make_status("col1")])
-        monkeypatch.setattr(search_cmd, "_engine_of", lambda *a, **kw: "2")
         monkeypatch.setattr(
             search_cmd, "_files_base_path", lambda *a, **kw: str(git_repo)
         )
@@ -2176,7 +2016,6 @@ class TestGitFlags:
         from unittest.mock import patch
 
         self._wire_common(monkeypatch, [self._make_status("col1")])
-        monkeypatch.setattr(search_cmd, "_engine_of", lambda *a, **kw: "2")
         outside = tmp_path / "not-a-repo"
         outside.mkdir()
         monkeypatch.setattr(
@@ -2202,25 +2041,38 @@ class TestGitFlags:
         assert "not inside a git repository" in message
         assert searched == []
 
-    def test_named_v1_collection_exits_nonzero(self, monkeypatch, git_repo):
-        """v1 ignores the filter (documented) — naming such a collection and
-        asking for a filtered search is a failed request, not a quiet degrade."""
-        from unittest.mock import patch
+    def test_named_legacy_collection_reports_upgrade_in_json(self, monkeypatch, tmp_path):
+        from indexed.cli.utils.simple_output import reset_simple_output, set_simple_output
+        from indexed.core.engine import SourceConfig, search as real_search, status as real_status
 
-        self._wire_common(monkeypatch, [self._make_status("col1")])
-        monkeypatch.setattr(
-            search_cmd, "_files_base_path", lambda *a, **kw: str(git_repo)
+        collection = tmp_path / "legacy"
+        collection.mkdir()
+        (collection / "manifest.json").write_text(
+            '{"reader": {"type": "localFiles"}}', encoding="utf-8"
         )
-        monkeypatch.setattr(search_cmd, "_engine_of", lambda *a, **kw: "1")
-
-        with patch.object(search_cmd, "print_error") as mock_error:
+        self._wire_common(monkeypatch, [])
+        monkeypatch.setattr(search_cmd, "SourceConfig", SourceConfig)
+        monkeypatch.setattr(
+            search_cmd, "status",
+            lambda *args, **kwargs: real_status(*args, collections_path=str(tmp_path)),
+        )
+        def search_legacy(query, **kwargs):
+            kwargs["collections_path"] = str(tmp_path)
+            return real_search(query, **kwargs)
+        monkeypatch.setattr(search_cmd, "svc_search", search_legacy)
+        set_simple_output(True)
+        try:
             result = runner.invoke(
-                search_cmd.app,
-                ["my-query", "--collection", "col1", "--changed-since", "HEAD"],
+                search_cmd.app, ["query", "-c", "legacy", "--changed-since", "HEAD", "--rerank"]
             )
+        finally:
+            reset_simple_output()
 
-        assert result.exit_code == 1
-        assert "v1 engine" in mock_error.call_args[0][0]
+        assert result.exit_code == 1 and result.stdout, result.exception
+        payload = json.loads(result.stdout)
+        assert payload["documents"] == []
+        assert payload["collection_errors"][0]["collection"] == "legacy"
+        assert "migrate --dry-run" in payload["collection_errors"][0]["error"]
 
     def test_search_all_collections_warns_instead_of_vetoing(
         self, monkeypatch, tmp_path
@@ -2260,16 +2112,13 @@ class TestGitFlags:
         run_git(v2, "add", ".")
         run_git(v2, "commit", "-m", "v2")
         run_git(v2, "branch", "v2-only")
-        self._wire_common(
-            monkeypatch, [self._make_status("v1"), self._make_status("v2")]
-        )
+        legacy = self._make_status("v1")
+        legacy.engine_version = "1"
+        self._wire_common(monkeypatch, [legacy, self._make_status("v2")])
         monkeypatch.setattr(
             search_cmd,
             "_files_base_path",
             lambda _, name: str(git_repo if name == "v1" else v2),
-        )
-        monkeypatch.setattr(
-            search_cmd, "_engine_of", lambda _, name: "1" if name == "v1" else "2"
         )
         searched = []
         monkeypatch.setattr(
@@ -2282,6 +2131,58 @@ class TestGitFlags:
         )
         assert result.exit_code == 0, result.stdout
         assert searched[0]["changed_since"] == "v2-only"
+
+
+@pytest.mark.parametrize("retargeted", [False, True])
+def test_changed_since_preflight_keeps_blocked_migrated_roots_unread(
+    tmp_path: Path, retargeted: bool
+) -> None:
+    from indexed.core.v2.manifest import V2Manifest
+    from indexed.protocols.models import ReaderDetails
+
+    store = tmp_path / "collections"
+    snapshot = store / "snapshot"
+    snapshot.mkdir(parents=True)
+    source = tmp_path.resolve() / "source"
+    if retargeted:
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        try:
+            source.symlink_to(outside, target_is_directory=True)
+        except OSError:
+            pytest.skip("This platform does not allow creating a symlink")
+        expected = "resolves to a different directory"
+    else:
+        source.mkdir()
+        expected = "recorded source scope could not be verified"
+    timestamp = "2026-01-01T00:00:00Z"
+    manifest = V2Manifest.new(
+        collection_name="snapshot",
+        reader=ReaderDetails(type="localFiles", basePath=str(source)),
+        embedding_model="fixture-model",
+        dimension=1,
+        created_time=timestamp,
+        updated_time=timestamp,
+        last_modified_document_time=timestamp,
+        number_of_documents=1,
+        number_of_chunks=1,
+    ).to_disk()
+    manifest["legacyMigration"] = {"liveScope": retargeted}
+    (snapshot / "manifest.json").write_text(
+        json.dumps(manifest), encoding="utf-8"
+    )
+
+    with (
+        patch("indexed.utils.git_meta.repo_toplevel") as lookup,
+        patch("indexed.utils.git_meta.changed_paths") as diff,
+    ):
+        [(kind, reason)] = search_cmd._changed_since_problems(
+            "HEAD", str(store), ["snapshot"]
+        )
+    assert kind == search_cmd._SHAPE_PROBLEM
+    assert expected in reason
+    lookup.assert_not_called()
+    diff.assert_not_called()
 
 
 class TestGitFilterSkipRendering:
@@ -2462,20 +2363,6 @@ class TestFormatSearchResultsCompactEdgeCases:
         joined = "\n".join(outputs)
         assert "empty-coll" not in joined
         assert "No results found" in capsys.readouterr().out
-
-
-def test_v1_invalid_ref_is_shape_problem_not_ref_problem(monkeypatch, git_repo):
-    monkeypatch.setattr(search_cmd, "_files_base_path", lambda *a: str(git_repo))
-    monkeypatch.setattr(search_cmd, "_engine_of", lambda *a: "1")
-    problems = search_cmd._changed_since_problems("missing-ref", "unused", ["v1"])
-    assert len(problems) == 1
-    assert problems[0][0] == search_cmd._SHAPE_PROBLEM
-    assert "v1 engine" in problems[0][1]
-    monkeypatch.setattr(search_cmd, "_engine_of", lambda *a: "2")
-    assert (
-        search_cmd._changed_since_problems("missing-ref", "unused", ["v2"])[0][0]
-        == search_cmd._REF_PROBLEM
-    )
 
 
 class TestWorkspaceSelectionScope:
@@ -2713,5 +2600,5 @@ class TestWorkspaceSelectionScope:
         assert [source["status"] for source in payload["sources"]] == ["missing"]
         # The effective floor, not a literal: no search ran, so the scope states
         # the configured default it would have applied.
-        assert payload["min_relevance"] == CoreV1SearchConfig().min_relevance
+        assert payload["min_relevance"] == CoreV2SearchConfig().min_relevance
         assert payload["abstained"] is False

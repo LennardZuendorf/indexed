@@ -11,7 +11,7 @@ from pydantic import BaseModel, ValidationError
 
 from .env_writer import EnvFileWriter
 from .errors import ConfigValidationError
-from .path_utils import get_by_path, set_by_path, delete_by_path, deep_merge
+from .path_utils import apply_aliases, get_by_path, set_by_path, delete_by_path, deep_merge
 from .registry import ConfigRegistry
 from .store import TomlStore
 from .provider import Provider
@@ -63,6 +63,7 @@ class ConfigService:
         self._env_writer = EnvFileWriter(self._resolved_env_path)
         # Runtime overrides reach from_config() without persisting (R3).
         self._overlay: Dict[str, Any] = {}
+        self._aliases: Dict[str, str] = {}
 
     # ── Properties ───────────────────────────────────────────────────────
 
@@ -92,6 +93,10 @@ class ConfigService:
         """Register a typed configuration spec under a dot-separated namespace."""
         self._registry.register(spec, path=path)
 
+    def register_aliases(self, aliases: Dict[str, str]) -> None:
+        """Register canonical keys and their compatible read-only aliases."""
+        self._aliases.update(aliases)
+
     # ── I/O ──────────────────────────────────────────────────────────────
 
     def _resolved_env_path(self) -> str:
@@ -110,18 +115,20 @@ class ConfigService:
         exactly one config.toml via read_for_mode().
         """
         mode = self._resolve_persist_mode()
-        raw = self._store.read_for_mode(mode)
+        raw = self._store.read_for_mode(mode, aliases=self._aliases)
         if self._overlay:
-            raw = deep_merge(raw, self._overlay)
+            raw = deep_merge(raw, apply_aliases(self._overlay, self._aliases))
         return raw
 
     def value_layers(self) -> Dict[str, Dict[str, Any]]:
         """Return the layers of the resolved raw config, highest priority first."""
         mode = self._resolve_persist_mode()
         return {
-            "Runtime override": self._overlay,
-            "Environment": self._store._env_to_mapping(),
-            str(self._store.resolved_config_path(mode=mode)): self._disk_baseline(mode),
+            "Runtime override": apply_aliases(self._overlay, self._aliases),
+            "Environment": apply_aliases(self._store._env_to_mapping(), self._aliases),
+            str(self._store.resolved_config_path(mode=mode)): apply_aliases(
+                self._disk_baseline(mode), self._aliases
+            ),
         }
 
     def save_raw(

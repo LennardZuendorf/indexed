@@ -25,48 +25,29 @@ from ...utils.components.theme import (
 )
 from ...utils.components import print_error, print_info
 from ...errors import exit_code_for, format_cli_error
-from indexed.core.errors import EmptyQueryError
+from indexed.core.errors import CoreError, EmptyQueryError
 from .search_render import format_search_results
 
 app = typer.Typer(help="Search collections")
 
 
 def _load_search_config():
-    """Load ``[core.v1.search]`` so the CLI honors the same
-    max_docs/max_chunks/score_threshold as MCP (foundation/6 E12 — the CLI
-    used to hardcode from ``--limit`` only, so CLI and MCP disagreed on the
-    same query). Falls back to model defaults when the section isn't
-    registered/set, mirroring ``mcp/server.py::_get_config``.
+    """Resolve the same search settings as MCP."""
+    from indexed.core.facade_config import resolve_search_config
 
-    No defensive re-register needed here: ``resolve_collections_context``
-    (already called earlier in this command) now re-registers app config
-    itself right after resolving/resetting the singleton, so the specs are
-    guaranteed to be present by the time this binds (foundation/6d root-cause
-    fix — see ``runtime.py``).
-    """
-    from indexed.core.facade_config import CoreV1SearchConfig
-    from indexed.config import get_config
-
-    try:
-        provider = get_config().bind()
-        return provider.get(CoreV1SearchConfig)
-    except Exception:
-        return CoreV1SearchConfig()
+    return resolve_search_config()
 
 
 def _files_base_path(collections_path: str, name: str) -> str | None:
-    """A v2 files collection's reader ``basePath``, or None (unreadable/other source).
+    """Resolve the recorded files root for Git option validation."""
+    from indexed.core.engine import require_live_source
 
-    Read straight off the manifest so the CLI needs no core import — the same
-    block the v2 retrieval path resolves its repo from.
-    """
+    collection_dir = Path(collections_path) / name
     try:
-        raw = json.loads(
-            (Path(collections_path) / name / "manifest.json").read_text(
-                encoding="utf-8"
-            )
-        )
+        raw = json.loads((collection_dir / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict):
         return None
     reader = raw.get("reader")
     if not isinstance(reader, dict):
@@ -74,7 +55,10 @@ def _files_base_path(collections_path: str, name: str) -> str | None:
     if reader.get("type") not in {"localFiles", "files"}:
         return None
     base = reader.get("basePath")
-    return base if isinstance(base, str) and base else None
+    if not isinstance(base, str) or not base:
+        return None
+    require_live_source(name, collections_path=collections_path)
+    return base
 
 
 # ``_changed_since_problems`` kinds: a "ref" problem is a broken request (the ref
@@ -83,17 +67,6 @@ def _files_base_path(collections_path: str, name: str) -> str | None:
 # a per-collection warning (the renderers') when searching everything.
 _REF_PROBLEM = "ref"
 _SHAPE_PROBLEM = "shape"
-
-
-def _engine_of(collections_path: str, name: str) -> str | None:
-    """The collection's engine marker ("1"/"2"), or None when it can't be read."""
-    from indexed.core.errors import UnknownEngineVersionError
-    from indexed.core.versioning import detect_engine_version
-
-    try:
-        return detect_engine_version(Path(collections_path) / name)
-    except (ValueError, UnknownEngineVersionError):
-        return None
 
 
 def _changed_since_problems(
@@ -105,28 +78,29 @@ def _changed_since_problems(
     behind it — must fail loud, never render as "everything changed" /
     "nothing changed" (``changed_paths`` returns None and retrieval then skips
     the filter). What stays a warning is the heterogeneous "search everything"
-    case, where a Jira or v1 collection would otherwise veto the whole search.
+    case, where a Jira collection would otherwise veto the whole search.
     """
     from indexed.utils import git_meta
 
     problems: list[tuple[str, str]] = []
     for name in names:
-        base_path = _files_base_path(collections_path, name)
+        try:
+            base_path = _files_base_path(collections_path, name)
+        except (CoreError, OSError, ValueError) as exc:
+            problems.append(
+                (
+                    _SHAPE_PROBLEM,
+                    f"--changed-since '{ref}' cannot be applied to collection "
+                    f"'{name}': {exc}",
+                )
+            )
+            continue
         if base_path is None:
             problems.append(
                 (
                     _SHAPE_PROBLEM,
                     f"--changed-since '{ref}' cannot be applied: collection "
                     f"'{name}' has no files reader",
-                )
-            )
-            continue
-        if _engine_of(collections_path, name) != "2":
-            problems.append(
-                (
-                    _SHAPE_PROBLEM,
-                    f"--changed-since '{ref}' cannot be applied: collection "
-                    f"'{name}' uses the v1 engine (git filtering is v2-only)",
                 )
             )
             continue
@@ -164,7 +138,7 @@ def search(
         "-l",
         help=(
             "Number of results per collection (default: configured "
-            "core.v1.search.max_docs)"
+            "core.v2.search.max_docs)"
         ),
     ),
     min_relevance: Optional[float] = typer.Option(
@@ -172,7 +146,7 @@ def search(
         "--min-relevance",
         help=(
             "Minimum unified relevance (0-1) for a hit to be kept; 0 shows the "
-            "nearest anyway. Default: core.v1.search.min_relevance (0.45, "
+            "nearest anyway. Default: core.v2.search.min_relevance (0.45, "
             "measured on a real corpus)."
         ),
     ),
@@ -180,7 +154,7 @@ def search(
         None,
         "--rerank/--no-rerank",
         # Config key written UNBRACKETED, exactly like --limit's
-        # `core.v1.search.max_docs` above: Rich parses `[core.v2.rerank]` as a
+        # `core.v2.search.max_docs` above: Rich parses `[core.v2.rerank]` as a
         # markup tag and silently drops it from the rendered --help, taking the
         # one fact this help text exists to convey with it.
         help=(
@@ -202,7 +176,7 @@ def search(
         # Config key written UNBRACKETED for the same reason as --rerank above.
         help=(
             "Show the commit and author that last touched each result file "
-            "(v2 files collections; overrides core.v1.search.git_provenance)"
+            "(v2 files collections; overrides core.v2.search.git_provenance)"
         ),
     ),
     git_line_blame: Optional[bool] = typer.Option(
@@ -211,7 +185,7 @@ def search(
         help=(
             "Attribute each matched chunk to the commit that last touched its "
             "own lines, for chunks that record a line span (v2 files "
-            "collections; overrides core.v1.search.git_line_blame)"
+            "collections; overrides core.v2.search.git_line_blame)"
         ),
     ),
     git_rerank: Optional[bool] = typer.Option(
@@ -219,7 +193,7 @@ def search(
         "--git-rerank/--no-git-rerank",
         help=(
             "Re-rank results by git recency, churn and author signals (v2 files "
-            "collections; overrides core.v1.search.git_rerank)"
+            "collections; overrides core.v2.search.git_rerank)"
         ),
     ),
     freshness: bool = typer.Option(
@@ -325,9 +299,7 @@ def search(
         else:
             print_info(notice)
 
-    # An explicit --engine on an existing-collection op is passed through so the
-    # facade raises EngineMismatchError on a wrong engine (R2). Omit when unset
-    # so the facade infers from each collection (default v1 behavior unchanged).
+    # Keep accepting the explicit v2 selector used by existing scripts.
     engine_flag = ctx.obj.get("engine") if ctx.obj else None
     engine_kwargs = {"engine": engine_flag} if engine_flag is not None else {}
 
@@ -443,7 +415,11 @@ def search(
             else:
                 print_error(notice)
             continue
-        source_type = getattr(coll_status, "source_type", None) or "localFiles"
+        # A legacy source only contributes an upgrade error. Its historical
+        # reader name may predate the current SourceConfig values.
+        source_type = "localFiles"
+        if getattr(coll_status, "engine_version", "2") != "1":
+            source_type = getattr(coll_status, "source_type", None) or source_type
         search_configs[coll_name] = source_config_class(
             name=coll_name,
             type=source_type,
@@ -455,7 +431,7 @@ def search(
 
     # Resolve effective search limits: an explicit --limit always wins (and
     # keeps the historical max_chunks = limit * 3 ratio); otherwise fall back
-    # to the registered [core.v1.search] section so CLI and MCP agree on the
+    # to the registered [core.v2.search] section so CLI and MCP agree on the
     # same query (foundation/6 E12). Both are OUTPUT caps: the hybrid fusion
     # pool is the scope (core/v2/retrieval.py::_fusion_depth), so the fused
     # relevance and the abstention verdict cannot move with the number of results
@@ -543,9 +519,12 @@ def search(
     # user named it, and a per-collection warning (renderers) when searching
     # every collection, so one Jira collection can't veto the whole search.
     if changed_since is not None:
-        problems = _changed_since_problems(
-            changed_since, collections_path, collections_to_search
-        )
+        eligible = [
+            name
+            for name in collections_to_search
+            if getattr(status_by_name[name], "engine_version", "2") != "1"
+        ]
+        problems = _changed_since_problems(changed_since, collections_path, eligible)
         fatal = [msg for kind, msg in problems if kind == _REF_PROBLEM]
         if not fatal and collection is not None:
             fatal = [msg for _kind, msg in problems]
@@ -555,35 +534,6 @@ def search(
             else:
                 print_error(fatal[0])
             raise typer.Exit(1)
-
-    # --rerank was explicitly requested but reranking is v2-only: if none of
-    # the collections actually being searched are v2, the flag would
-    # otherwise silently no-op. Resolved per-collection via the same
-    # manifest-only detection the engine facade routes on (R2). The notice is
-    # never a silent no-op on ANY surface, but the stream differs:
-    # --simple-output's stdout is a JSON envelope (simple_output.py's
-    # contract), so there the one-liner goes to stderr — plain text, not the
-    # Rich panel, and not the stdout-bound `console` — leaving stdout
-    # byte-for-byte parseable by json.loads().
-    if rerank is True:
-        from indexed.core.errors import UnknownEngineVersionError
-        from indexed.core.versioning import detect_engine_version
-
-        def _is_v2(coll_name: str) -> bool:
-            try:
-                return detect_engine_version(Path(collections_path) / coll_name) == "2"
-            except (ValueError, UnknownEngineVersionError):
-                return False
-
-        if not any(_is_v2(name) for name in collections_to_search):
-            notice = (
-                "--rerank has no effect: reranking is v2-only, and no "
-                "searched collection uses the v2 engine."
-            )
-            if simple:
-                typer.echo(notice, err=True)
-            else:
-                print_info(notice)
 
     # Search the whole selected scope in ONE call (#205). The rank order is
     # fused ACROSS the collections, so a per-collection loop would fuse three
@@ -676,8 +626,13 @@ def search(
         print_info(
             f"No result cleared the relevance floor ({effective_floor:.2f}); "
             f"{removed}. Lower it with --min-relevance "
-            "or core.v1.search.min_relevance."
+            "or core.v2.search.min_relevance."
         )
+
+    if collection is not None and getattr(
+        status_by_name[collection], "engine_version", "2"
+    ) == "1":
+        raise typer.Exit(1)
 
 
 def __getattr__(name: str):

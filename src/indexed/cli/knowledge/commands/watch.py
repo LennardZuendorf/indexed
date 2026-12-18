@@ -106,7 +106,8 @@ def watch(
 
     from ...composition import resolve_collections_context, wiring_kwargs_for_update
     from ...utils.logging import setup_root_logger
-    from indexed.core.engine import SourceConfig, status as svc_status
+    from indexed.core.engine import SourceConfig, require_live_source, status as svc_status
+    from indexed.core.errors import CoreError
     from indexed.core.engine import update as run_update
     from . import watch_service
     from .update_service import _read_manifest_reader_config
@@ -143,6 +144,11 @@ def watch(
         print_error(f"Collection '{collection}' not found")
         raise typer.Exit(1)
     coll_status = statuses[0]
+    try:
+        require_live_source(collection, collections_path=collections_path)
+    except CoreError as exc:
+        print_error(str(exc))
+        raise typer.Exit(1) from exc
     source_type = getattr(coll_status, "source_type", None) or "localFiles"
     if source_type != "localFiles":
         print_error(

@@ -35,6 +35,7 @@ NO_HEAD = "no-head"
 HISTORY_MISSING = "history-missing"
 HISTORY_REWRITTEN = "history-rewritten"
 GIT_UNAVAILABLE = "git-unavailable"
+UNVERIFIED_SCOPE = "unverified-source-scope"
 
 _REASON_TEXT = {
     NOT_FILES: "the collection has no files source to compare",
@@ -47,6 +48,7 @@ _REASON_TEXT = {
     HISTORY_REWRITTEN: "the indexed commit is no longer an ancestor of HEAD "
     "(history was rewritten)",
     GIT_UNAVAILABLE: "git could not answer",
+    UNVERIFIED_SCOPE: "the migrated collection's source scope could not be verified",
     SOURCE_CHANGED: "the source changed since it was indexed",
 }
 

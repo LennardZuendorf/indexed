@@ -12,11 +12,10 @@ base (from the ``py.typed`` core package) sits at module level, for annotations.
 
 Offline / shared-cache handling (R8/R12 — the landmine): the integration
 defaults ``cache_folder`` to LlamaIndex's OWN cache dir
-(``~/.cache/llama_index``), NOT the HuggingFace hub cache where v1 already
-stored the model — so left to its default it MISSES the cached model and hits
+(``~/.cache/llama_index``), NOT the HuggingFace hub cache used by Indexed's model preparation command — so left to its default it MISSES the cached model and hits
 the network (empirically verified: it then re-creates a raw mean-pooling model
 and attempts a download). We therefore always pass ``cache_folder`` = the HF
-hub cache (v1's shared cache, resolved exactly like ``model_manager``), and add
+hub cache (the same cache used by the setup command), and add
 ``local_files_only=True`` when the model is already cached so no etag/revision
 network probe fires. Proven by a socket-guarded test: a cached model loads and
 embeds with zero outbound connections.
@@ -25,7 +24,6 @@ embeds with zero outbound connections.
 from __future__ import annotations
 
 import logging
-import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Sequence
 
@@ -34,6 +32,13 @@ from indexed.core.model_acquisition import (
     acquire_with_retry,
     fetch_onnx_export,
     local_load_error,
+)
+from indexed.core.model_cache import (
+    _get_hf_cache_dir as _hf_hub_cache_dir,
+    _model_repo_id,
+    _select_cached_snapshot,
+    describe_cache_state as _cache_state,
+    is_model_cached as _is_model_cached,
 )
 from indexed.utils.logger import enforce_third_party_policy
 from indexed.utils.onnx_embedding import pipeline_check
@@ -50,102 +55,16 @@ logger = logging.getLogger(__name__)
 # time — LlamaIndex exposes no dimension API (tech.md "Dimension discovery").
 PROBE_STRING = "probe"
 
-_ST_ORG = "sentence-transformers"
-
-
-def _hf_hub_cache_dir() -> Path:
-    """The active HuggingFace Hub cache dir (v1's shared cache).
-
-    Same resolution v1's ``model_manager`` uses (``HF_HUB_CACHE`` >
-    ``HF_HOME/hub`` > ``~/.cache/huggingface/hub``) so v2 reuses the exact cache
-    v1 populated — no re-download, identical vectors. Replicated (not imported)
-    because ``core.v2`` may not import ``core.v1``.
-    """
-    if env := os.environ.get("HF_HUB_CACHE"):
-        return Path(env)
-    hf_home = os.environ.get("HF_HOME", str(Path.home() / ".cache" / "huggingface"))
-    return Path(hf_home) / "hub"
-
-
-# A snapshot counts as cached only when a weight file is present: hub
-# symlinks a snapshot file once its blob completes, so an interrupted
-# download leaves config/tokenizer files without weights.
-_WEIGHT_FILES = ("model.safetensors", "pytorch_model.bin")
-
-
-def _is_model_cached(model_name: str) -> bool:
-    """True when a snapshot holds model weights (pure path check).
-
-    Mirrors ``model_manager.is_model_cached`` exactly (so it agrees with the
-    suite's ``model_available`` gate) without importing ``core.v1`` or any
-    heavy library. Weights must be present: an interrupted download leaves
-    config files without weights, and a weights-blind "any file" check would
-    pin ``local_files_only`` on that residue to fail offline on the missing
-    weights instead of going online to resume the download.
-    """
-    repo_id = model_name if "/" in model_name else f"{_ST_ORG}/{model_name}"
-    model_dir = _hf_hub_cache_dir() / f"models--{repo_id.replace('/', '--')}"
-    snapshots = model_dir / "snapshots"
-    if not snapshots.is_dir():
-        return False
-    # Hub resolves the default revision via refs/main: only that snapshot
-    # decides, so a stale complete snapshot cannot mask the active one.
-    refs_main = model_dir / "refs" / "main"
-    if refs_main.exists():
-        active = snapshots / refs_main.read_text().strip()
-        return any((active / w).exists() for w in _WEIGHT_FILES)
-    for snapshot in snapshots.iterdir():
-        if not snapshot.is_dir():
-            continue
-        if any((snapshot / w).exists() for w in _WEIGHT_FILES):
-            return True
-    return False
-
-
-def _cache_state(model_name: str) -> str:
-    """Human-readable cache state for diagnostics (pure path checks)."""
-    if _is_model_cached(model_name):
-        return "cached, weights present"
-    repo_id = model_name if "/" in model_name else f"{_ST_ORG}/{model_name}"
-    model_dir = _hf_hub_cache_dir() / f"models--{repo_id.replace('/', '--')}"
-    if not model_dir.exists():
-        return "not cached"
-    return "incomplete, weights missing"
-
 
 def _active_snapshot(model_name: str) -> Path | None:
-    """The snapshot the Hub resolves for ``model_name`` (``refs/main`` first).
-
-    With no ``refs/main`` the *weights-bearing* snapshot wins, exactly as v1's
-    ``_select_cached_snapshot`` decides — otherwise a config-only residue would
-    be the snapshot the predicate accepted, the export is fetched into it, and
-    the load still finds nothing.
-    """
-    repo_id = _model_repo_id(model_name)
-    model_dir = _hf_hub_cache_dir() / f"models--{repo_id.replace('/', '--')}"
-    snapshots = model_dir / "snapshots"
-    if not snapshots.is_dir():
-        return None
-    refs_main = model_dir / "refs" / "main"
-    if refs_main.exists():
-        active = snapshots / refs_main.read_text().strip()
-        return active if active.is_dir() else None
-    candidates = [path for path in sorted(snapshots.iterdir()) if path.is_dir()]
-    for snapshot in candidates:
-        if any((snapshot / w).exists() for w in _WEIGHT_FILES):
-            return snapshot
-    return candidates[0] if candidates else None
-
-
-def _model_repo_id(model_name: str) -> str:
-    """The Hub repo id for ``model_name`` (short names are sentence-transformers')."""
-    return model_name if "/" in model_name else f"{_ST_ORG}/{model_name}"
+    """Locate the active snapshot even when only ONNX files are cached."""
+    return _select_cached_snapshot(model_name, require_weights=False)
 
 
 def _build_onnx_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding | None":
     """The torch-free embedder when the cached snapshot ships a usable export.
 
-    A cache that predates the export (or one v1's older allow-list populated)
+    A cache that predates the export (or one populated by older Indexed releases)
     keeps the torch backend forever without help, so the miss path tops up the
     export alone before choosing — best-effort, single attempt, never raising
     (see ``fetch_onnx_export``). A repository that publishes none, or a host

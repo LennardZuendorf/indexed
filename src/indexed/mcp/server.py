@@ -3,11 +3,7 @@
 Provides search and inspect capabilities for document collections via MCP tools and resources.
 Uses FastMCP server lifespan for configuration initialization.
 
-No response-caching middleware is registered: the process-lifetime searcher
-cache in ``SearchService`` already keeps the FAISS index and document mapping
-loaded across requests, and a TTL cache here would serve stale results
-(including cached error envelopes) for up to an hour after a re-index
-(foundation/6 E9).
+Response caching would hide collection updates and stale error envelopes.
 """
 
 from contextlib import asynccontextmanager
@@ -15,7 +11,7 @@ from typing import Any, AsyncGenerator, Type, TypedDict
 
 from fastmcp import FastMCP
 
-from indexed.core.facade_config import CoreV1SearchConfig, MCPConfig
+from indexed.core.facade_config import CoreV2SearchConfig, MCPConfig, resolve_search_config
 from indexed.config import get_config
 
 from indexed.cli.composition import register_app_config
@@ -31,17 +27,17 @@ class LifespanState(TypedDict):
     """Type definition for lifespan state returned to tools/resources."""
 
     mcp_config: MCPConfig
-    search_config: CoreV1SearchConfig
+    search_config: CoreV2SearchConfig
     cli_context: CliContext
-    # Default engine for new collections, resolved once at startup (core-v2/1).
-    # The read-only MCP tools route per collection through the facade; this is
-    # the create-time default (MCP has no create tool today) — stored, minimal.
+    # Effective engine reported by lifespan metadata.
     engine: str
 
 
 def _get_config(model_cls: Type[Any]) -> Any:
     """Load configuration for the given model class, falling back to defaults."""
     try:
+        if model_cls is CoreV2SearchConfig:
+            return resolve_search_config()
         provider = get_config().bind()
         return provider.get(model_cls)
     except Exception:
@@ -59,14 +55,14 @@ async def lifespan(server: FastMCP) -> AsyncGenerator[LifespanState, None]:
     # malformed/unreadable config.toml crash server startup.
     cli_context = resolve_cli_context(None)
     mcp_config = _get_config(MCPConfig)
-    search_config = _get_config(CoreV1SearchConfig)
+    search_config = _get_config(CoreV2SearchConfig)
     try:
         engine = resolve_engine_selector(None, config_service)
     except Exception:
         # Same tolerance as _get_config above: a malformed/unreadable
         # config.toml (or an invalid [core] engine value) must not crash
         # server startup — this field has no consumer yet (issue #186).
-        engine = "1"
+        engine = "2"
 
     # Opt-in freshness (issue #67 slice 2). With the gate off this branch costs
     # one attribute read and imports nothing: the watcher module and the
@@ -108,5 +104,5 @@ async def lifespan(server: FastMCP) -> AsyncGenerator[LifespanState, None]:
 
 mcp = FastMCP("Indexed MCP Server", lifespan=lifespan)
 
-register_tools(mcp, lambda: _get_config(CoreV1SearchConfig))
+register_tools(mcp, lambda: _get_config(CoreV2SearchConfig))
 register_resources(mcp, lambda: _get_config(MCPConfig))

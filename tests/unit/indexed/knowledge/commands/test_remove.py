@@ -15,7 +15,7 @@ import pytest
 from typer.testing import CliRunner
 
 from indexed.cli.knowledge.commands import remove as remove_cmd
-from indexed.core.v1.engine.services import CollectionInfo
+from indexed.core.engine import CollectionInfo
 from indexed.cli.utils.simple_output import set_simple_output, reset_simple_output
 from tests.unit.indexed.conftest import make_cli_context
 
@@ -255,12 +255,7 @@ class TestRemoveCommand:
         assert "Failed to remove" in result.stdout
         assert "permission denied" in result.stdout
 
-    def test_remove_corrupt_collection_deletes_directory(self, monkeypatch, tmp_path):
-        """A collection present on disk with a corrupt/unreadable manifest must
-        still be removable — ``inspect()`` OMITS it (foundation/6 E1), so the
-        normal name lookup can't find it, but the on-disk fallback must let
-        ``remove`` delete the directory instead of reporting "not found"
-        (foundation/6 regression fix)."""
+    def test_remove_corrupt_collection_preserves_uncertain_owner(self, monkeypatch, tmp_path):
         collections_dir = tmp_path / "collections"
         collections_dir.mkdir()
         corrupt_dir = collections_dir / "corrupt-coll"
@@ -274,14 +269,11 @@ class TestRemoveCommand:
 
         result = runner.invoke(remove_cmd.app, ["corrupt-coll", "--force"])
 
-        assert result.exit_code == 0, result.stdout
-        assert not corrupt_dir.exists(), (
-            "the corrupt collection directory must actually be deleted"
-        )
+        assert result.exit_code == 1, result.stdout
+        assert (corrupt_dir / "manifest.json").read_text() == "{ not valid json"
+        assert "Could not read manifest" in result.stdout
 
     def test_remove_corrupt_collection_simple_output(self, monkeypatch, tmp_path):
-        """Simple output mode must also delete a corrupt collection and report
-        it via JSON rather than a plain-text "not found"."""
         import json
 
         collections_dir = tmp_path / "collections"
@@ -301,10 +293,10 @@ class TestRemoveCommand:
         finally:
             reset_simple_output()
 
-        assert result.exit_code == 0, result.stdout
-        assert not corrupt_dir.exists()
+        assert result.exit_code == 1, result.stdout
+        assert (corrupt_dir / "manifest.json").read_text() == "{ not valid json"
         parsed = json.loads(result.stdout)
-        assert parsed["status"] == "removed"
+        assert parsed["status"] == "error"
         assert parsed["collection"] == "corrupt-coll"
 
 

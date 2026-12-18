@@ -13,7 +13,7 @@ license = { file = "LICENSE" }
 authors = [
     { name = "Lennard Zündorf", email = "lennard@zuendorf.me" }
 ]
-keywords = ["semantic-search", "mcp", "rag", "faiss", "ai", "cli"]
+keywords = ["semantic-search", "mcp", "rag", "bm25", "ai", "cli"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
@@ -50,8 +50,7 @@ dependencies = [
     "pyyaml>=6.0.3",
     # utils
     "loguru>=0.7.3",
-    # core (engine / embeddings / faiss)
-    "faiss-cpu>=1.15.1",
+    # core (engine / embeddings)
     "sentence-transformers>=5.7.0",
     "onnxruntime>=1.28.0",
     # The torch-free backend reads a `Dense` head's weights straight out of the

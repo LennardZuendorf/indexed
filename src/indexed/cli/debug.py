@@ -25,7 +25,7 @@ def _pkg_version(name: str) -> str:
 # there are no per-package internal versions to report.
 _EXTERNAL_DEPS: list[tuple[str, str]] = [
     ("sentence-transformers", "sentence-transformers"),
-    ("faiss-cpu", "faiss-cpu"),
+    ("llama-index-core", "llama-index-core"),
     ("docling", "docling"),
     ("torch", "torch"),
     ("typer", "typer"),

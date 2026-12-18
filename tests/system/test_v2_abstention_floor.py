@@ -1,7 +1,7 @@
 """System test: the shipped abstention floor on a **v2** collection.
 
 #397 made an unanswerable query abstain at the shipped defaults: a hit below
-``[core.v1.search] min_relevance`` (unified relevance) is dropped, so an
+``[core.v2.search] min_relevance`` (unified relevance) is dropped, so an
 empty answer is distinguishable from a weak one. The number shipped there is
 the real-corpus measurement (``docs/spec/eval/abstention-floor-2026-12-02.md``);
 the M2 harness applies its own frozen 0.60 floor explicitly, so the two are
@@ -29,7 +29,7 @@ from typer.testing import CliRunner
 
 from indexed.cli.app import app
 from indexed.config import reload as reload_config
-from indexed.core.v1.config_models import CoreV1SearchConfig
+from indexed.core.v2.config_models import CoreV2SearchConfig
 from tests.conftest import model_available
 
 runner = CliRunner()
@@ -45,7 +45,7 @@ COLLECTION = "files-v2-floor"
 #: The floor the product ships (measured on a real corpus, not the M2 harness's
 #: frozen 0.60). Read from the config so this net asserts "the default abstains"
 #: rather than re-pinning a literal in a second place.
-SHIPPED_FLOOR = CoreV1SearchConfig().min_relevance
+SHIPPED_FLOOR = CoreV2SearchConfig().min_relevance
 # Deliberately unrelated to the corpus: nothing here should answer a question
 # about refunds, so the only correct answer is "no evidence".
 UNANSWERABLE = "what is the refund policy for annual enterprise plans"
@@ -93,8 +93,6 @@ def v2_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         [
             "--log-level",
             "ERROR",
-            "--engine",
-            "v2",
             "create",
             "files",
             "--collection",

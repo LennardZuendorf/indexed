@@ -19,6 +19,7 @@ from typer.testing import CliRunner
 
 from indexed.cli.app import app
 from tests.conftest import model_available
+from tests.system._v2_storage import stored_chunks
 
 runner = CliRunner()
 
@@ -69,19 +70,8 @@ def _create(corpus: Path, *extra: str) -> None:
 
 def _indexed_paths(collections_dir: Path) -> set[str]:
     """The base-relative paths the on-disk collection actually recorded."""
-    collection = collections_dir / COLLECTION
-    documents_dir = collection / "documents"
-    if documents_dir.is_dir():
-        # v1 mirrors the tree: documents/<relative path>.json
-        return {
-            str(path.relative_to(documents_dir).with_suffix(""))
-            for path in documents_dir.rglob("*.json")
-        }
-    # v2 layout: one documents.json for the whole collection
-    return {
-        str(doc.get("path") or "")
-        for doc in json.loads((collection / "documents.json").read_text())
-    }
+    _, chunks = stored_chunks(collections_dir / COLLECTION)
+    return set(chunks)
 
 
 def _manifest_reader(collections_dir: Path) -> dict:

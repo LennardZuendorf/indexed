@@ -87,7 +87,7 @@ _SECONDS_PER_DAY = 86_400.0
 
 @dataclass(frozen=True)
 class GitRerankOptions:
-    """Weights for the opt-in git-signal re-rank (#144), from ``[core.v1.search]``.
+    """Weights for the opt-in git-signal re-rank (#144), from ``[core.v2.search]``.
 
     Query-time only: every input is derived from git on each search, so nothing
     is persisted and a re-index is never required. The score blend is
@@ -458,6 +458,7 @@ class _Prepared:
     git_ctx: Optional[_GitContext]
     git_filter: Optional[Dict[str, Any]]
     git_rerank_status: Optional[Dict[str, Any]]
+    index_size: int | None = None
 
 
 @dataclass(frozen=True)
@@ -492,6 +493,7 @@ def _prepare(
     git_rerank: Optional[GitRerankOptions],
 ) -> _Prepared:
     from llama_index.core import load_index_from_storage
+    from llama_index.core.vector_stores.simple import SimpleVectorStore
 
     from indexed.core.v2.manifest import V2Manifest
     from indexed.core.v2.stores import load_storage_context
@@ -504,14 +506,20 @@ def _prepare(
     storage_context = load_storage_context(collection_dir / "storage", manifest)
     index = load_index_from_storage(storage_context, embed_model=embed_model)
 
+    store = storage_context.vector_store
+    index_size = (
+        len(store.data.embedding_dict) if isinstance(store, SimpleVectorStore) else None
+    )
     node_count = len(index.docstore.docs)
     fetch_k = max(max_chunks, min(node_count, _OVERFETCH_CEILING)) if node_count else 1
     fetch_k = max(fetch_k, 1)
 
     retriever = index.as_retriever(similarity_top_k=fetch_k, embed_model=embed_model)
-    nodes_with_scores: List["NodeWithScore"] = retriever.retrieve(query)
+    nodes_with_scores: List["NodeWithScore"] = (
+        retriever.retrieve(query) if index_size != 0 else []
+    )
 
-    if score_threshold is not None:
+    if score_threshold is not None and score_threshold != 0.0:
         # Threshold is a COSINE cutoff (the retriever's score kind), so it is
         # applied to the vector-similarity scores BEFORE any rerank replaces
         # them with cross-encoder scores.
@@ -525,16 +533,22 @@ def _prepare(
     # four options, and a git problem skips the feature rather than emptying
     # results — but the skip is REPORTED in ``gitFilter``/``gitRerank``, never a
     # silent unfiltered or unranked set.
-    git_ctx = (
-        _git_context(manifest)
-        if (
-            changed_since is not None
-            or git_provenance
-            or git_line_blame
-            or git_rerank is not None
-        )
-        else None
-    )
+    git_ctx = None
+    if (
+        changed_since is not None
+        or git_provenance
+        or git_line_blame
+        or git_rerank is not None
+    ):
+        from indexed.core.collection_guard import MIGRATION_FIELD, assert_live_scope
+        from indexed.core.errors import CoreV2Error
+
+        try:
+            if MIGRATION_FIELD in raw:
+                assert_live_scope(collection_dir)
+            git_ctx = _git_context(manifest)
+        except CoreV2Error as exc:
+            logger.debug(str(exc))
 
     git_filter: Optional[Dict[str, Any]] = None
     if changed_since is not None:
@@ -582,6 +596,7 @@ def _prepare(
         git_ctx=git_ctx,
         git_filter=git_filter,
         git_rerank_status=git_rerank_status,
+        index_size=index_size,
     )
 
 
@@ -656,6 +671,8 @@ def _finish(
         **({"sourceUrl": source} if (source := _reader_source_url(manifest)) else {}),
         "results": results,
     }
+    if prepared.index_size == 0:
+        out["indexSize"] = 0
     if prepared.git_filter is not None:
         # Present only when ``changed_since`` was requested: the caller can then
         # tell a filtered result set from a skipped filter instead of guessing.
@@ -761,6 +778,8 @@ def _fuse_candidates(
     documents: Dict[Any, str] = {}
     docstores: Dict[str, Dict[str, Any]] = {}
     for entry in prepared:
+        if entry.index_size == 0:
+            continue
         docstores[entry.name] = entry.index.docstore.docs
         for node_id, node in entry.index.docstore.docs.items():
             documents[(entry.name, node_id)] = node.get_content()

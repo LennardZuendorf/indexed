@@ -48,7 +48,7 @@ class TestDebugCommand:
                 deps = data["dependencies"]
                 assert "indexed-core" not in deps
                 assert "indexed-connectors" not in deps
-                assert "faiss-cpu" in deps
+                assert "llama-index-core" in deps
 
     def test_rich_output(self):
         from typer.testing import CliRunner

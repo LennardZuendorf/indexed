@@ -92,7 +92,7 @@ jobs:
         setup-command: python -m pip install uv && python -m uv sync
         pre-benchmark-command: |
           uv run python -c "
-          from indexed.core.v1.engine.indexes.embeddings.model_manager import ensure_model
+          from indexed.core.model_cache import ensure_model
           ensure_model('all-MiniLM-L6-v2')
           print('Model ready')
           "
@@ -319,7 +319,7 @@ jobs:
         setup-command: python -m pip install uv && python -m uv sync
         pre-benchmark-command: |
           uv run python -c "
-          from indexed.core.v1.engine.indexes.embeddings.model_manager import ensure_model
+          from indexed.core.model_cache import ensure_model
           ensure_model('all-MiniLM-L6-v2')
           print('Model ready')
           "

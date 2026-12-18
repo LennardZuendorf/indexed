@@ -140,7 +140,7 @@ def test_config_merging_priority(tmp_path, monkeypatch):
 
 def test_collection_service_with_config():
     """Test that collection service works with new config system."""
-    from indexed.core.v1.engine.services import SourceConfig
+    from indexed.protocols import SourceConfig
 
     # Create a source config to verify API compatibility
     source_cfg = SourceConfig(

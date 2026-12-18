@@ -20,7 +20,7 @@ from typer.testing import CliRunner
 
 from indexed.cli.knowledge.commands import inspect as inspect_cmd
 from indexed.core.engine import EngineDescriptor
-from indexed.core.v1.engine.services import CollectionInfo
+from indexed.core.engine import CollectionInfo
 
 
 runner = CliRunner()
@@ -288,7 +288,7 @@ class TestInspectCollectionsCommand:
 
     def test_verbose_list_with_size_info(self, monkeypatch):
         """Verbose listing should include size information when disk_size_bytes is set."""
-        from indexed.core.v1.engine.services import CollectionInfo
+        from indexed.core.engine import CollectionInfo
 
         coll = CollectionInfo(
             name="sized-collection",

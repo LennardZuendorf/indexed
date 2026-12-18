@@ -26,7 +26,7 @@ from typer.testing import CliRunner
 import indexed.mcp.server as server_module
 import indexed.mcp.tools as tools_module
 from indexed.cli.knowledge.commands import search as search_cmd
-from indexed.core.v1.config_models import CoreV1SearchConfig
+from indexed.core.facade_config import CoreV2SearchConfig
 from indexed.mcp.formatting import build_search_payload
 
 pytestmark = pytest.mark.unit
@@ -256,7 +256,7 @@ def _patch_search_command(monkeypatch) -> None:
     # This golden pins the payload SHAPE with the relevance floor off; the
     # floor and its abstention marker have their own suite
     # (test_search_abstention.py), so a weak fixture hit is not pruned here.
-    golden_cfg = CoreV1SearchConfig()
+    golden_cfg = CoreV2SearchConfig()
     golden_cfg.min_relevance = 0.0
     monkeypatch.setattr(search_cmd, "_load_search_config", lambda: golden_cfg)
 

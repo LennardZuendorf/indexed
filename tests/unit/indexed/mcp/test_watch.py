@@ -18,7 +18,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from indexed.core.v1.config_models import MCPConfig
+from indexed.core.facade_config import MCPConfig
 from indexed.mcp.watch import WatcherHandle, start_watchers_if_enabled
 
 WATCH_SERVICE_MODULE = "indexed.cli.knowledge.commands.watch_service"
@@ -29,11 +29,24 @@ def _forget_watch_service() -> None:
 
 
 def _manifest(collections_dir: Path, name: str, base_path: Path) -> None:
+    from indexed.core.v2.manifest import V2Manifest
+    from indexed.protocols.models import ReaderDetails
+
     coll = collections_dir / name
     coll.mkdir(parents=True)
-    (coll / "manifest.json").write_text(
-        json.dumps({"reader": {"type": "localFiles", "basePath": str(base_path)}})
+    time = "2026-01-01T00:00:00Z"
+    manifest = V2Manifest.new(
+        collection_name=name,
+        reader=ReaderDetails(type="localFiles", basePath=str(base_path)),
+        embedding_model="sentence-transformers/all-MiniLM-L6-v2",
+        dimension=384,
+        created_time=time,
+        updated_time=time,
+        last_modified_document_time=time,
+        number_of_documents=0,
+        number_of_chunks=0,
     )
+    (coll / "manifest.json").write_text(json.dumps(manifest.to_disk()))
 
 
 def test_gate_off_starts_nothing_and_imports_no_watcher(tmp_path: Path) -> None:

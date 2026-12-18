@@ -145,6 +145,24 @@ class RecoveryOutcome:
         return None
 
 
+def stranded_generation(collection_dir: Path) -> Optional[Path]:
+    """Find an owning strand without scanning its data or running recovery."""
+    from indexed.core.collection_guard import same_filesystem_entry
+
+    base = collection_dir.parent
+    if not base.is_dir():
+        return None
+    for candidate in base.iterdir():
+        match = _STRANDED_DIR_RE.fullmatch(candidate.name)
+        if match is None:
+            continue
+        suffix = candidate.name[match.end("name") :]
+        expected = base / f"{collection_dir.name}{suffix}"
+        if same_filesystem_entry(expected, candidate):
+            return candidate
+    return None
+
+
 def recover_stranded(
     base: Path, *, names: Optional[Iterable[str]] = None
 ) -> RecoveryOutcome:
@@ -161,6 +179,12 @@ def recover_stranded(
         a failure is recorded and logged instead, so a read path can recover
         best-effort without masking the actual operation.
     """
+    from indexed.core.collection_guard import (
+        assert_no_migration_artifacts,
+        collection_guard,
+    )
+    from indexed.core.errors import CoreV2Error
+
     base = Path(base)
     if not base.is_dir():
         return RecoveryOutcome()
@@ -170,7 +194,15 @@ def recover_stranded(
     for name, generations in sorted(_stranded_generations(base, acc).items()):
         if wanted is not None and name not in wanted:
             continue
-        _recover_collection(base, name, generations, acc)
+        canonical = base / name
+        try:
+            with collection_guard(canonical):
+                assert_no_migration_artifacts(canonical)
+                surviving = [item for item in generations if item.path.is_dir()]
+                if surviving:
+                    _recover_collection(base, name, surviving, acc)
+        except (CoreV2Error, OSError) as exc:
+            acc.hold(name, str(exc))
     acc.publish(base)
     for name, _canonical in acc.restored:
         _clear_marker(base, name)
@@ -322,7 +354,14 @@ def _recover_collection(
         reverse=True,
     )
 
-    if canonical.is_dir():
+    if os.path.lexists(canonical):
+        manifest = _manifest(canonical)
+        if manifest is None or manifest.get("version") != "2":
+            logger.warning(
+                f"collection recovery: leaving '{name}' and its stranded "
+                "generations untouched because its owner is not a known v2 collection"
+            )
+            return
         if _is_complete(canonical):
             # Canonical is complete: the strands are leftover cleanup from a
             # swap that did finish. The trash is provably superseded; a staging
@@ -424,7 +463,7 @@ def _stranded_generations(
         return groups
     for child in children:
         match = _STRANDED_DIR_RE.match(child.name)
-        if match is None or not child.is_dir():
+        if match is None or child.is_symlink() or not child.is_dir():
             continue
         pid = int(match.group("pid"))
         owner = _pid_liveness(pid)
@@ -512,7 +551,8 @@ def _pid_liveness(pid: int) -> _Liveness:
 
 def _manifest(directory: Path) -> Optional[dict]:
     """The parsed manifest of a generation, or ``None`` when unreadable."""
-    return _read_json(directory / "manifest.json")
+    path = directory / "manifest.json"
+    return None if path.is_symlink() else _read_json(path)
 
 
 def _read_json(path: Path) -> Optional[dict]:

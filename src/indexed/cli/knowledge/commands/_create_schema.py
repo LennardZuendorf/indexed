@@ -399,15 +399,12 @@ def make_build_source_config(
     """Return a ``build_source_config`` callback bound to one source spec."""
 
     def build(present: Dict[str, Any], coll_name: str) -> "SourceConfig":
-        # Resolve SourceConfig/DEFAULT_INDEXER through the create module's lazy
-        # facade so tests can patch them at the core seam.
         from indexed.cli.knowledge.commands import create as this_module
 
         kwargs: Dict[str, Any] = {
             "name": coll_name,
             "type": source_type,
             "base_url_or_path": present[spec.source_path_key],
-            "indexer": this_module.DEFAULT_INDEXER,
             "reader_opts": spec.reader_opts(present),
         }
         if spec.has_query:

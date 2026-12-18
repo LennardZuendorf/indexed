@@ -29,7 +29,7 @@ from indexed.cli.app import app
 from indexed.config.collections_registry import CollectionRegistry
 from indexed.config.storage import get_collections_path, get_global_root
 from indexed.config.workspace_selection import load_selection
-from tests.conftest import seed_v1_collection
+from tests.conftest import seed_v2_collection
 
 pytestmark = pytest.mark.indexed
 
@@ -85,7 +85,7 @@ def test_store_command_runs_when_the_definition_names_an_absent_collection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """`index inspect` lists what the store serves and names the absent entry."""
-    seed_v1_collection(
+    seed_v2_collection(
         get_collections_path(get_global_root()),
         REAL,
         documents=[{"id": "notes/a.md", "url": "file:///notes/a.md", "text": "needle"}],
@@ -102,7 +102,7 @@ def test_store_command_runs_when_the_definition_names_an_absent_collection(
 
 
 def test_create_bootstraps_the_collection_the_definition_names(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stub_sentence_embedder
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stub_v2_embedding
 ):
     """The command that makes a collection exist is never refused for its absence."""
     corpus = tmp_path / "corpus"

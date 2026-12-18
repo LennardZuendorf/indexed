@@ -28,13 +28,14 @@ corrupted a payload — at the cost of reading the whole tree.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import json
 import logging
 import shutil
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Optional
+from typing import Generator, Optional
 
 from indexed.config.collections_registry import (
     REGISTRY_VERSION,
@@ -196,21 +197,31 @@ def _describe_local(collections_path: Path) -> dict[str, str]:
     facade refuses to classify is a hard error here: silently skipping it would
     leave data behind while the workspace is repointed at the shared store.
     """
+    from indexed.config.collection_names import internal_collection_name
+    from indexed.core.collection_guard import MIGRATION_DIRECTORY
     from indexed.core.engine import engine_descriptors
 
     if not collections_path.is_dir():
         return {}
-    descriptors = engine_descriptors(None, collections_path=str(collections_path))
+    staging = collections_path / MIGRATION_DIRECTORY
+    if staging.is_symlink() or (staging.is_dir() and any(staging.iterdir())) or any(
+        collections_path.glob("*.v1-backup")
+    ):
+        raise MigrationError(
+            "The local store contains retained v1 backups or interrupted format "
+            "migrations. Resolve them before relocating this store."
+        )
+    candidates = sorted(
+        child.name
+        for child in collections_path.iterdir()
+        if child.is_dir() and (child / "manifest.json").is_file()
+    )
+    names = [name for name in candidates if not internal_collection_name(name)]
+    descriptors = engine_descriptors(names, collections_path=str(collections_path))
     described = {
         descriptor.name: descriptor.engine_version for descriptor in descriptors
     }
-    unreadable = sorted(
-        child.name
-        for child in collections_path.iterdir()
-        if child.is_dir()
-        and (child / "manifest.json").is_file()
-        and child.name not in described
-    )
+    unreadable = [name for name in candidates if name not in described]
     if unreadable:
         raise MigrationError(
             "Cannot classify collection(s) "
@@ -224,6 +235,20 @@ def _describe_local(collections_path: Path) -> dict[str, str]:
 def _relative_collection_path(global_collections: Path, target: Path) -> str:
     """The ``collections/<name>`` path recorded in the registry."""
     return target.relative_to(global_collections.parent).as_posix()
+
+
+def _require_distinct_stores(source: Path, target: Path) -> None:
+    from indexed.core.collection_guard import same_filesystem_entry
+
+    source = source.resolve()
+    target = target.resolve()
+    if any(same_filesystem_entry(path, target) for path in (source, *source.parents)) or any(
+        same_filesystem_entry(path, source) for path in target.parents
+    ):
+        raise MigrationError(
+            f"Storage relocation requires distinct, non-overlapping stores. "
+            f"Resolved paths are '{source}' and '{target}'."
+        )
 
 
 # --- planning ----------------------------------------------------------------
@@ -247,6 +272,7 @@ def plan(
     local_collections = get_collections_path(get_local_root(workspace))
     global_root = (registry or CollectionRegistry()).global_root
     global_collections = get_collections_path(global_root)
+    _require_distinct_stores(local_collections, global_collections)
     described = _describe_local(local_collections)
 
     plans: list[CollectionPlan] = []
@@ -260,7 +286,14 @@ def plan(
         if target.exists():
             target_entries = _scan(target, verify)
             existing = _fingerprint(target, target_entries)
-            if existing == fingerprint:
+            if described[name] == "1" and verify != "hash" and existing == fingerprint:
+                # Adopting legacy data can delete the only copy of indexed content.
+                source_entries = _scan(source, "hash")
+                target_entries = _scan(target, "hash")
+                same_contents = source_entries == target_entries
+            else:
+                same_contents = existing == fingerprint
+            if same_contents:
                 action = "conflict"
                 collision = (
                     f"an identical copy is already in the shared store at '{target}'"
@@ -380,24 +413,36 @@ def _reconcile(
     target_exists = target.is_dir()
 
     if target_exists and not source_exists:
+        if fingerprint_collection(target, verify) != fingerprint:
+            raise MigrationError(f"Relocation destination '{target}' changed.")
         step["state"] = "moved"
         return
     if source_exists and not target_exists:
+        if fingerprint_collection(source, verify) != fingerprint:
+            raise MigrationError(f"Relocation source '{source}' changed.")
         step["state"] = "planned"
         return
     if source_exists and target_exists:
         source_print = fingerprint_collection(source, verify)
         target_print = fingerprint_collection(target, verify)
+        removal_verify = verify
+        if step.get("engine") == "1" and verify != "hash" and target_print == fingerprint:
+            if fingerprint_collection(source, "hash") != fingerprint_collection(target, "hash"):
+                raise MigrationError(
+                    f"Legacy collection copies at '{source}' and '{target}' differ in "
+                    "content. Both copies were kept."
+                )
+            removal_verify = "hash"
         if target_print == fingerprint and source_print == fingerprint:
             # An interrupted copy left two identical trees; the target wins.
-            _log_source_removed(step, verify)
+            _log_source_removed(step, removal_verify)
             shutil.rmtree(source)
             step["state"] = "moved"
             return
         # Structural adoption trusts the shared copy alone; a content hash never
         # deletes a local copy it has not itself matched.
         if action == "adopt" and target_print == fingerprint and verify != "hash":
-            _log_source_removed(step, verify)
+            _log_source_removed(step, removal_verify)
             shutil.rmtree(source)
             step["state"] = "moved"
             return
@@ -551,7 +596,6 @@ def migrate(
             for item in report.collections
         ],
     }
-    _save_journal(journal_path, journal)
     return _run_steps(
         journal,
         journal_path=journal_path,
@@ -620,6 +664,37 @@ def _resume(
     )
 
 
+@contextmanager
+def _relocation_guard(steps: list[dict]) -> Generator[None]:
+    from indexed.core.collection_guard import (
+        assert_no_migration_artifacts,
+        collection_guard,
+        same_filesystem_entry,
+    )
+    from indexed.core.errors import CoreV2Error
+
+    pairs = [(Path(step["source"]), Path(step["target"])) for step in steps]
+
+    def check_paths() -> None:
+        for source, target in pairs:
+            _require_distinct_stores(source.parent, target.parent)
+            if same_filesystem_entry(source, target):
+                raise MigrationError(
+                    f"Storage relocation paths '{source}' and '{target}' name the same collection."
+                )
+
+    check_paths()
+    paths = [path for pair in pairs for path in pair]
+    try:
+        with collection_guard(*paths):
+            check_paths()
+            for path in paths:
+                assert_no_migration_artifacts(path, include_backup=True)
+            yield
+    except CoreV2Error as exc:
+        raise MigrationError(str(exc)) from exc
+
+
 def _run_steps(
     journal: dict,
     *,
@@ -633,43 +708,53 @@ def _run_steps(
 ) -> MigrationReport:
     """Drive every journal step to ``linked``, reconciling from disk each time."""
     verify = _check_verify(journal.get("verify", "structural"))
-    pending = [step for step in _step_by_name(journal) if step["state"] != "linked"]
-    for step in pending:
-        _reconcile(
-            step,
-            action=step["action"],
-            fingerprint=step["fingerprint"],
-            verify=verify,
-        )
-        _save_journal(journal_path, journal)
-
-        if step["state"] == "planned":
-            _move_dir(Path(step["source"]), Path(step["target"]))
-            step["state"] = "moved"
+    steps = _step_by_name(journal)
+    if any(step["state"] == "rolled_back" for step in steps):
+        raise MigrationError("A rollback is in progress. Resume it with --rollback.")
+    pending = [step for step in steps if step["state"] != "linked"]
+    if not pending and journal.get("completed_at"):
+        return replace(report, action="migrate", dry_run=False, resumed=resumed)
+    with _relocation_guard(pending or steps):
+        if _load_journal(journal_path) != (journal if resumed else None):
+            raise MigrationError("The relocation journal changed. Retry the command.")
+        if not resumed:
+            _save_journal(journal_path, journal)
+        for step in pending:
+            _reconcile(
+                step,
+                action=step["action"],
+                fingerprint=step["fingerprint"],
+                verify=verify,
+            )
             _save_journal(journal_path, journal)
 
-        if verify == "hash" and step["action"] == "move":
-            _verify_moved(step)
+            if step["state"] == "planned":
+                _move_dir(Path(step["source"]), Path(step["target"]))
+                step["state"] = "moved"
+                _save_journal(journal_path, journal)
 
-        record = registry.add(
-            name=step["name"],
-            engine=step["engine"],
-            path=_relative_collection_path(global_collections, Path(step["target"])),
-            workspace=workspace_key,
-            fingerprint=step["fingerprint"],
-            record_id=step.get("id"),
-        )
-        step["id"] = record.id
-        step["state"] = "registered"
+            if verify == "hash" and step["action"] == "move":
+                _verify_moved(step)
+
+            record = registry.add(
+                name=step["name"],
+                engine=step["engine"],
+                path=_relative_collection_path(global_collections, Path(step["target"])),
+                workspace=workspace_key,
+                fingerprint=step["fingerprint"],
+                record_id=step.get("id"),
+            )
+            step["id"] = record.id
+            step["state"] = "registered"
+            _save_journal(journal_path, journal)
+
+            add_collection(definition_root, record.id)
+            registry.link_workspace(record.id, workspace_key)
+            step["state"] = "linked"
+            _save_journal(journal_path, journal)
+
+        journal["completed_at"] = utc_now()
         _save_journal(journal_path, journal)
-
-        add_collection(definition_root, record.id)
-        registry.link_workspace(record.id, workspace_key)
-        step["state"] = "linked"
-        _save_journal(journal_path, journal)
-
-    journal["completed_at"] = utc_now()
-    _save_journal(journal_path, journal)
     return replace(report, action="migrate", dry_run=False, resumed=resumed)
 
 
@@ -706,68 +791,71 @@ def rollback(
     messages: list[str] = []
     plans: list[CollectionPlan] = []
 
-    for step in reversed(_step_by_name(journal)):
-        if step["state"] == "rolled_back":
-            continue
-        source = Path(step["source"])
-        target = Path(step["target"])
-        collection_id = step.get("id")
+    pending = [
+        step for step in reversed(_step_by_name(journal))
+        if step["state"] != "rolled_back"
+    ]
+    with _relocation_guard(pending):
+        if _load_journal(journal_path) != journal:
+            raise MigrationError("The relocation journal changed. Retry the command.")
+        for step in pending:
+            source = Path(step["source"])
+            target = Path(step["target"])
+            collection_id = step.get("id")
 
-        # Both artifacts are undone: the definition entry this migration added
-        # (deleting the file when it was the only one) and, for workspaces
-        # migrated under #346, the legacy pointer — left behind it would keep
-        # routing at a store that no longer holds the collection.
-        pointers.unlink(step["name"])
-        if collection_id and definition_root is not None:
-            remove_collection(definition_root, collection_id)
-        if collection_id:
-            registry.unlink_workspace(collection_id, workspace_key)
-            if step["action"] != "adopt":
-                registry.remove(collection_id)
-
-        if step["action"] == "adopt":
-            if not source.exists() and target.is_dir():
+            if step["action"] == "adopt":
+                if not source.exists() and target.is_dir():
+                    source.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copytree(target, source)
+                    messages.append(
+                        f"{step['name']}: restored from the shared copy "
+                        "(the local copy was removed on adoption)."
+                    )
+                elif not source.exists():
+                    raise MigrationError(
+                        f"Rollback cannot restore '{step['name']}': its local copy is "
+                        f"gone and the shared copy at '{target}' is no longer there "
+                        "(another workspace rolled its migration back first)."
+                    )
+            elif target.is_dir() and not source.exists():
                 source.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(target, source)
-                messages.append(
-                    f"{step['name']}: restored from the shared copy "
-                    "(the local copy was removed on adoption)."
-                )
-            elif not source.exists():
-                raise MigrationError(
-                    f"Rollback cannot restore '{step['name']}': its local copy is "
-                    f"gone and the shared copy at '{target}' is no longer there "
-                    "(another workspace rolled its migration back first)."
-                )
-        elif target.is_dir() and not source.exists():
-            source.parent.mkdir(parents=True, exist_ok=True)
-            _move_dir(target, source)
-        elif target.is_dir() and source.is_dir():
-            if fingerprint_collection(target, verify) == fingerprint_collection(
-                source, verify
-            ):
-                shutil.rmtree(target)
-            else:
-                raise MigrationError(
-                    f"Rollback cannot restore '{step['name']}': both '{source}' "
-                    f"and '{target}' exist and they differ."
-                )
+                _move_dir(target, source)
+            elif target.is_dir() and source.is_dir():
+                compare_mode = "hash" if step["engine"] == "1" else verify
+                if fingerprint_collection(target, compare_mode) == fingerprint_collection(
+                    source, compare_mode
+                ):
+                    shutil.rmtree(target)
+                else:
+                    raise MigrationError(
+                        f"Rollback cannot restore '{step['name']}': both '{source}' "
+                        f"and '{target}' exist and they differ."
+                    )
 
-        step["state"] = "rolled_back"
-        _save_journal(journal_path, journal)
-        plans.append(
-            CollectionPlan(
-                name=step["name"],
-                engine=step["engine"],
-                source=step["source"],
-                target=step["target"],
-                size_bytes=_tree_size(source),
-                fingerprint=step["fingerprint"],
-                action=step["action"],
+            # Keep the existing links if restoring the local copy fails.
+            pointers.unlink(step["name"])
+            if collection_id and definition_root is not None:
+                remove_collection(definition_root, collection_id)
+            if collection_id:
+                registry.unlink_workspace(collection_id, workspace_key)
+                if step["action"] != "adopt":
+                    registry.remove(collection_id)
+
+            step["state"] = "rolled_back"
+            _save_journal(journal_path, journal)
+            plans.append(
+                CollectionPlan(
+                    name=step["name"],
+                    engine=step["engine"],
+                    source=step["source"],
+                    target=step["target"],
+                    size_bytes=_tree_size(source),
+                    fingerprint=step["fingerprint"],
+                    action=step["action"],
+                )
             )
-        )
 
-    journal_path.unlink(missing_ok=True)
+        journal_path.unlink(missing_ok=True)
     return MigrationReport(
         action="rollback",
         dry_run=False,

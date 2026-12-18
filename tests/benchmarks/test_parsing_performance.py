@@ -15,7 +15,8 @@ import pytest
 
 from indexed.connectors.files.change_tracker import ChangeTracker
 from indexed.connectors.files.connector import FileSystemConnector
-from indexed.connectors.files.v1_adapter import V1FormatAdapter
+from indexed.connectors.files._parsed_file import parsed_file_record
+from indexed.connectors.files.files_document_converter import FilesDocumentConverter
 from indexed.parsing import ParsingModule
 from indexed.parsing.code_chunker import CodeChunker
 from indexed.parsing.plaintext_parser import PlaintextParser
@@ -279,22 +280,22 @@ def test_full_connector_pipeline_mixed(benchmark, mixed_workspace: Path):
 
 @pytest.mark.slow
 @pytest.mark.benchmark(min_rounds=5, max_time=2.0)
-def test_v1_adapter_conversion(benchmark, parsing_module: ParsingModule):
-    """Benchmark: V1FormatAdapter conversion on multiple parsed documents."""
+def test_file_record_conversion(benchmark, parsing_module: ParsingModule):
+    """Benchmark: files reader and converter conversion on multiple parsed documents."""
     md_files = list(CORPUS_DIR.glob("*.md"))
     assert len(md_files) > 0
 
     # Pre-parse all documents (setup, not measured)
     parsed_docs = [(parsing_module.parse(f), str(f.parent)) for f in md_files]
 
-    def convert_all_v1():
+    def convert_all():
         for parsed, base in parsed_docs:
-            reader_out = V1FormatAdapter.reader_output(parsed, base)
-            conv_out = V1FormatAdapter.converter_output(parsed, base)
+            reader_out = parsed_file_record(parsed, base)
+            conv_out = FilesDocumentConverter().convert(reader_out)
             assert len(reader_out["content"]) > 0
             assert len(conv_out) == 1
 
-    benchmark(convert_all_v1)
+    benchmark(convert_all)
 
 
 # ---------------------------------------------------------------------------

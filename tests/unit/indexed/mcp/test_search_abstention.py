@@ -25,7 +25,7 @@ from typer.testing import CliRunner
 import indexed.mcp.server as server_module
 import indexed.mcp.tools as tools_module
 from indexed.cli.knowledge.commands import search as search_cmd
-from indexed.core.v1.config_models import CoreV1SearchConfig
+from indexed.core.facade_config import CoreV2SearchConfig
 from indexed.mcp.formatting import apply_relevance_floor, build_search_payload
 
 pytestmark = pytest.mark.unit
@@ -579,17 +579,17 @@ def test_product_default_is_measured_on_a_real_corpus_not_the_frozen_harness_flo
     assert frozen == 0.6
     # The product default is the midpoint of the measured real-corpus gap
     # (strongest non-answer 0.4202, weakest answer 0.4714).
-    assert CoreV1SearchConfig().min_relevance == 0.45
-    assert CoreV1SearchConfig().min_relevance < frozen
+    assert CoreV2SearchConfig().min_relevance == 0.45
+    assert CoreV2SearchConfig().min_relevance < frozen
 
 
 def test_min_relevance_bounds() -> None:
-    assert CoreV1SearchConfig(min_relevance=0.0).min_relevance == 0.0
-    assert CoreV1SearchConfig(min_relevance=1.0).min_relevance == 1.0
+    assert CoreV2SearchConfig(min_relevance=0.0).min_relevance == 0.0
+    assert CoreV2SearchConfig(min_relevance=1.0).min_relevance == 1.0
     with pytest.raises(ValidationError):
-        CoreV1SearchConfig(min_relevance=1.5)
+        CoreV2SearchConfig(min_relevance=1.5)
     with pytest.raises(ValidationError):
-        CoreV1SearchConfig(min_relevance=-0.1)
+        CoreV2SearchConfig(min_relevance=-0.1)
 
 
 # --- surface 1: the CLI -------------------------------------------------------
@@ -645,7 +645,7 @@ def test_cli_json_abstains_on_an_unanswerable_query(monkeypatch) -> None:
     assert payload["counts"] == {"documents": 0, "hits": 0}
     assert payload["abstained"] is True
     # The payload states the floor actually applied — the configured default.
-    assert payload["min_relevance"] == CoreV1SearchConfig().min_relevance
+    assert payload["min_relevance"] == CoreV2SearchConfig().min_relevance
     assert payload["collection_errors"] == []
     assert [source["status"] for source in payload["sources"]] == ["ok", "ok"]
 
@@ -693,7 +693,7 @@ def _mock_search_config(**overrides: Any) -> MagicMock:
     # The shipped default, not a literal: this mock stands in for the resolved
     # config, so tests that compare the CLI with the MCP surface agree on the
     # floor only when both read the same number (the real default).
-    cfg.min_relevance = CoreV1SearchConfig().min_relevance
+    cfg.min_relevance = CoreV2SearchConfig().min_relevance
     cfg.include_full_text = False
     cfg.include_all_chunks = False
     cfg.include_matched_chunks = True
@@ -821,7 +821,7 @@ def test_mcp_search_without_the_argument_keeps_the_configured_floor(
     )
 
     assert payload["counts"]["hits"] == 1
-    assert payload["min_relevance"] == CoreV1SearchConfig().min_relevance
+    assert payload["min_relevance"] == CoreV2SearchConfig().min_relevance
     assert payload["abstained"] is False
 
 

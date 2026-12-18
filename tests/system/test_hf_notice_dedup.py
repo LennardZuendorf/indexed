@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 from loguru import logger as loguru_logger
 
-from indexed.core.v1.engine.indexes.embeddings.model_manager import ensure_model
+from indexed.core.model_cache import ensure_model
 from indexed.utils import THIRD_PARTY_LOGGERS, bootstrap_logging
 
 MODEL = "all-MiniLM-L6-v2"

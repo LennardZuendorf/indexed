@@ -1,19 +1,8 @@
-"""v2 engine service surface (core-v2/2c).
+"""Collection operations used by the engine facade.
 
-Exposes the same 7 operation names the version-dispatching facade
-(``indexed.core.engine._engine_impl``) calls on an engine —
-``create, update, clear, collection_exists, search, status, inspect`` — with
-signatures matching v1's services (v1-surface-map §1). LlamaIndex is imported
-only inside ``ingestion``/``retrieval`` (function-local there), so importing
-this module — which is exactly what ``_engine_impl("2")`` does — stays cheap
-and never pulls LlamaIndex at module top.
-
-``status``/``inspect`` return field-keyed **dicts** (RESOLVED design): the
-shared ``CollectionStatus``/``CollectionInfo`` dataclasses live under
-``core.v1`` (frozen) which ``core/v2`` may not import, so the FACADE constructs
-them from these dicts. All LlamaIndex exceptions are wrapped at this boundary
-into ``IndexedError`` subtypes (``CoreV2Error``); upstream has no stable
-exception hierarchy (tech.md §Errors).
+LlamaIndex loads inside ingestion and retrieval. The facade builds the public
+status and inspect dataclasses from service records. Upstream operation errors
+are wrapped as CoreV2Error.
 """
 
 from __future__ import annotations
@@ -102,7 +91,7 @@ def search(
     ``changed_since``/``git_provenance``/``git_line_blame`` are the opt-in
     query-time git options (v2 files collections only; no-ops elsewhere), and
     ``git_rerank`` is their scoring counterpart: ``None`` (off) or a
-    ``retrieval.GitRerankOptions`` the facade built from ``[core.v1.search]``.
+    ``retrieval.GitRerankOptions`` the facade built from ``[core.v2.search]``.
     """
     from indexed.core.v2 import retrieval
 
@@ -188,7 +177,9 @@ def status(
     """Per-collection ``CollectionStatus``-shaped dicts (OMITs unreadable ones)."""
     del include_index_size  # v2 vector-count sizing lands with R13 display (2d)
     base = collections_base(collections_path)
-    names = collection_names or discover_v2_collections(base)
+    names = (
+        discover_v2_collections(base) if collection_names is None else collection_names
+    )
     out: List[Dict[str, Any]] = []
     for name in names:
         manifest = _read_manifest(base, name)
@@ -226,7 +217,9 @@ def inspect(
     """Per-collection ``CollectionInfo``-shaped dicts (OMITs unreadable ones)."""
     del include_index_size
     base = collections_base(collections_path)
-    names = collection_names or discover_v2_collections(base)
+    names = (
+        discover_v2_collections(base) if collection_names is None else collection_names
+    )
     out: List[Dict[str, Any]] = []
     for name in names:
         manifest = _read_manifest(base, name)
