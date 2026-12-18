@@ -80,6 +80,7 @@ def register_app_config(config_service: ConfigService) -> None:
 
 # --- engine selection (R3) ----------------------------------------------------
 
+
 def normalize_engine_selector(value: str) -> str:
     """Validate an explicit flag or config write."""
     from indexed.core.facade_config import normalize_engine_selector as normalize

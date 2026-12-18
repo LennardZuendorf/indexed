@@ -220,9 +220,7 @@ def test_facade_inspect_attaches_the_verdict(tmp_path: Path, repo: Path) -> None
         number_of_documents=1,
         number_of_chunks=1,
     )
-    collection.joinpath("manifest.json").write_text(
-        json.dumps(manifest.to_disk())
-    )
+    collection.joinpath("manifest.json").write_text(json.dumps(manifest.to_disk()))
     state = ChangeTracker(base_path=str(repo)).build_state([str(repo / "a.txt")])
     collection.joinpath("state.json").write_text(state.to_json())
 

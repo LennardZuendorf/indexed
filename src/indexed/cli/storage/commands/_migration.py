@@ -204,8 +204,10 @@ def _describe_local(collections_path: Path) -> dict[str, str]:
     if not collections_path.is_dir():
         return {}
     staging = collections_path / MIGRATION_DIRECTORY
-    if staging.is_symlink() or (staging.is_dir() and any(staging.iterdir())) or any(
-        collections_path.glob("*.v1-backup")
+    if (
+        staging.is_symlink()
+        or (staging.is_dir() and any(staging.iterdir()))
+        or any(collections_path.glob("*.v1-backup"))
     ):
         raise MigrationError(
             "The local store contains retained v1 backups or interrupted format "
@@ -242,9 +244,9 @@ def _require_distinct_stores(source: Path, target: Path) -> None:
 
     source = source.resolve()
     target = target.resolve()
-    if any(same_filesystem_entry(path, target) for path in (source, *source.parents)) or any(
-        same_filesystem_entry(path, source) for path in target.parents
-    ):
+    if any(
+        same_filesystem_entry(path, target) for path in (source, *source.parents)
+    ) or any(same_filesystem_entry(path, source) for path in target.parents):
         raise MigrationError(
             f"Storage relocation requires distinct, non-overlapping stores. "
             f"Resolved paths are '{source}' and '{target}'."
@@ -426,8 +428,14 @@ def _reconcile(
         source_print = fingerprint_collection(source, verify)
         target_print = fingerprint_collection(target, verify)
         removal_verify = verify
-        if step.get("engine") == "1" and verify != "hash" and target_print == fingerprint:
-            if fingerprint_collection(source, "hash") != fingerprint_collection(target, "hash"):
+        if (
+            step.get("engine") == "1"
+            and verify != "hash"
+            and target_print == fingerprint
+        ):
+            if fingerprint_collection(source, "hash") != fingerprint_collection(
+                target, "hash"
+            ):
                 raise MigrationError(
                     f"Legacy collection copies at '{source}' and '{target}' differ in "
                     "content. Both copies were kept."
@@ -739,7 +747,9 @@ def _run_steps(
             record = registry.add(
                 name=step["name"],
                 engine=step["engine"],
-                path=_relative_collection_path(global_collections, Path(step["target"])),
+                path=_relative_collection_path(
+                    global_collections, Path(step["target"])
+                ),
                 workspace=workspace_key,
                 fingerprint=step["fingerprint"],
                 record_id=step.get("id"),
@@ -792,7 +802,8 @@ def rollback(
     plans: list[CollectionPlan] = []
 
     pending = [
-        step for step in reversed(_step_by_name(journal))
+        step
+        for step in reversed(_step_by_name(journal))
         if step["state"] != "rolled_back"
     ]
     with _relocation_guard(pending):
@@ -822,9 +833,9 @@ def rollback(
                 _move_dir(target, source)
             elif target.is_dir() and source.is_dir():
                 compare_mode = "hash" if step["engine"] == "1" else verify
-                if fingerprint_collection(target, compare_mode) == fingerprint_collection(
-                    source, compare_mode
-                ):
+                if fingerprint_collection(
+                    target, compare_mode
+                ) == fingerprint_collection(source, compare_mode):
                     shutil.rmtree(target)
                 else:
                     raise MigrationError(

@@ -11,7 +11,13 @@ from pydantic import BaseModel, ValidationError
 
 from .env_writer import EnvFileWriter
 from .errors import ConfigValidationError
-from .path_utils import apply_aliases, get_by_path, set_by_path, delete_by_path, deep_merge
+from .path_utils import (
+    apply_aliases,
+    get_by_path,
+    set_by_path,
+    delete_by_path,
+    deep_merge,
+)
 from .registry import ConfigRegistry
 from .store import TomlStore
 from .provider import Provider

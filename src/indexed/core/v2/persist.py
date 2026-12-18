@@ -1,6 +1,5 @@
 """Crash-safe publication of v2 create and update generations."""
 
-
 from __future__ import annotations
 
 import os

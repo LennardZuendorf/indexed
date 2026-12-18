@@ -97,7 +97,9 @@ class KnowledgeBackend:
         if self._statuses is not None and now - self._statuses_at < STATUS_TTL_SECONDS:
             return self._statuses
         if self._selected_names is None:
-            self._statuses = list(self.status_fn(collections_path=self.collections_path))
+            self._statuses = list(
+                self.status_fn(collections_path=self.collections_path)
+            )
         elif self._selected_names:
             statuses = self.status_fn(
                 collection_names=list(self._selected_names),

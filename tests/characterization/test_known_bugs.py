@@ -76,13 +76,9 @@ def _create_files_collection(name: str, corpus: Path) -> None:
     assert result.exit_code == 0, result.stdout + (result.stderr or "")
 
 
-
-
 # ===========================================================================
 # Group A — Search recall correctness → foundation/2
 # ===========================================================================
-
-
 
 
 def test_bug_a2_code_chunker_slices_bytes_not_decoded_str(tmp_path: Path) -> None:
@@ -135,19 +131,9 @@ def test_bug_a3_plaintext_splitter_handles_no_blank_lines(tmp_path: Path) -> Non
     )
 
 
-
-
-
-
-
-
 # ===========================================================================
 # Group B — Storage durability → foundation/3
 # ===========================================================================
-
-
-
-
 
 
 def test_bug_b3_config_set_null_preserves_file(local_workspace) -> None:
@@ -166,8 +152,6 @@ def test_bug_b3_config_set_null_preserves_file(local_workspace) -> None:
 
     after = config_toml.read_bytes() if config_toml.exists() else b""
     assert after == before, "a failed set must leave config.toml byte-identical"
-
-
 
 
 # ===========================================================================
@@ -605,8 +589,6 @@ def test_bug_e10_mcp_surfaces_per_collection_failure() -> None:
     )
 
 
-
-
 @needs_model
 def test_bug_e12_cli_search_honors_config_max_docs(local_workspace) -> None:
     """E12: the CLI ``search`` must honor ``[core.v1.search] max_docs`` so CLI and
@@ -645,12 +627,6 @@ def test_bug_e12_cli_search_honors_config_max_docs(local_workspace) -> None:
 # ===========================================================================
 
 
-
-
-
-
-
-
 def test_bug_f4_config_set_reports_true_destination(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -668,7 +644,14 @@ def test_bug_f4_config_set_reports_true_destination(
 
     result = runner.invoke(
         app,
-        ["--log-level", "ERROR", "config", "set", "core.v2.embedding.batch_size", "128"],
+        [
+            "--log-level",
+            "ERROR",
+            "config",
+            "set",
+            "core.v2.embedding.batch_size",
+            "128",
+        ],
     )
     assert result.exit_code == 0, result.stdout
     assert "128" in global_config.read_text(), "value must be written to global config"

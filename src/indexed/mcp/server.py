@@ -11,7 +11,11 @@ from typing import Any, AsyncGenerator, Type, TypedDict
 
 from fastmcp import FastMCP
 
-from indexed.core.facade_config import CoreV2SearchConfig, MCPConfig, resolve_search_config
+from indexed.core.facade_config import (
+    CoreV2SearchConfig,
+    MCPConfig,
+    resolve_search_config,
+)
 from indexed.config import get_config
 
 from indexed.cli.composition import register_app_config

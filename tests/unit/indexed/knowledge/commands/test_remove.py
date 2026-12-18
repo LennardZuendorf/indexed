@@ -255,7 +255,9 @@ class TestRemoveCommand:
         assert "Failed to remove" in result.stdout
         assert "permission denied" in result.stdout
 
-    def test_remove_corrupt_collection_preserves_uncertain_owner(self, monkeypatch, tmp_path):
+    def test_remove_corrupt_collection_preserves_uncertain_owner(
+        self, monkeypatch, tmp_path
+    ):
         collections_dir = tmp_path / "collections"
         collections_dir.mkdir()
         corrupt_dir = collections_dir / "corrupt-coll"

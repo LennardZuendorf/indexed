@@ -1968,7 +1968,6 @@ class TestRerankFlag:
         assert "no effect" not in result.stdout
 
 
-
 class TestGitFlags:
     """Tests for --changed-since / --git-provenance on `index search` (#60/#146)."""
 
@@ -2186,9 +2185,18 @@ class TestGitFlags:
         assert "not inside a git repository" in message
         assert searched == []
 
-    def test_named_legacy_collection_reports_upgrade_in_json(self, monkeypatch, tmp_path):
-        from indexed.cli.utils.simple_output import reset_simple_output, set_simple_output
-        from indexed.core.engine import SourceConfig, search as real_search, status as real_status
+    def test_named_legacy_collection_reports_upgrade_in_json(
+        self, monkeypatch, tmp_path
+    ):
+        from indexed.cli.utils.simple_output import (
+            reset_simple_output,
+            set_simple_output,
+        )
+        from indexed.core.engine import (
+            SourceConfig,
+            search as real_search,
+            status as real_status,
+        )
 
         collection = tmp_path / "legacy"
         collection.mkdir()
@@ -2198,17 +2206,21 @@ class TestGitFlags:
         self._wire_common(monkeypatch, [])
         monkeypatch.setattr(search_cmd, "SourceConfig", SourceConfig)
         monkeypatch.setattr(
-            search_cmd, "status",
+            search_cmd,
+            "status",
             lambda *args, **kwargs: real_status(*args, collections_path=str(tmp_path)),
         )
+
         def search_legacy(query, **kwargs):
             kwargs["collections_path"] = str(tmp_path)
             return real_search(query, **kwargs)
+
         monkeypatch.setattr(search_cmd, "svc_search", search_legacy)
         set_simple_output(True)
         try:
             result = runner.invoke(
-                search_cmd.app, ["query", "-c", "legacy", "--changed-since", "HEAD", "--rerank"]
+                search_cmd.app,
+                ["query", "-c", "legacy", "--changed-since", "HEAD", "--rerank"],
             )
         finally:
             reset_simple_output()
@@ -2313,9 +2325,7 @@ def test_changed_since_preflight_keeps_blocked_migrated_roots_unread(
         number_of_chunks=1,
     ).to_disk()
     manifest["legacyMigration"] = {"liveScope": retargeted}
-    (snapshot / "manifest.json").write_text(
-        json.dumps(manifest), encoding="utf-8"
-    )
+    (snapshot / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     with (
         patch("indexed.utils.git_meta.repo_toplevel") as lookup,

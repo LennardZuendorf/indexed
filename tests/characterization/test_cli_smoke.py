@@ -20,7 +20,9 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.fixture
-def smoke_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, build_collection) -> Path:
+def smoke_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, build_collection
+) -> Path:
     monkeypatch.chdir(tmp_path)
     from indexed.config import ensure_storage_dirs, get_local_root
 
@@ -40,7 +42,9 @@ def smoke_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, build_colle
     from indexed.connectors.files.connector import FileSystemConnector
 
     connector = FileSystemConnector(path=str(source_dir), include_patterns=["*.txt"])
-    build_collection(collections_dir, COLLECTION_NAME, connector.reader, connector.converter)
+    build_collection(
+        collections_dir, COLLECTION_NAME, connector.reader, connector.converter
+    )
     return tmp_path
 
 

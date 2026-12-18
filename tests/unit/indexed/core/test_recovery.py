@@ -337,7 +337,8 @@ def test_both_discovery_sites_recover_before_listing(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("version", [None, "1", "99"])
 def test_recovery_keeps_canonical_non_v2_owner(
-    tmp_path: Path, version: str | None,
+    tmp_path: Path,
+    version: str | None,
 ) -> None:
     canonical = tmp_path / "docs"
     make_generation(canonical, payload="original", version=version, complete=False)

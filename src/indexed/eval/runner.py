@@ -78,7 +78,9 @@ class RunConfig:
     def __post_init__(self) -> None:
         """Reject unsupported engine settings and unreachable hit-rate cutoffs."""
         if self.engine != "2":
-            raise ValueError(f"Only engine '2' can run evaluations, got {self.engine!r}")
+            raise ValueError(
+                f"Only engine '2' can run evaluations, got {self.engine!r}"
+            )
         if self.top_k < 1:
             raise ValueError(f"top_k must be >= 1, got {self.top_k}")
         if self.max_docs < self.top_k:
