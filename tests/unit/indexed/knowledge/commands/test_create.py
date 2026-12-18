@@ -51,7 +51,7 @@ def test_files_prompt_shows_compact_workspace_context(tmp_path):
 
 
 def test_declined_overwrite_keeps_index_and_skips_credential_setup(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, seed_v2_collection
 ):
     from typer.testing import CliRunner
 
@@ -60,9 +60,11 @@ def test_declined_overwrite_keeps_index_and_skips_credential_setup(
 
     workspace = tmp_path / "workspace[archive]"
     collection = workspace / ".indexed" / "data" / "collections" / "jira"
-    collection.mkdir(parents=True)
+    seed_v2_collection(
+        collection.parent, collection.name, reader_type="jiraCloud", documents=[]
+    )
     manifest = collection / "manifest.json"
-    manifest.write_text('{"collectionName": "jira"}', encoding="utf-8")
+    before = manifest.read_bytes()
     env_file = workspace / ".indexed" / ".env"
     env_file.write_text("OTHER_KEY=keep-this\n", encoding="utf-8")
     monkeypatch.chdir(workspace)
@@ -84,8 +86,28 @@ def test_declined_overwrite_keeps_index_and_skips_credential_setup(
     assert result.output.index(str(collection)) < result.output.index("Overwrite?")
     assert "Cancelled" in result.output
     assert "Credentials Required" not in result.output
-    assert manifest.read_text(encoding="utf-8") == '{"collectionName": "jira"}'
+    assert manifest.read_bytes() == before
     assert env_file.read_text(encoding="utf-8") == "OTHER_KEY=keep-this\n"
+
+
+def test_force_create_cannot_replace_legacy_collection(tmp_path, monkeypatch):
+    from indexed.cli.app import app
+    from indexed.core.errors import LegacyCollectionError
+    from typer.testing import CliRunner
+
+    monkeypatch.chdir(tmp_path)
+    collection = tmp_path / ".indexed" / "data" / "collections" / "legacy"
+    collection.mkdir(parents=True)
+    original = b'{"reader":{"type":"localFiles"}}'
+    (collection / "manifest.json").write_bytes(original)
+    result = CliRunner().invoke(
+        app,
+        ["--local", "index", "create", "files", "-c", "legacy", "--path", ".", "--force"],
+    )
+    assert result.exit_code == 1
+    assert isinstance(result.exception, LegacyCollectionError)
+    assert "migrate --dry-run" in str(result.exception)
+    assert (collection / "manifest.json").read_bytes() == original
 
 
 class TestIsCloud:
@@ -1016,16 +1038,6 @@ class TestPromptMissingJiraFields:
 class TestCreateModuleGetattr:
     """Lazy __getattr__ in create module returns the correctly loaded object."""
 
-    def test_default_indexer_lazy_load_returns_value(self):
-        import sys
-        import indexed.cli.knowledge.commands.create as create_mod
-
-        mock_constants = Mock()
-        mock_constants.DEFAULT_INDEXER = "flat"
-        with patch.dict(sys.modules, {"indexed.core.v1.constants": mock_constants}):
-            result = create_mod.__getattr__("DEFAULT_INDEXER")
-        assert result == "flat"
-
     def test_source_config_lazy_load_returns_class(self):
         import indexed.core.engine as engine_facade
         import indexed.cli.knowledge.commands.create as create_mod
@@ -1820,7 +1832,6 @@ class TestBuildOutlineSourceConfig:
         self, mock_console, mock_verbose, mock_config_service, mock_execute
     ):
         """Should build SourceConfig with outline type and correct URL."""
-        import sys
         from indexed.cli.knowledge.commands.create import create_outline
 
         captured: dict = {}
@@ -1835,29 +1846,16 @@ class TestBuildOutlineSourceConfig:
         mock_verbose.return_value = False
 
         MockSourceConfig = Mock(return_value=Mock())
-        MockIndexer = "flat"
         import indexed.core.engine as engine_facade
 
-        with (
-            patch.object(engine_facade, "SourceConfig", MockSourceConfig, create=True),
-            patch.dict(
-                sys.modules,
-                {"indexed.core.v1.constants": Mock(DEFAULT_INDEXER=MockIndexer)},
-            ),
-        ):
+        with patch.object(engine_facade, "SourceConfig", MockSourceConfig, create=True):
             create_outline(**self._default_kwargs)
 
         build_fn = captured.get("build_source_config")
         assert build_fn is not None
 
         present = {"url": "https://app.getoutline.com", "collection_ids": ["col-1"]}
-        with (
-            patch.object(engine_facade, "SourceConfig", MockSourceConfig, create=True),
-            patch.dict(
-                sys.modules,
-                {"indexed.core.v1.constants": Mock(DEFAULT_INDEXER=MockIndexer)},
-            ),
-        ):
+        with patch.object(engine_facade, "SourceConfig", MockSourceConfig, create=True):
             build_fn(present, "my-outline")
 
         MockSourceConfig.assert_called_once()
@@ -2087,7 +2085,7 @@ class TestCreateGroupEngineOption:
         result, seen = self._invoke(
             [
                 "--engine",
-                "v1",
+                "v2",
                 "files",
                 "--engine",
                 "v2",
@@ -2099,7 +2097,7 @@ class TestCreateGroupEngineOption:
         )
 
         assert result.exit_code == 0, result.output
-        assert seen["context_engine"] == "1"
+        assert seen["context_engine"] == "2"
         assert seen["leaf_engine"] == "v2"
 
     def test_invalid_group_engine_fails_loud(self):
@@ -2268,7 +2266,7 @@ def test_create_files_reports_measured_counts_and_effective_inspect_scope(
     assert "Preparing" not in result.output
 
 
-def test_create_default_no_preserves_existing_index(tmp_path, monkeypatch):
+def test_create_default_no_preserves_existing_index(tmp_path, monkeypatch, seed_v2_collection):
     from typer.testing import CliRunner
 
     from indexed.cli.app import app
@@ -2278,9 +2276,9 @@ def test_create_default_no_preserves_existing_index(tmp_path, monkeypatch):
     source = tmp_path / "source files"
     source.mkdir()
     collection = get_collections_path(get_local_root(tmp_path)) / "my-docs"
-    collection.mkdir(parents=True)
+    seed_v2_collection(collection.parent, collection.name, documents=[])
     data = collection / "manifest.json"
-    data.write_bytes(b'{"collectionName":"my-docs"}')
+    before = data.read_bytes()
 
     result = CliRunner().invoke(
         app,
@@ -2298,7 +2296,7 @@ def test_create_default_no_preserves_existing_index(tmp_path, monkeypatch):
     )
 
     assert result.exit_code == 0, result.output
-    assert data.read_bytes() == b'{"collectionName":"my-docs"}'
+    assert data.read_bytes() == before
     assert str(collection) in result.output
     assert "replaces its stored index" in result.output
     assert "[y/N]" in result.output

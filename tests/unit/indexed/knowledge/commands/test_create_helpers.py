@@ -6,7 +6,7 @@ import typer
 
 from indexed.cli.knowledge.commands._create_helpers import execute_create_command
 from indexed.config import ValidationResult
-from indexed.core.v1.engine.services import SourceConfig
+from indexed.core.engine import SourceConfig
 from tests.unit.indexed.conftest import TEST_COLLECTIONS_PATH, make_cli_context
 
 
@@ -803,7 +803,7 @@ class TestExecuteCreateCommandEngineOverride:
     @patch("indexed.cli.knowledge.commands._create_helpers.svc_create")
     @patch("indexed.cli.knowledge.commands._create_helpers.svc_status")
     @patch("indexed.cli.knowledge.commands._create_helpers.print_success")
-    def test_existing_collection_engine_skips_full_selector_chain(
+    def test_existing_collection_engine_uses_resolved_v2_selector(
         self,
         mock_print_success,
         mock_status,
@@ -814,10 +814,7 @@ class TestExecuteCreateCommandEngineOverride:
         mock_config_service,
         mock_setup_logger,
     ):
-        """A subcommand `--engine` on an EXISTING collection name takes the
-        raw-flag-only path (no env/config selector chain) — same as the
-        pre-existing context-only behavior (`collection_already_exists`
-        branch), just normalized first."""
+        mock_resolve_selector.return_value = "2"
         mock_config = Mock()
         mock_config.validate_requirements.return_value = ValidationResult(
             present={"path": "/test"}, missing=[], field_info={}
@@ -848,7 +845,7 @@ class TestExecuteCreateCommandEngineOverride:
             engine="v2",
         )
 
-        mock_resolve_selector.assert_not_called()
+        mock_resolve_selector.assert_called_once_with("2", mock_config)
         mock_create.assert_called_once()
         assert mock_create.call_args.kwargs["engine"] == "2"
 

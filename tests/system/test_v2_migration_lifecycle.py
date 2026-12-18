@@ -1,18 +1,9 @@
-"""System test: v1 -> v2 migration via the real CLI (core-v2/4, R7).
-
-Builds a REAL v1 collection (default engine) over the shared files corpus, then
-drives ``indexed index migrate`` end to end: a dry-run that changes nothing, an
-OFFLINE migration (no ``--from-source``, no credentials) that produces a working
-v2 collection preserving a ``<name>.v1-backup``, a post-migration SEARCH PARITY
-spot-check (the same needle query that topped v1 tops the migrated v2), and a
-standalone ``--purge-backup`` cleanup. A socket guard proves the offline default
-makes zero outbound network connections. Gated on ``model_available()`` (real
-embeddings).
-"""
+"""Exercise the CLI upgrade using a saved files store from base 4324263."""
 
 from __future__ import annotations
 
 import json
+import shutil
 import socket
 from pathlib import Path
 
@@ -29,36 +20,30 @@ pytestmark = pytest.mark.skipif(
     reason="Embedding model not cached (requires all-MiniLM-L6-v2)",
 )
 
-NEEDLE_QUERY = "penguin migration survey along the Antarctic coastline"
+NEEDLE_QUERY = "The frangible pin secures the pump"
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "legacy-files-store"
 
 
-def _create_v1(collection: str, path: Path):
-    return runner.invoke(
-        app,
-        [
-            "--local",
-            "--log-level",
-            "ERROR",
-            "create",
-            "files",
-            "--collection",
-            collection,
-            "--path",
-            str(path),
-            "--local",
-            "--no-cache",
-        ],
-    )
+def _copy_v1(collection: str, store: Path, source: Path) -> Path:
+    directory = store / collection
+    shutil.copytree(FIXTURE, directory)
+    manifest_path = directory / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["collectionName"] = collection
+    manifest["reader"]["basePath"] = str(source)
+    manifest_path.write_text(json.dumps(manifest))
+    return directory
 
 
-def _migrate(collection: str, *flags: str):
+def _migrate(collection: str, *flags: str, log_level: str = "ERROR"):
     return runner.invoke(
         app,
         [
             "--local",
             "--simple-output",
             "--log-level",
-            "ERROR",
+            log_level,
+            "index",
             "migrate",
             collection,
             *flags,
@@ -131,16 +116,11 @@ def test_v1_to_v2_migration_lifecycle(local_workspace, files_corpus: Path) -> No
     ws = local_workspace
     collection = "files-migrate"
 
-    # --- build a real v1 collection (default engine) ----------------------
-    created = _create_v1(collection, files_corpus)
-    assert created.exit_code == 0, created.stdout + created.stderr
-    coll_dir = ws.collections_dir / collection
+    coll_dir = _copy_v1(collection, ws.collections_dir, files_corpus)
     v1_manifest = json.loads((coll_dir / "manifest.json").read_text())
     assert "version" not in v1_manifest  # unmarked == v1
 
-    # v1 needle top-hit (the parity baseline).
-    v1_hit = _search(NEEDLE_QUERY, collection)
-    assert v1_hit["documents"][0]["id"].endswith("needle.txt")
+    assert collection in {record["name"] for record in _inspect_all()}
 
     # --- dry-run changes nothing (R7 scenario 1) --------------------------
     before = _fingerprint(coll_dir)
@@ -175,8 +155,8 @@ def test_v1_to_v2_migration_lifecycle(local_workspace, files_corpus: Path) -> No
 
     # --- search parity: same needle query tops the migrated v2 (scenario 4)
     v2_hit = _search(NEEDLE_QUERY, collection)
-    assert v2_hit["documents"][0]["id"].endswith("needle.txt")
-    assert "penguin" in v2_hit["documents"][0]["hits"][0]["text"].lower()
+    assert v2_hit["documents"][0]["id"] == "pump.md"
+    assert "frangible pin" in v2_hit["documents"][0]["hits"][0]["text"].lower()
 
     # --- the retained <name>.v1-backup must NOT be discoverable/searchable ---
     # (pre-merge fix): while the backup is still on disk, the all-collections
@@ -198,7 +178,7 @@ def test_v1_to_v2_migration_lifecycle(local_workspace, files_corpus: Path) -> No
     # The needle is returned from the migrated v2 collection ONLY — not also
     # from the backup (which would be a duplicate hit).
     needle_collections = {
-        d["collection"] for d in all_hits["documents"] if d["id"].endswith("needle.txt")
+        d["collection"] for d in all_hits["documents"] if d["id"] == "pump.md"
     }
     assert needle_collections == {collection}, needle_collections
 
@@ -208,9 +188,7 @@ def test_v1_to_v2_migration_lifecycle(local_workspace, files_corpus: Path) -> No
     assert json.loads(purged.stdout)["status"] == "purge-backup"
     assert not backup.exists()
     # The migrated collection still works after the backup is gone.
-    assert _search(NEEDLE_QUERY, collection)["documents"][0]["id"].endswith(
-        "needle.txt"
-    )
+    assert _search(NEEDLE_QUERY, collection)["documents"][0]["id"] == "pump.md"
 
 
 def test_offline_migration_makes_no_network_connections(
@@ -219,8 +197,7 @@ def test_offline_migration_makes_no_network_connections(
     """R7 offline default at the system level: a default migrate (cached model)
     opens zero outbound connections — the credential-free stored-content path."""
     collection = "files-migrate-offline"
-    created = _create_v1(collection, files_corpus)
-    assert created.exit_code == 0, created.stdout + created.stderr
+    _copy_v1(collection, local_workspace.collections_dir, files_corpus)
 
     class _NetworkAttempt(Exception):
         pass
@@ -239,4 +216,41 @@ def test_offline_migration_makes_no_network_connections(
     assert json.loads(migrated.stdout)["status"] == "migrate"
 
     payload = _search(NEEDLE_QUERY, collection)
-    assert payload["documents"][0]["id"].endswith("needle.txt")
+    assert payload["documents"][0]["id"] == "pump.md"
+
+
+def test_first_migrated_files_update_uses_saved_deletion_state(local_workspace) -> None:
+    source = local_workspace.root / "source"
+    source.mkdir()
+    file = source / "pump.md"
+    file.write_text("The frangible pin secures the pump.")
+    collection = "deleted-after-migration"
+    directory = _copy_v1(collection, local_workspace.collections_dir, source)
+    old_tracker = (directory / "state.json").read_bytes()
+    migrated = _migrate(collection)
+    assert migrated.exit_code == 0, migrated.stdout + migrated.stderr
+    assert (directory / "state.json").read_bytes() == old_tracker
+
+    file.unlink()
+    updated = runner.invoke(app, ["--local", "index", "update", collection])
+    assert updated.exit_code == 0, updated.stdout + updated.stderr
+    assert json.loads((directory / "manifest.json").read_text())["numberOfDocuments"] == 0
+
+
+@pytest.mark.parametrize("flags", [("--dry-run",), ("--dry-run", "--purge-backup")])
+def test_cli_preview_on_absent_local_store_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: tuple[str, ...],
+) -> None:
+    from indexed.config import reload
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    isolated_home = tmp_path / "home"
+    isolated_home.mkdir()
+    monkeypatch.chdir(workspace)
+    monkeypatch.setenv("HOME", str(isolated_home))
+    reload()
+    before = tuple(sorted(tmp_path.rglob("*")))
+    result = _migrate("missing", *flags, log_level="DEBUG")
+    assert result.exit_code == 1, result.stdout + result.stderr
+    assert tuple(sorted(tmp_path.rglob("*"))) == before

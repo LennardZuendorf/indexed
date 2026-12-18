@@ -1,11 +1,7 @@
 """Bounded, categorized acquisition of embedding models from the HuggingFace Hub.
 
-One seam both engines share: ``core.v1``'s ``model_manager`` and ``core.v2``'s
-``embedding.local`` call :func:`acquire_with_retry` so a failed download/load
-becomes ONE actionable :class:`~indexed.core.errors.ModelAcquisitionError`
-instead of dependency retry chatter. Pure stdlib + ``indexed.utils.retry`` —
-no heavy ML import, and no v1/v2 coupling (``core.v2`` may not import
-``core.v1``).
+Model setup and local v2 embedding use the same retry seam. Acquisition
+failures surface as one actionable ModelAcquisitionError.
 
 Retry contract: a transient failure (network / HTTP 429) is retried up to
 ``MAX_ATTEMPTS`` times with exponential backoff, so an acquisition attempt

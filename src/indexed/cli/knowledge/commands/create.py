@@ -294,10 +294,6 @@ def __getattr__(name: str) -> Any:
         from . import _create_commands
 
         return getattr(_create_commands, name)
-    if name == "DEFAULT_INDEXER":
-        from indexed.core.facade_config import DEFAULT_INDEXER
-
-        return DEFAULT_INDEXER
     if name == "SourceConfig":
         from indexed.core.engine import SourceConfig
 

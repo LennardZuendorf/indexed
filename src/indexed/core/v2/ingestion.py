@@ -29,14 +29,8 @@ swap — it is never mutated in place.
 Laziness: LlamaIndex (~1s import) and the adapter/embedding/stores are imported
 FUNCTION-LOCALLY; importing this module stays cheap (CLI startup <1s).
 
-Disk read-cache: v1's ``use_cache``/``cache_decorator_factory`` wraps the reader
-in a ``CacheReaderDecorator`` backed by v1's ``DiskPersister``. Both live in
-layers ``core/v2`` may not import (``connectors`` / ``core.v1``), and the
-decorator is a create-time read optimization that does not change the documents
-produced or the on-disk collection. So core-v2/2c reads directly from the
-connector (documents are identical either way); the disk read-cache is a
-DEFERRED residual — the parameters are accepted for signature parity and noted
-here (see the task report).
+Create reads directly from the connector. Older cache arguments are accepted
+for callers of the facade.
 """
 
 from __future__ import annotations

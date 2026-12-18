@@ -193,6 +193,7 @@ def _patch_watch_wiring(monkeypatch, tmp_path: Path, status):
     )
     monkeypatch.setattr(composition, "wiring_kwargs_for_update", lambda ctx: {})
     monkeypatch.setattr(engine, "status", lambda *args, **kwargs: status)
+    monkeypatch.setattr(engine, "require_live_source", lambda *_a, **_kw: None)
     return cli_ctx
 
 

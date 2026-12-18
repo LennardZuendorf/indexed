@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Sequence
 
+from .collection_names import internal_collection_name
 from .collections_registry import CollectionRegistry
 from .errors import StorageError
 
@@ -213,7 +214,14 @@ def _available_names(collections_path: Path) -> set[str]:
     root = Path(collections_path)
     if not root.is_dir():
         return set()
-    return {child.name for child in root.iterdir() if (child / _MANIFEST).is_file()}
+    return {
+        child.name
+        for child in root.iterdir()
+        if not internal_collection_name(child.name)
+        and not child.is_symlink()
+        and not (child / _MANIFEST).is_symlink()
+        and (child / _MANIFEST).is_file()
+    }
 
 
 def resolve_entries(

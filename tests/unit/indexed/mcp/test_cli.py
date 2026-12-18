@@ -100,7 +100,7 @@ class TestRunImpl:
     def test_default_args_load_mcp_config_from_toml(
         self, mock_register: MagicMock, mock_mcp: MagicMock
     ) -> None:
-        from indexed.core.v1.config_models import MCPConfig
+        from indexed.core.facade_config import MCPConfig
 
         mock_cfg = MagicMock(spec=MCPConfig)
         mock_cfg.host = "0.0.0.0"
@@ -130,7 +130,7 @@ class TestRunImpl:
         was indistinguishable from not passing it at all.  After the fix, None means
         "not set" and any non-None value is treated as an explicit override.
         """
-        from indexed.core.v1.config_models import MCPConfig
+        from indexed.core.facade_config import MCPConfig
 
         mock_cfg = MagicMock(spec=MCPConfig)
         mock_cfg.host = "0.0.0.0"
@@ -157,7 +157,7 @@ class TestRunImpl:
         self, mock_register: MagicMock, mock_mcp: MagicMock
     ) -> None:
         """Setting one field explicitly must not suppress config for the other fields."""
-        from indexed.core.v1.config_models import MCPConfig
+        from indexed.core.facade_config import MCPConfig
 
         mock_cfg = MagicMock(spec=MCPConfig)
         mock_cfg.host = "10.0.0.1"

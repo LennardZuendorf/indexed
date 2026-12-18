@@ -3,7 +3,7 @@
 The fixture is the card's fixture, built for real: a workspace whose
 ``indexed.toml`` selects a GitHub-issues collection, a Markdown wiki and a code
 collection, each holding a known answer. Nothing here loads an embedding model —
-the collections are written directly (``seed_v1_collection``) and only the query
+the collections are written directly (``seed_v2_collection``) and only the query
 vector is stubbed — so the test proves the *payload contract*, which is what
 this card is about.
 
@@ -22,7 +22,7 @@ from typer.testing import CliRunner
 
 from indexed.cli.knowledge.commands import search as search_cmd
 from indexed.connectors.github.github_document_converter import GitHubDocumentConverter
-from tests.conftest import DEFAULT_INDEXER_NAME, seed_v1_collection
+from tests.conftest import seed_v2_collection
 
 pytestmark = pytest.mark.indexed
 
@@ -65,13 +65,13 @@ def _github_document() -> dict:
 
 
 def _seed(collections_dir: Path) -> None:
-    seed_v1_collection(
+    seed_v2_collection(
         collections_dir,
         ISSUES,
         reader_type="github",
         documents=[_github_document()],
     )
-    seed_v1_collection(
+    seed_v2_collection(
         collections_dir,
         WIKI,
         documents=[
@@ -91,7 +91,7 @@ def _seed(collections_dir: Path) -> None:
             }
         ],
     )
-    seed_v1_collection(
+    seed_v2_collection(
         collections_dir,
         CODE,
         documents=[
@@ -119,7 +119,7 @@ def _seed(collections_dir: Path) -> None:
 
 
 @pytest.fixture
-def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stub_sentence_embedder):
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stub_v2_embedding):
     """A workspace whose definition selects the three seeded collections."""
     from indexed.config import get_collections_path, get_global_root
 
@@ -215,10 +215,10 @@ def test_an_emptied_source_is_reported_empty(project: Path) -> None:
     from indexed.config import get_collections_path, get_global_root
 
     collection = get_collections_path(get_global_root()) / WIKI
-    index = collection / "indexes" / DEFAULT_INDEXER_NAME / "indexer.faiss"
-    import faiss
-
-    faiss.write_index(faiss.IndexIDMap(faiss.IndexFlatL2(384)), str(index))
+    index = collection / "storage" / "default__vector_store.json"
+    store = json.loads(index.read_text())
+    store["embedding_dict"].clear()
+    index.write_text(json.dumps(store))
 
     payload = _search()
 
@@ -245,10 +245,10 @@ def test_an_emptied_source_named_directly_is_reported_empty(project: Path) -> No
     from indexed.config import get_collections_path, get_global_root
 
     collection = get_collections_path(get_global_root()) / WIKI
-    index = collection / "indexes" / DEFAULT_INDEXER_NAME / "indexer.faiss"
-    import faiss
-
-    faiss.write_index(faiss.IndexIDMap(faiss.IndexFlatL2(384)), str(index))
+    index = collection / "storage" / "default__vector_store.json"
+    store = json.loads(index.read_text())
+    store["embedding_dict"].clear()
+    index.write_text(json.dumps(store))
 
     result = runner.invoke(search_cmd.app, [QUERY, "--json", "--collection", WIKI])
 
@@ -288,7 +288,6 @@ def test_payload_and_hit_text_stay_bounded(project: Path) -> None:
     The whole payload for this fixture measures ~34.7 kB, of which 32 chunked
     hits make up the bulk; the 30 KB comment itself is never one hit.
     """
-    import faiss  # noqa: F401 - imported by the fixture path
 
     payload = _search()
     hits = _hits_by_collection(payload)[ISSUES]

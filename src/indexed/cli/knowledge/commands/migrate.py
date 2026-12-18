@@ -49,17 +49,17 @@ def migrate(
     dry_run: bool = typer.Option(
         False,
         "--dry-run",
-        help="Preview the migration (counts + target model/store); change nothing",
+        help="Preview the saved snapshot, target model and retained backup",
     ),
     from_source: bool = typer.Option(
         False,
         "--from-source",
-        help="Re-read documents from the live source instead of stored content",
+        help="Re-read a files source when the recorded scope can be verified",
     ),
     purge_backup: bool = typer.Option(
         False,
         "--purge-backup",
-        help="Remove the <name>.v1-backup directory after a successful migration",
+        help="Separately remove the verified backup of a completed migration",
     ),
     verbose: bool = typer.Option(
         False,
@@ -85,8 +85,9 @@ def migrate(
 
     Builds the v2 collection aside, validates it (counts + a probe search), then
     swaps it in — keeping the original as ``<name>.v1-backup`` (rollback-safe).
-    ``--dry-run`` previews without changing anything; ``--from-source`` re-reads
-    the live source; ``--purge-backup`` cleans up the backup afterward.
+    ``--dry-run`` previews the saved snapshot without writing files.
+    ``--from-source`` requires a verifiable files source scope.
+    Run ``--purge-backup`` separately after reviewing the retained backup.
 
     Examples:
         indexed index migrate my-docs --dry-run   # preview only
@@ -105,6 +106,14 @@ def migrate(
         print_error(
             "Missing collection name — pass it as a positional argument or with --collection/-c."
         )
+        raise typer.Exit(1)
+
+    if (dry_run and from_source) or (purge_backup and (dry_run or from_source)):
+        message = "Use --dry-run, --from-source and --purge-backup separately."
+        if is_simple_output():
+            print_json({"status": "error", "collection": collection, "error": message})
+        else:
+            print_error(message)
         raise typer.Exit(1)
 
     # Module-level lazy service (supports monkeypatching in tests).
@@ -186,7 +195,7 @@ def _render_result(
             print_success(f"Removed the v1 backup for '{result.name}'")
         else:
             print_warning(
-                "The v1 backup remains. Check the directory and retry cleanup."
+                "The v1 backup remains. Inspect the retained data before cleanup."
             )
         return
 
@@ -224,7 +233,7 @@ def _render_result(
     if result.dry_run:
         print_info("Dry run: no files were changed. Re-run without --dry-run.")
     elif purge_requested and not result.backup_purged:
-        print_warning("The v1 backup remains. Check the directory and retry cleanup.")
+        print_warning("The v1 backup remains. Inspect the retained data before cleanup.")
 
 
 def __getattr__(name: str):

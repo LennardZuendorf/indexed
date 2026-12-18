@@ -1,100 +1,19 @@
-"""Facade-level configuration + re-exported utility surface (issue #186).
-
-CoreEngineConfig ([core] engine) selects the default engine for NEW
-collections; it lives here (not inside core.v1, which stays frozen).
-
-The lazy re-exports below (mirroring core.engine's own __getattr__ pattern)
-let cli/mcp reference v1 config-model types and small utility
-constants/functions without importing core.v1.*/core.v2.* directly anywhere
-in their own files — satisfying docs/spec/tech/core-facade-wiring.md's "no code above the facade
-may import core.v1.*/core.v2.* directly" contract for every cli/mcp file the
-check_imports.py rule covers, not just for CoreEngineConfig. (config/commands/
-is a separate, pre-existing exemption in check_imports.py's _EXEMPT_DIRS, for
-the same composition-adjacent rationale as config/cli.py — a file there, e.g.
-config/commands/_helpers.py, importing core.v1.* directly is expected and out
-of scope for this module.) Each re-export is a straight v1 pass-through (v1
-is the only engine with these today, e.g. the embedding model-cache manager);
-nothing is imported until first accessed, so a consumer that only needs
-CoreEngineConfig never pays for the model-manager import chain, and vice
-versa.
-"""
+"""Configuration and model setup exposed through the core facade."""
 
 from __future__ import annotations
 
 import importlib
 from typing import TYPE_CHECKING, Any
 
+from loguru import logger
 from pydantic import BaseModel, Field, field_validator
 
+from indexed.config.errors import ConfigurationError
+from indexed.core.v2._common import resolve_search_config as resolve_search_config
+from indexed.core.v2.config_models import CoreV2SearchConfig as CoreV2SearchConfig
 
-class CoreEngineConfig(BaseModel):
-    """Default engine selector for NEW collections (``[core] engine``).
-
-    Registered at config path ``core``, so it receives the ENTIRE ``[core]``
-    subtree (including the ``core.v1.*`` / ``core.v2.*`` tables) at validation
-    time. It therefore MUST keep pydantic's default ``extra="ignore"`` to drop
-    those sibling tables — never ``extra="forbid"`` (OQ-T1). The value is
-    validated to ``"1"``/``"2"`` here (not via a ``Literal``) so a bad value
-    fails loud with a clear message. Lives next to ``MCPConfig`` — the sibling
-    non-``core.v1`` model — as the minimal home.
-    """
-
-    engine: str = Field(
-        default="1", description="Default engine for new collections: '1' or '2'"
-    )
-
-    @field_validator("engine")
-    @classmethod
-    def _check_engine_value(cls, v: str) -> str:
-        # Named ``_check_engine_value`` (not ``_validate_engine``) to avoid a
-        # cross-file collision with ``core.engine._validate_engine`` (the module
-        # function that coerces a selector to an ``EngineVersion``).
-        #
-        # Accept the user-facing forms every surface documents (--engine, env,
-        # config) — "1"/"2"/"v1"/"v2" (case-insensitive) — and STORE the
-        # canonical "1"/"2". Kept in sync with
-        # cli.composition.normalize_engine_selector (replicated, not imported:
-        # config must not import the CLI layer).
-        normalized = {"1": "1", "2": "2", "v1": "1", "v2": "2"}.get(
-            str(v).strip().lower()
-        )
-        if normalized is None:
-            raise ValueError(f"engine must be one of '1', '2', 'v1', 'v2', got {v!r}")
-        return normalized
-
-
-_REEXPORTS: dict[str, str] = {
-    "CoreV1SearchConfig": "indexed.core.v1.config_models",
-    "MCPConfig": "indexed.core.v1.config_models",
-    "DEFAULT_INDEXER": "indexed.core.v1.constants",
-    "DEFAULT_MODEL": "indexed.core.v1.engine.indexes.embeddings.model_manager",
-    "ensure_model": "indexed.core.v1.engine.indexes.embeddings.model_manager",
-    "ensure_onnx_export": "indexed.core.v1.engine.indexes.embeddings.model_manager",
-    "get_cache_info": "indexed.core.v1.engine.indexes.embeddings.model_manager",
-    "is_model_cached": "indexed.core.v1.engine.indexes.embeddings.model_manager",
-}
-
-
-def __getattr__(name: str) -> Any:
-    module_path = _REEXPORTS.get(name)
-    if module_path is None:
-        raise AttributeError(
-            f"module 'indexed.core.facade_config' has no attribute {name!r}"
-        )
-    return getattr(importlib.import_module(module_path), name)
-
-
-def __dir__() -> list[str]:
-    return sorted(["CoreEngineConfig", *_REEXPORTS])
-
-
-if TYPE_CHECKING:  # help type-checkers/IDEs see the re-exported names
-    from indexed.core.v1.config_models import (  # noqa: F401
-        CoreV1SearchConfig,
-        MCPConfig,
-    )
-    from indexed.core.v1.constants import DEFAULT_INDEXER  # noqa: F401
-    from indexed.core.v1.engine.indexes.embeddings.model_manager import (  # noqa: F401
+if TYPE_CHECKING:
+    from indexed.core.model_cache import (  # noqa: F401
         DEFAULT_MODEL,
         ensure_model,
         ensure_onnx_export,
@@ -102,5 +21,92 @@ if TYPE_CHECKING:  # help type-checkers/IDEs see the re-exported names
         is_model_cached,
     )
 
+DEFAULT_ENGINE = "2"
+_RETIRED_ENGINE = (
+    "Engine v1 is retired. Remove the v1 selector or use v2. "
+    "Preview a v1 collection upgrade with indexed index migrate NAME --dry-run."
+)
 
-__all__ = ["CoreEngineConfig", *sorted(_REEXPORTS)]
+
+def normalize_engine_selector(value: Any, *, persisted: bool = False) -> str:
+    """Resolve the sole engine, accepting a stale v1 setting only on reads."""
+    normalized = str(value).strip().lower()
+    if normalized in {"2", "v2"}:
+        return DEFAULT_ENGINE
+    if normalized in {"1", "v1"}:
+        if persisted:
+            logger.warning(_RETIRED_ENGINE)
+            return DEFAULT_ENGINE
+        raise ConfigurationError(_RETIRED_ENGINE)
+    raise ConfigurationError(f"Invalid engine {value!r}. Expected 2 or v2.")
+
+
+class CoreEngineConfig(BaseModel):
+    """Effective engine field kept for script and config compatibility."""
+
+    engine: str = Field(default=DEFAULT_ENGINE, description="Live engine version")
+
+    @field_validator("engine", mode="before")
+    @classmethod
+    def _check_engine_value(cls, value: Any) -> str:
+        # Validating an old config file must not prevent use of the upgrade command.
+        if str(value).strip().lower() in {"1", "v1"}:
+            return DEFAULT_ENGINE
+        try:
+            return normalize_engine_selector(value)
+        except ConfigurationError as exc:
+            raise ValueError(str(exc)) from exc
+
+
+class MCPConfig(BaseModel):
+    """MCP server configuration."""
+
+    host: str = Field(default="localhost", description="MCP server host")
+    port: int = Field(default=8000, ge=1, le=65535, description="MCP server port")
+    log_level: str = Field(
+        default="WARNING",
+        description="MCP server log level (DEBUG, INFO, WARNING, ERROR, CRITICAL)",
+    )
+    enable_async_pool: bool = Field(
+        default=False, description="Enable async processing pool"
+    )
+    include_index_size: bool = Field(
+        default=False, description="Include index size in MCP responses"
+    )
+    watch_enabled: bool = Field(
+        default=False,
+        description=(
+            "Watch localFiles collections for source changes while the server runs "
+            "(opt-in; off keeps startup and behaviour unchanged)"
+        ),
+    )
+    watch_debounce_seconds: float = Field(
+        default=2.0,
+        gt=0,
+        description="Quiet period after the last observed change before one update runs",
+    )
+    watch_poll_interval_seconds: float = Field(
+        default=2.0,
+        gt=0,
+        description="Seconds between scans of a watched source tree",
+    )
+
+
+# Keep the CLI setup entry points lazy.
+_MODEL_EXPORTS = {
+    "DEFAULT_MODEL",
+    "ensure_model",
+    "ensure_onnx_export",
+    "get_cache_info",
+    "is_model_cached",
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name in _MODEL_EXPORTS:
+        return getattr(importlib.import_module("indexed.core.model_cache"), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | _MODEL_EXPORTS)

@@ -20,6 +20,7 @@ from fastmcp import Context
 from loguru import logger
 
 from indexed.core.engine import status as svc_status
+from indexed.core.errors import LegacyCollectionError
 from indexed.config.errors import IndexedError
 
 from indexed.cli.errors import MCPError, mcp_error_envelope
@@ -49,6 +50,9 @@ def _format_status(s: Any) -> Dict[str, Any]:
     }
     if isinstance(verdict, dict):
         out["freshness"] = verdict
+    if getattr(s, "engine_version", "2") == "1":
+        out["engine"] = "1"
+        out["migration_required"] = str(LegacyCollectionError(s.name))
     return out
 
 

@@ -8,6 +8,13 @@ updated: 2026-12-23
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Check both benchmark revisions when retiring an engine (2026-12-23)
+
+The same-job A/B workflow selects the same pytest nodes on the base and the
+merge result. When a retired engine takes a selected test with it, choose a
+test that exercises the supported path on both revisions. Check that each
+revision can prepare the model it needs before measuring.
+
 ## Extend the command people already run before adding one (2026-12-23)
 
 **Pattern:** a spec proposed `indexed sync` to build and refresh a repository's sources.

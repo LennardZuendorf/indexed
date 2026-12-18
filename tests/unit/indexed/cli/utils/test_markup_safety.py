@@ -148,15 +148,15 @@ class TestInitPhaseNameSafety:
         runner = CliRunner()
         with (
             mock_patch(
-                "indexed.core.v1.engine.indexes.embeddings.model_manager.is_model_cached",
+                "indexed.core.model_cache.is_model_cached",
                 return_value=False,
             ),
             mock_patch(
-                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_model",
+                "indexed.core.model_cache.ensure_model",
                 return_value="/tmp/hf/snap",
             ),
             mock_patch(
-                "indexed.core.v1.engine.indexes.embeddings.model_manager.get_cache_info",
+                "indexed.core.model_cache.get_cache_info",
                 return_value={
                     "cache_dir": "/tmp/hf",
                     "models": [],
@@ -206,15 +206,15 @@ class TestInitModelNameSafety:
         runner = CliRunner()
         with (
             patch(
-                "indexed.core.v1.engine.indexes.embeddings.model_manager.is_model_cached",
+                "indexed.core.model_cache.is_model_cached",
                 return_value=True,
             ),
             patch(
-                "indexed.core.v1.engine.indexes.embeddings.model_manager.ensure_onnx_export",
+                "indexed.core.model_cache.ensure_onnx_export",
                 return_value=False,
             ),
             patch(
-                "indexed.core.v1.engine.indexes.embeddings.model_manager.get_cache_info",
+                "indexed.core.model_cache.get_cache_info",
                 return_value={
                     "cache_dir": "/tmp/hf/cache[x]",
                     "models": [{"name": "org/model[v2]", "size_mb": 80, "path": "/p"}],

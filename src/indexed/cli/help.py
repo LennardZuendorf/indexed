@@ -147,3 +147,10 @@ class IndexedRootGroup(IndexedGroup):
         # --help is eager and runs before --simple-output's callback.
         ctx.meta["indexed.machine_help"] = "--simple-output" in args or "--json" in args
         return super().parse_args(ctx, args)
+
+    def resolve_command(self, ctx, args):
+        name, command, remaining = super().resolve_command(ctx, args)
+        ctx.meta["indexed.format_migration"] = name in {"index migrate", "migrate"} or (
+            name in {"index", "knowledge"} and remaining[:1] == ["migrate"]
+        )
+        return name, command, remaining

@@ -16,7 +16,7 @@ from indexed.cli.composition import (
 def test_import_core_v1_does_not_register_config(monkeypatch):
     reload()
     before = len(get_config()._registry._specs)  # noqa: SLF001
-    importlib.import_module("indexed.core.v1")
+    importlib.import_module("indexed.core.v2")
     after = len(get_config()._registry._specs)
     assert before == after
 

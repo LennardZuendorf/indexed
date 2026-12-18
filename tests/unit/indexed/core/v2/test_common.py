@@ -49,7 +49,7 @@ def test_digit_leading_and_pid_prefixed_staging_dirs_excluded_both_sites(
     _write_v2_manifest(base / f"mydocs.tmp-{os.getpid()}-e288c54c")
 
     assert discover_v2_collections(base) == ["mydocs"]
-    assert _existing_collection_names(str(base)) == ["mydocs"]
+    assert _existing_collection_names(base) == ["mydocs"]
 
 
 class TestResolverValidationFailsLoud:
@@ -204,4 +204,4 @@ def test_v1_backup_dirs_excluded_both_sites(tmp_path: Path) -> None:
     _write_v2_manifest(base / "other.v1-backup")
 
     assert discover_v2_collections(base) == ["mydocs"]
-    assert _existing_collection_names(str(base)) == ["mydocs"]
+    assert _existing_collection_names(base) == ["mydocs"]

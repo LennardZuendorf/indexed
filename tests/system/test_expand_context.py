@@ -10,7 +10,7 @@ The four acceptance contracts of the feature:
 - a reference into a deleted collection produces a named error, not an empty
   success.
 
-The fixtures are real: ``seed_v1_collection`` writes a complete v1 collection on
+The fixtures are real: ``seed_v2_collection`` writes a complete v1 collection on
 disk (documents/, index mapping, FAISS, manifest) with no model, which is
 exactly what expand reads.
 """
@@ -106,9 +106,9 @@ def cli_context(local_workspace: Any):
 
 
 def test_expand_returns_bounded_context_around_the_reference(
-    local_workspace: Any, seed_v1_collection: Any
+    local_workspace: Any, seed_v2_collection: Any
 ) -> None:
-    seed_v1_collection(
+    seed_v2_collection(
         local_workspace.collections_dir, "docs-demo", documents=[_document(CHUNKS)]
     )
     reference = _reference(3, CHUNKS[3])
@@ -158,9 +158,9 @@ def test_expand_returns_bounded_context_around_the_reference(
 
 
 def test_the_chunk_cap_is_visible_and_trims_the_far_ends(
-    local_workspace: Any, seed_v1_collection: Any
+    local_workspace: Any, seed_v2_collection: Any
 ) -> None:
-    seed_v1_collection(
+    seed_v2_collection(
         local_workspace.collections_dir, "docs-demo", documents=[_document(CHUNKS)]
     )
 
@@ -184,9 +184,9 @@ def test_the_chunk_cap_is_visible_and_trims_the_far_ends(
 
 
 def test_the_character_cap_is_visible_and_never_truncates_the_anchor(
-    local_workspace: Any, seed_v1_collection: Any
+    local_workspace: Any, seed_v2_collection: Any
 ) -> None:
-    seed_v1_collection(
+    seed_v2_collection(
         local_workspace.collections_dir, "docs-demo", documents=[_document(CHUNKS)]
     )
     budget = len(CHUNKS[3]) + len(CHUNKS[4])
@@ -208,10 +208,10 @@ def test_the_character_cap_is_visible_and_never_truncates_the_anchor(
 
 
 def test_a_request_cannot_ask_for_the_whole_document(
-    local_workspace: Any, seed_v1_collection: Any
+    local_workspace: Any, seed_v2_collection: Any
 ) -> None:
     many = [_chunk(i) for i in range(40)]
-    seed_v1_collection(
+    seed_v2_collection(
         local_workspace.collections_dir, "docs-demo", documents=[_document(many)]
     )
 
@@ -232,9 +232,9 @@ def test_a_request_cannot_ask_for_the_whole_document(
 
 
 def test_expand_refuses_a_stale_reference(
-    local_workspace: Any, seed_v1_collection: Any
+    local_workspace: Any, seed_v2_collection: Any
 ) -> None:
-    seed_v1_collection(
+    seed_v2_collection(
         local_workspace.collections_dir, "docs-demo", documents=[_document(CHUNKS)]
     )
     reference = _reference(3, CHUNKS[3])
@@ -248,7 +248,7 @@ def test_expand_refuses_a_stale_reference(
     # Re-index the fixture so the anchored chunk at the same offset is other text.
     changed = list(CHUNKS)
     changed[3] = "Section 3\nA different paragraph now sits at this offset."
-    seed_v1_collection(
+    seed_v2_collection(
         local_workspace.collections_dir, "docs-demo", documents=[_document(changed)]
     )
 
@@ -267,16 +267,16 @@ def test_expand_refuses_a_stale_reference(
 
 
 def test_expand_refuses_a_reference_whose_chunk_is_gone(
-    local_workspace: Any, seed_v1_collection: Any
+    local_workspace: Any, seed_v2_collection: Any
 ) -> None:
-    seed_v1_collection(
+    seed_v2_collection(
         local_workspace.collections_dir, "docs-demo", documents=[_document(CHUNKS)]
     )
     reference = _reference(5, CHUNKS[5])
 
     # Re-index smaller: offset 5 no longer exists, and returning whatever chunk
     # is last would be the silently-wrong answer this contract forbids.
-    seed_v1_collection(
+    seed_v2_collection(
         local_workspace.collections_dir,
         "docs-demo",
         documents=[_document(CHUNKS[:2])],
@@ -291,9 +291,9 @@ def test_expand_refuses_a_reference_whose_chunk_is_gone(
 
 
 def test_expand_of_a_deleted_collection_names_the_collection(
-    local_workspace: Any, seed_v1_collection: Any, cli_context: Any
+    local_workspace: Any, seed_v2_collection: Any, cli_context: Any
 ) -> None:
-    seed_v1_collection(
+    seed_v2_collection(
         local_workspace.collections_dir, "docs-demo", documents=[_document(CHUNKS)]
     )
     reference = _reference(3, CHUNKS[3])
@@ -320,7 +320,7 @@ def test_expand_of_a_deleted_collection_names_the_collection(
 
 @pytest.mark.parametrize("definition", [False, True])
 def test_human_search_command_expands_in_the_effective_store(
-    local_workspace, seed_v1_collection, stub_sentence_embedder, definition
+    local_workspace, seed_v2_collection, stub_v2_embedding, definition
 ):
     import shlex
     from indexed.cli.app import app
@@ -333,7 +333,7 @@ def test_human_search_command_expands_in_the_effective_store(
         (global_dir, "global"),
     ):
         raw = f"# /corpus/notes.md\nPassage from {store} store"
-        seed_v1_collection(
+        seed_v2_collection(
             directory, "docs-demo", documents=[_document(["notes.md", raw])]
         )
     if definition:
@@ -361,11 +361,13 @@ def test_human_search_command_expands_in_the_effective_store(
 
 @pytest.mark.parametrize("view", ["--compact", "--no-content"])
 def test_document_search_lists_one_row_per_hit(
-    local_workspace, seed_v1_collection, stub_sentence_embedder, view
+    local_workspace, seed_v2_collection, stub_v2_embedding, monkeypatch, view
 ):
     from indexed.cli.app import app
 
-    seed_v1_collection(
+    monkeypatch.setenv("INDEXED__CORE__V2__RANKING__MODE", "dense")
+
+    seed_v2_collection(
         local_workspace.collections_dir,
         "docs-demo",
         documents=[
@@ -401,6 +403,6 @@ def test_document_search_lists_one_row_per_hit(
     assert (
         "/corpus/notes.md" in verbose.stdout and "Document notes.md" in verbose.stdout
     )
-    assert "Score 0.0000 (l2_squared)" in verbose.stdout
+    assert "Score 1.0000 (cosine)" in verbose.stdout
     assert "A long matching passage" not in verbose.stdout
     assert "Expand hit" not in verbose.stdout

@@ -33,13 +33,15 @@ from tests.conftest import model_available
 
 runner = CliRunner()
 
-pytestmark = pytest.mark.skipif(
-    not model_available(),
-    reason="Embedding model not cached (requires all-MiniLM-L6-v2)",
-)
+if not model_available():
+    reason = "Embedding model not cached (requires all-MiniLM-L6-v2)"
+    if os.environ.get("INDEXED_REQUIRE_LIVE_MODEL") == "1":
+        pytest.fail(reason, pytrace=False)
+    pytestmark = pytest.mark.skip(reason=reason)
+
 
 COLLECTION = "mcp-v2-net"
-NEEDLE_QUERY = "penguin migration survey along the Antarctic coastline"
+NEEDLE_QUERY = '"penguin" migration survey along the Antarctic coastline'
 
 
 @pytest.fixture
@@ -105,15 +107,18 @@ def _extract_payload(result) -> dict:
     raise AssertionError(f"no parseable payload in MCP result: {result!r}")
 
 
-async def _drive_mcp_search(repo: Path) -> dict:
+async def _drive_mcp_search(repo: Path, *, dense: bool = False) -> dict:
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
+    env = {**os.environ, "TQDM_DISABLE": "1"}
+    if dense:
+        env["INDEXED__CORE__V2__RANKING__MODE"] = "dense"
     params = StdioServerParameters(
         command=sys.executable,
         args=["-m", "indexed.mcp.cli", "run", "--no-banner"],
         cwd=str(repo),
-        env={**os.environ, "TQDM_DISABLE": "1"},
+        env=env,
     )
     # Generous read timeout: the FIRST v2 search loads the embedding model in the
     # server subprocess (a few seconds), well within this bound.
@@ -138,14 +143,14 @@ def test_mcp_v2_search_out_of_process(
     repo = tmp_path / "repo"
     repo.mkdir()
     monkeypatch.chdir(repo)
+    for key in ("INDEXED__CORE__ENGINE", "INDEXED__CORE__V2__RANKING__MODE"):
+        monkeypatch.delenv(key, raising=False)
 
     # Create the v2 collection in-process (fast); the subprocess only reads it.
     # No ``--local``: with no local ``.indexed`` here, the global store is used.
     created = runner.invoke(
         app,
         [
-            "--engine",
-            "v2",
             "--log-level",
             "ERROR",
             "create",
@@ -177,3 +182,9 @@ def test_mcp_v2_search_out_of_process(
     assert top["collection"] == COLLECTION
     assert top["source_type"] == "localFiles"
     assert "penguin" in top["hits"][0]["text"].lower()
+    assert top["score_kind"] == "hybrid"
+
+    dense = asyncio.run(_drive_mcp_search(repo, dense=True))["documents"][0]
+    assert dense["score_kind"] == "cosine"
+    assert dense["id"] == top["id"]
+    assert dense["hits"][0]["score"] != top["hits"][0]["score"]

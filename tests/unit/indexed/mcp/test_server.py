@@ -111,19 +111,19 @@ class TestConfigLoading:
     """Tests for configuration loading functions."""
 
     def test_get_mcp_config_returns_config(self) -> None:
-        from indexed.core.v1.config_models import MCPConfig
+        from indexed.core.facade_config import MCPConfig
 
         config = _get_config(MCPConfig)
         assert isinstance(config, MCPConfig)
 
     def test_get_search_config_returns_config(self) -> None:
-        from indexed.core.v1.config_models import CoreV1SearchConfig
+        from indexed.core.facade_config import CoreV2SearchConfig
 
-        config = _get_config(CoreV1SearchConfig)
-        assert isinstance(config, CoreV1SearchConfig)
+        config = _get_config(CoreV2SearchConfig)
+        assert isinstance(config, CoreV2SearchConfig)
 
     def test_get_mcp_config_fallback_on_error(self) -> None:
-        from indexed.core.v1.config_models import MCPConfig
+        from indexed.core.facade_config import MCPConfig
 
         with patch.object(server_module, "get_config") as mock_config:
             mock_config.side_effect = Exception("Config error")
@@ -131,12 +131,12 @@ class TestConfigLoading:
             assert isinstance(config, MCPConfig)
 
     def test_get_search_config_fallback_on_error(self) -> None:
-        from indexed.core.v1.config_models import CoreV1SearchConfig
+        from indexed.core.facade_config import CoreV2SearchConfig
 
         with patch.object(server_module, "get_config") as mock_config:
             mock_config.side_effect = Exception("Config error")
-            config = _get_config(CoreV1SearchConfig)
-            assert isinstance(config, CoreV1SearchConfig)
+            config = _get_config(CoreV2SearchConfig)
+            assert isinstance(config, CoreV2SearchConfig)
 
 
 class TestSearchToolFunction:
@@ -627,7 +627,7 @@ class TestResourceDispatch:
     def test_read_collections_status_static(
         self, mock_get_config: MagicMock, mock_status: MagicMock, scoped: Any
     ) -> None:
-        from indexed.core.v1.config_models import MCPConfig
+        from indexed.core.facade_config import MCPConfig
 
         mock_get_config.return_value = MCPConfig()
         item = MagicMock()
@@ -654,7 +654,7 @@ class TestResourceDispatch:
     def test_read_single_collection_template(
         self, mock_get_config: MagicMock, mock_status: MagicMock, scoped: Any
     ) -> None:
-        from indexed.core.v1.config_models import MCPConfig
+        from indexed.core.facade_config import MCPConfig
 
         mock_get_config.return_value = MCPConfig()
         item = MagicMock()
@@ -688,7 +688,7 @@ class TestResourceDispatch:
         scoped: Any,
     ) -> None:
         """#112: the single-collection resource must not blame the caller's spelling."""
-        from indexed.core.v1.config_models import MCPConfig
+        from indexed.core.facade_config import MCPConfig
 
         mock_get_config.return_value = MCPConfig()
         # Both names are in the request's scope, so the answer turns on the
@@ -709,10 +709,10 @@ class TestLifespan:
 
     @patch.object(server_module, "_get_config")
     def test_lifespan_yields_config(self, mock_get_config: MagicMock) -> None:
-        from indexed.core.v1.config_models import MCPConfig, CoreV1SearchConfig
+        from indexed.core.facade_config import MCPConfig, CoreV2SearchConfig
 
         mock_mcp_config = MCPConfig()
-        mock_search_config = CoreV1SearchConfig()
+        mock_search_config = CoreV2SearchConfig()
 
         def _side_effect(model_cls: type) -> object:
             if model_cls is MCPConfig:
@@ -781,7 +781,7 @@ class TestLifespan:
 
         result = run_async(run_lifespan())
 
-        assert result["engine"] == "1"
+        assert result["engine"] == "2"
 
 
 class TestContextHandling:
@@ -839,9 +839,9 @@ class TestContextHandling:
         own getter, so a client that never inherited a startup context is served
         exactly like any other.
         """
-        from indexed.core.v1.config_models import CoreV1SearchConfig
+        from indexed.core.facade_config import CoreV2SearchConfig
 
-        mock_get_config.return_value = CoreV1SearchConfig()
+        mock_get_config.return_value = CoreV2SearchConfig()
         mock_status.return_value = [mcp_status("alpha-docs")]
         mock_search.return_value = {}
 
@@ -857,7 +857,7 @@ class TestContextHandling:
     def test_resolve_config_returns_lifespan_value(self) -> None:
         """Direct test: resolve_config returns the lifespan-stored config when present."""
         from indexed.mcp.config import resolve_config
-        from indexed.core.v1.config_models import MCPConfig
+        from indexed.core.facade_config import MCPConfig
 
         cfg = MCPConfig()
         ctx = MagicMock()
@@ -872,7 +872,7 @@ class TestContextHandling:
     def test_resolve_config_falls_back_to_loader_when_key_missing(self) -> None:
         """Direct test: resolve_config calls loader when ctx has no matching key."""
         from indexed.mcp.config import resolve_config
-        from indexed.core.v1.config_models import MCPConfig
+        from indexed.core.facade_config import MCPConfig
 
         cfg = MCPConfig()
         ctx = MagicMock()
@@ -887,7 +887,7 @@ class TestContextHandling:
     def test_resolve_config_falls_back_to_loader_when_ctx_none(self) -> None:
         """Direct test: resolve_config calls loader when ctx is None."""
         from indexed.mcp.config import resolve_config
-        from indexed.core.v1.config_models import MCPConfig
+        from indexed.core.facade_config import MCPConfig
 
         cfg = MCPConfig()
         loader = MagicMock(return_value=cfg)

@@ -132,7 +132,7 @@ def test_clear_removes_collection_dir(tmp_path: Path) -> None:
 
 
 def test_status_dicts_build_collection_status(tmp_path: Path) -> None:
-    from indexed.core.v1.engine.services import CollectionStatus
+    from indexed.core.engine import CollectionStatus
 
     cols = tmp_path / "cols"
     _build(cols, "c1", [make_doc("d1", ["a", "b"]), make_doc("d2", ["c"])])
@@ -151,7 +151,7 @@ def test_status_dicts_build_collection_status(tmp_path: Path) -> None:
 
 
 def test_inspect_dicts_build_collection_info(tmp_path: Path) -> None:
-    from indexed.core.v1.engine.services import CollectionInfo
+    from indexed.core.engine import CollectionInfo
 
     cols = tmp_path / "cols"
     _build(cols, "c1", [make_doc("d1", ["a", "b"]), make_doc("d2", ["c"])])
