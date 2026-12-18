@@ -1,0 +1,12 @@
+{
+  "number": 1450,
+  "html_url": "https://github.com/papertrail/portal/issues/1450",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Resolution of dispatch failure",
+  "body": "Moved operations for warehouse routing through the maintained portal.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

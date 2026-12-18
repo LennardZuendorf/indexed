@@ -1314,6 +1314,7 @@ class TestSearchCommandExecution:
             include_matched_chunks,
             score_threshold=None,
             collections_path=None,
+            presentation_floor=None,
         ):
             return search_results
 
@@ -1356,6 +1357,7 @@ class TestSearchCommandExecution:
             include_matched_chunks,
             score_threshold=None,
             collections_path=None,
+            presentation_floor=None,
         ):
             return {
                 "myCol": {
@@ -1403,6 +1405,7 @@ class TestSearchCommandExecution:
             include_matched_chunks,
             score_threshold=None,
             collections_path=None,
+            presentation_floor=None,
         ):
             return {"col1": {"results": []}}
 
@@ -1436,6 +1439,7 @@ class TestSearchCommandExecution:
             include_matched_chunks,
             score_threshold=None,
             collections_path=None,
+            presentation_floor=None,
         ):
             return {"col1": {"results": [{"id": "d1"}]}}
 
@@ -1480,6 +1484,7 @@ class TestSearchCommandExecution:
             include_matched_chunks,
             score_threshold=None,
             collections_path=None,
+            presentation_floor=None,
         ):
             return {
                 "col1": {
@@ -1596,6 +1601,7 @@ class TestSearchStatusMessages:
             include_matched_chunks,
             score_threshold=None,
             collections_path=None,
+            presentation_floor=None,
         ):
             return {"outline": {"results": []}}
 
@@ -1648,6 +1654,7 @@ class TestSearchStatusMessages:
             include_matched_chunks,
             score_threshold=None,
             collections_path=None,
+            presentation_floor=None,
         ):
             return {"col1": {"results": []}, "col2": {"results": []}}
 
@@ -1703,6 +1710,7 @@ class TestSearchStatusMessages:
             include_matched_chunks,
             score_threshold=None,
             collections_path=None,
+            presentation_floor=None,
         ):
             return {"col1": {"results": []}}
 

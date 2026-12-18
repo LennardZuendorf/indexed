@@ -610,6 +610,7 @@ def search(
                     include_matched_chunks=True,
                     collections_path=collections_path,
                     **engine_kwargs,
+                    presentation_floor=effective_floor or 0.0,
                     **rerank_kwargs,
                     **git_kwargs,
                 )

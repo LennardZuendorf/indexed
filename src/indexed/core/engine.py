@@ -757,6 +757,7 @@ def search(
     engine: Optional[str] = None,
     rerank: Optional[bool] = None,
     ranking: Optional[str] = None,
+    presentation_floor: Optional[float] = None,
     changed_since: Optional[str] = None,
     git_provenance: Optional[bool] = None,
     git_line_blame: Optional[bool] = None,
@@ -776,6 +777,8 @@ def search(
     call, overriding ``[core.v2.ranking] mode``; it is likewise v2-only, and a v1
     collection answers it with a ``ranking`` block saying the mode was not
     applied rather than letting cosine-ordered rows read as fused ones.
+    ``presentation_floor`` guides v2 hybrid admission and rerank protection.
+    Public callers still apply their own floor to the returned scores.
     ``changed_since``/``git_provenance``/``git_line_blame`` are v2-only for the
     same reason (v1 ignores them entirely, so its behaviour is unchanged).
     ``git_rerank`` is their scoring counterpart — a bool here, converted to the
@@ -802,9 +805,12 @@ def search(
         rerank_kwargs = (
             {"rerank": rerank} if version == "2" and rerank is not None else {}
         )
-        ranking_kwargs = (
-            {"ranking": ranking} if version == "2" and ranking is not None else {}
-        )
+        ranking_kwargs: Dict[str, Any] = {}
+        if version == "2":
+            if ranking is not None:
+                ranking_kwargs["ranking"] = ranking
+            if presentation_floor is not None:
+                ranking_kwargs["presentation_floor"] = presentation_floor
         git_kwargs = (
             {
                 "changed_since": changed_since,

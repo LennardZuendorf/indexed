@@ -341,3 +341,116 @@ def test_update_embeds_content_not_the_path_prefixed_node_text(tmp_path: Path) -
     docstore = json.loads((cols / "c1" / "storage" / "docstore.json").read_text())
     stored = docstore["docstore/data"]["alpha::chunk_0"]["__data__"]["text"]
     assert stored == "/deep/corpus/alpha.txt\nalpha one edited"
+
+
+@pytest.mark.parametrize("jira_type", ["jira", "jiraCloud"])
+@pytest.mark.parametrize("starts_primary", [False, True])
+def test_jira_update_persists_role_only_changes_and_removes_obsolete_nodes(
+    tmp_path: Path, jira_type, starts_primary: bool
+) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from indexed.connectors.jira.unified_jira_document_converter import (
+        UnifiedJiraDocumentConverter,
+    )
+    from indexed.core.v2.manifest import V2Manifest
+    from indexed.core.v2.stores import load_storage_context
+    from indexed.protocols.connectors import ConnectorRun
+    from indexed.protocols.models import JIRA_DESCRIPTION_MARKER
+
+    base_url = "https://jira.example.test/tracker"
+    cfg = SourceConfig(name="stations", type=jira_type, base_url_or_path=base_url)
+    collection = tmp_path / cfg.name
+    passage = "Replace the return spring at Dock Seven."
+    body = (
+        {
+            "type": "doc",
+            "version": 1,
+            "content": [
+                {"type": "paragraph", "content": [{"type": "text", "text": passage}]}
+            ],
+        }
+        if jira_type == "jiraCloud"
+        else passage
+    )
+    fields: dict[str, object] = {
+        "summary": "Service the loading dock",
+        "updated": "2026-03-01T10:00:00+00:00",
+    }
+    raw = {
+        "key": "DEPOT-7",
+        "self": f"{base_url}/rest/api/2/issue/7",
+        "fields": fields,
+    }
+
+    def set_role(primary: bool) -> None:
+        fields.update(
+            description=body if primary else None,
+            comment={"comments": [] if primary else [{"body": body}]},
+        )
+
+    def read_storage():
+        manifest = V2Manifest.from_disk(
+            json.loads((collection / "manifest.json").read_text())
+        )
+        return load_storage_context(collection / "storage", manifest)
+
+    converter = UnifiedJiraDocumentConverter()
+    converter._parsing = Mock(
+        parse_bytes=lambda data, filename: SimpleNamespace(
+            chunks=[SimpleNamespace(contextualized_text=data.decode(), metadata={})]
+        )
+    )
+    connector = make_connector_factory([raw], {"type": jira_type, "baseUrl": base_url})(
+        cfg
+    )
+
+    def update() -> list[str]:
+        with recording_embedding() as embedded:
+            ingestion.update(
+                [_cfg(cfg.name)],
+                collections_path=str(tmp_path),
+                manifest_factory=lambda manifest, path: ConnectorRun(
+                    connector.reader, converter, [], None
+                ),
+            )
+        return embedded
+
+    expected_text = ["DEPOT-7 : Service the loading dock", passage]
+    set_role(starts_primary)
+    with recording_embedding() as embedded:
+        ingestion.create(
+            [cfg],
+            collections_path=str(tmp_path),
+            connector_factory=Mock(
+                return_value=SimpleNamespace(
+                    reader=connector.reader, converter=converter
+                )
+            ),
+        )
+    assert embedded == ["probe", *expected_text]
+
+    initial_hash = None
+    for primary in (starts_primary, not starts_primary, starts_primary):
+        if initial_hash is not None:
+            set_role(primary)
+            assert update() == expected_text
+        store = read_storage().docstore
+        assert store.docs["DEPOT-7::chunk_1"].text == passage
+        assert (
+            store.docs["DEPOT-7::chunk_1"].metadata.get(JIRA_DESCRIPTION_MARKER, False)
+            is primary
+        )
+        digest = store.get_document_hash("DEPOT-7")
+        assert digest is not None
+        if initial_hash is None:
+            initial_hash = digest
+        assert (digest == initial_hash) is (primary == starts_primary)
+
+    assert update() == []
+    fields.update(description=None, comment={"comments": []})
+    assert update() == expected_text[:1]
+    storage = read_storage()
+    assert set(storage.docstore.docs) == {"DEPOT-7::chunk_0"}
+    assert set(storage.vector_store.data.embedding_dict) == {"DEPOT-7::chunk_0"}

@@ -941,3 +941,310 @@ class TestUnifiedJiraDocumentConverter:
         }
         result = converter.convert(document)
         assert "Inside panel" in result[0]["text"]
+
+
+@pytest.mark.parametrize("use_adf", [False, True])
+def test_v2_jira_separates_primary_description_from_comments_and_attachments(use_adf):
+    from types import SimpleNamespace
+
+    def render(text):
+        if not use_adf:
+            return text
+        return {
+            "type": "doc",
+            "version": 1,
+            "content": [
+                {"type": "paragraph", "content": [{"type": "text", "text": text}]}
+            ],
+        }
+
+    marker = "_jira_primary_description"
+    issue = {
+        "key": "DEPOT-7",
+        "self": "https://jira.example.test/rest/api/2/issue/7",
+        "fields": {
+            "summary": "Adjust loading schedule",
+            "updated": "2026-03-01T10:00:00+00:00",
+            "description": render("Move bay inspections to dawn."),
+            "comment": {
+                "comments": [
+                    {"body": render("Move bay inspections to dawn.")},
+                    {"body": render("Notify the gate supervisor.")},
+                ]
+            },
+        },
+        "attachments": [{"filename": "inspections.md", "bytes": b"Attachment text."}],
+    }
+    parser = MagicMock()
+    parser.parse_bytes.side_effect = lambda data, filename: SimpleNamespace(
+        chunks=[
+            SimpleNamespace(
+                contextualized_text=data.decode(),
+                metadata={marker: True, "heading": "Schedule"},
+            )
+        ]
+    )
+    converter = UnifiedJiraDocumentConverter(include_attachments=True)
+    converter._parsing = parser
+
+    [legacy] = converter.convert(issue)
+    assert [call.args for call in parser.parse_bytes.call_args_list] == [
+        (
+            b"Move bay inspections to dawn.\n\nMove bay inspections to dawn.\n\nNotify the gate supervisor.",
+            "content.md",
+        ),
+        (b"Attachment text.", "inspections.md"),
+    ]
+    assert all(marker not in chunk.get("metadata", {}) for chunk in legacy["chunks"])
+
+    parser.reset_mock()
+    [converted] = converter.convert_for_v2(issue)
+
+    assert [call.args for call in parser.parse_bytes.call_args_list] == [
+        (b"Move bay inspections to dawn.", "content.md"),
+        (
+            b"Move bay inspections to dawn.\n\nNotify the gate supervisor.",
+            "content.md",
+        ),
+        (b"Attachment text.", "inspections.md"),
+    ]
+    assert converted["text"] == legacy["text"]
+    assert converted["chunks"] == [
+        {"indexedData": "DEPOT-7 : Adjust loading schedule"},
+        {
+            "indexedData": "Move bay inspections to dawn.",
+            "metadata": {"heading": "Schedule", marker: True},
+        },
+        {
+            "indexedData": "Move bay inspections to dawn.\n\nNotify the gate supervisor.",
+            "metadata": {"heading": "Schedule"},
+        },
+        {
+            "indexedData": "Attachment text.",
+            "metadata": {"heading": "Schedule", "attachment": "inspections.md"},
+        },
+    ]
+
+
+@pytest.mark.parametrize(
+    ("description", "comment", "expected_primary"),
+    [(None, "Pending review.", False), (" \n ", None, None), ("Approved.", None, True)],
+)
+def test_v2_jira_skips_empty_buffers(description, comment, expected_primary):
+    from types import SimpleNamespace
+
+    marker = "_jira_primary_description"
+    issue = {
+        "key": "DEPOT-7",
+        "self": "https://jira.example.test/rest/api/2/issue/7",
+        "fields": {
+            "summary": "Adjust loading schedule",
+            "updated": "2026-03-01T10:00:00+00:00",
+            "description": description,
+            "comment": {"comments": [{"body": comment}]},
+        },
+    }
+    parser = MagicMock()
+    parser.parse_bytes.side_effect = lambda data, filename: SimpleNamespace(
+        chunks=[SimpleNamespace(contextualized_text=data.decode(), metadata={})]
+    )
+    converter = UnifiedJiraDocumentConverter()
+    converter._parsing = parser
+
+    [converted] = converter.convert_for_v2(issue)
+
+    if expected_primary is None:
+        parser.parse_bytes.assert_not_called()
+        assert len(converted["chunks"]) == 1
+    else:
+        parser.parse_bytes.assert_called_once_with(
+            (description or comment).encode(), "content.md"
+        )
+        [chunk] = converted["chunks"][1:]
+        assert chunk.get("metadata", {}).get(marker, False) is expected_primary
+
+
+@pytest.mark.parametrize(
+    ("format_name", "has_primary"),
+    [
+        ("markdown_quote", False),
+        ("markdown_mixed", True),
+        ("markdown_lazy_quote", True),
+        ("html_quote", False),
+        ("adf_quote", False),
+        ("adf_nested_mix", True),
+    ],
+)
+def test_v2_jira_real_parser_keeps_quoted_text_out_of_primary_chunks(
+    format_name, has_primary
+):
+    from indexed.protocols.models import JIRA_DESCRIPTION_MARKER
+
+    primary = "Move the test terminal to the service lane."
+    quoted = "Worker deadlock when moving a junction."
+    diagnostic = "ERR_JUNCTION_LOCKED means the worker cannot acquire its lease."
+
+    def paragraph(text):
+        return {"type": "paragraph", "content": [{"type": "text", "text": text}]}
+
+    quote_node = {"type": "blockquote", "content": [paragraph(quoted)]}
+    if format_name == "adf_nested_mix":
+        quote_node = {
+            "type": "bulletList",
+            "content": [
+                {
+                    "type": "listItem",
+                    "content": [
+                        paragraph("Diagnostic copied from a report"),
+                        {
+                            "type": "blockquote",
+                            "content": [quote_node, paragraph(diagnostic)],
+                        },
+                    ],
+                }
+            ],
+        }
+    descriptions = {
+        "markdown_quote": f"> {quoted}",
+        "markdown_mixed": f"{primary}\n\n> {quoted}\n> {diagnostic}",
+        "markdown_lazy_quote": f"> {quoted}\n{diagnostic}\n\n{primary}",
+        "html_quote": f"<blockquote>\n\n{quoted}\n\n</blockquote>",
+        "adf_quote": {"type": "doc", "version": 1, "content": [quote_node]},
+        "adf_nested_mix": {
+            "type": "doc",
+            "version": 1,
+            "content": [paragraph(primary), quote_node],
+        },
+    }
+    issue = {
+        "key": "DEPOT-7",
+        "self": "https://jira.example.test/rest/api/2/issue/7",
+        "fields": {
+            "summary": "Adjust loading schedule",
+            "updated": "2026-03-01T10:00:00+00:00",
+            "description": descriptions[format_name],
+        },
+    }
+    converter = UnifiedJiraDocumentConverter()
+    [legacy] = converter.convert(issue)
+    [converted] = converter.convert_for_v2(issue)
+
+    assert converted["text"] == legacy["text"]
+    assert converted["chunks"][0] == {
+        "indexedData": "DEPOT-7 : Adjust loading schedule"
+    }
+    chunks = converted["chunks"][1:]
+    marked = [
+        chunk["indexedData"]
+        for chunk in chunks
+        if chunk.get("metadata", {}).get(JIRA_DESCRIPTION_MARKER)
+    ]
+    ordinary = [
+        chunk["indexedData"] for chunk in chunks if chunk["indexedData"] not in marked
+    ]
+    assert any("Worker deadlock" in text for text in ordinary)
+    assert all(
+        "Worker deadlock" not in text and "ERR_JUNCTION_LOCKED" not in text
+        for text in marked
+    )
+    if format_name in ("markdown_mixed", "markdown_lazy_quote", "adf_nested_mix"):
+        assert any("ERR_JUNCTION_LOCKED" in text for text in ordinary)
+    assert bool(marked) is has_primary
+    if has_primary:
+        assert any(primary in text for text in marked)
+
+
+@pytest.mark.parametrize(
+    ("format_name", "has_primary"),
+    [
+        ("adf_mention", False),
+        ("adf_link", False),
+        ("adf_mixed_paragraph", True),
+        ("adf_nested_link", True),
+        ("adf_card", True),
+        ("wiki_link", False),
+        ("wiki_mention", True),
+        ("markdown_link", True),
+        ("markdown_reference_definition", False),
+    ],
+)
+def test_v2_jira_real_parser_preserves_reference_provenance(format_name, has_primary):
+    from indexed.protocols.models import JIRA_DESCRIPTION_MARKER
+
+    primary = "Move the shipping terminal to the service lane."
+    secondary = "Follow the maintenance schedule."
+    label = "ERR_CAROUSEL_STALL means the belt motor has stalled."
+    url = "https://desk.example.test/browse/MACH-28"
+
+    def text(content):
+        return {"type": "text", "text": content}
+
+    def paragraph(*content):
+        return {"type": "paragraph", "content": list(content)}
+
+    def adf(*content):
+        return {"type": "doc", "version": 1, "content": list(content)}
+
+    linked_label = {**text(label), "marks": [{"type": "link", "attrs": {"href": url}}]}
+    mention = {"type": "mention", "attrs": {"id": "person-43", "text": label}}
+    card = {"type": "inlineCard", "attrs": {"url": url}}
+    nested_link = {
+        "type": "bulletList",
+        "content": [
+            {
+                "type": "listItem",
+                "content": [paragraph(text(secondary), text(" "), linked_label)],
+            }
+        ],
+    }
+    descriptions = {
+        "adf_mention": adf(paragraph(mention)),
+        "adf_link": adf(paragraph(linked_label)),
+        "adf_mixed_paragraph": adf(
+            paragraph(text(primary)),
+            paragraph(text(secondary), text(" "), linked_label),
+        ),
+        "adf_nested_link": adf(paragraph(text(primary)), nested_link),
+        "adf_card": adf(
+            paragraph(text(primary)), paragraph(text(secondary), text(" "), card)
+        ),
+        "wiki_link": f"[{label}|{url}]",
+        "wiki_mention": f"{primary}\n\n{secondary} [~accountid:person-43]",
+        "markdown_link": f"{primary}\n\n{secondary} [{label}]({url})",
+        "markdown_reference_definition": f"[{label}][repair]\n\n[repair]: {url}",
+    }
+    issue = {
+        "key": "DEPOT-7",
+        "self": "https://jira.example.test/rest/api/2/issue/7",
+        "fields": {
+            "summary": "Adjust loading schedule",
+            "updated": "2026-03-01T10:00:00+00:00",
+            "description": descriptions[format_name],
+        },
+    }
+    converter = UnifiedJiraDocumentConverter()
+    [legacy] = converter.convert(issue)
+    [converted] = converter.convert_for_v2(issue)
+
+    assert converted["text"] == legacy["text"]
+    assert converted["chunks"][0] == legacy["chunks"][0]
+    chunks = converted["chunks"][1:]
+    marked = [
+        chunk["indexedData"]
+        for chunk in chunks
+        if chunk.get("metadata", {}).get(JIRA_DESCRIPTION_MARKER) is True
+    ]
+    ordinary = [
+        chunk["indexedData"]
+        for chunk in chunks
+        if chunk.get("metadata", {}).get(JIRA_DESCRIPTION_MARKER) is not True
+    ]
+    reference = {
+        "adf_card": "MACH-28",
+        "wiki_mention": "person-43",
+    }.get(format_name, "ERR_CAROUSEL_STALL")
+    assert any(reference in chunk for chunk in ordinary)
+    assert all(reference not in chunk and secondary not in chunk for chunk in marked)
+    assert bool(marked) is has_primary
+    if has_primary:
+        assert any(primary in text for text in marked)

@@ -111,6 +111,7 @@ def _run_search(
         # collection, worded exactly as `index inspect` words it.
         git_kwargs["include_freshness"] = True
     try:
+        floor = _effective_floor(min_relevance, search_cfg)
         raw_results = svc_search(
             query,
             configs=configs,
@@ -121,9 +122,9 @@ def _run_search(
             include_all_chunks=search_cfg.include_all_chunks,
             include_matched_chunks=True,
             collections_path=collections_path,
+            presentation_floor=floor,
             **git_kwargs,
         )
-        floor = _effective_floor(min_relevance, search_cfg)
         floor_outcome = apply_relevance_floor(raw_results, floor)
         return build_search_payload(
             floor_outcome.results,

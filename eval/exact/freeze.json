@@ -1,0 +1,821 @@
+{
+  "schema": "indexed-exact-ranking-fixture-v1",
+  "baseline": "4324263",
+  "floor": 0.45,
+  "floor_control": 0,
+  "max_docs": 10,
+  "raw_threshold": 0,
+  "models": {
+    "embedding": {
+      "id": "sentence-transformers/all-MiniLM-L6-v2",
+      "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+    },
+    "reranker": {
+      "id": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    }
+  },
+  "release_gate": {
+    "class_metrics": "document and passage hit@1, hit@5 and MRR@5 non-decreasing",
+    "pooled_document_hit_at_1": "strict improvement",
+    "new_false_positives": 0,
+    "scope_violations": 0,
+    "all_rank_sentinels": true
+  },
+  "prototype": {
+    "status": "unreproduced",
+    "missing": [
+      "pinned original 203-document / 10808-chunk corpus",
+      "the 24 original query texts and labels",
+      "model snapshot revision",
+      "exact dotted tokenizer and replay settings"
+    ]
+  },
+  "cases_sha256": "54f0f425dd5c6f281a8861fa7ad8fab9354cbe16aa1c9696842c9612aed67443",
+  "documents": [
+    {
+      "collection": "smoke-wiki",
+      "id": "rivet-1.7.2.md",
+      "path": "corpus/smoke-wiki/rivet-1.7.2.md",
+      "sha256": "1a6d473e6f984907099942fb9b6a24b2a8e72798ece608163ebb95967417b81c",
+      "url": "https://fixtures.example/smoke-wiki/rivet-1.7.2.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "rivet-1.7.1.md",
+      "path": "corpus/smoke-wiki/rivet-1.7.1.md",
+      "sha256": "9d815227573740885e8f6e2feaec8484c3e83d087de5946fc6401d277d7106ba",
+      "url": "https://fixtures.example/smoke-wiki/rivet-1.7.1.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "rivet-1.7.20.md",
+      "path": "corpus/smoke-wiki/rivet-1.7.20.md",
+      "sha256": "e228898f9bbcc4a8b8f274f4126a839bfee9b2b8bb3e04febc041caee9e84389",
+      "url": "https://fixtures.example/smoke-wiki/rivet-1.7.20.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "rivet-1.7.2-rc.1.md",
+      "path": "corpus/smoke-wiki/rivet-1.7.2-rc.1.md",
+      "sha256": "d3d2bf2dc1802de076ed4c94ec717f70d247f29ff0ec2dac3fd7d661a6893252",
+      "url": "https://fixtures.example/smoke-wiki/rivet-1.7.2-rc.1.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "rivet-1.7.2.1.md",
+      "path": "corpus/smoke-wiki/rivet-1.7.2.1.md",
+      "sha256": "5d2ba79fc17bd3a631640bae8109a3979b3e5b66e905672ad765fa09b55d013b",
+      "url": "https://fixtures.example/smoke-wiki/rivet-1.7.2.1.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "rivet-1.8.0.md",
+      "path": "corpus/smoke-wiki/rivet-1.8.0.md",
+      "sha256": "4d7fbf19e1cfdf945865b311c633917d1500f4302b9d54a61fca6bd7a927c245",
+      "url": "https://fixtures.example/smoke-wiki/rivet-1.8.0.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "release-history.md",
+      "path": "corpus/smoke-wiki/release-history.md",
+      "sha256": "25a3a54f3ebd1f20a06e654d3f1d45d43396d9dba98651db05bc60f4a9ab9152",
+      "url": "https://fixtures.example/smoke-wiki/release-history.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "courier-2.8.4+cpu.md",
+      "path": "corpus/smoke-wiki/courier-2.8.4+cpu.md",
+      "sha256": "717769ea1d08ebe840fdd8f9a93c8e216327ba67e241dc91590efbfe482acee8",
+      "url": "https://fixtures.example/smoke-wiki/courier-2.8.4+cpu.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "courier-2.8.4+cuda.md",
+      "path": "corpus/smoke-wiki/courier-2.8.4+cuda.md",
+      "sha256": "226e083c2fe9788ba4c90bc083db03e7665a0d1c297546b89a62f5d73ae68130",
+      "url": "https://fixtures.example/smoke-wiki/courier-2.8.4+cuda.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "parcel-2.8.4.md",
+      "path": "corpus/smoke-wiki/parcel-2.8.4.md",
+      "sha256": "8fed349ba9496785cdc0ca8a21e572bbfbe32714653d252ff10591a6e1554baa",
+      "url": "https://fixtures.example/smoke-wiki/parcel-2.8.4.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "orbit-python.md",
+      "path": "corpus/smoke-wiki/orbit-python.md",
+      "sha256": "46860e1dbe2a6fd480e19b3dbe328119978573214cf9f81be07748f0f0ac31a8",
+      "url": "https://fixtures.example/smoke-wiki/orbit-python.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "orbit-python-3.11.8.md",
+      "path": "corpus/smoke-wiki/orbit-python-3.11.8.md",
+      "sha256": "bed79d68d481da307941e37a2f7a2c681a40c089ce490b4fdcc0c4e8ffde2746",
+      "url": "https://fixtures.example/smoke-wiki/orbit-python-3.11.8.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "orbit-net.md",
+      "path": "corpus/smoke-wiki/orbit-net.md",
+      "sha256": "3aac7d4b37958a293a5bf707ca3fb83bab6cca3c6574964f1f45f13490029282",
+      "url": "https://fixtures.example/smoke-wiki/orbit-net.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "courier-2.8.4.md",
+      "path": "corpus/smoke-wiki/courier-2.8.4.md",
+      "sha256": "e71f69ab08011717554443ef8e943d31f0b5526a2d63b2bfd378743af35f09dd",
+      "url": "https://fixtures.example/smoke-wiki/courier-2.8.4.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "courier-2.8.40.md",
+      "path": "corpus/smoke-wiki/courier-2.8.40.md",
+      "sha256": "b2ce2cbe79adbec2d71089db2089ae1bec339939a45754fd1ba4b63a7b46b1e4",
+      "url": "https://fixtures.example/smoke-wiki/courier-2.8.40.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "courier-hosts.md",
+      "path": "corpus/smoke-wiki/courier-hosts.md",
+      "sha256": "6f5faf3723a716c208540b99a264b02d7afb53804032a6f44c1d1939a1c54654",
+      "url": "https://fixtures.example/smoke-wiki/courier-hosts.md"
+    },
+    {
+      "collection": "smoke-tracker",
+      "id": "SYNC-127",
+      "path": "corpus/smoke-tracker/SYNC-127.json",
+      "sha256": "b1772f3e05898c69b7af593b393db69d46bab0399222669bf083fbb9f79f5c8e",
+      "url": "https://sync-workspace.example/browse/SYNC-127"
+    },
+    {
+      "collection": "smoke-tracker",
+      "id": "SYNC-1270",
+      "path": "corpus/smoke-tracker/SYNC-1270.json",
+      "sha256": "1f33365ab45d6e424240c24636c075a96be3d0534dccc4f2e7a2a4920a42c2d6",
+      "url": "https://sync-workspace.example/browse/SYNC-1270"
+    },
+    {
+      "collection": "smoke-tracker",
+      "id": "SYNC-94",
+      "path": "corpus/smoke-tracker/SYNC-94.json",
+      "sha256": "d5aaf76d6e276f1f55435a6660a7ede279760805869c4b00d878fe6c9ef04042",
+      "url": "https://sync-workspace.example/browse/SYNC-94"
+    },
+    {
+      "collection": "smoke-external",
+      "id": "SYNC-127",
+      "path": "corpus/smoke-external/SYNC-127.json",
+      "sha256": "7107a307fb70e6cfb4ee605c33c378f168a1cbea6a71e2f6ce0659bccfbc5e48",
+      "url": "https://external-tracker.example/browse/SYNC-127"
+    },
+    {
+      "collection": "smoke-worker",
+      "id": "lumen/worker#127",
+      "path": "corpus/smoke-worker/127.json",
+      "sha256": "b94de4da21ac8238f0b6f7262da776ebf88d2e8c446c1b14d9094f457c6ba6fb",
+      "url": "https://github.com/lumen/worker/issues/127"
+    },
+    {
+      "collection": "smoke-api",
+      "id": "lumen/api#127",
+      "path": "corpus/smoke-api/127.json",
+      "sha256": "fec36dd273b51529cb45a8384916a2a4104d359132dbaa6362537f50d6522db5",
+      "url": "https://github.com/lumen/api/issues/127"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "lease-renewal.md",
+      "path": "corpus/smoke-wiki/lease-renewal.md",
+      "sha256": "203eb4a6e51a81537b017b4076d703650445b3f3805841bc3c538651284f40a2",
+      "url": "https://fixtures.example/smoke-wiki/lease-renewal.md"
+    },
+    {
+      "collection": "smoke-worker",
+      "id": "lumen/worker#81",
+      "path": "corpus/smoke-worker/81.json",
+      "sha256": "42064fa02460c61383c3b2ab35c65a4a2a3c2c64f241b5a70945c7307252a003",
+      "url": "https://github.com/lumen/worker/issues/81"
+    },
+    {
+      "collection": "smoke-worker",
+      "id": "lumen/worker#82",
+      "path": "corpus/smoke-worker/82.json",
+      "sha256": "1c548f343f9512fd8c5bee1edddb0b2c8a1d41b10cb9a1644e726648b74e1034",
+      "url": "https://github.com/lumen/worker/issues/82"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "retry-log.md",
+      "path": "corpus/smoke-wiki/retry-log.md",
+      "sha256": "040bf4e739dc3167108c5ade90fa612b940aad5884fd17e13a5442a9df4b3b51",
+      "url": "https://fixtures.example/smoke-wiki/retry-log.md"
+    },
+    {
+      "collection": "smoke-api",
+      "id": "lumen/api#81",
+      "path": "corpus/smoke-api/81.json",
+      "sha256": "90dfe6448d85386383de5744e8d2a5c6cb02b301c74f2c4b2afb23c98bb28310",
+      "url": "https://github.com/lumen/api/issues/81"
+    },
+    {
+      "collection": "smoke-api",
+      "id": "lumen/api#128",
+      "path": "corpus/smoke-api/128.json",
+      "sha256": "3733b8f8257a4442bfaab41c1e99704f5ec27e63d4a698b7bb21954723370c3f",
+      "url": "https://github.com/lumen/api/issues/128"
+    },
+    {
+      "collection": "smoke-worker",
+      "id": "lumen/worker#1280",
+      "path": "corpus/smoke-worker/1280.json",
+      "sha256": "1a12249c582fbbb944099ff070a71a6441a6549922e66725a1680d8ef2422396",
+      "url": "https://github.com/lumen/worker/issues/1280"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "customer-import.md",
+      "path": "corpus/smoke-wiki/customer-import.md",
+      "sha256": "b811b8b32f8d417ed43207aa7d74a16e5b8836b9f00955e5e5f0236f516293c9",
+      "url": "https://fixtures.example/smoke-wiki/customer-import.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "import-appendix.md",
+      "path": "corpus/smoke-wiki/import-appendix.md",
+      "sha256": "547af0d6fd63b080da6f961b1c1343d9493cca832bf49df363551ff1abf7c2e9",
+      "url": "https://fixtures.example/smoke-wiki/import-appendix.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "customer-incident.md",
+      "path": "corpus/smoke-wiki/customer-incident.md",
+      "sha256": "96ccae751929ffdeacf0ba795204f8898b0d80fad8aa942064bb495b37146e5f",
+      "url": "https://fixtures.example/smoke-wiki/customer-incident.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "client-guide.md",
+      "path": "corpus/smoke-wiki/client-guide.md",
+      "sha256": "a2f76a8e56c16cea31893fcf53e1dd1903d2712a94a0807d0ad210cbf40751cb",
+      "url": "https://fixtures.example/smoke-wiki/client-guide.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "queue-depth.md",
+      "path": "corpus/smoke-wiki/queue-depth.md",
+      "sha256": "c369c2cfe4f364be9eb42590e777fd34b3687077b77edfb4089b3391a2613e45",
+      "url": "https://fixtures.example/smoke-wiki/queue-depth.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "device-429.md",
+      "path": "corpus/smoke-wiki/device-429.md",
+      "sha256": "668f20fa129046ec42a23a0e2ea3b2200fab5103ba3384cb5b17b2f9b4be0b75",
+      "url": "https://fixtures.example/smoke-wiki/device-429.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "database-import.md",
+      "path": "corpus/smoke-wiki/database-import.md",
+      "sha256": "40ced3438d7ce92f8b01811ff65fea8ab3089359d8414246375d445957c78849",
+      "url": "https://fixtures.example/smoke-wiki/database-import.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "database-relations.md",
+      "path": "corpus/smoke-wiki/database-relations.md",
+      "sha256": "4d6e4c33cf375cb5a7834f7ad1b252a109ed7d26ce4c1e6eb7c6a97937d36170",
+      "url": "https://fixtures.example/smoke-wiki/database-relations.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "python-retry-log.md",
+      "path": "corpus/smoke-wiki/python-retry-log.md",
+      "sha256": "ec88bc9a831bf55f1ee73c7a0d2d68520c45055d08800c188a47976eb0385d7b",
+      "url": "https://fixtures.example/smoke-wiki/python-retry-log.md"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "vacuum.md",
+      "path": "corpus/smoke-wiki/vacuum.md",
+      "sha256": "c204a7894899a8eb0ccc7300338951713aa558306c52d5d8fd1aedcb5dfa7144",
+      "url": "https://fixtures.example/smoke-wiki/vacuum.md"
+    },
+    {
+      "collection": "smoke-code",
+      "id": "orbit/retry.py",
+      "path": "corpus/smoke-code/orbit/retry.py",
+      "sha256": "948e16959f72bb55c0f63f553247b034521fe3154084676ce0ba1601f1e5679e",
+      "url": "https://fixtures.example/smoke-code/orbit/retry.py"
+    },
+    {
+      "collection": "smoke-code",
+      "id": "vendor/retry.py",
+      "path": "corpus/smoke-code/vendor/retry.py",
+      "sha256": "346211cff7457b41f7445955faad94f410e7b0d32ae0d66b6150328071590412",
+      "url": "https://fixtures.example/smoke-code/vendor/retry.py"
+    },
+    {
+      "collection": "smoke-code",
+      "id": "orbit/client.py",
+      "path": "corpus/smoke-code/orbit/client.py",
+      "sha256": "779dcb354c5993ff1e3f5f65f872d522f2d6ceb402cf6d14e6651dae9f66f4e5",
+      "url": "https://fixtures.example/smoke-code/orbit/client.py"
+    },
+    {
+      "collection": "smoke-code",
+      "id": "orbit/retry_v2.py",
+      "path": "corpus/smoke-code/orbit/retry_v2.py",
+      "sha256": "78d6ce08f49446b61687576568453353f47b8bfa0d5fc5ed98a96be2e5cc9ad3",
+      "url": "https://fixtures.example/smoke-code/orbit/retry_v2.py"
+    },
+    {
+      "collection": "smoke-code",
+      "id": "src/token_ring.cc",
+      "path": "corpus/smoke-code/src/token_ring.cc",
+      "sha256": "f1ff7abf8dd7db505b54c460a286316576c9927b5687d8b155ea746694efc4b2",
+      "url": "https://fixtures.example/smoke-code/src/token_ring.cc"
+    },
+    {
+      "collection": "smoke-code",
+      "id": "src/key_ring.cc",
+      "path": "corpus/smoke-code/src/key_ring.cc",
+      "sha256": "2102d96b0d5fe9a0d2c1766e7e98c27106d7066b6c37a60aa83cca240ec9e8f6",
+      "url": "https://fixtures.example/smoke-code/src/key_ring.cc"
+    },
+    {
+      "collection": "smoke-code",
+      "id": "src/token_util.cc",
+      "path": "corpus/smoke-code/src/token_util.cc",
+      "sha256": "4696b6f8a171ef2ec53b13fd3fd07c16a68582b73653a981a88216f2a7e5e99e",
+      "url": "https://fixtures.example/smoke-code/src/token_util.cc"
+    },
+    {
+      "collection": "smoke-wiki",
+      "id": "rotate-calls.md",
+      "path": "corpus/smoke-wiki/rotate-calls.md",
+      "sha256": "45bafee8a0d6c7947e94bc93cd55771df321051e007e0aed47fec376e6ca9b81",
+      "url": "https://fixtures.example/smoke-wiki/rotate-calls.md"
+    },
+    {
+      "collection": "smoke-code",
+      "id": "orbit/manifest.py",
+      "path": "corpus/smoke-code/orbit/manifest.py",
+      "sha256": "984e46ce3c17b3f67b7203d77410cefad2363551ab59ccc77d014058ff37f578",
+      "url": "https://fixtures.example/smoke-code/orbit/manifest.py"
+    },
+    {
+      "collection": "smoke-code",
+      "id": "orbit/manifest_notes.py",
+      "path": "corpus/smoke-code/orbit/manifest_notes.py",
+      "sha256": "7bd623671d8afe0b4076c776fcffe071f117d3589e46366fc65491abf177f7ec",
+      "url": "https://fixtures.example/smoke-code/orbit/manifest_notes.py"
+    },
+    {
+      "collection": "smoke-code",
+      "id": "orbit/relay.py",
+      "path": "corpus/smoke-code/orbit/relay.py",
+      "sha256": "70256b6d2544a122b6c0bab082a6fac44d290c8cf2a86cb4d71f41045c04f37f",
+      "url": "https://fixtures.example/smoke-code/orbit/relay.py"
+    },
+    {
+      "collection": "smoke-code",
+      "id": "orbit/signature.py",
+      "path": "corpus/smoke-code/orbit/signature.py",
+      "sha256": "99328bd1c0b7b9f1186e082c27dd3ecdca6e3f493f9a0b4a067b6a78b99acdbb",
+      "url": "https://fixtures.example/smoke-code/orbit/signature.py"
+    },
+    {
+      "collection": "smoke-external-code",
+      "id": "orbit/retry.py",
+      "path": "corpus/smoke-external-code/orbit/retry.py",
+      "sha256": "92b57e7fc827952a025596a2efec5569de9e3f866ce696215a06ecaf25377071",
+      "url": "https://fixtures.example/smoke-external-code/orbit/retry.py"
+    },
+    {
+      "collection": "release-juniper-wiki",
+      "id": "artifact-inventory.md",
+      "path": "corpus/release-juniper-wiki/artifact-inventory.md",
+      "sha256": "80786627a1908c6803cc6f6f9aa41eb6b046fe75464e0f6522291ba8d12d0ff1",
+      "url": "https://fixtures.example/release-juniper-wiki/artifact-inventory.md"
+    },
+    {
+      "collection": "release-juniper-wiki",
+      "id": "juniper-4.6.1.md",
+      "path": "corpus/release-juniper-wiki/juniper-4.6.1.md",
+      "sha256": "fd230f2be989bad46fee628798bcff688911378df1a1f81f32763e5dedf3c6ec",
+      "url": "https://fixtures.example/release-juniper-wiki/juniper-4.6.1.md"
+    },
+    {
+      "collection": "release-juniper-wiki",
+      "id": "juniper-4.6.3.md",
+      "path": "corpus/release-juniper-wiki/juniper-4.6.3.md",
+      "sha256": "b54534234972e2edfb6d979edcf370bf89c9d46944cb9f171fcaef226076d1bb",
+      "url": "https://fixtures.example/release-juniper-wiki/juniper-4.6.3.md"
+    },
+    {
+      "collection": "release-juniper-wiki",
+      "id": "juniper-4.7.0+edge.md",
+      "path": "corpus/release-juniper-wiki/juniper-4.7.0+edge.md",
+      "sha256": "d730f783e2231282686ca67f3a433f6867def3b04e3f9092d45626cfe94bd528",
+      "url": "https://fixtures.example/release-juniper-wiki/juniper-4.7.0+edge.md"
+    },
+    {
+      "collection": "release-juniper-wiki",
+      "id": "juniper-5.0.2.md",
+      "path": "corpus/release-juniper-wiki/juniper-5.0.2.md",
+      "sha256": "b908d6efbd3176258ebcfff6d4a273fa9b87f6c09e7a5762008eb320e5ec6f75",
+      "url": "https://fixtures.example/release-juniper-wiki/juniper-5.0.2.md"
+    },
+    {
+      "collection": "release-juniper-issues",
+      "id": "seaglass/collector#29",
+      "path": "corpus/release-juniper-issues/29.json",
+      "sha256": "690531213216b5b09102763bb2a2a74a0b63f01fda4fbed28afd54fef1704891",
+      "url": "https://github.com/seaglass/collector/issues/29"
+    },
+    {
+      "collection": "release-juniper-other",
+      "id": "seaglass/portal#29",
+      "path": "corpus/release-juniper-other/29.json",
+      "sha256": "88374c3c45c49c126d0016d232fee272e262aeeca461c2973c2b90a3f3d29141",
+      "url": "https://github.com/seaglass/portal/issues/29"
+    },
+    {
+      "collection": "release-juniper-issues",
+      "id": "seaglass/collector#47",
+      "path": "corpus/release-juniper-issues/47.json",
+      "sha256": "f0c8d0e84eb4daf5d74393f83aa00298992a2e8894b659d332c77a31ae61e69e",
+      "url": "https://github.com/seaglass/collector/issues/47"
+    },
+    {
+      "collection": "release-juniper-other",
+      "id": "seaglass/portal#47",
+      "path": "corpus/release-juniper-other/47.json",
+      "sha256": "21ca4460c5951bffdb06be86f2a5f026efabcc25cdf383bdef326087578dddaa",
+      "url": "https://github.com/seaglass/portal/issues/47"
+    },
+    {
+      "collection": "release-juniper-issues",
+      "id": "seaglass/collector#65",
+      "path": "corpus/release-juniper-issues/65.json",
+      "sha256": "856a2b91976ccd05eadfa6c85aa0a982b0d2ada78cef31f5f89581150795433b",
+      "url": "https://github.com/seaglass/collector/issues/65"
+    },
+    {
+      "collection": "release-juniper-other",
+      "id": "seaglass/portal#65",
+      "path": "corpus/release-juniper-other/65.json",
+      "sha256": "5c90fa07944dc213d7edbf9d847e1c20b14481d18ab96e435d5ecef53945266e",
+      "url": "https://github.com/seaglass/portal/issues/65"
+    },
+    {
+      "collection": "release-juniper-issues",
+      "id": "seaglass/collector#88",
+      "path": "corpus/release-juniper-issues/88.json",
+      "sha256": "ad2c6e193cd4b55951b45745a8235a93323b014a87045ddabf7af9795626098d",
+      "url": "https://github.com/seaglass/collector/issues/88"
+    },
+    {
+      "collection": "release-juniper-other",
+      "id": "seaglass/portal#88",
+      "path": "corpus/release-juniper-other/88.json",
+      "sha256": "587423b53ac5747513cf00977f478e876697defc2f49f85c8b150c8ad38e2a89",
+      "url": "https://github.com/seaglass/portal/issues/88"
+    },
+    {
+      "collection": "release-juniper-wiki",
+      "id": "diagnostics.md",
+      "path": "corpus/release-juniper-wiki/diagnostics.md",
+      "sha256": "cd1c7a2bb3fe191ee0899f622581107984ae82ed12d8b9e6f05ffa9577e6fe5a",
+      "url": "https://fixtures.example/release-juniper-wiki/diagnostics.md"
+    },
+    {
+      "collection": "release-juniper-wiki",
+      "id": "event-counters.md",
+      "path": "corpus/release-juniper-wiki/event-counters.md",
+      "sha256": "fb3558c262bda3c5c89f1a8c5ec561ba91166812abbb1c3f4a8d194e2b241a51",
+      "url": "https://fixtures.example/release-juniper-wiki/event-counters.md"
+    },
+    {
+      "collection": "release-juniper-code",
+      "id": "seaglass/receiver.py",
+      "path": "corpus/release-juniper-code/seaglass/receiver.py",
+      "sha256": "ecc3afc34ed51fcd3261cc011fd3f432be97d2dbf6aa08fedf4010a50410a3cc",
+      "url": "https://fixtures.example/release-juniper-code/seaglass/receiver.py"
+    },
+    {
+      "collection": "release-juniper-code",
+      "id": "consumers.py",
+      "path": "corpus/release-juniper-code/consumers.py",
+      "sha256": "40902a73d33fbde5202921d518d444ee9f2f04d51a5532c37f267dd2fcbf0912",
+      "url": "https://fixtures.example/release-juniper-code/consumers.py"
+    },
+    {
+      "collection": "release-juniper-other",
+      "id": "seaglass/portal#290",
+      "path": "corpus/release-juniper-other/290.json",
+      "sha256": "d189c525490448f790e6c7075e4c8434858d50bbe657522efe055f115a6426b5",
+      "url": "https://github.com/seaglass/portal/issues/290"
+    },
+    {
+      "collection": "release-juniper-other",
+      "id": "seaglass/portal#48",
+      "path": "corpus/release-juniper-other/48.json",
+      "sha256": "e72645617ee4573d5a16db5abaa108ea75c638fd6e9469f625d27b2031208cc8",
+      "url": "https://github.com/seaglass/portal/issues/48"
+    },
+    {
+      "collection": "release-juniper-other",
+      "id": "seaglass/portal#660",
+      "path": "corpus/release-juniper-other/660.json",
+      "sha256": "c9dbfb395f76b7cdae5e331423af478f024427f6137535184d4c192904052edf",
+      "url": "https://github.com/seaglass/portal/issues/660"
+    },
+    {
+      "collection": "release-lantern-wiki",
+      "id": "artifact-inventory.md",
+      "path": "corpus/release-lantern-wiki/artifact-inventory.md",
+      "sha256": "515616a9a2c64ee8aa6fe97a1ef1e51035f0d3316f6bfe4c2f984e2348f9fc79",
+      "url": "https://fixtures.example/release-lantern-wiki/artifact-inventory.md"
+    },
+    {
+      "collection": "release-lantern-wiki",
+      "id": "lantern-6.2.5.md",
+      "path": "corpus/release-lantern-wiki/lantern-6.2.5.md",
+      "sha256": "05e700a6d6ae42a30dce2fb1acd37d5fea716c41cb2cea31a131f1eaac8f467a",
+      "url": "https://fixtures.example/release-lantern-wiki/lantern-6.2.5.md"
+    },
+    {
+      "collection": "release-lantern-wiki",
+      "id": "lantern-6.3.2.md",
+      "path": "corpus/release-lantern-wiki/lantern-6.3.2.md",
+      "sha256": "c99f00adbdc92103f6782606f7f8f2bd12932193b48c99b5d7f090b663e2950e",
+      "url": "https://fixtures.example/release-lantern-wiki/lantern-6.3.2.md"
+    },
+    {
+      "collection": "release-lantern-wiki",
+      "id": "lantern-7.0.1+arm.md",
+      "path": "corpus/release-lantern-wiki/lantern-7.0.1+arm.md",
+      "sha256": "6ec065259e2ca1aad48e6d131029deef1613c6978f5d18c1e59f4fd25d570a45",
+      "url": "https://fixtures.example/release-lantern-wiki/lantern-7.0.1+arm.md"
+    },
+    {
+      "collection": "release-lantern-wiki",
+      "id": "lantern-7.1.4.md",
+      "path": "corpus/release-lantern-wiki/lantern-7.1.4.md",
+      "sha256": "a08458c8b0ad126a57be425594d5335c3df6c3a2257e45e860dbe13c9858b468",
+      "url": "https://fixtures.example/release-lantern-wiki/lantern-7.1.4.md"
+    },
+    {
+      "collection": "release-lantern-issues",
+      "id": "papertrail/dispatch#32",
+      "path": "corpus/release-lantern-issues/32.json",
+      "sha256": "75a28a0a0e06d92dd3e0e7ae7b51883a073fa19117c468686a4e326c10a7ef41",
+      "url": "https://github.com/papertrail/dispatch/issues/32"
+    },
+    {
+      "collection": "release-lantern-other",
+      "id": "papertrail/portal#32",
+      "path": "corpus/release-lantern-other/32.json",
+      "sha256": "b91b290e00967f31ebebd1a19ce8a9a60f229ed0d4a5e62f994f1f04d46e456b",
+      "url": "https://github.com/papertrail/portal/issues/32"
+    },
+    {
+      "collection": "release-lantern-issues",
+      "id": "papertrail/dispatch#64",
+      "path": "corpus/release-lantern-issues/64.json",
+      "sha256": "f40eadb8cb8ebe30a4e383cac1b83ab953d406b4747d8a3ef7e6e92163f3f089",
+      "url": "https://github.com/papertrail/dispatch/issues/64"
+    },
+    {
+      "collection": "release-lantern-other",
+      "id": "papertrail/portal#64",
+      "path": "corpus/release-lantern-other/64.json",
+      "sha256": "72f7785c48a9b5607ce4774c1dbe461ad331528a844793d60810f91acdaa0810",
+      "url": "https://github.com/papertrail/portal/issues/64"
+    },
+    {
+      "collection": "release-lantern-issues",
+      "id": "papertrail/dispatch#107",
+      "path": "corpus/release-lantern-issues/107.json",
+      "sha256": "3dc29673fea42090db8de25452d93e8ca0d59a96e5be07857980b3039f07c6ea",
+      "url": "https://github.com/papertrail/dispatch/issues/107"
+    },
+    {
+      "collection": "release-lantern-other",
+      "id": "papertrail/portal#107",
+      "path": "corpus/release-lantern-other/107.json",
+      "sha256": "421f878a6ad7d77b2dbfe0eadb2705dd51681e79986b8ea73a9f681fbabff60d",
+      "url": "https://github.com/papertrail/portal/issues/107"
+    },
+    {
+      "collection": "release-lantern-issues",
+      "id": "papertrail/dispatch#145",
+      "path": "corpus/release-lantern-issues/145.json",
+      "sha256": "6f815c58e4d794bf07bb68dbec468d5f33efa73b7d89ec9373330d9ae4286a64",
+      "url": "https://github.com/papertrail/dispatch/issues/145"
+    },
+    {
+      "collection": "release-lantern-other",
+      "id": "papertrail/portal#145",
+      "path": "corpus/release-lantern-other/145.json",
+      "sha256": "aae5bc084e24fdf15f267422bfb0a719b8d605034ef00353279287d3111467a9",
+      "url": "https://github.com/papertrail/portal/issues/145"
+    },
+    {
+      "collection": "release-lantern-wiki",
+      "id": "diagnostics.md",
+      "path": "corpus/release-lantern-wiki/diagnostics.md",
+      "sha256": "351c12e04fa594d03d9282f4cc3cc2824640af33994ef0af5e840389f96b6b69",
+      "url": "https://fixtures.example/release-lantern-wiki/diagnostics.md"
+    },
+    {
+      "collection": "release-lantern-wiki",
+      "id": "event-counters.md",
+      "path": "corpus/release-lantern-wiki/event-counters.md",
+      "sha256": "05d505514643ba2ab1a54e97072f624f13a2e3c02995158eb35ac6ff4619e8b3",
+      "url": "https://fixtures.example/release-lantern-wiki/event-counters.md"
+    },
+    {
+      "collection": "release-lantern-code",
+      "id": "papertrail/routing.py",
+      "path": "corpus/release-lantern-code/papertrail/routing.py",
+      "sha256": "11c46e455b6a903c3f6c944e5048538cc7a05ea93965ea1eebde9cef1182ce95",
+      "url": "https://fixtures.example/release-lantern-code/papertrail/routing.py"
+    },
+    {
+      "collection": "release-lantern-code",
+      "id": "consumers.py",
+      "path": "corpus/release-lantern-code/consumers.py",
+      "sha256": "fa5723aa117bc4f9c7f3f8b6eb04d9ab9f4b85ae85e38b852f8cf8c95913d018",
+      "url": "https://fixtures.example/release-lantern-code/consumers.py"
+    },
+    {
+      "collection": "release-lantern-other",
+      "id": "papertrail/portal#320",
+      "path": "corpus/release-lantern-other/320.json",
+      "sha256": "6a01a703d89373474f9e8e2d6cdea27a9b9ef7a00109196541a5bba36577f90c",
+      "url": "https://github.com/papertrail/portal/issues/320"
+    },
+    {
+      "collection": "release-lantern-other",
+      "id": "papertrail/portal#108",
+      "path": "corpus/release-lantern-other/108.json",
+      "sha256": "c8258e4cddbedd195ffedc14a45067e7ba9127b9cbdeb3ea2899f8dfedf503f8",
+      "url": "https://github.com/papertrail/portal/issues/108"
+    },
+    {
+      "collection": "release-lantern-other",
+      "id": "papertrail/portal#1450",
+      "path": "corpus/release-lantern-other/1450.json",
+      "sha256": "15d88add9e113817f10de164fd6e7bd974720fcc0c6bed9e97bea0627125e9aa",
+      "url": "https://github.com/papertrail/portal/issues/1450"
+    },
+    {
+      "collection": "release-meridian-wiki",
+      "id": "artifact-inventory.md",
+      "path": "corpus/release-meridian-wiki/artifact-inventory.md",
+      "sha256": "68ed1634a0d892b84e9f3a36735bd20c91e6ae6217680f4ae6794a9998c265b6",
+      "url": "https://fixtures.example/release-meridian-wiki/artifact-inventory.md"
+    },
+    {
+      "collection": "release-meridian-wiki",
+      "id": "meridian-8.5.7.md",
+      "path": "corpus/release-meridian-wiki/meridian-8.5.7.md",
+      "sha256": "61e59f75dcccee5b6f6c91418af781e86a2f944f81086c9a6aa4c73db2e2ce7e",
+      "url": "https://fixtures.example/release-meridian-wiki/meridian-8.5.7.md"
+    },
+    {
+      "collection": "release-meridian-wiki",
+      "id": "meridian-8.6.3.md",
+      "path": "corpus/release-meridian-wiki/meridian-8.6.3.md",
+      "sha256": "c8fb9d6ee8452ce139453ce2c154306eb5b571845f8cdac4b1db970a8610ec38",
+      "url": "https://fixtures.example/release-meridian-wiki/meridian-8.6.3.md"
+    },
+    {
+      "collection": "release-meridian-wiki",
+      "id": "meridian-9.0.4+lite.md",
+      "path": "corpus/release-meridian-wiki/meridian-9.0.4+lite.md",
+      "sha256": "61d510568ea5071396a85fc48a1e3cdf110dd8c2835950e84071d8ffa576fb87",
+      "url": "https://fixtures.example/release-meridian-wiki/meridian-9.0.4+lite.md"
+    },
+    {
+      "collection": "release-meridian-wiki",
+      "id": "meridian-9.2.0.md",
+      "path": "corpus/release-meridian-wiki/meridian-9.2.0.md",
+      "sha256": "a22ddfa6b0c932010739e12592cece4ec90c3a02c68938c1214fd94f1b617b54",
+      "url": "https://fixtures.example/release-meridian-wiki/meridian-9.2.0.md"
+    },
+    {
+      "collection": "release-meridian-issues",
+      "id": "ridgeway/timetable#16",
+      "path": "corpus/release-meridian-issues/16.json",
+      "sha256": "c8f92016054883ce35685243ae23e3ec298fac8e221ccc35bf0c11393f1c2b97",
+      "url": "https://github.com/ridgeway/timetable/issues/16"
+    },
+    {
+      "collection": "release-meridian-other",
+      "id": "ridgeway/portal#16",
+      "path": "corpus/release-meridian-other/16.json",
+      "sha256": "f208968b98f703bac2ca8e50d174bf72eddc97c5f112a7900c17f60dba5969c5",
+      "url": "https://github.com/ridgeway/portal/issues/16"
+    },
+    {
+      "collection": "release-meridian-issues",
+      "id": "ridgeway/timetable#48",
+      "path": "corpus/release-meridian-issues/48.json",
+      "sha256": "4a139f2199d4be173bd0efe9775d4b89150c731b09ed99feb8526d543e8d395a",
+      "url": "https://github.com/ridgeway/timetable/issues/48"
+    },
+    {
+      "collection": "release-meridian-other",
+      "id": "ridgeway/portal#48",
+      "path": "corpus/release-meridian-other/48.json",
+      "sha256": "998b8169bd9e5b8720bd21f50d439b4fba089b30993b5461fc542f8461dca5df",
+      "url": "https://github.com/ridgeway/portal/issues/48"
+    },
+    {
+      "collection": "release-meridian-issues",
+      "id": "ridgeway/timetable#73",
+      "path": "corpus/release-meridian-issues/73.json",
+      "sha256": "3700534e718943f8f7f49ff1a1fdf2b2aa800c6903299cade63018279c80f8a7",
+      "url": "https://github.com/ridgeway/timetable/issues/73"
+    },
+    {
+      "collection": "release-meridian-other",
+      "id": "ridgeway/portal#73",
+      "path": "corpus/release-meridian-other/73.json",
+      "sha256": "478a0c4cefe311c31b64c95794424e15882bc8116c43568ad79afafaadf553d4",
+      "url": "https://github.com/ridgeway/portal/issues/73"
+    },
+    {
+      "collection": "release-meridian-issues",
+      "id": "ridgeway/timetable#109",
+      "path": "corpus/release-meridian-issues/109.json",
+      "sha256": "4af05daace0134aa3ffb1bef6b803709a0fdc1a59ed999c0567d901ea6cbef0b",
+      "url": "https://github.com/ridgeway/timetable/issues/109"
+    },
+    {
+      "collection": "release-meridian-other",
+      "id": "ridgeway/portal#109",
+      "path": "corpus/release-meridian-other/109.json",
+      "sha256": "56a63ba3507f1545469fc5580c9827d42b98ea2a4500e3f06277ed3750856eae",
+      "url": "https://github.com/ridgeway/portal/issues/109"
+    },
+    {
+      "collection": "release-meridian-wiki",
+      "id": "diagnostics.md",
+      "path": "corpus/release-meridian-wiki/diagnostics.md",
+      "sha256": "74715c70563f282dbe331a0f36f8e1fbf217719fd808854efc66158cd6e5f09d",
+      "url": "https://fixtures.example/release-meridian-wiki/diagnostics.md"
+    },
+    {
+      "collection": "release-meridian-wiki",
+      "id": "event-counters.md",
+      "path": "corpus/release-meridian-wiki/event-counters.md",
+      "sha256": "0bbe3fcd9485be67a7233113a2fb1260dc3f70a032775db80810d76a01675e78",
+      "url": "https://fixtures.example/release-meridian-wiki/event-counters.md"
+    },
+    {
+      "collection": "release-meridian-code",
+      "id": "ridgeway/schedule.py",
+      "path": "corpus/release-meridian-code/ridgeway/schedule.py",
+      "sha256": "a8f82a0636166d96784aebc32e0bb00b45475328cf84a1473f9922ec39d5fffa",
+      "url": "https://fixtures.example/release-meridian-code/ridgeway/schedule.py"
+    },
+    {
+      "collection": "release-meridian-code",
+      "id": "consumers.py",
+      "path": "corpus/release-meridian-code/consumers.py",
+      "sha256": "91e1478c1ee5b2c9d933f66fa89daec1d4cbed5a7c95a9e410e5637635783f05",
+      "url": "https://fixtures.example/release-meridian-code/consumers.py"
+    },
+    {
+      "collection": "release-meridian-other",
+      "id": "ridgeway/portal#160",
+      "path": "corpus/release-meridian-other/160.json",
+      "sha256": "3684c979087e52eba0f1410d488579a060db6f91d24b472bb2809ec027d1e2d7",
+      "url": "https://github.com/ridgeway/portal/issues/160"
+    },
+    {
+      "collection": "release-meridian-other",
+      "id": "ridgeway/portal#110",
+      "path": "corpus/release-meridian-other/110.json",
+      "sha256": "f8b9f991ebe9745a9ff3572a1be4948f53eaeba1a7c594c9bd638ceac0012efc",
+      "url": "https://github.com/ridgeway/portal/issues/110"
+    }
+  ],
+  "studies": {
+    "smoke": "smoke-v2",
+    "release": "release-v1",
+    "control": "control-v2"
+  },
+  "release_cases_sha256": "dcced6f18999801be07fb521d5e300f9015658cebca17d58b996f3ceede152ad",
+  "release_manifest_sha256": "b5ce50d3f9159005d3d23544119873be248376bc79b011449434d6e9fbe40866"
+}

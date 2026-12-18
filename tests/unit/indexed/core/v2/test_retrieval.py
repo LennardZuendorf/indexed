@@ -1408,3 +1408,460 @@ def test_dirty_indexed_snapshot_omits_document_provenance_but_keeps_line_blame(
         )["uncommitted"]
         is True
     )
+
+
+@pytest.fixture
+def exact_window(tmp_path, monkeypatch, request):
+    from math import sqrt
+
+    from llama_index.core.embeddings import MockEmbedding
+    from llama_index.core.vector_stores.simple import SimpleVectorStore
+
+    cols = tmp_path / "cols"
+    texts = {
+        "dense": ("Deployment procedures", 0.73),
+        "decoy": (
+            "# Rivet v0.3.2.1 release"
+            if getattr(request, "param", False)
+            else "An example mentions v0.3.2 somewhere.",
+            0.72,
+        ),
+        "gold": ("# Rivet v0.3.2 release", 0.60),
+    }
+    query_calls = []
+    requests = []
+
+    class FixedEmbedding(MockEmbedding):
+        def _get_text_embedding(self, text):
+            cosine = next(
+                (score for content, score in texts.values() if content in text), 1.0
+            )
+            return [cosine, sqrt(1 - cosine**2)]
+
+        def _get_query_embedding(self, query):
+            query_calls.append(query)
+            return [1.0, 0.0]
+
+    monkeypatch.setattr(
+        "indexed.core.v2.embedding.local.build_embed_model",
+        lambda cfg: FixedEmbedding(embed_dim=2),
+    )
+    ingestion.create(
+        [_cfg("exact")],
+        use_cache=False,
+        connector_factory=make_connector_factory(
+            [make_doc(doc_id, [text]) for doc_id, (text, _) in texts.items()]
+        ),
+        collections_path=str(cols),
+    )
+    vector_query = SimpleVectorStore.query
+
+    def query_with_trace(self, query, **kwargs):
+        result = vector_query(self, query, **kwargs)
+        requests.append((query, result))
+        return result
+
+    monkeypatch.setattr(SimpleVectorStore, "query", query_with_trace)
+    monkeypatch.setattr(retrieval, "_OVERFETCH_CEILING", 1)
+    return cols, query_calls, requests
+
+
+def test_hybrid_recovers_both_persisted_vectors_before_clipping(exact_window):
+    cols, query_calls, requests = exact_window
+    query = "What changed in v0.3.2?"
+    dense = retrieval.search(
+        query, collections_path=str(cols), ranking="dense", max_chunks=3, rerank=False
+    )
+    dense_query, dense_result = requests.pop()
+    assert dense["exact"]["results"]
+    query_calls.clear()
+
+    hybrid = retrieval.search(
+        query,
+        collections_path=str(cols),
+        ranking="hybrid",
+        max_chunks=1,
+        score_threshold=0.1,
+        rerank=False,
+    )
+
+    assert [doc["id"] for doc in hybrid["exact"]["results"]] == ["gold"]
+    assert query_calls == [query]
+    assert len(requests) == 2
+    ordinary, ordinary_result = requests[0]
+    restricted, restricted_result = requests[1]
+    assert set(ordinary.node_ids) == {
+        "dense::chunk_0",
+        "decoy::chunk_0",
+        "gold::chunk_0",
+    }
+    assert ordinary_result.ids == ["dense::chunk_0"]
+    assert restricted.query_embedding is ordinary.query_embedding
+    assert restricted.query_embedding == dense_query.query_embedding
+    assert restricted.mode == ordinary.mode
+    assert set(restricted.node_ids) == {"decoy::chunk_0", "gold::chunk_0"}
+    assert restricted.similarity_top_k == 2
+    assert restricted_result.ids == ["decoy::chunk_0", "gold::chunk_0"]
+    dense_scores = dict(zip(dense_result.ids, dense_result.similarities, strict=True))
+    assert restricted_result.similarities == pytest.approx(
+        [dense_scores[node_id] for node_id in restricted_result.ids]
+    )
+
+
+@pytest.mark.parametrize(
+    ("gold_vector", "threshold", "expected_gold"),
+    [
+        ([-0.6, 0.8], 0.0, False),
+        ([0.0, 1.0], 0.0, True),
+        (None, 0.1, False),
+        ([0.0, 0.0], 0.1, False),
+    ],
+    ids=["negative-at-zero", "equal-to-zero", "absent", "nonfinite"],
+)
+@pytest.mark.filterwarnings(
+    "ignore:invalid value encountered in scalar divide:RuntimeWarning"
+)
+def test_exact_recovery_requires_an_eligible_raw_cosine(
+    exact_window, gold_vector, threshold, expected_gold
+):
+    cols, _, requests = exact_window
+    path = cols / "exact" / "storage" / "default__vector_store.json"
+    data = json.loads(path.read_text())
+    vectors = data["embedding_dict"]
+    if gold_vector is None:
+        del vectors["gold::chunk_0"]
+    elif any(gold_vector):
+        vectors["gold::chunk_0"] = gold_vector
+    path.write_text(json.dumps(data))
+
+    query = "What changed in v0.3.2?"
+    prepared = retrieval._prepare(
+        cols,
+        "exact",
+        query,
+        max_chunks=1,
+        score_threshold=threshold,
+        embed_cache={},
+        changed_since=None,
+        git_provenance=None,
+        git_line_blame=None,
+        git_rerank=None,
+        query_bundles={},
+    )
+    if gold_vector == [0.0, 0.0]:
+        # A NaN in the ordinary heap can change which node is in its window.
+        prepared.index.vector_store.data.embedding_dict["gold::chunk_0"] = gold_vector
+    result = retrieval._fuse_candidates(
+        [prepared], query, max_chunks=3, allow_lexical_only=threshold == 0.0
+    )
+    scores = {
+        row.node.node_id: row.score for row in result["exact"] if row.score is not None
+    }
+    assert len(requests) == 2
+    assert requests[1][0].similarity_top_k == 2
+    if expected_gold:
+        assert 0.15 <= scores["gold::chunk_0"] <= 0.17
+    else:
+        # Explicit zero still allows the prior lexical-only route.
+        assert scores.get("gold::chunk_0", 0.0) <= 0.02
+
+
+def _set_exact_manifest(collection, **changes):
+    path = collection / "manifest.json"
+    data = json.loads(path.read_text())
+    data.update(changes)
+    path.write_text(json.dumps(data))
+
+
+@pytest.mark.parametrize(
+    ("ref", "threshold", "wanted"),
+    [("HEAD", 0.1, ["gold"]), ("invalid-ref", 0.1, ["dense"]), ("HEAD", 0.7, [])],
+)
+def test_exact_recovery_matches_git_scope_before_raw_threshold(
+    exact_window, git_repo, ref, threshold, wanted, monkeypatch
+):
+    cols, _, requests = exact_window
+    _set_exact_manifest(
+        cols / "exact", reader={"type": "localFiles", "basePath": str(git_repo)}
+    )
+    for name in ("gold", "decoy", "dense"):
+        (git_repo / name).write_text("initial")
+    _commit(git_repo, "add", "gold", "decoy", "dense")
+    _commit(git_repo, "commit", "-m", "add sources")
+    (git_repo / "gold").write_text("changed")
+    monkeypatch.setattr(retrieval, "_signal_boost", lambda *args: 0.9)
+
+    result = retrieval.search(
+        "What changed in v0.3.2?",
+        collections_path=str(cols),
+        ranking="hybrid",
+        max_chunks=1,
+        score_threshold=threshold,
+        changed_since=ref,
+        git_rerank=retrieval.GitRerankOptions(),
+        rerank=False,
+    )["exact"]
+
+    assert [doc["id"] for doc in result["results"]] == wanted
+    if ref == "HEAD":
+        assert result["gitFilter"] == {"ref": ref, "applied": True}
+        assert len(requests) == 2
+        assert requests[1][0].node_ids == ["gold::chunk_0"]
+    else:
+        assert result["gitFilter"]["reason"] == "unknown-ref"
+        assert len(requests) == 1
+
+
+def test_recovery_keeps_collection_local_ids_and_skips_mixed_models(exact_window):
+    from shutil import copytree
+
+    cols, query_calls, requests = exact_window
+    copytree(cols / "exact", cols / "collision")
+    _set_exact_manifest(cols / "collision", collectionName="collision")
+
+    def search(configs=None):
+        return retrieval.search(
+            "What changed in v0.3.2?",
+            configs=configs,
+            collections_path=str(cols),
+            ranking="hybrid",
+            max_chunks=1,
+            score_threshold=0.1,
+            rerank=False,
+        )
+
+    selected = search([_cfg("exact")])
+    assert list(selected) == ["exact"]
+    assert [doc["id"] for doc in selected["exact"]["results"]] == ["gold"]
+    assert len(requests) == 2
+    requests.clear()
+    query_calls.clear()
+
+    both = search()
+    assert set(both) == {"exact", "collision"}
+    assert {
+        name: [doc["id"] for doc in result["results"]] for name, result in both.items()
+    } == {"exact": ["gold"], "collision": ["gold"]}
+    assert len(requests) == 4
+    assert query_calls == ["What changed in v0.3.2?"]
+    requests.clear()
+
+    path = cols / "collision" / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["engine"]["embedding"]["model"] = "other-embedding-model"
+    path.write_text(json.dumps(manifest))
+    mixed = search()
+    assert all(
+        result["ranking"]["reason"] == "mixed-embedding-models"
+        for result in mixed.values()
+    )
+    assert all(
+        [doc["id"] for doc in result["results"]] == ["dense"]
+        for result in mixed.values()
+    )
+    assert len(requests) == 2
+
+
+@pytest.mark.parametrize("exact_window", [True], ids=["wrong-version"], indirect=True)
+@pytest.mark.parametrize(
+    ("configured", "override", "floor", "max_docs", "max_chunks", "protected", "runs"),
+    [
+        (False, True, 0.45, 3, 3, True, False),
+        (False, True, None, 3, 3, True, False),
+        (True, None, 0.45, 3, 3, True, False),
+        (True, None, "just-above", 3, 3, False, True),
+        (True, None, 0.45, 1, 1, False, True),
+        (True, None, 0.45, 1, 3, False, True),
+        (True, False, 0.45, 3, 3, False, False),
+        (False, None, 0.45, 3, 3, False, False),
+    ],
+)
+def test_facade_protects_the_whole_hybrid_scope_only_for_a_surviving_passage(
+    exact_window,
+    monkeypatch,
+    configured,
+    override,
+    floor,
+    max_docs,
+    max_chunks,
+    protected,
+    runs,
+):
+    from math import inf, nextafter
+
+    from indexed.core import engine
+
+    cols, _, _ = exact_window
+    ingestion.create(
+        [_cfg("ordinary")],
+        use_cache=False,
+        connector_factory=make_connector_factory(
+            [make_doc("other", ["Network guide"])]
+        ),
+        collections_path=str(cols),
+    )
+    monkeypatch.setattr(retrieval, "_OVERFETCH_CEILING", 10)
+    monkeypatch.setattr(
+        retrieval,
+        "resolve_rerank_config",
+        lambda: CoreV2RerankConfig(enabled=configured),
+    )
+    # Put the wrong-version passage above gold before reranking only for a one-document cap.
+    store = cols / "exact" / "storage" / "default__vector_store.json"
+    if max_docs == 1:
+        data = json.loads(store.read_text())
+        data["embedding_dict"]["decoy::chunk_0"] = [1.0, 0.0]
+        store.write_text(json.dumps(data))
+    calls = []
+
+    def rerank(nodes, query, cfg):
+        calls.append([row.node.node_id for row in nodes])
+        winner = max(nodes, key=lambda row: row.node.node_id.startswith("decoy"))
+        return [type(winner)(node=winner.node, score=8.0)]
+
+    monkeypatch.setattr(retrieval, "_apply_rerank", rerank)
+    if floor == "just-above":
+        raw = engine.search(
+            "What changed in v0.3.2?",
+            collections_path=str(cols),
+            ranking="hybrid",
+            max_docs=max_docs,
+            max_chunks=max_chunks,
+            rerank=False,
+        )
+        exact = raw["exact"]["results"][0]
+        assert exact["id"] == "gold"
+        floor = nextafter(exact["matchedChunks"][0]["score"], inf)
+    results = engine.search(
+        "What changed in v0.3.2?",
+        collections_path=str(cols),
+        ranking="hybrid",
+        max_docs=max_docs,
+        max_chunks=max_chunks,
+        include_matched_chunks=True,
+        rerank=override,
+        presentation_floor=floor,
+    )
+    assert set(results) == {"exact", "ordinary"}
+    assert len(calls) == (2 if runs else 0)
+    for result in results.values():
+        assert result["scoreKind"] == ("rerank" if runs else "hybrid")
+        assert result.get("crossEncoderRerank") == (
+            {"applied": False, "reason": "protected-exact-evidence"}
+            if protected
+            else None
+        )
+    exact = results["exact"]["results"]
+    if runs:
+        assert exact[0]["id"] == "decoy"
+        assert exact[0]["matchedChunks"][0]["score"] == 8.0
+    else:
+        assert exact[0]["id"] == "gold"
+
+
+def test_wrong_package_same_version_runs_requested_reranker(exact_window, monkeypatch):
+    from indexed.core import engine
+
+    cols, _, _ = exact_window
+    monkeypatch.setattr(retrieval, "_OVERFETCH_CEILING", 10)
+    calls = []
+
+    def rerank(nodes, query, cfg):
+        calls.append(nodes)
+        return [type(row)(node=row.node, score=8.0) for row in nodes]
+
+    monkeypatch.setattr(retrieval, "_apply_rerank", rerank)
+    result = engine.search(
+        "Other v0.3.2 release notes",
+        collections_path=str(cols),
+        ranking="hybrid",
+        rerank=True,
+        presentation_floor=0.45,
+        include_matched_chunks=True,
+    )["exact"]
+    assert len(calls) == 1
+    assert result["scoreKind"] == "rerank"
+    assert "crossEncoderRerank" not in result
+    assert all(
+        row.score < 0.63 for row in calls[0] if row.node.node_id == "gold::chunk_0"
+    )
+
+
+def test_jira_private_description_role_stays_out_of_search_and_expand(tmp_path: Path):
+    from indexed.core.engine import expand
+    from indexed.core.v2.services.expand_service import expand_document
+    from indexed.mcp.formatting import build_search_payload
+    from indexed.protocols.models import JIRA_DESCRIPTION_MARKER
+
+    base_url = "https://tracker.test/team"
+    key = "OPS-73"
+    text = "The worker deadlocks while moving a junction."
+    doc = make_doc(
+        key,
+        [f"{key} : Correct sorted junction table", text],
+        url=f"{base_url}/browse/{key}",
+    )
+    doc["chunks"][1]["metadata"] = {
+        JIRA_DESCRIPTION_MARKER: True,
+        "headings": ["Junction moves"],
+    }
+    factory = make_connector_factory([doc], {"type": "jiraCloud", "baseUrl": base_url})
+    connector = factory(None)
+    connector.converter.convert_for_v2 = connector.converter.convert
+    cols = str(tmp_path / "cols")
+    with mock_embedding(embed_dim=8):
+        ingestion.create(
+            [
+                SourceConfig(
+                    name="jira-ops", type="jiraCloud", base_url_or_path=base_url
+                )
+            ],
+            use_cache=False,
+            connector_factory=lambda _: connector,
+            collections_path=cols,
+        )
+        raw = {
+            ranking: retrieval.search(
+                key,
+                collections_path=cols,
+                ranking=ranking,
+                rerank=False,
+                include_matched_chunks=True,
+                include_full_text=True,
+                include_all_chunks=True,
+            )
+            for ranking in ("dense", "hybrid")
+        }
+
+    for mode, results in raw.items():
+        doc_result = results["jira-ops"]["results"][0]
+        matched = next(
+            chunk for chunk in doc_result["matchedChunks"] if chunk["chunkNumber"] == 1
+        )
+        assert matched["content"]["indexedData"] == text
+        assert matched["content"]["metadata"]["source_id"] == key
+        assert matched["content"]["metadata"]["headings"] == ["Junction moves"]
+        assert doc_result["allChunks"][1]["metadata"] == {
+            "headings": ["Junction moves"]
+        }
+        assert doc_result["text"].endswith(text)
+        assert JIRA_DESCRIPTION_MARKER not in json.dumps(results)
+        if mode == "dense":
+            assert matched["score"] == pytest.approx(1.0)
+
+        payload = build_search_payload(results, key)
+        assert JIRA_DESCRIPTION_MARKER not in json.dumps(payload)
+        hit = next(hit for hit in payload["documents"][0]["hits"] if hit["chunk"] == 1)
+        assert hit["locator"] == {"kind": "headings", "headings": ["Junction moves"]}
+        expanded = expand(hit["ref"], collections_path=cols, before=1, after=0)
+        anchor = next(chunk for chunk in expanded["chunks"] if chunk["role"] == "match")
+        assert (anchor["chunk"], anchor["text"], anchor["locator"]) == (
+            1,
+            text,
+            hit["locator"],
+        )
+        assert JIRA_DESCRIPTION_MARKER not in json.dumps(expanded)
+
+    window = expand_document("jira-ops", key, collections_path=cols)
+    assert window is not None
+    assert window.chunks[1].metadata == {"headings": ["Junction moves"]}

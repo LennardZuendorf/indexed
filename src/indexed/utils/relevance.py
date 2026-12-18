@@ -8,6 +8,7 @@ and MCP formatters (top-layer consumers) can import it directly.
 from __future__ import annotations
 
 import math
+from typing import Literal, TypedDict
 
 # Score kinds (v2's per-collection "scoreKind" field) for which a HIGHER
 # score is a BETTER match. v1 results carry no "scoreKind" key at all, so a
@@ -22,6 +23,19 @@ HIGHER_IS_BETTER = frozenset({"cosine", "rerank", "git-rerank", "hybrid"})
 #: The score kind reported for a collection that carries no ``scoreKind`` (v1):
 #: squared-L2 distance over unit vectors — see ``unified_relevance``.
 V1_SCORE_KIND = "l2_squared"
+
+
+class CrossEncoderRerankStatus(TypedDict):
+    applied: Literal[False]
+    reason: Literal["protected-exact-evidence"]
+
+
+def cross_encoder_skip_message(status: dict) -> str:
+    """Explain a requested cross-encoder skip on both public surfaces."""
+    reason = status.get("reason")
+    if reason == "protected-exact-evidence":
+        return "Cross-encoder reranking was skipped to retain a defining exact match."
+    return f"Cross-encoder reranking was skipped ({reason or 'unknown reason'})."
 
 
 def unified_relevance(raw_score: float, score_kind: str) -> float:
@@ -50,4 +64,10 @@ def unified_relevance(raw_score: float, score_kind: str) -> float:
     return 1.0 - raw_score / 2.0
 
 
-__all__ = ["HIGHER_IS_BETTER", "V1_SCORE_KIND", "unified_relevance"]
+__all__ = [
+    "HIGHER_IS_BETTER",
+    "V1_SCORE_KIND",
+    "CrossEncoderRerankStatus",
+    "cross_encoder_skip_message",
+    "unified_relevance",
+]

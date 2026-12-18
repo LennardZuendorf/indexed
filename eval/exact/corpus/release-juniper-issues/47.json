@@ -1,0 +1,12 @@
+{
+  "number": 47,
+  "html_url": "https://github.com/seaglass/collector/issues/47",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Empty dashboard after VLAN change",
+  "body": "Replay the decoder subscription after applying new tags.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

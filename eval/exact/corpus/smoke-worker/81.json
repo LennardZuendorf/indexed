@@ -1,0 +1,12 @@
+{
+  "number": 81,
+  "html_url": "https://github.com/lumen/worker/issues/81",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Release blocker: stranded retries",
+  "body": "The release must wait until the worker rolls back expired leases without losing retry state.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

@@ -415,3 +415,68 @@ def test_mcp_search_collection_unknown_is_a_bare_error_body(
         payload = run_async(tool.fn("ghost", QUERY, ctx=scoped("ghost")))
 
     assert payload == {"error": "Collection 'ghost' not found or has no indexers"}
+
+
+@pytest.mark.parametrize("min_relevance", [0.0, 0.45])
+def test_configured_mcp_protected_rerank_is_an_advisory(
+    scoped,
+    mcp_status,
+    min_relevance,
+):
+    config = CoreV1SearchConfig(min_relevance=min_relevance)
+    seen = []
+
+    def search_service(query, **kwargs):
+        seen.append(kwargs.get("presentation_floor"))
+        raw = {"notes-v2": dict(RAW_RESULTS["notes-v2"])}
+        raw["notes-v2"]["crossEncoderRerank"] = {
+            "applied": False,
+            "reason": "protected-exact-evidence",
+        }
+        return raw
+
+    with (
+        patch.object(tools_module, "svc_search", side_effect=search_service),
+        patch.object(
+            tools_module,
+            "svc_status",
+            return_value=[mcp_status("notes-v2", source_type="outline")],
+        ),
+        patch.object(server_module, "_get_config", return_value=config),
+    ):
+        payload = run_async(_mcp_search_tool().fn(QUERY, ctx=scoped("notes-v2")))
+
+    assert seen == [min_relevance]
+    assert payload["collections"] == ["notes-v2"]
+    assert payload["sources"][0]["status"] == "ok"
+    assert len(payload["collection_errors"]) == 1
+    assert (
+        "Cross-encoder reranking was skipped"
+        in payload["collection_errors"][0]["error"]
+    )
+
+
+def test_cli_projects_protected_rerank_on_json_and_rich(monkeypatch):
+    _patch_search_command(monkeypatch)
+    seen = []
+
+    def search_service(query, **kwargs):
+        seen.append((kwargs.get("presentation_floor"), kwargs.get("rerank")))
+        raw = json.loads(json.dumps(RAW_RESULTS))
+        raw["notes-v2"]["crossEncoderRerank"] = {
+            "applied": False,
+            "reason": "protected-exact-evidence",
+        }
+        return raw
+
+    monkeypatch.setattr(search_cmd, "svc_search", search_service)
+    argv = [QUERY, "--rerank", "--min-relevance", "0.45"]
+    structured = runner.invoke(search_cmd.app, [*argv, "--json"])
+    rich = runner.invoke(search_cmd.app, argv)
+    assert structured.exit_code == rich.exit_code == 0
+    assert seen == [(0.45, True), (0.45, True)]
+    errors = json.loads(structured.stdout)["collection_errors"]
+    assert len(errors) == 1
+    assert errors[0]["collection"] == "notes-v2"
+    assert "Cross-encoder reranking was skipped" in errors[0]["error"]
+    assert errors[0]["error"] in " ".join(rich.output.split())

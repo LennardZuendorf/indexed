@@ -1,0 +1,12 @@
+{
+  "key": "SYNC-1270",
+  "self": "https://sync-workspace.example/rest/api/3/issue/1270",
+  "fields": {
+    "summary": "Sync retry exceeds timeout",
+    "description": "Incident SYNC-1270. The follower waits for a new connection during a deploy.",
+    "updated": "2026-01-08T15:00:00Z",
+    "comment": {
+      "comments": []
+    }
+  }
+}

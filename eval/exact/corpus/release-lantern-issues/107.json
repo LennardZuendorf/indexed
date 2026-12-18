@@ -1,0 +1,12 @@
+{
+  "number": 107,
+  "html_url": "https://github.com/papertrail/dispatch/issues/107",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "One crate appears on two manifests",
+  "body": "Lock the manifest row before appending new allocations.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

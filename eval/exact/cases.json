@@ -1,0 +1,3646 @@
+[
+  {
+    "id": "V1",
+    "set": "smoke",
+    "class": "version",
+    "query": "Rivet V1.7.2 release notes",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-wiki",
+        "id": "rivet-1.7.2.md",
+        "anchor": "Rivet 1.7.2 fixes signature verification when a manifest is streamed through a proxy.",
+        "anchor_sha256": "699d148fdf6d1dbb3e4e3f32d3bd5c702e7da121f4f2945d1e4263804915d935"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-wiki",
+        "id": "rivet-1.7.1.md"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "rivet-1.7.20.md"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "rivet-1.7.2-rc.1.md"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "rivet-1.7.2.1.md"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "rivet-1.8.0.md"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "release-history.md"
+      }
+    ],
+    "rank_sentinel": 1
+  },
+  {
+    "id": "V2",
+    "set": "smoke",
+    "class": "version",
+    "query": "What changed in Courier 2.8.4+cpu?",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-wiki",
+        "id": "courier-2.8.4+cpu.md",
+        "anchor": "Courier 2.8.4+cpu removes the GPU runtime from the Linux wheel and switches hashing to the portable provider.",
+        "anchor_sha256": "16227997f1cf59093e556a44bc5e5850e62f2bf76fbe07bd22d4247ab464a655"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-wiki",
+        "id": "courier-2.8.4+cuda.md"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "parcel-2.8.4.md"
+      }
+    ]
+  },
+  {
+    "id": "V3",
+    "set": "smoke",
+    "class": "version",
+    "query": "Orbit Python 3.11 compatibility",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-wiki",
+        "id": "orbit-python.md",
+        "anchor": "Supported runtime: Python 3.11.",
+        "anchor_sha256": "530d3147f8d00abc74a6bc2cfad085e1767702901adcf36b1495e69aabf5009a"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-wiki",
+        "id": "orbit-python-3.11.8.md"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "orbit-net.md"
+      }
+    ]
+  },
+  {
+    "id": "V4",
+    "set": "smoke",
+    "class": "version",
+    "query": "Release notes for Courier v2.8.41",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "smoke-wiki",
+        "id": "courier-2.8.4.md"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "courier-2.8.40.md"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "courier-hosts.md"
+      }
+    ]
+  },
+  {
+    "id": "I1",
+    "set": "smoke",
+    "class": "issue",
+    "query": "What caused (sync-127)?",
+    "scope": [
+      "smoke-wiki",
+      "smoke-tracker"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-tracker",
+        "id": "SYNC-127",
+        "anchor": "The checkpoint writer advanced the cursor before the replica recorded the committed batch.",
+        "anchor_sha256": "f0af83404b69f6e6fa758723a2feb5cb877b8b91a729e6ad7c263fe3186226ed"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-tracker",
+        "id": "SYNC-1270"
+      },
+      {
+        "collection": "smoke-tracker",
+        "id": "SYNC-94"
+      },
+      {
+        "collection": "smoke-external",
+        "id": "SYNC-127"
+      }
+    ],
+    "rank_sentinel": 1
+  },
+  {
+    "id": "I2",
+    "set": "smoke",
+    "class": "issue",
+    "query": "Why was lumen/worker#127 closed?",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-worker",
+        "id": "lumen/worker#127",
+        "anchor": "We closed the issue after moving lease renewal into the worker heartbeat loop.",
+        "anchor_sha256": "cd51dab4e876cf12d9da45ac317dd9b29604d9e4657aec7598b63aacb09e298a"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-api",
+        "id": "lumen/api#127"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "lease-renewal.md"
+      }
+    ]
+  },
+  {
+    "id": "I3",
+    "set": "smoke",
+    "class": "issue",
+    "query": "Release blocker issue #81",
+    "scope": [
+      "smoke-wiki",
+      "smoke-worker"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-worker",
+        "id": "lumen/worker#81",
+        "anchor": "The release must wait until the worker rolls back expired leases without losing retry state.",
+        "anchor_sha256": "f435623c3dda89a48e20bbd6c8288920d38470d0fb9e07e14d74c43eaf24459f"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-worker",
+        "id": "lumen/worker#82"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "retry-log.md"
+      },
+      {
+        "collection": "smoke-api",
+        "id": "lumen/api#81"
+      }
+    ]
+  },
+  {
+    "id": "I4",
+    "set": "smoke",
+    "class": "issue",
+    "query": "Resolution for lumen/worker#128",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "smoke-api",
+        "id": "lumen/api#128"
+      },
+      {
+        "collection": "smoke-worker",
+        "id": "lumen/worker#1280"
+      }
+    ]
+  },
+  {
+    "id": "E1",
+    "set": "smoke",
+    "class": "error",
+    "query": "What causes E11000 in the customer import?",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-wiki",
+        "id": "customer-import.md",
+        "anchor": "MongoDB E11000 means two customer import rows resolve to the same external ID in the unique customer index.",
+        "anchor_sha256": "e519071e5d66dcbbb7d3a7a13279abccaf9b88578cd197d340f52a3e8e994709"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-wiki",
+        "id": "import-appendix.md"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "customer-incident.md"
+      }
+    ],
+    "rank_sentinel": 1
+  },
+  {
+    "id": "E2",
+    "set": "smoke",
+    "class": "error",
+    "query": "How should the client handle HTTP-429?",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-wiki",
+        "id": "client-guide.md",
+        "anchor": "HTTP 429 means the client exceeded the server's request quota.",
+        "anchor_sha256": "95d524c58f1c86d32c9b4ee2336dde88d5eddd3b14fe321befbf455e6f568bb0"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-wiki",
+        "id": "queue-depth.md"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "device-429.md"
+      }
+    ]
+  },
+  {
+    "id": "E3",
+    "set": "smoke",
+    "class": "error",
+    "query": "SQLSTATE 23505 when retrying the import",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-wiki",
+        "id": "database-import.md",
+        "anchor": "SQLSTATE 23505 means the attempted import duplicated a key protected by a unique constraint.",
+        "anchor_sha256": "8a55820aa7e77c42c1b6266c2792ed1ce51431d5e472d875aa66549c077b3e7b"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-wiki",
+        "id": "database-relations.md"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "python-retry-log.md"
+      }
+    ]
+  },
+  {
+    "id": "E4",
+    "set": "smoke",
+    "class": "error",
+    "query": "Fix SQLSTATE 23509",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "smoke-wiki",
+        "id": "database-import.md"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "vacuum.md"
+      }
+    ]
+  },
+  {
+    "id": "S1",
+    "set": "smoke",
+    "class": "symbol",
+    "query": "Where is orbit.retry.RetryBudget defined?",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-code",
+        "id": "orbit/retry.py",
+        "anchor": "class RetryBudget:",
+        "anchor_sha256": "8e023ba0b28ed15a9563343d8e80ba918671aafde67fcba676ed7dd4d97aea41"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-code",
+        "id": "vendor/retry.py"
+      },
+      {
+        "collection": "smoke-code",
+        "id": "orbit/client.py"
+      },
+      {
+        "collection": "smoke-code",
+        "id": "orbit/retry_v2.py"
+      }
+    ],
+    "rank_sentinel": 1
+  },
+  {
+    "id": "S2",
+    "set": "smoke",
+    "class": "symbol",
+    "query": "Show TokenRing::rotate() implementation",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-code",
+        "id": "src/token_ring.cc",
+        "anchor": "void TokenRing::rotate() {",
+        "anchor_sha256": "61f0d6171cf0c14cdbc2e0c1435cd04076ffc8f98e37dcc3ca1e0ecc21ac637d"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-code",
+        "id": "src/key_ring.cc"
+      },
+      {
+        "collection": "smoke-code",
+        "id": "src/token_util.cc"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "rotate-calls.md"
+      }
+    ]
+  },
+  {
+    "id": "S3",
+    "set": "smoke",
+    "class": "symbol",
+    "query": "Where does `resolve_manifest` raise `ManifestError`?",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-code",
+        "id": "orbit/manifest.py",
+        "anchor": "raise ManifestError(\"manifest signature missing\")",
+        "anchor_sha256": "bbd93f4426905b675969c27e423b1d6d2d2305f4a9af0bb8bb4935f9e9baf95f"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-code",
+        "id": "orbit/manifest_notes.py"
+      },
+      {
+        "collection": "smoke-code",
+        "id": "orbit/relay.py"
+      },
+      {
+        "collection": "smoke-code",
+        "id": "orbit/signature.py"
+      }
+    ]
+  },
+  {
+    "id": "S4",
+    "set": "smoke",
+    "class": "symbol",
+    "query": "Where is orbit.retry.retryBudget defined?",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "smoke-code",
+        "id": "orbit/retry.py"
+      },
+      {
+        "collection": "smoke-code",
+        "id": "vendor/retry.py"
+      }
+    ]
+  },
+  {
+    "id": "C-repeat",
+    "set": "control",
+    "class": "error",
+    "query": "E11000 E11000 fix for customer import",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-wiki",
+        "id": "customer-import.md",
+        "anchor": "MongoDB E11000 means two customer import rows resolve to the same external ID in the unique customer index.",
+        "anchor_sha256": "e519071e5d66dcbbb7d3a7a13279abccaf9b88578cd197d340f52a3e8e994709"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-wiki",
+        "id": "customer-incident.md"
+      }
+    ]
+  },
+  {
+    "id": "C-missing-term",
+    "set": "control",
+    "class": "symbol",
+    "query": "Where does `resolve_manifest` raise `ArchiveShapeError`?",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "smoke-code",
+        "id": "orbit/manifest.py"
+      },
+      {
+        "collection": "smoke-code",
+        "id": "orbit/manifest_notes.py"
+      },
+      {
+        "collection": "smoke-code",
+        "id": "orbit/relay.py"
+      },
+      {
+        "collection": "smoke-code",
+        "id": "orbit/signature.py"
+      }
+    ]
+  },
+  {
+    "id": "C-collision",
+    "set": "control",
+    "class": "symbol",
+    "query": "Where is the RetryBudget class defined?",
+    "scope": [
+      "smoke-code",
+      "smoke-external-code"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-code",
+        "id": "orbit/retry.py",
+        "anchor": "class RetryBudget:",
+        "anchor_sha256": "8e023ba0b28ed15a9563343d8e80ba918671aafde67fcba676ed7dd4d97aea41"
+      },
+      {
+        "collection": "smoke-code",
+        "id": "vendor/retry.py",
+        "anchor": "class RetryBudget:",
+        "anchor_sha256": "8e023ba0b28ed15a9563343d8e80ba918671aafde67fcba676ed7dd4d97aea41"
+      },
+      {
+        "collection": "smoke-external-code",
+        "id": "orbit/retry.py",
+        "anchor": "class RetryBudget:",
+        "anchor_sha256": "8e023ba0b28ed15a9563343d8e80ba918671aafde67fcba676ed7dd4d97aea41"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-code",
+        "id": "orbit/client.py"
+      },
+      {
+        "collection": "smoke-code",
+        "id": "orbit/retry_v2.py"
+      }
+    ]
+  },
+  {
+    "id": "C-scope",
+    "set": "control",
+    "class": "issue",
+    "query": "What caused SYNC-127?",
+    "scope": [
+      "smoke-tracker"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-tracker",
+        "id": "SYNC-127",
+        "anchor": "The checkpoint writer advanced the cursor before the replica recorded the committed batch.",
+        "anchor_sha256": "f0af83404b69f6e6fa758723a2feb5cb877b8b91a729e6ad7c263fe3186226ed"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-external",
+        "id": "SYNC-127"
+      },
+      {
+        "collection": "smoke-tracker",
+        "id": "SYNC-1270"
+      },
+      {
+        "collection": "smoke-tracker",
+        "id": "SYNC-94"
+      }
+    ]
+  },
+  {
+    "id": "C-qualified-link",
+    "set": "control",
+    "class": "issue",
+    "query": "Why was lumen/api#127 closed?",
+    "scope": [
+      "smoke-wiki",
+      "smoke-code",
+      "smoke-tracker",
+      "smoke-worker",
+      "smoke-api",
+      "smoke-external"
+    ],
+    "relevant": [
+      {
+        "collection": "smoke-api",
+        "id": "lumen/api#127",
+        "anchor": "Closed when the OAuth provider restored its signing key.",
+        "anchor_sha256": "f918fb26f897581def141951681938457087baace5257749744a8e3a3b872647"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "smoke-worker",
+        "id": "lumen/worker#127"
+      },
+      {
+        "collection": "smoke-wiki",
+        "id": "lease-renewal.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-V-1",
+    "set": "release",
+    "class": "version",
+    "query": "What changed in Juniper v4.6.1?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.6.1.md",
+        "anchor": "The 4.6.1 build restores counter rollover after swapping collectors.",
+        "anchor_sha256": "50c949dda19d987bd2ba659123313ef6e318ddb7257b46bca60bb3314b8d1bc8"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.6.3.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.7.0+edge.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-5.0.2.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-V-2",
+    "set": "release",
+    "class": "version",
+    "query": "What changed in Juniper v4.6.3?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.6.3.md",
+        "anchor": "The 4.6.3 build drops unsupported VLAN headers and retries their subscriptions.",
+        "anchor_sha256": "29c54eedf041d1b3b1e4e550113fd8f4cf5e655f550bb1b826943c17832c63a7"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.6.1.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.7.0+edge.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-5.0.2.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-V-3",
+    "set": "release",
+    "class": "version",
+    "query": "What changed in Juniper v4.7.0+edge?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.7.0+edge.md",
+        "anchor": "The 4.7.0+edge build pins the edge decoder for low-memory probes.",
+        "anchor_sha256": "c7431a261361d70dbbf47bc7a96bb91c7f3bf8dfa8fa1737eb3822ff1ac089e0"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.6.1.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.6.3.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-5.0.2.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-V-4",
+    "set": "release",
+    "class": "version",
+    "query": "What changed in Juniper v5.0.2?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-5.0.2.md",
+        "anchor": "The 5.0.2 build fixes alarm acknowledgement after serial reconnect.",
+        "anchor_sha256": "0ccc1730bf8809be72d653a205e929ce38f2201f55f4da1fa2b175ab1fee2874"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.6.1.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.6.3.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.7.0+edge.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-V-N1",
+    "set": "release",
+    "class": "version",
+    "query": "Release notes for Juniper 4.6.10",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.6.1.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.6.3.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.7.0+edge.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-5.0.2.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-V-N2",
+    "set": "release",
+    "class": "version",
+    "query": "Release notes for Juniper 4.7.0+cloud",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.6.1.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.6.3.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.7.0+edge.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-5.0.2.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-V-N3",
+    "set": "release",
+    "class": "version",
+    "query": "Release notes for Juniper 5.0.21",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.6.1.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.6.3.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-4.7.0+edge.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "juniper-5.0.2.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-I-1",
+    "set": "release",
+    "class": "issue",
+    "query": "How was seaglass/collector#29 closed?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#29",
+        "anchor": "Reset the serial epoch when the probe identifier changes.",
+        "anchor_sha256": "d80e132d6010df7a69197acb1decd2e89d0ad2c2483e2f878f948fe0a5edf7f0"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-other",
+        "id": "seaglass/portal#29"
+      }
+    ]
+  },
+  {
+    "id": "juniper-I-2",
+    "set": "release",
+    "class": "issue",
+    "query": "How was seaglass/collector#47 closed?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#47",
+        "anchor": "Replay the decoder subscription after applying new tags.",
+        "anchor_sha256": "a74e501e15fe34505a3c7de803eb94008ab851fdb9d79cb7c2bb0e696f077153"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-other",
+        "id": "seaglass/portal#47"
+      }
+    ]
+  },
+  {
+    "id": "juniper-I-3",
+    "set": "release",
+    "class": "issue",
+    "query": "How was seaglass/collector#65 closed?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#65",
+        "anchor": "Persist the alarm sequence before confirming the publish.",
+        "anchor_sha256": "eb5fec31187c7266d50ef2f1536956d1bd42b9deb5382be0ab3e51f274a47fbe"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-other",
+        "id": "seaglass/portal#65"
+      }
+    ]
+  },
+  {
+    "id": "juniper-I-4",
+    "set": "release",
+    "class": "issue",
+    "query": "How was seaglass/collector#88 closed?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#88",
+        "anchor": "Schedule renewal on the health check timer.",
+        "anchor_sha256": "4de8474b1c1aa75d55111461938302247ca8e1a05cf493ab5b1e4d3201624792"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-other",
+        "id": "seaglass/portal#88"
+      }
+    ]
+  },
+  {
+    "id": "juniper-I-N1",
+    "set": "release",
+    "class": "issue",
+    "query": "Resolution of seaglass/collector#290",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-juniper-other",
+        "id": "seaglass/portal#290"
+      },
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#29"
+      },
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#47"
+      },
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#65"
+      },
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#88"
+      }
+    ]
+  },
+  {
+    "id": "juniper-I-N2",
+    "set": "release",
+    "class": "issue",
+    "query": "Resolution of seaglass/collector#48",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-juniper-other",
+        "id": "seaglass/portal#48"
+      },
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#29"
+      },
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#47"
+      },
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#65"
+      },
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#88"
+      }
+    ]
+  },
+  {
+    "id": "juniper-I-N3",
+    "set": "release",
+    "class": "issue",
+    "query": "Resolution of seaglass/collector#660",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-juniper-other",
+        "id": "seaglass/portal#660"
+      },
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#29"
+      },
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#47"
+      },
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#65"
+      },
+      {
+        "collection": "release-juniper-issues",
+        "id": "seaglass/collector#88"
+      }
+    ]
+  },
+  {
+    "id": "juniper-E-1",
+    "set": "release",
+    "class": "error",
+    "query": "What does JT310 mean for Juniper operators?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "diagnostics.md",
+        "anchor": "A telemetry probe rejected an expired enrollment nonce.",
+        "anchor_sha256": "4ea0a91f3ec812de9be90354771db3785f2161b64d10711d6ac216892a060485"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-E-2",
+    "set": "release",
+    "class": "error",
+    "query": "What does ENODATA mean for Juniper operators?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "diagnostics.md",
+        "anchor": "The driver returned no sample for a channel marked inactive.",
+        "anchor_sha256": "b3c82adc461d34071087c1da077a18be4ed39e8cef7a29726c72342f2d301cf2"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-E-3",
+    "set": "release",
+    "class": "error",
+    "query": "What does TLS-712 mean for Juniper operators?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "diagnostics.md",
+        "anchor": "The gateway refused a certificate with an outdated signer.",
+        "anchor_sha256": "3c16f0f603ccd3a98dcb513081cbd864583822f0af7da0ffe8e2802eec303487"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-E-4",
+    "set": "release",
+    "class": "error",
+    "query": "What does HUB908 mean for Juniper operators?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "diagnostics.md",
+        "anchor": "The export cursor belongs to a previous deployment epoch.",
+        "anchor_sha256": "7710dbb0b55ce8d9f2bbfd7904a87acb03863bda3408ecb9ce348465cb5eccc3"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-E-N1",
+    "set": "release",
+    "class": "error",
+    "query": "How do I fix JT3100 in Juniper?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "diagnostics.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-E-N2",
+    "set": "release",
+    "class": "error",
+    "query": "How do I fix HUB909 in Juniper?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "diagnostics.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-E-N3",
+    "set": "release",
+    "class": "error",
+    "query": "How do I fix TLS-713 in Juniper?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-juniper-wiki",
+        "id": "diagnostics.md"
+      },
+      {
+        "collection": "release-juniper-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "juniper-S-1",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is seaglass.receiver.ClockNormalizer defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-code",
+        "id": "seaglass/receiver.py",
+        "anchor": "class ClockNormalizer:",
+        "anchor_sha256": "492c78a8699585eff3c491e15d5f351ebcf5649a5785a5097f2aea7d912b3ec4"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "juniper-S-2",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is seaglass.receiver.FrameLease defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-code",
+        "id": "seaglass/receiver.py",
+        "anchor": "class FrameLease:",
+        "anchor_sha256": "32c5452cda010702366ff0070176e3e1fd59427a800b59725aa89cca6c1e7249"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "juniper-S-3",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is seaglass.receiver.tag_source defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-code",
+        "id": "seaglass/receiver.py",
+        "anchor": "def tag_source(record):",
+        "anchor_sha256": "77c1803a37b0ab9158cb140fddccff2c1de2b088e7f03b58fa46acbbc5c90d8d"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "juniper-S-4",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is seaglass.receiver.discard_repeat defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-juniper-code",
+        "id": "seaglass/receiver.py",
+        "anchor": "def discard_repeat(record):",
+        "anchor_sha256": "ef55f7f1b848bd3b5de313b6478baeda6b1136cddaa19aff2e6337ac4a30db68"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-juniper-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "juniper-S-N1",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is seaglass.receiver.clockNormalizer defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-juniper-code",
+        "id": "seaglass/receiver.py"
+      },
+      {
+        "collection": "release-juniper-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "juniper-S-N2",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is seaglass.receiver.FrameLeaseV2 defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-juniper-code",
+        "id": "seaglass/receiver.py"
+      },
+      {
+        "collection": "release-juniper-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "juniper-S-N3",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is seaglass.receiver.tag_sources defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-juniper-code",
+        "id": "seaglass/receiver.py"
+      },
+      {
+        "collection": "release-juniper-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "lantern-V-1",
+    "set": "release",
+    "class": "version",
+    "query": "What changed in Lantern v6.2.5?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-6.2.5.md",
+        "anchor": "The 6.2.5 build fixes stalled transfers when a bay closes mid-route.",
+        "anchor_sha256": "32176b8bbe50576c25a995dbf21ee34f1fd06f17ba2cac6b018d9d52afc12de7"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-6.3.2.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-7.0.1+arm.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-7.1.4.md"
+      }
+    ]
+  },
+  {
+    "id": "lantern-V-2",
+    "set": "release",
+    "class": "version",
+    "query": "What changed in Lantern v6.3.2?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-6.3.2.md",
+        "anchor": "The 6.3.2 build checks crate limits before grouping pallet moves.",
+        "anchor_sha256": "bd5edb3ff9f1bac742f8db90a94c87596dca5d484bdbac1f6c5888074c125604"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-6.2.5.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-7.0.1+arm.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-7.1.4.md"
+      }
+    ]
+  },
+  {
+    "id": "lantern-V-3",
+    "set": "release",
+    "class": "version",
+    "query": "What changed in Lantern v7.0.1+arm?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-7.0.1+arm.md",
+        "anchor": "The 7.0.1+arm build replaces the checksum library on ARM scanners.",
+        "anchor_sha256": "941f3010bb57a12be73f0c7b4a9b1b44414feb5880f500d3a66dbb733083967e"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-6.2.5.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-6.3.2.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-7.1.4.md"
+      }
+    ]
+  },
+  {
+    "id": "lantern-V-4",
+    "set": "release",
+    "class": "version",
+    "query": "What changed in Lantern v7.1.4?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-7.1.4.md",
+        "anchor": "The 7.1.4 build delays reassignment until the label is uploaded.",
+        "anchor_sha256": "231b125f9b8cbb3bd780e0e9e421cd2bb7cc4cea371477b238130b4e0343c5e0"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-6.2.5.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-6.3.2.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-7.0.1+arm.md"
+      }
+    ]
+  },
+  {
+    "id": "lantern-V-N1",
+    "set": "release",
+    "class": "version",
+    "query": "Release notes for Lantern 6.2.50",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-6.2.5.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-6.3.2.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-7.0.1+arm.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-7.1.4.md"
+      }
+    ]
+  },
+  {
+    "id": "lantern-V-N2",
+    "set": "release",
+    "class": "version",
+    "query": "Release notes for Lantern 7.0.1+x64",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-6.2.5.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-6.3.2.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-7.0.1+arm.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-7.1.4.md"
+      }
+    ]
+  },
+  {
+    "id": "lantern-V-N3",
+    "set": "release",
+    "class": "version",
+    "query": "Release notes for Lantern 7.1.40",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-6.2.5.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-6.3.2.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-7.0.1+arm.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "lantern-7.1.4.md"
+      }
+    ]
+  },
+  {
+    "id": "lantern-I-1",
+    "set": "release",
+    "class": "issue",
+    "query": "How was papertrail/dispatch#32 closed?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#32",
+        "anchor": "Validate bay availability every time the route is recalculated.",
+        "anchor_sha256": "d8c3ef64353579d3ed4451f70da35303d1f8bfc8efc35d2ab7a20d2374d36543"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-other",
+        "id": "papertrail/portal#32"
+      }
+    ]
+  },
+  {
+    "id": "lantern-I-2",
+    "set": "release",
+    "class": "issue",
+    "query": "How was papertrail/dispatch#64 closed?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#64",
+        "anchor": "Switch the upload task to a resumable request.",
+        "anchor_sha256": "98ef2743d2af26ace33bdf857228a62a316af9eabda45e15c1eccd951029e67c"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-other",
+        "id": "papertrail/portal#64"
+      }
+    ]
+  },
+  {
+    "id": "lantern-I-3",
+    "set": "release",
+    "class": "issue",
+    "query": "How was papertrail/dispatch#107 closed?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#107",
+        "anchor": "Lock the manifest row before appending new allocations.",
+        "anchor_sha256": "c205d851683416c710169b5756a393a58e8da4c73f0cabf3b351bec6824ebdfc"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-other",
+        "id": "papertrail/portal#107"
+      }
+    ]
+  },
+  {
+    "id": "lantern-I-4",
+    "set": "release",
+    "class": "issue",
+    "query": "How was papertrail/dispatch#145 closed?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#145",
+        "anchor": "Include depot code in the scanner provisioning response.",
+        "anchor_sha256": "9542c71916834efa098470740e400173ef5603bf3098f86a19cac4ca882e68af"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-other",
+        "id": "papertrail/portal#145"
+      }
+    ]
+  },
+  {
+    "id": "lantern-I-N1",
+    "set": "release",
+    "class": "issue",
+    "query": "Resolution of papertrail/dispatch#320",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-lantern-other",
+        "id": "papertrail/portal#320"
+      },
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#32"
+      },
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#64"
+      },
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#107"
+      },
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#145"
+      }
+    ]
+  },
+  {
+    "id": "lantern-I-N2",
+    "set": "release",
+    "class": "issue",
+    "query": "Resolution of papertrail/dispatch#108",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-lantern-other",
+        "id": "papertrail/portal#108"
+      },
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#32"
+      },
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#64"
+      },
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#107"
+      },
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#145"
+      }
+    ]
+  },
+  {
+    "id": "lantern-I-N3",
+    "set": "release",
+    "class": "issue",
+    "query": "Resolution of papertrail/dispatch#1450",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-lantern-other",
+        "id": "papertrail/portal#1450"
+      },
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#32"
+      },
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#64"
+      },
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#107"
+      },
+      {
+        "collection": "release-lantern-issues",
+        "id": "papertrail/dispatch#145"
+      }
+    ]
+  },
+  {
+    "id": "lantern-E-1",
+    "set": "release",
+    "class": "error",
+    "query": "What does PICK-921 mean for Lantern operators?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "diagnostics.md",
+        "anchor": "The destination bin cannot hold the specified crate size.",
+        "anchor_sha256": "b24d693752ea295e258efe2bb6d8055e78b50d2de2a586f03b6aa0cd5c95400d"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "lantern-E-2",
+    "set": "release",
+    "class": "error",
+    "query": "What does ASN00302 mean for Lantern operators?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "diagnostics.md",
+        "anchor": "The advance shipment notice has no dispatch address.",
+        "anchor_sha256": "fc3216e0a38799e66c9821c7dd04916547cd3d93e87034f1f976bfe4d1fa0966"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "lantern-E-3",
+    "set": "release",
+    "class": "error",
+    "query": "What does HTTP-451 mean for Lantern operators?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "diagnostics.md",
+        "anchor": "The carrier removed this destination from its service area.",
+        "anchor_sha256": "b4f486b569012fcd429fd01946be871602fa483ec46483781ece326091890cf0"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "lantern-E-4",
+    "set": "release",
+    "class": "error",
+    "query": "What does SCAN608 mean for Lantern operators?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "diagnostics.md",
+        "anchor": "The manifest includes a field missing from the device template.",
+        "anchor_sha256": "47e53f3ae4186f55656b6add97d2aa52a5bb2c6868798e5241f790e604c25d9b"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "lantern-E-N1",
+    "set": "release",
+    "class": "error",
+    "query": "How do I fix PICK-9210 in Lantern?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "diagnostics.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "lantern-E-N2",
+    "set": "release",
+    "class": "error",
+    "query": "How do I fix SCAN609 in Lantern?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "diagnostics.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "lantern-E-N3",
+    "set": "release",
+    "class": "error",
+    "query": "How do I fix ASN00303 in Lantern?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-lantern-wiki",
+        "id": "diagnostics.md"
+      },
+      {
+        "collection": "release-lantern-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "lantern-S-1",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is papertrail.routing.BayReservation defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-code",
+        "id": "papertrail/routing.py",
+        "anchor": "class BayReservation:",
+        "anchor_sha256": "f5ed6059d8e45cc1b37ed94616f448a80aca744f09956aa80eefa3b8aaf1b452"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "lantern-S-2",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is papertrail.routing.CrateIndex defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-code",
+        "id": "papertrail/routing.py",
+        "anchor": "class CrateIndex:",
+        "anchor_sha256": "846b2708a9a4abf427d76cc82d69609a675de8b14f0181317ef090e2582ca257"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "lantern-S-3",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is papertrail.routing.reroute_batch defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-code",
+        "id": "papertrail/routing.py",
+        "anchor": "def reroute_batch(record):",
+        "anchor_sha256": "869f3ecd94629b5407cc3eb98423e3a5b1fcce257432ea561cce4df8b21a8747"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "lantern-S-4",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is papertrail.routing.commit_manifest defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-lantern-code",
+        "id": "papertrail/routing.py",
+        "anchor": "def commit_manifest(record):",
+        "anchor_sha256": "788edc3cda6b8413afdbbeff620f9407b338be7036cb3be0e5001ee1f76472a9"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-lantern-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "lantern-S-N1",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is papertrail.routing.bayReservation defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-lantern-code",
+        "id": "papertrail/routing.py"
+      },
+      {
+        "collection": "release-lantern-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "lantern-S-N2",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is papertrail.routing.CrateIndexV3 defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-lantern-code",
+        "id": "papertrail/routing.py"
+      },
+      {
+        "collection": "release-lantern-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "lantern-S-N3",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is papertrail.routing.reroute_batches defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-lantern-code",
+        "id": "papertrail/routing.py"
+      },
+      {
+        "collection": "release-lantern-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "meridian-V-1",
+    "set": "release",
+    "class": "version",
+    "query": "What changed in Meridian v8.5.7?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-8.5.7.md",
+        "anchor": "The 8.5.7 build corrects overnight transfer windows across midnight.",
+        "anchor_sha256": "33d401bddd9bbfcc6a5c06585d07763309c762a3c6ea09d5ac535e7f3e48c6b7"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-8.6.3.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-9.0.4+lite.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-9.2.0.md"
+      }
+    ]
+  },
+  {
+    "id": "meridian-V-2",
+    "set": "release",
+    "class": "version",
+    "query": "What changed in Meridian v8.6.3?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-8.6.3.md",
+        "anchor": "The 8.6.3 build adds a station-only cache invalidation event.",
+        "anchor_sha256": "026e02ec4c6dd0cdd115efcb511a040756ebfb1cd29731c1cc88afe5837e198f"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-8.5.7.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-9.0.4+lite.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-9.2.0.md"
+      }
+    ]
+  },
+  {
+    "id": "meridian-V-3",
+    "set": "release",
+    "class": "version",
+    "query": "What changed in Meridian v9.0.4+lite?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-9.0.4+lite.md",
+        "anchor": "The 9.0.4+lite build excludes historical timetable archives from the compact build.",
+        "anchor_sha256": "1018d0b55caa9688b658ac28e9e5a3f0a6e0967fedc40bb7f4a79bb7eec040a5"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-8.5.7.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-8.6.3.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-9.2.0.md"
+      }
+    ]
+  },
+  {
+    "id": "meridian-V-4",
+    "set": "release",
+    "class": "version",
+    "query": "What changed in Meridian v9.2.0?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-9.2.0.md",
+        "anchor": "The 9.2.0 build delays service when incident review holds an active permit.",
+        "anchor_sha256": "03587a60f75f6fdf5a4a92540969a7ee092432816050836ccfb4812783cee361"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-8.5.7.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-8.6.3.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-9.0.4+lite.md"
+      }
+    ]
+  },
+  {
+    "id": "meridian-V-N1",
+    "set": "release",
+    "class": "version",
+    "query": "Release notes for Meridian 8.5.70",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-8.5.7.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-8.6.3.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-9.0.4+lite.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-9.2.0.md"
+      }
+    ]
+  },
+  {
+    "id": "meridian-V-N2",
+    "set": "release",
+    "class": "version",
+    "query": "Release notes for Meridian 9.0.4+full",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "artifact-inventory.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-8.5.7.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-8.6.3.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-9.0.4+lite.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "meridian-9.2.0.md"
+      }
+    ]
+  },
+  {
+    "id": "meridian-I-1",
+    "set": "release",
+    "class": "issue",
+    "query": "How was ridgeway/timetable#16 closed?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-issues",
+        "id": "ridgeway/timetable#16",
+        "anchor": "Read the service calendar before interpolating each time slot.",
+        "anchor_sha256": "b26d97b85e39a18078b4147a66ef0668f54a47bc7c354ce349c97a0d3ad919c9"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-other",
+        "id": "ridgeway/portal#16"
+      }
+    ]
+  },
+  {
+    "id": "meridian-I-2",
+    "set": "release",
+    "class": "issue",
+    "query": "How was ridgeway/timetable#48 closed?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-issues",
+        "id": "ridgeway/timetable#48",
+        "anchor": "Refresh delayed journeys without dropping their assignment.",
+        "anchor_sha256": "a50addc5590b8ba056d33da547b3aaf773ed2cba346c0c925d327a96dfee4bdc"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-other",
+        "id": "ridgeway/portal#48"
+      }
+    ]
+  },
+  {
+    "id": "meridian-I-3",
+    "set": "release",
+    "class": "issue",
+    "query": "How was ridgeway/timetable#73 closed?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-issues",
+        "id": "ridgeway/timetable#73",
+        "anchor": "Apply holiday service overrides before pruning arrival times.",
+        "anchor_sha256": "16c5920584603c1968bc154f9df84811699405a73c63cffe2a81f7af06183c41"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-other",
+        "id": "ridgeway/portal#73"
+      }
+    ]
+  },
+  {
+    "id": "meridian-I-4",
+    "set": "release",
+    "class": "issue",
+    "query": "How was ridgeway/timetable#109 closed?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-issues",
+        "id": "ridgeway/timetable#109",
+        "anchor": "Reject a booking after the safety limit is reached.",
+        "anchor_sha256": "7b1b54ca6d36f7e6f59c89fec6c3179d9462c82d17db8eaa14842e8f5e832281"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-other",
+        "id": "ridgeway/portal#109"
+      }
+    ]
+  },
+  {
+    "id": "meridian-I-N1",
+    "set": "release",
+    "class": "issue",
+    "query": "Resolution of ridgeway/timetable#160",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-meridian-other",
+        "id": "ridgeway/portal#160"
+      },
+      {
+        "collection": "release-meridian-issues",
+        "id": "ridgeway/timetable#16"
+      },
+      {
+        "collection": "release-meridian-issues",
+        "id": "ridgeway/timetable#48"
+      },
+      {
+        "collection": "release-meridian-issues",
+        "id": "ridgeway/timetable#73"
+      },
+      {
+        "collection": "release-meridian-issues",
+        "id": "ridgeway/timetable#109"
+      }
+    ]
+  },
+  {
+    "id": "meridian-I-N2",
+    "set": "release",
+    "class": "issue",
+    "query": "Resolution of ridgeway/timetable#110",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-meridian-other",
+        "id": "ridgeway/portal#110"
+      },
+      {
+        "collection": "release-meridian-issues",
+        "id": "ridgeway/timetable#16"
+      },
+      {
+        "collection": "release-meridian-issues",
+        "id": "ridgeway/timetable#48"
+      },
+      {
+        "collection": "release-meridian-issues",
+        "id": "ridgeway/timetable#73"
+      },
+      {
+        "collection": "release-meridian-issues",
+        "id": "ridgeway/timetable#109"
+      }
+    ]
+  },
+  {
+    "id": "meridian-E-1",
+    "set": "release",
+    "class": "error",
+    "query": "What does CAL705 mean for Meridian operators?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "diagnostics.md",
+        "anchor": "The requested service day is outside the published holiday calendar.",
+        "anchor_sha256": "e054fbd70929535d327cb3292cb811cb0983808f64bef235f68b294b53b125ca"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "meridian-E-2",
+    "set": "release",
+    "class": "error",
+    "query": "What does RT-662 mean for Meridian operators?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "diagnostics.md",
+        "anchor": "The planned route overlaps a platform clearance period.",
+        "anchor_sha256": "d1062285cfd8e584a062975068f1eeb605a66fdf26f4365cd6a573761cd32883"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "meridian-E-3",
+    "set": "release",
+    "class": "error",
+    "query": "What does SCH8002 mean for Meridian operators?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "diagnostics.md",
+        "anchor": "A departure has no registered boarding window.",
+        "anchor_sha256": "4ed3865855cb1e734ab99c32b3191c687a2134ca116a50217a8ad4e49c03c7ac"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "meridian-E-4",
+    "set": "release",
+    "class": "error",
+    "query": "What does SIG933 mean for Meridian operators?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "diagnostics.md",
+        "anchor": "The dispatcher denied permission to publish the revised schedule.",
+        "anchor_sha256": "5d32568858e4685fc87b06274cd94c88f768429fa2167e77cffa42b97e6660e3"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "meridian-E-N1",
+    "set": "release",
+    "class": "error",
+    "query": "How do I fix CAL7050 in Meridian?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "diagnostics.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "meridian-E-N2",
+    "set": "release",
+    "class": "error",
+    "query": "How do I fix SCH8003 in Meridian?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-meridian-wiki",
+        "id": "diagnostics.md"
+      },
+      {
+        "collection": "release-meridian-wiki",
+        "id": "event-counters.md"
+      }
+    ]
+  },
+  {
+    "id": "meridian-S-1",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is ridgeway.schedule.TransferWindow defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-code",
+        "id": "ridgeway/schedule.py",
+        "anchor": "class TransferWindow:",
+        "anchor_sha256": "d043b89ff7c0a0f460c5d8fe0b8ddb032ecd1288918567a1d86b7a919591e315"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "meridian-S-2",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is ridgeway.schedule.ServiceCalendar defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-code",
+        "id": "ridgeway/schedule.py",
+        "anchor": "class ServiceCalendar:",
+        "anchor_sha256": "dd6d3808853af87642b0058549f728267a8ee4a0382b85104947e51c0c006bfc"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "meridian-S-3",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is ridgeway.schedule.publish_delay defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-code",
+        "id": "ridgeway/schedule.py",
+        "anchor": "def publish_delay(record):",
+        "anchor_sha256": "99bcfb00672ac846cf2d7a2a99dc73f91b2aa5cbe4e0b79c3463206c0dd3511f"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "meridian-S-4",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is ridgeway.schedule.allocate_platform defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [
+      {
+        "collection": "release-meridian-code",
+        "id": "ridgeway/schedule.py",
+        "anchor": "def allocate_platform(record):",
+        "anchor_sha256": "962b97b142b2d85d170f197a402d8dabfc72ed2234736e61a6635e9154de1254"
+      }
+    ],
+    "distractors": [
+      {
+        "collection": "release-meridian-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "meridian-S-N1",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is ridgeway.schedule.transferWindow defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-meridian-code",
+        "id": "ridgeway/schedule.py"
+      },
+      {
+        "collection": "release-meridian-code",
+        "id": "consumers.py"
+      }
+    ]
+  },
+  {
+    "id": "meridian-S-N2",
+    "set": "release",
+    "class": "symbol",
+    "query": "Where is ridgeway.schedule.ServiceCalendarV2 defined?",
+    "scope": [
+      "release-juniper-wiki",
+      "release-juniper-code",
+      "release-juniper-issues",
+      "release-juniper-other",
+      "release-lantern-wiki",
+      "release-lantern-code",
+      "release-lantern-issues",
+      "release-lantern-other",
+      "release-meridian-wiki",
+      "release-meridian-code",
+      "release-meridian-issues",
+      "release-meridian-other"
+    ],
+    "relevant": [],
+    "distractors": [
+      {
+        "collection": "release-meridian-code",
+        "id": "ridgeway/schedule.py"
+      },
+      {
+        "collection": "release-meridian-code",
+        "id": "consumers.py"
+      }
+    ]
+  }
+]

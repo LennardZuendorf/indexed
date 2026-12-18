@@ -1,0 +1,12 @@
+{
+  "number": 1280,
+  "html_url": "https://github.com/lumen/worker/issues/1280",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Remove duplicate stage",
+  "body": "Resolution: route manual retries through the state machine.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

@@ -11,10 +11,11 @@ which made ``abstained`` a property of (query, scope, limit) instead of
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Dict, List
 
 import pytest
-from llama_index.core.schema import NodeWithScore, TextNode
+from llama_index.core.schema import NodeWithScore, QueryBundle, TextNode
 
 from indexed.core.v2 import retrieval
 
@@ -100,3 +101,195 @@ def test_fused_relevance_does_not_depend_on_the_output_cap() -> None:
         f"for: {small} at max_chunks=3 vs {large} at max_chunks=30"
     )
     assert small >= FLOOR, "the deeper value is the answer at every limit"
+
+
+def test_git_score_without_raw_cosine_cannot_supply_typed_evidence() -> None:
+    entry = _prepared(chunks=1)
+    node = TextNode(id_="chunk_00", text="# Rivet v0.3.2 release")
+    entry.index.docstore.docs[node.node_id] = node
+    entry.manifest = SimpleNamespace(reader=SimpleNamespace(model_dump=lambda: {}))
+    entry.nodes = [NodeWithScore(node=node, score=0.9)]
+    entry.raw_dense_scores = {node.node_id: None}
+    entry.query_bundle = QueryBundle("v0.3.2", embedding=[1.0, 0.0])
+    entry.score_threshold = 0.0
+    verified: set[tuple[str, str]] = set()
+
+    ranked = retrieval._fuse_candidates(
+        [entry],
+        "v0.3.2",
+        max_chunks=1,
+        allow_lexical_only=True,
+        verified_keys=verified,
+    )
+
+    assert ranked["docs"][0].score == pytest.approx(0.92)
+    assert not verified
+
+
+def _release_candidates(rows):
+    nodes = [
+        NodeWithScore(
+            node=TextNode(id_=node_id, text=text, metadata={"source_id": document}),
+            score=score,
+        )
+        for node_id, document, text, score in rows
+    ]
+    return retrieval._Prepared(
+        name="docs",
+        manifest=SimpleNamespace(reader=SimpleNamespace(model_dump=lambda: {})),
+        index=_Index({row.node.node_id: row.node for row in nodes}),
+        nodes=nodes,
+        git_ctx=None,
+        git_filter=None,
+        git_rerank_status=None,
+        query_bundle=QueryBundle("v0.3.2", embedding=[1.0, 0.0]),
+        raw_dense_scores={row.node.node_id: row.score for row in nodes},
+    )
+
+
+@pytest.mark.parametrize(
+    ("floor", "expected"),
+    [
+        (0.45, [("a-content", 0.90), ("b-content", 0.70)]),
+        (0.92, [("a-name", 0.95), ("a-content", 0.90)]),
+    ],
+)
+def test_verified_representative_reserves_room_under_a_crowded_cap(
+    monkeypatch, floor, expected
+):
+    from indexed.core.v2 import lexical
+
+    monkeypatch.setattr(
+        lexical, "fused_relevance", lambda score, rrf, identifier: score
+    )
+    entry = _release_candidates(
+        [
+            ("a-name", "rivet-v0.3.2.md", "rivet-v0.3.2.md", 0.95),
+            ("a-content", "rivet-v0.3.2.md", "# Rivet v0.3.2 release", 0.90),
+            ("b-content", "guide", "Deployment procedures", 0.70),
+        ]
+    )
+    ranked = retrieval._fuse_candidates(
+        [entry],
+        "What changed in v0.3.2?",
+        max_docs=2,
+        max_chunks=2,
+        allow_lexical_only=False,
+        presentation_floor=floor,
+    )["docs"]
+    assert [(row.node.node_id, row.score) for row in ranked] == expected
+
+
+def test_verified_version_beats_wrong_identity_at_both_output_caps():
+    entry = _release_candidates(
+        [
+            ("wrong-name", "rivet-v0.3.2.1.md", "rivet-v0.3.2.1.md", 0.88),
+            ("wrong-content", "rivet-v0.3.2.1.md", "# Rivet v0.3.2.1 release", 0.78),
+            ("gold", "rivet-v0.3.2.md", "# Rivet v0.3.2 release", 0.66),
+        ]
+    )
+
+    def rank(cap):
+        return retrieval._fuse_candidates(
+            [entry],
+            "What changed in v0.3.2?",
+            max_docs=cap,
+            max_chunks=cap,
+            allow_lexical_only=False,
+            presentation_floor=0.45,
+        )["docs"]
+
+    narrow, wide = rank(1), rank(4)
+    assert [row.node.node_id for row in narrow] == ["gold"]
+    assert [row.node.node_id for row in wide] == ["gold", "wrong-content"]
+    assert narrow[0].score == wide[0].score
+    assert 0.81 <= wide[0].score <= 0.83
+
+
+def test_typed_relevance_ties_use_the_canonical_node_id(monkeypatch):
+    from indexed.core.v2 import lexical
+
+    monkeypatch.setattr(
+        lexical, "fused_relevance", lambda score, rrf, identifier: score
+    )
+    entry = _release_candidates(
+        [
+            ("z-content", "z", "# Rivet v0.3.2 release", 0.8),
+            ("a-content", "a", "Unrelated content", 0.8),
+        ]
+    )
+    ranked = retrieval._fuse_candidates(
+        [entry],
+        "What changed in v0.3.2?",
+        max_docs=2,
+        max_chunks=2,
+        allow_lexical_only=False,
+    )["docs"]
+    assert [row.node.node_id for row in ranked] == ["a-content", "z-content"]
+
+
+@pytest.mark.parametrize(
+    ("text", "bonus"),
+    [
+        ("# Rivet v0.3.2 and v0.3.4 release notes", 0.15),
+        ("# Rivet v0.3.2 release notes", 0.0),
+        ("# Rivet v0.3.20 and v0.3.4 release notes", 0.0),
+        ("rivet-v0.3.2-v0.3.4.md", 0.0),
+    ],
+)
+def test_fusion_lifts_only_same_passage_support_once(text, bonus):
+    entry = _release_candidates([("passage", "rivet-v0.3.2-v0.3.4.md", text, 0.6)])
+    nodes = retrieval._fuse_candidates(
+        [entry],
+        "Compare releases `v0.3.2`, `v0.3.4`, `v0.3.2`",
+        max_chunks=1,
+        allow_lexical_only=False,
+    )
+    assert nodes["docs"][0].score == pytest.approx(0.62 + bonus)
+
+
+def test_unverified_typed_request_keeps_ordinary_fusion_ties(monkeypatch):
+    from indexed.core.v2 import lexical
+
+    monkeypatch.setattr(
+        lexical, "fused_relevance", lambda score, rrf, identifier: score
+    )
+    entry = _release_candidates(
+        [
+            ("z-content", "z", "An example mentions v0.3.2 somewhere.", 0.8),
+            ("a-content", "a", "Unrelated content", 0.8),
+        ]
+    )
+    ranked = retrieval._fuse_candidates(
+        [entry],
+        "What changed in v0.3.2?",
+        max_docs=2,
+        max_chunks=2,
+        allow_lexical_only=False,
+    )["docs"]
+    assert [row.node.node_id for row in ranked] == ["z-content", "a-content"]
+
+
+@pytest.mark.parametrize("cap", [1, 4])
+@pytest.mark.parametrize(
+    "other", ["data-guide.md", "other-v0.3.2.1.md", "rivet-v0.3.2.md"]
+)
+def test_unrelated_or_independent_identity_keeps_its_normal_rank(other, cap):
+    entry = _release_candidates(
+        [
+            ("other-name", other, other, 0.88),
+            ("other-content", other, "# Deployment procedures", 0.78),
+            ("gold", "/reference/rivet-v0.3.2.md", "# Rivet v0.3.2 release", 0.66),
+        ]
+    )
+    ranked = retrieval._fuse_candidates(
+        [entry],
+        "Rivet v0.3.2 release notes",
+        max_docs=cap,
+        max_chunks=cap,
+        allow_lexical_only=False,
+        presentation_floor=0.45,
+    )["docs"]
+    assert [row.node.node_id for row in ranked] == (
+        ["other-name"] if cap == 1 else ["other-name", "gold", "other-content"]
+    )

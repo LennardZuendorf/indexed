@@ -191,8 +191,8 @@ def fused_relevance(cosine: float, rrf: float, *, identifier: bool) -> float:
     """The one cross-source relevance a hybrid hit reports.
 
     Cosine (the absolute, model-bounded signal the floor judges) plus a bounded
-    lexical re-order term plus verbatim identifier evidence. ``identifier`` says
-    whether the chunk contains a token the query quoted.
+    lexical re-order term and one evidence bonus. The caller sets ``identifier``
+    for verified typed evidence or a legacy verbatim quoted identifier.
     """
     relevance = cosine + LEXICAL_TIE_BREAK * rrf_share(rrf)
     if identifier:

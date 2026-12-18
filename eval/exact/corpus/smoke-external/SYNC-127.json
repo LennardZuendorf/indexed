@@ -1,0 +1,12 @@
+{
+  "key": "SYNC-127",
+  "self": "https://external-tracker.example/rest/api/3/issue/127",
+  "fields": {
+    "summary": "What caused sync-127?",
+    "description": "Incident SYNC-127. A bridge service retried a removed scope after token rotation.",
+    "updated": "2026-01-08T15:00:00Z",
+    "comment": {
+      "comments": []
+    }
+  }
+}

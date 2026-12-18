@@ -1,0 +1,12 @@
+{
+  "number": 48,
+  "html_url": "https://github.com/ridgeway/timetable/issues/48",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Late trains disappear from staff view",
+  "body": "Refresh delayed journeys without dropping their assignment.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

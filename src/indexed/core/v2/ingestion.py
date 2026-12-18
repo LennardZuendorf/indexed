@@ -58,7 +58,7 @@ from typing import (
 )
 
 from indexed.protocols import BaseConnector, PhasedProgressCallback, SourceConfig
-from indexed.protocols.models import ReaderDetails
+from indexed.protocols.models import JIRA_DESCRIPTION_MARKER, ReaderDetails
 from indexed.utils import emit_status
 
 from indexed.core.errors import CoreV2Error
@@ -128,7 +128,9 @@ def _create_one(
     reader = connector.reader
     converter = connector.converter
 
-    documents = _read_documents(reader, converter, phased_progress)
+    documents = _read_documents(
+        reader, converter, phased_progress, jira_v2=cfg.type in ("jira", "jiraCloud")
+    )
 
     if not documents:
         # Typed IndexedError so the service boundary's ``_wrap`` passes it through
@@ -280,7 +282,12 @@ def _update_one(
     deletions = list(run.deletions or [])
     post_run = run.post_run
 
-    documents = _read_documents(reader, converter, phased_progress)
+    documents = _read_documents(
+        reader,
+        converter,
+        phased_progress,
+        jira_v2=manifest.reader.type in ("jira", "jiraCloud"),
+    )
 
     now = datetime.now(timezone.utc).isoformat()
 
@@ -401,9 +408,10 @@ def _update_one(
 def _document_hash(doc: dict[str, Any]) -> str:
     """Stable content hash over a document's ordered chunk texts (upsert basis).
 
-    Keyed on chunk ``indexedData`` ONLY, so a metadata-only change (e.g. a new
-    ``modifiedTime`` with identical content) does NOT force a re-embed — exactly
-    the "only new/changed docs re-embedded" behavior R5 requires.
+    Keep the legacy text-only payload for unmarked documents. A Jira primary
+    description role changes which evidence retrieval can use, so include
+    ordered roles in the hash when present. Other metadata can change without
+    forcing a re-embed.
 
     The chunk list is hashed as a JSON **list**, never as delimited text: a
     chunker that moves a boundary (a comment run folding into the chunk after
@@ -413,7 +421,14 @@ def _document_hash(doc: dict[str, Any]) -> str:
     current.
     """
     chunks = doc.get("chunks") or []
-    payload = _json_dumps([str(chunk.get("indexedData", "")) for chunk in chunks])
+    texts = [str(chunk.get("indexedData", "")) for chunk in chunks]
+    primary = [
+        (chunk.get("metadata") or {}).get(JIRA_DESCRIPTION_MARKER) is True
+        for chunk in chunks
+    ]
+    payload = _json_dumps(
+        {"texts": texts, "jira_description": primary} if any(primary) else texts
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -432,6 +447,8 @@ def _read_documents(
     reader: Any,
     converter: Any,
     phased_progress: PhasedProgressCallback | None = None,
+    *,
+    jira_v2: bool = False,
 ) -> list[dict[str, Any]]:
     """Read + convert every source document into on-disk ConvertedDocument dicts.
 
@@ -439,10 +456,15 @@ def _read_documents(
     persistence): today's converters return the dict arm of the protocol union.
     """
     documents: list[dict[str, Any]] = []
+    convert = converter.convert
+    if jira_v2:
+        convert_for_v2 = getattr(converter, "convert_for_v2", None)
+        if callable(convert_for_v2):
+            convert = convert_for_v2
     if phased_progress is not None:
         phased_progress.start_phase("Fetching Documents")
     for raw in reader.read_all_documents():
-        for converted in converter.convert(raw):
+        for converted in convert(raw):
             assert isinstance(converted, dict)
             documents.append(converted)
         if phased_progress is not None:

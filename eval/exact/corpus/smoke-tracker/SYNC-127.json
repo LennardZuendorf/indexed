@@ -1,0 +1,12 @@
+{
+  "key": "SYNC-127",
+  "self": "https://sync-workspace.example/rest/api/3/issue/127",
+  "fields": {
+    "summary": "Sync stalls after a failover",
+    "description": "Incident SYNC-127. The checkpoint writer advanced the cursor before the replica recorded the committed batch. Restarting could replay the uncommitted range.",
+    "updated": "2026-01-08T15:00:00Z",
+    "comment": {
+      "comments": []
+    }
+  }
+}

@@ -69,6 +69,7 @@ def test_fused_relevance_keeps_cosine_and_bounds_the_lexical_term() -> None:
     assert best - plain == pytest.approx(LEXICAL_TIE_BREAK)
     lifted = fused_relevance(0.5, 0.0, identifier=True)
     assert lifted - plain == pytest.approx(IDENTIFIER_BONUS)
+    assert fused_relevance(0.5, 100.0, identifier=True) == pytest.approx(0.67)
 
 
 def test_quoted_identifiers_are_the_backticked_tokens_only() -> None:

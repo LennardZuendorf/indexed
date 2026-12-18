@@ -1,0 +1,12 @@
+{
+  "number": 109,
+  "html_url": "https://github.com/ridgeway/timetable/issues/109",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Schedule accepted without passenger limit",
+  "body": "Reject a booking after the safety limit is reached.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "number": 16,
+  "html_url": "https://github.com/ridgeway/timetable/issues/16",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Midnight shift uses previous service day",
+  "body": "Read the service calendar before interpolating each time slot.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

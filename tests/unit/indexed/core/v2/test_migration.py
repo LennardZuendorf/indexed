@@ -367,3 +367,30 @@ def test_from_source_rebuilds_from_live_source(tmp_path: Path) -> None:
     node_ids = set(docstore["docstore/data"].keys())
     assert any(nid.startswith("fresh_a.txt") for nid in node_ids)
     assert not any(nid.startswith("stored.txt") for nid in node_ids)
+
+
+def test_source_migration_keeps_ordinary_jira_conversion(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from tests.unit.indexed.core.v2._engine_helpers import make_connector_factory
+
+    reader_details = {"type": "jiraCloud", "baseUrl": "https://issues.example.test"}
+    joined = make_doc("DEPOT-7", ["Description.\n\nComment."])
+    _write_v1_collection(tmp_path, "issues", [joined], reader=reader_details)
+    connector = make_connector_factory([joined], reader_details)(None)
+    optional_conversion = Mock(side_effect=AssertionError("unexpected v2 conversion"))
+    converter = SimpleNamespace(
+        convert=connector.converter.convert, convert_for_v2=optional_conversion
+    )
+
+    with mock_embedding():
+        migration.migrate(
+            "issues",
+            collections_path=str(tmp_path),
+            from_source=True,
+            manifest_factory=lambda manifest, path: SimpleNamespace(
+                reader=connector.reader, converter=converter
+            ),
+        )
+    optional_conversion.assert_not_called()

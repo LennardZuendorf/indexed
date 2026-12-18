@@ -1,0 +1,12 @@
+{
+  "number": 81,
+  "html_url": "https://github.com/lumen/api/issues/81",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Release blocker issue #81",
+  "body": "The API documentation embeds an outdated login flow.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "number": 32,
+  "html_url": "https://github.com/papertrail/dispatch/issues/32",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Transfer assigned to a closed bay",
+  "body": "Validate bay availability every time the route is recalculated.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

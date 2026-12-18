@@ -19,16 +19,21 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Union
 
-from indexed.protocols.models import ConvertedDocument
+from indexed.protocols.models import JIRA_DESCRIPTION_MARKER, ConvertedDocument
 
 if TYPE_CHECKING:
     from llama_index.core.schema import TextNode
 
-# The engine-owned metadata keys ``to_nodes`` injects onto every node. Retrieval
-# strips these back off when reconstructing a document's original per-chunk
-# metadata for the v1 ``allChunks`` result field (single source of truth).
+# Private node metadata excluded from public chunk payloads.
 RESERVED_METADATA_KEYS = frozenset(
-    {"source_id", "url", "modified_time", "chunk_number", "collection"}
+    {
+        "source_id",
+        "url",
+        "modified_time",
+        "chunk_number",
+        "collection",
+        JIRA_DESCRIPTION_MARKER,
+    }
 )
 
 

@@ -6,9 +6,38 @@ Uses ParsingModule for intelligent chunking instead of RecursiveCharacterTextSpl
 
 from __future__ import annotations
 
+import re
+from itertools import groupby
 from typing import Any
 
 from loguru import logger
+
+from indexed.protocols.models import JIRA_DESCRIPTION_MARKER
+
+_ADF_REFERENCE_NODES = frozenset(
+    {
+        "blockquote",
+        "mention",
+        "inlineCard",
+        "blockCard",
+        "embedCard",
+        "media",
+        "mediaInline",
+    }
+)
+_QUOTE_OR_REFERENCE = re.compile(
+    r"^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+)*(?:>|bq\.[ \t])"
+    r"|\[(?:[~^#][^\]\r\n]+|(?:https?://|mailto:)[^\]\r\n]+|[^\]\r\n]*\|[^\]\r\n]+)\]"
+    r"|\][ \t]*[(\[]|<(?:https?://|mailto:)",
+    re.I | re.M,
+)
+_CROSS_PARAGRAPH_MARKUP = re.compile(
+    r"</?(?:blockquote|q|a)\b|\{quote(?::[^}]*)?\}"
+    r"|^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+)*\[[^\]\r\n]+\]:",
+    re.I | re.M,
+)
+_MARKDOWN_FENCE = re.compile(r"^[ \t]*(?:```|~~~)", re.M)
+_PARAGRAPH_BREAK = re.compile(r"\r?\n[ \t]*\r?\n")
 
 
 class UnifiedJiraDocumentConverter:
@@ -60,29 +89,41 @@ class UnifiedJiraDocumentConverter:
         Returns:
             Single-element list with id, url, modifiedTime, text, chunks.
         """
+        return self._convert(document, separate_description=False)
+
+    def convert_for_v2(self, document: dict) -> list[dict]:
+        """Convert while recording which chunks come from the issue description."""
+        return self._convert(document, separate_description=True)
+
+    def _convert(self, document: dict, *, separate_description: bool) -> list[dict]:
+        main_info = self._build_main_ticket_info(document)
+        description = self._fetch_description(document)
+        comments = self._fetch_comments(document)
+        body = self._join_text([description, *comments])
+        chunks = [{"indexedData": main_info}]
+        if separate_description:
+            raw_description = document.get("fields", {}).get("description")
+            chunks.extend(self._parse_description(raw_description, description.strip()))
+            chunks.extend(self._parse_body(self._join_text(comments)))
+        else:
+            chunks.extend(self._parse_body(body))
+
+        if self._include_attachments:
+            chunks.extend(self._parse_attachments(document))
+
         return [
             {
                 "id": document["key"],
                 "url": self._build_url(document),
                 "modifiedTime": document["fields"]["updated"],
-                "text": self._build_document_text(document),
-                "chunks": self._split_to_chunks(document),
+                "text": self._join_text([main_info, body]),
+                "chunks": chunks,
             }
         ]
 
     # ------------------------------------------------------------------
     # Text building (unchanged logic)
     # ------------------------------------------------------------------
-
-    def _build_document_text(self, document: dict) -> str:
-        main_info = self._build_main_ticket_info(document)
-        description_and_comments = self._fetch_description_and_comments(document)
-        return self._join_text([main_info, description_and_comments])
-
-    def _fetch_description_and_comments(self, document: dict) -> str:
-        description = self._fetch_description(document)
-        comments = self._fetch_comments(document)
-        return self._join_text([description] + comments).strip()
 
     def _fetch_description(self, document: dict) -> str:
         description = document.get("fields", {}).get("description")
@@ -248,26 +289,65 @@ class UnifiedJiraDocumentConverter:
     # Chunking via ParsingModule
     # ------------------------------------------------------------------
 
-    def _split_to_chunks(self, document: dict) -> list[dict]:
-        # First chunk: ticket key + summary (Jira-specific context)
-        chunks: list[dict] = [{"indexedData": self._build_main_ticket_info(document)}]
+    def _parse_description(self, raw: Any, text: str) -> list[dict]:
+        if not isinstance(raw, dict) or not self._has_adf_quote_or_reference(raw):
+            return self._parse_markdown_description(text)
+        if raw.get("type") in _ADF_REFERENCE_NODES:
+            return self._parse_body(text)
 
-        # Chunk description + comments via ParsingModule
-        description_and_comments = self._fetch_description_and_comments(document)
-        if description_and_comments:
-            parsed = self._parser.parse_bytes(
-                description_and_comments.encode("utf-8"), "content.md"
+        # The renderer flattens links and mentions, so separate containers first.
+        chunks: list[dict] = []
+        for ordinary, nodes in groupby(
+            raw.get("content") or [], self._has_adf_quote_or_reference
+        ):
+            rendered = self._parse_adf_nodes(list(nodes)).strip()
+            parse = self._parse_body if ordinary else self._parse_markdown_description
+            chunks.extend(parse(rendered))
+        return chunks
+
+    def _has_adf_quote_or_reference(self, node: dict) -> bool:
+        return (
+            node.get("type") in _ADF_REFERENCE_NODES
+            or any(mark.get("type") == "link" for mark in node.get("marks") or [])
+            or any(
+                self._has_adf_quote_or_reference(child)
+                for child in node.get("content") or []
             )
-            for chunk in parsed.chunks:
-                entry: dict = {"indexedData": chunk.contextualized_text}
-                if chunk.metadata:
-                    entry["metadata"] = dict(chunk.metadata)
-                chunks.append(entry)
+        )
 
-        # Chunk attachments if present
-        if self._include_attachments:
-            chunks.extend(self._parse_attachments(document))
+    def _parse_markdown_description(self, text: str) -> list[dict]:
+        if _CROSS_PARAGRAPH_MARKUP.search(text):
+            return self._parse_body(text)
+        if not _QUOTE_OR_REFERENCE.search(text):
+            return self._parse_body(text, primary=True)
+        if _MARKDOWN_FENCE.search(text):
+            return self._parse_body(text)
 
+        # The parser can merge a quote or reference with the rest of its paragraph.
+        chunks: list[dict] = []
+        paragraphs = _PARAGRAPH_BREAK.split(text)
+        for ordinary, group in groupby(
+            paragraphs, key=lambda p: bool(_QUOTE_OR_REFERENCE.search(p))
+        ):
+            chunks.extend(
+                self._parse_body(self._join_text(list(group)), primary=not ordinary)
+            )
+        return chunks
+
+    def _parse_body(self, text: str, *, primary: bool = False) -> list[dict]:
+        if not text:
+            return []
+        parsed = self._parser.parse_bytes(text.encode("utf-8"), "content.md")
+        chunks: list[dict] = []
+        for chunk in parsed.chunks:
+            entry: dict = {"indexedData": chunk.contextualized_text}
+            metadata = dict(chunk.metadata or {})
+            metadata.pop(JIRA_DESCRIPTION_MARKER, None)
+            if primary:
+                metadata[JIRA_DESCRIPTION_MARKER] = True
+            if metadata:
+                entry["metadata"] = metadata
+            chunks.append(entry)
         return chunks
 
     def _parse_attachments(self, document: dict) -> list[dict]:
@@ -286,6 +366,7 @@ class UnifiedJiraDocumentConverter:
                 for chunk in parsed.chunks:
                     entry: dict = {"indexedData": chunk.contextualized_text}
                     meta = dict(chunk.metadata) if chunk.metadata else {}
+                    meta.pop(JIRA_DESCRIPTION_MARKER, None)
                     meta["attachment"] = filename
                     entry["metadata"] = meta
                     attachment_chunks.append(entry)

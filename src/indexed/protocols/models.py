@@ -2,6 +2,8 @@ from typing import Any, List, Literal, Optional, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
+JIRA_DESCRIPTION_MARKER = "_jira_primary_description"
+
 
 class SourceConfig(BaseModel):
     """Configuration for a document collection source."""

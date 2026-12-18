@@ -1,0 +1,12 @@
+{
+  "number": 82,
+  "html_url": "https://github.com/lumen/worker/issues/82",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Regression test for release blocker #81",
+  "body": "The test verifies the deployment scenario after fixing #81.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

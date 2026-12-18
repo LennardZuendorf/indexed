@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 import sys
 import time
 from dataclasses import dataclass, field
@@ -33,6 +34,7 @@ from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Optional, Sequence
 
 from loguru import logger
 
+from indexed.core.result_identity import display_path, is_identity_text
 from indexed.core.source_metadata import source_metadata
 from indexed.core.v2._common import (
     collections_base,
@@ -41,11 +43,20 @@ from indexed.core.v2._common import (
     resolve_rerank_config,
     resolve_search_config,
 )
+from indexed.core.v2.exact import (
+    ExactQuery,
+    classify_passage,
+    extract_query,
+    release_filename_identity,
+)
+from indexed.protocols.models import JIRA_DESCRIPTION_MARKER
 from indexed.utils import git_meta
+from indexed.utils.relevance import CrossEncoderRerankStatus
+from indexed.utils.provenance import embedding_text
 
 if TYPE_CHECKING:
     from llama_index.core.base.embeddings.base import BaseEmbedding
-    from llama_index.core.schema import NodeWithScore
+    from llama_index.core.schema import NodeWithScore, QueryBundle
 
     from indexed.core.v2.config_models import CoreV2RerankConfig
     from indexed.core.v2.manifest import V2Manifest
@@ -221,6 +232,7 @@ def search(
     git_provenance: Optional[bool] = None,
     git_line_blame: Optional[bool] = None,
     git_rerank: Optional[GitRerankOptions] = None,
+    presentation_floor: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Search v2 collections; return ``{collection: per-collection-result}``.
 
@@ -274,6 +286,7 @@ def search(
         git_provenance=git_provenance,
         git_line_blame=git_line_blame,
         git_rerank=git_rerank,
+        presentation_floor=presentation_floor,
     )
 
     mode = resolve_ranking_config().mode
@@ -458,6 +471,10 @@ class _Prepared:
     git_ctx: Optional[_GitContext]
     git_filter: Optional[Dict[str, Any]]
     git_rerank_status: Optional[Dict[str, Any]]
+    query_bundle: Optional["QueryBundle"] = None
+    raw_dense_scores: Dict[str, Optional[float]] = field(default_factory=dict)
+    score_threshold: Optional[float] = None
+    changed_paths: Optional[FrozenSet[str]] = None
 
 
 @dataclass(frozen=True)
@@ -476,6 +493,7 @@ class _SearchOptions:
     git_provenance: Optional[bool]
     git_line_blame: Optional[bool]
     git_rerank: Optional[GitRerankOptions]
+    presentation_floor: Optional[float] = None
 
 
 def _prepare(
@@ -490,6 +508,7 @@ def _prepare(
     git_provenance: Optional[bool],
     git_line_blame: Optional[bool],
     git_rerank: Optional[GitRerankOptions],
+    query_bundles: Optional[Dict[str, "QueryBundle"]] = None,
 ) -> _Prepared:
     from llama_index.core import load_index_from_storage
 
@@ -509,7 +528,21 @@ def _prepare(
     fetch_k = max(fetch_k, 1)
 
     retriever = index.as_retriever(similarity_top_k=fetch_k, embed_model=embed_model)
-    nodes_with_scores: List["NodeWithScore"] = retriever.retrieve(query)
+    bundle = None
+    if query_bundles is not None:
+        from llama_index.core.schema import QueryBundle
+
+        bundle = query_bundles.setdefault(
+            manifest.engine.embedding.model, QueryBundle(query_str=query)
+        )
+    nodes_with_scores: List["NodeWithScore"] = retriever.retrieve(
+        query if bundle is None else bundle
+    )
+    raw_dense_scores = (
+        {nws.node.node_id: nws.score for nws in nodes_with_scores}
+        if bundle is not None
+        else {}
+    )
 
     if score_threshold is not None:
         # Threshold is a COSINE cutoff (the retriever's score kind), so it is
@@ -537,6 +570,7 @@ def _prepare(
     )
 
     git_filter: Optional[Dict[str, Any]] = None
+    changed = None
     if changed_since is not None:
         if manifest.reader.type not in _FILES_READER_TYPES:
             git_filter = _filter_not_applied(name, changed_since, _FILTER_NOT_FILES)
@@ -582,6 +616,10 @@ def _prepare(
         git_ctx=git_ctx,
         git_filter=git_filter,
         git_rerank_status=git_rerank_status,
+        query_bundle=bundle,
+        raw_dense_scores=raw_dense_scores,
+        score_threshold=score_threshold,
+        changed_paths=changed,
     )
 
 
@@ -600,11 +638,13 @@ def _finish(
     git_line_blame: bool = False,
     score_kind_override: Optional[str] = None,
     ranking_status: Optional[Dict[str, Any]] = None,
+    protect_exact_evidence: bool = False,
 ) -> Dict[str, Any]:
     """Rerank (opt-in), group and describe ONE collection's ranked candidates."""
     from indexed.core.v2.manifest import RERANK_SCORE_KIND
 
-    if rerank_cfg.enabled:
+    rerank_enabled = rerank_cfg.enabled and not protect_exact_evidence
+    if rerank_enabled:
         nodes = _apply_rerank(nodes, query, rerank_cfg)
 
     # Full-text/all-chunks reconstruction needs every chunk of a matched doc,
@@ -634,7 +674,7 @@ def _finish(
     # when it actually scored something. Hybrid fusion replaces it with the
     # fused relevance (#205), for the same reason.
     rerank_status = prepared.git_rerank_status
-    if rerank_cfg.enabled:
+    if rerank_enabled:
         score_kind = RERANK_SCORE_KIND
     elif rerank_status is not None and rerank_status.get("scored"):
         score_kind = GIT_RERANK_SCORE_KIND
@@ -666,6 +706,12 @@ def _finish(
         # Present only when a ranking mode was asked for by name: a caller can
         # then tell a fused order from a silently cosine-ordered one.
         out["ranking"] = ranking_status
+    if protect_exact_evidence:
+        status: CrossEncoderRerankStatus = {
+            "applied": False,
+            "reason": "protected-exact-evidence",
+        }
+        out["crossEncoderRerank"] = status
     return out
 
 
@@ -728,12 +774,133 @@ def _fusion_depth(scope_size: int) -> int:
     return max(scope_size, 1)
 
 
+def _restricted_cosines(entry: _Prepared, missing_ids: set[str]) -> dict[str, float]:
+    if not missing_ids:
+        return {}
+    bundle = entry.query_bundle
+    if bundle is None or bundle.embedding is None:
+        return {}
+    from llama_index.core.vector_stores.types import VectorStoreQuery
+
+    result = entry.index.vector_store.query(
+        VectorStoreQuery(
+            query_embedding=bundle.embedding,
+            query_str=bundle.query_str,
+            node_ids=sorted(missing_ids),
+            similarity_top_k=len(missing_ids),
+        )
+    )
+    return {
+        node_id: score
+        for node_id, score in zip(
+            result.ids or (), result.similarities or (), strict=False
+        )
+        if node_id in missing_ids and _valid_exact_cosine(score, entry.score_threshold)
+    }
+
+
+def _valid_exact_cosine(score: Optional[float], threshold: Optional[float]) -> bool:
+    return (
+        score is not None
+        and math.isfinite(score)
+        and (threshold is None or score >= threshold)
+    )
+
+
+def _source_id(node: Any) -> Any:
+    return (node.metadata or {}).get("source_id") or node.node_id
+
+
+def _is_identity_node(node: Any) -> bool:
+    metadata = node.metadata or {}
+    url = metadata.get("url")
+    path = display_path(metadata.get("file_path") or metadata.get("path"), url)
+    return is_identity_text(
+        embedding_text(node.get_content(), metadata),
+        document_id=_source_id(node),
+        path=path,
+        url=url,
+    )
+
+
+def _passes_presentation_floor(score: float, floor: Optional[float]) -> bool:
+    # The hybrid and Git-blend kinds use raw relevance on both public surfaces.
+    return floor is None or floor <= 0 or score >= floor
+
+
+def _admit_hybrid_passages(
+    ranked: List[Tuple[float, Any]],
+    *,
+    verified_ids: dict[str, frozenset[tuple[str, str]]],
+    max_docs: int,
+    cap: int,
+    floor: Optional[float],
+) -> List[Tuple[float, Any]]:
+    """Reserve verified representatives before filling the passage budget."""
+    if not verified_ids or max_docs <= 0:
+        return ranked[:cap]
+
+    exact_representatives = {}
+    content_scores = {}
+    identity_ids = set()
+    defining_releases: dict[tuple[str, str], float] = {}
+    strongest_release: dict[str, float] = {}
+    for score, node in ranked:
+        source_id = _source_id(node)
+        if node.node_id in verified_ids:
+            exact_representatives.setdefault(source_id, node.node_id)
+            for package, version in verified_ids[node.node_id]:
+                defining_releases.setdefault((package, version), score)
+                strongest_release.setdefault(package, score)
+        if _is_identity_node(node):
+            identity_ids.add(node.node_id)
+        elif _passes_presentation_floor(score, floor):
+            content_scores.setdefault(source_id, score)
+
+    representatives = {}
+    candidates = []
+    for score, node in ranked:
+        source_id = _source_id(node)
+        exact_id = exact_representatives.get(source_id)
+        # An older or newer release's filename can outrank its stronger sibling.
+        if (
+            exact_id is None
+            and node.node_id in identity_ids
+            and source_id in content_scores
+            and (release := release_filename_identity(str(source_id))) is not None
+            and release not in defining_releases
+            and (strongest := strongest_release.get(release[0])) is not None
+            and content_scores[source_id] < strongest <= score
+        ):
+            continue
+        candidates.append((score, node))
+        if exact_id is None or node.node_id == exact_id:
+            representatives.setdefault(source_id, node.node_id)
+
+    selected = dict(list(representatives.items())[: min(max_docs, cap)])
+    representative_ids = set(selected.values())
+    extras = cap - len(representative_ids)
+    admitted = []
+    for candidate in candidates:
+        node = candidate[1]
+        if node.node_id in representative_ids:
+            admitted.append(candidate)
+        elif extras and _source_id(node) in selected:
+            admitted.append(candidate)
+            extras -= 1
+    return admitted
+
+
 def _fuse_candidates(
     prepared: Sequence[_Prepared],
     query: str,
     *,
     max_chunks: int,
     allow_lexical_only: bool,
+    exact_query: Optional[ExactQuery] = None,
+    max_docs: Optional[int] = None,
+    presentation_floor: Optional[float] = None,
+    verified_keys: Optional[set[tuple[str, str]]] = None,
 ) -> Dict[str, List["NodeWithScore"]]:
     """Fuse the dense and BM25 lists of the WHOLE scope into one order (#205).
 
@@ -760,10 +927,48 @@ def _fuse_candidates(
 
     documents: Dict[Any, str] = {}
     docstores: Dict[str, Dict[str, Any]] = {}
+    exact_query = extract_query(query) if exact_query is None else exact_query
+    recovered: dict[tuple[str, str], float] = {}
+    verified: dict[tuple[str, str], frozenset[tuple[str, str]]] = {}
     for entry in prepared:
-        docstores[entry.name] = entry.index.docstore.docs
-        for node_id, node in entry.index.docstore.docs.items():
-            documents[(entry.name, node_id)] = node.get_content()
+        docs = entry.index.docstore.docs
+        docstores[entry.name] = docs
+        reader = (
+            entry.manifest.reader.model_dump()
+            if exact_query.terms
+            and entry.query_bundle is not None
+            and (entry.git_filter is None or entry.changed_paths is not None)
+            else None
+        )
+        missing_ids: set[str] = set()
+        defining_ids: dict[str, frozenset[tuple[str, str]]] = {}
+        for node_id, node in docs.items():
+            text = node.get_content()
+            key = (entry.name, node_id)
+            documents[key] = text
+            if reader is None:
+                continue
+            if entry.changed_paths is not None and (
+                entry.git_ctx is None
+                or not entry.git_ctx.is_changed(node, entry.changed_paths)
+            ):
+                continue
+            evidence = classify_passage(exact_query, text, node.metadata or {}, reader)
+            if not evidence.matched:
+                continue
+            if node_id not in entry.raw_dense_scores:
+                missing_ids.add(node_id)
+                if evidence.eligible:
+                    defining_ids[node_id] = evidence.defining_releases
+            elif evidence.eligible and _valid_exact_cosine(
+                entry.raw_dense_scores[node_id], entry.score_threshold
+            ):
+                verified[key] = evidence.defining_releases
+        for node_id, cosine in _restricted_cosines(entry, missing_ids).items():
+            key = (entry.name, node_id)
+            recovered[key] = cosine
+            if node_id in defining_ids:
+                verified[key] = defining_ids[node_id]
 
     depth = _fusion_depth(len(documents))
     lexical_ranked = [key for key, _ in Bm25Index(documents).top(query, depth)]
@@ -781,7 +986,9 @@ def _fuse_candidates(
     ][:depth]
 
     fused = reciprocal_rank_fusion([dense_ranked, lexical_ranked])
-    identifiers = quoted_identifiers(query)
+    identifiers = quoted_identifiers(exact_query.legacy_query)
+    if verified_keys is not None:
+        verified_keys.update(verified)
 
     # Score every candidate in the pool, then materialise only what the output
     # cap keeps. The pool is the scope and the answer is still ``max_chunks`` per
@@ -790,9 +997,15 @@ def _fuse_candidates(
     scored: Dict[str, List[Tuple[float, Any]]] = {entry.name: [] for entry in prepared}
     # Canonical iteration order: equal fused scores must order the same way in
     # every process, or the CLI and the MCP server can disagree on a near tie.
-    for key in sorted(fused, key=lambda item: (-fused[item], item)):
+    for key in sorted(
+        fused.keys() | recovered.keys(), key=lambda item: (-fused.get(item, 0.0), item)
+    ):
         nws = by_key.get(key)
-        if nws is None:
+        if key in recovered:
+            collection, node_id = key
+            node = docstores[collection][node_id]
+            cosine = recovered[key]
+        elif nws is None:
             # A lexical-only candidate. It is admitted only when no git filter
             # narrowed the dense set: BM25 never saw that filter, so it must not
             # smuggle an unchanged file back into a "changed only" answer.
@@ -811,23 +1024,42 @@ def _fuse_candidates(
             (
                 fused_relevance(
                     cosine,
-                    fused[key],
-                    identifier=identifier_present(node.get_content(), identifiers),
+                    fused.get(key, 0.0),
+                    identifier=key in verified
+                    or identifier_present(node.get_content(), identifiers),
                 ),
                 node,
             )
         )
 
     cap = max(max_chunks, 1)
-    return {
-        name: [
-            NodeWithScore(node=node, score=relevance)
-            # Stable on the canonical iteration order, so equal scores keep the
-            # same order they were fused in.
-            for relevance, node in sorted(candidates, key=lambda item: -item[0])[:cap]
+    result: Dict[str, List["NodeWithScore"]] = {}
+    for name, candidates in scored.items():
+        verified_ids = (
+            {
+                node.node_id: verified[name, node.node_id]
+                for score, node in candidates
+                if (name, node.node_id) in verified
+                and _passes_presentation_floor(score, presentation_floor)
+            }
+            if verified
+            else {}
+        )
+        if verified_ids:
+            ranked = sorted(candidates, key=lambda item: (-item[0], item[1].node_id))
+            admitted = _admit_hybrid_passages(
+                ranked,
+                verified_ids=verified_ids,
+                max_docs=max_docs if max_docs is not None else cap,
+                cap=cap,
+                floor=presentation_floor,
+            )
+        else:
+            admitted = sorted(candidates, key=lambda item: -item[0])[:cap]
+        result[name] = [
+            NodeWithScore(node=node, score=relevance) for relevance, node in admitted
         ]
-        for name, candidates in scored.items()
-    }
+    return result
 
 
 def _search_hybrid(
@@ -840,6 +1072,10 @@ def _search_hybrid(
     """Search every collection, fuse one cross-source order, then describe each."""
     from indexed.core.v2.manifest import HYBRID_SCORE_KIND
 
+    exact_query = extract_query(query)
+    query_bundles: Optional[Dict[str, "QueryBundle"]] = (
+        {} if exact_query.terms else None
+    )
     prepared: List[_Prepared] = []
     results: Dict[str, Any] = {}
     for name in names:
@@ -856,6 +1092,7 @@ def _search_hybrid(
                     git_provenance=options.git_provenance,
                     git_line_blame=options.git_line_blame,
                     git_rerank=options.git_rerank,
+                    query_bundles=query_bundles,
                 )
             )
         except Exception as exc:  # per-collection failure never aborts the rest
@@ -868,6 +1105,7 @@ def _search_hybrid(
         (entry.manifest.engine.embedding.model, entry.manifest.engine.score_kind)
         for entry in prepared
     }
+    verified: set[tuple[str, str]] = set()
     fused = (
         {}
         if len(models) > 1
@@ -882,8 +1120,29 @@ def _search_hybrid(
                 options.changed_since is None
                 and not (options.score_threshold or 0.0) > 0.0
             ),
+            exact_query=exact_query,
+            max_docs=options.max_docs,
+            presentation_floor=options.presentation_floor,
+            verified_keys=verified,
         )
     )
+    # A floor-passing verified row can reach this list only through admission
+    # within both caps, so grouping preserves it without building a preview.
+    surviving_exact = (
+        bool(verified)
+        and options.max_docs > 0
+        and any(
+            (name, row.node.node_id) in verified
+            and _passes_presentation_floor(
+                float(row.score or 0.0), options.presentation_floor
+            )
+            for name, rows in fused.items()
+            for row in rows
+        )
+    )
+    protect_exact_evidence = options.rerank_cfg.enabled and surviving_exact
+    if surviving_exact:
+        prepared.sort(key=lambda entry: entry.name)
     for entry in prepared:
         applied = len(models) <= 1
         results[entry.name] = _finish(
@@ -896,6 +1155,7 @@ def _search_hybrid(
             include_full_text=options.include_full_text,
             include_all_chunks=options.include_all_chunks,
             rerank_cfg=options.rerank_cfg,
+            protect_exact_evidence=protect_exact_evidence,
             git_provenance=bool(options.git_provenance),
             git_line_blame=bool(options.git_line_blame),
             score_kind_override=HYBRID_SCORE_KIND if applied else None,
@@ -1001,7 +1261,8 @@ def _group_by_document(
 
         node = nws.node
         meta = dict(node.metadata or {})
-        source_id = meta.get("source_id") or node.node_id
+        meta.pop(JIRA_DESCRIPTION_MARKER, None)
+        source_id = _source_id(node)
         url = meta.get("url", "")
         chunk = {
             "chunkNumber": meta.get("chunk_number", 0),

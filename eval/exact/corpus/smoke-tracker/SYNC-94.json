@@ -1,0 +1,12 @@
+{
+  "key": "SYNC-94",
+  "self": "https://sync-workspace.example/rest/api/3/issue/94",
+  "fields": {
+    "summary": "Review stalled account imports",
+    "description": "See (SYNC-127) for the earlier checkpoint investigation.",
+    "updated": "2026-01-08T15:00:00Z",
+    "comment": {
+      "comments": []
+    }
+  }
+}

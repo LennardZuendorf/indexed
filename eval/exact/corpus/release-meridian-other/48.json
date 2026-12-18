@@ -1,0 +1,12 @@
+{
+  "number": 48,
+  "html_url": "https://github.com/ridgeway/portal/issues/48",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Portal follow-up: Late trains disappear from staff view",
+  "body": "The portal mirrors the original ticket in a different repository. This ticket tracks the separately deployed status page.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

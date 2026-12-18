@@ -149,3 +149,17 @@ def test_chunk_metadata_does_not_clobber_reserved_keys() -> None:
     node = to_nodes(doc, "real-collection")[0]
     assert node.metadata["collection"] == "real-collection"  # engine value wins
     assert node.metadata["lang"] == "py"  # chunk's own extra metadata preserved
+
+
+def test_description_marker_is_reserved_and_stays_out_of_embedding() -> None:
+    from indexed.core.v2.adapter import RESERVED_METADATA_KEYS, to_nodes
+    from indexed.protocols.models import JIRA_DESCRIPTION_MARKER
+
+    [node] = to_nodes(
+        _doc([{"indexedData": "details", "metadata": {JIRA_DESCRIPTION_MARKER: True}}]),
+        "issues",
+    )
+
+    assert JIRA_DESCRIPTION_MARKER in RESERVED_METADATA_KEYS
+    assert node.metadata[JIRA_DESCRIPTION_MARKER] is True
+    assert node.get_content(metadata_mode=MetadataMode.EMBED) == "details"

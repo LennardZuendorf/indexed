@@ -1,0 +1,12 @@
+{
+  "number": 110,
+  "html_url": "https://github.com/ridgeway/portal/issues/110",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Resolution of dispatch failure",
+  "body": "Moved operations for station scheduling through the maintained portal.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

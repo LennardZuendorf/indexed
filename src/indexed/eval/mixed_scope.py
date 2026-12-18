@@ -199,6 +199,7 @@ class MixedScope:
             collections_path=str(self.collections_path),
             rerank=rerank,
             ranking=mode,
+            presentation_floor=self.floor,
         )
 
     def observe(

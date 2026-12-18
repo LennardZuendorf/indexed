@@ -202,6 +202,8 @@ constraint-dependencies = [
 
 # ── Ruff ────────────────────────────────────────────────────────────────────
 [tool.ruff]
+# Preserve frozen retrieval inputs, including intentionally incomplete code snippets.
+extend-exclude = ["eval/exact/corpus"]
 
 [tool.ruff.lint]
 # Pinned explicitly: ruff 0.16 widened its implicit defaults to ~413 rules

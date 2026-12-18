@@ -1,0 +1,12 @@
+{
+  "number": 127,
+  "html_url": "https://github.com/lumen/worker/issues/127",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Worker quits before lease renewal",
+  "body": "We closed the issue after moving lease renewal into the worker heartbeat loop. The fix shipped with the polling changes.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

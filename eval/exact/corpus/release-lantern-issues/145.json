@@ -1,0 +1,12 @@
+{
+  "number": 145,
+  "html_url": "https://github.com/papertrail/dispatch/issues/145",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Scanner opens wrong depot",
+  "body": "Include depot code in the scanner provisioning response.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

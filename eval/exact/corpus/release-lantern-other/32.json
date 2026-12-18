@@ -1,0 +1,12 @@
+{
+  "number": 32,
+  "html_url": "https://github.com/papertrail/portal/issues/32",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Portal follow-up: Transfer assigned to a closed bay",
+  "body": "The portal mirrors the original ticket in a different repository. This ticket tracks the separately deployed status page.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

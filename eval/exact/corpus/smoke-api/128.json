@@ -1,0 +1,12 @@
+{
+  "number": 128,
+  "html_url": "https://github.com/lumen/api/issues/128",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Remove unused default token",
+  "body": "Resolution: delete the legacy fallback only after updating callers.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

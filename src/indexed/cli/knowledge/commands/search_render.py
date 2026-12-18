@@ -28,7 +28,12 @@ from indexed.utils.git_meta import (
     rerank_skip_message,
 )
 from indexed.utils.provenance import build_locator, chunk_parts, strip_context_prefix
-from indexed.utils.relevance import HIGHER_IS_BETTER, V1_SCORE_KIND, unified_relevance
+from indexed.utils.relevance import (
+    HIGHER_IS_BETTER,
+    V1_SCORE_KIND,
+    cross_encoder_skip_message,
+    unified_relevance,
+)
 
 
 class ChunkInfo(TypedDict):
@@ -186,15 +191,10 @@ def _print_collection_errors(failed: List[tuple[str, Any]]) -> None:
         print_error(f"Collection '{collection_name!s}' failed: {error!s}")
 
 
-def _git_option_skips(
+def _option_skips(
     results: Dict[str, Any], key: str
 ) -> List[tuple[str, Dict[str, Any]]]:
-    """Collections that requested a git option (``key``) which was NOT applied.
-
-    Retrieval and the v1 facade mark them with ``gitFilter``/``gitRerank``; a
-    skipped option must be announced, never rendered as applied (#279 review,
-    #144).
-    """
+    """Find collections whose requested option carries an explicit skip."""
     skips: List[tuple[str, Dict[str, Any]]] = []
     for collection_name, collection_results in results.items():
         if not isinstance(collection_results, dict):
@@ -205,9 +205,7 @@ def _git_option_skips(
     return skips
 
 
-def _print_git_option_skips(
-    skips: List[tuple[str, Dict[str, Any]]], message: Any
-) -> None:
+def _print_option_skips(skips: List[tuple[str, Dict[str, Any]]], message: Any) -> None:
     """Warn per collection, naming it and why the option had no effect."""
     for collection_name, status in skips:
         print_warning(f"Collection '{collection_name!s}': {message(status)}")
@@ -256,12 +254,13 @@ def _advisories(results: Dict[str, Any]) -> None:
     for key, message in (
         ("gitFilter", filter_skip_message),
         ("gitRerank", rerank_skip_message),
+        ("crossEncoderRerank", cross_encoder_skip_message),
         ("gitProvenance", provenance_skip_message),
         ("gitLineBlame", line_blame_skip_message),
     ):
-        skips = _git_option_skips(results, key)
+        skips = _option_skips(results, key)
         if skips:
-            _print_git_option_skips(skips, message)
+            _print_option_skips(skips, message)
             console.print()
 
     freshness_verdicts = _freshness_verdicts(results)

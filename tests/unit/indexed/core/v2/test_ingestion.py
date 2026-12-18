@@ -343,3 +343,46 @@ def test_create_reports_embedding_total_before_embedding(tmp_path, monkeypatch):
         ("advance", "Generating Embeddings", 3),
         ("finish", "Generating Embeddings"),
     ]
+
+
+def test_unmarked_document_hash_preserves_legacy_bytes() -> None:
+    import hashlib
+
+    from indexed.protocols.models import JIRA_DESCRIPTION_MARKER
+
+    doc = make_doc("example", ["separate", "accès"])
+    legacy_payload = json.dumps(["separate", "accès"], indent=2, ensure_ascii=False)
+    legacy_hash = hashlib.sha256(legacy_payload.encode()).hexdigest()
+    assert ingestion._document_hash(doc) == legacy_hash
+
+    doc["chunks"][1]["metadata"] = {"unrelated": "new value"}
+    assert ingestion._document_hash(doc) == legacy_hash
+    doc["chunks"][1]["metadata"][JIRA_DESCRIPTION_MARKER] = True
+    assert ingestion._document_hash(doc) != legacy_hash
+    doc["chunks"][1]["metadata"].pop(JIRA_DESCRIPTION_MARKER)
+    assert ingestion._document_hash(doc) == legacy_hash
+
+
+def test_v2_create_does_not_opt_non_jira_into_optional_conversion(
+    tmp_path: Path,
+) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    cfg = _cfg("files")
+    connector = make_connector_factory([make_doc("readme", ["text"])])(cfg)
+    optional_conversion = Mock(side_effect=AssertionError("unexpected v2 conversion"))
+    converter = SimpleNamespace(
+        convert=connector.converter.convert, convert_for_v2=optional_conversion
+    )
+    with mock_embedding():
+        ingestion.create(
+            [cfg],
+            collections_path=str(tmp_path),
+            connector_factory=Mock(
+                return_value=SimpleNamespace(
+                    reader=connector.reader, converter=converter
+                )
+            ),
+        )
+    optional_conversion.assert_not_called()

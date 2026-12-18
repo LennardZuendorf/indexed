@@ -1,0 +1,12 @@
+{
+  "number": 88,
+  "html_url": "https://github.com/seaglass/collector/issues/88",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Idle receiver loses its lease",
+  "body": "Schedule renewal on the health check timer.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}

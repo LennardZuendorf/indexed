@@ -41,7 +41,11 @@ from indexed.utils.git_meta import (
     rerank_skip_message,
 )
 from indexed.utils.provenance import build_locator, chunk_parts, strip_context_prefix
-from indexed.utils.relevance import V1_SCORE_KIND, unified_relevance
+from indexed.utils.relevance import (
+    V1_SCORE_KIND,
+    cross_encoder_skip_message,
+    unified_relevance,
+)
 
 #: Precision of emitted floats; ranking retains full precision internally.
 _SCORE_DECIMALS = 4
@@ -276,10 +280,9 @@ def build_search_payload(
                     "error": rerank_skip_message(git_rerank),
                 }
             )
-        # And for the two annotations (dogfood M7): a v1 collection returns no
-        # git block at all, so a requested provenance/blame that produced none
-        # must say why rather than read as "this file has no commit".
+        # Successful collections can report a skipped reranker or annotation.
         for status_key, message in (
+            ("crossEncoderRerank", cross_encoder_skip_message),
             ("gitProvenance", provenance_skip_message),
             ("gitLineBlame", line_blame_skip_message),
         ):

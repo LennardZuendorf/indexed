@@ -1,0 +1,12 @@
+{
+  "number": 127,
+  "html_url": "https://github.com/lumen/api/issues/127",
+  "updated_at": "2026-01-08T15:00:00Z",
+  "title": "Expiring API tokens",
+  "body": "Closed when the OAuth provider restored its signing key.",
+  "state": "closed",
+  "labels": [],
+  "user": {
+    "login": "fixture-maintainer"
+  }
+}
