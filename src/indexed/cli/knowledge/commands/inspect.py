@@ -128,7 +128,8 @@ def _show_brief_list(collections: List["CollectionInfo"]) -> None:
             str(coll.number_of_chunks),
             format_time(coll.updated_time),
             (
-                "Upgrade required" if getattr(coll, "engine_version", "2") == "1"
+                "Upgrade required"
+                if getattr(coll, "engine_version", "2") == "1"
                 else str(verdict.get("status") or "not recorded")
             ),
         )

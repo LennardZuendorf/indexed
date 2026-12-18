@@ -234,12 +234,16 @@ def test_first_migrated_files_update_uses_saved_deletion_state(local_workspace) 
     file.unlink()
     updated = runner.invoke(app, ["--local", "index", "update", collection])
     assert updated.exit_code == 0, updated.stdout + updated.stderr
-    assert json.loads((directory / "manifest.json").read_text())["numberOfDocuments"] == 0
+    assert (
+        json.loads((directory / "manifest.json").read_text())["numberOfDocuments"] == 0
+    )
 
 
 @pytest.mark.parametrize("flags", [("--dry-run",), ("--dry-run", "--purge-backup")])
 def test_cli_preview_on_absent_local_store_writes_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: tuple[str, ...],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    flags: tuple[str, ...],
 ) -> None:
     from indexed.config import reload
 

@@ -369,9 +369,7 @@ def test_e2e_v2_create(benchmark, benchmark_docs, benchmark_workspace_v2):
 
 @pytest.mark.benchmark(min_rounds=3, max_time=60.0)
 def test_e2e_v2_search(benchmark, created_collection_v2, benchmark_workspace_v2):
-    """Benchmark: full `indexed index search` on a v2 collection (v2 retrieval).
-
-    """
+    """Benchmark: full `indexed index search` on a v2 collection (v2 retrieval)."""
     original_cwd = os.getcwd()
 
     def run_search_v2():

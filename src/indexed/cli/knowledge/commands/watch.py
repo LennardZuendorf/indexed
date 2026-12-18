@@ -106,7 +106,11 @@ def watch(
 
     from ...composition import resolve_collections_context, wiring_kwargs_for_update
     from ...utils.logging import setup_root_logger
-    from indexed.core.engine import SourceConfig, require_live_source, status as svc_status
+    from indexed.core.engine import (
+        SourceConfig,
+        require_live_source,
+        status as svc_status,
+    )
     from indexed.core.errors import CoreError
     from indexed.core.engine import update as run_update
     from . import watch_service

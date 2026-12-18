@@ -73,9 +73,7 @@ class TestInitCommand:
             "indexed.core.model_cache.is_model_cached",
             return_value=False,
         ):
-            with patch(
-                "indexed.core.model_cache.ensure_model"
-            ) as mock_dl:
+            with patch("indexed.core.model_cache.ensure_model") as mock_dl:
                 mock_dl.return_value = "/tmp/hf/snapshot"
                 with patch(
                     "indexed.core.model_cache.get_cache_info",
@@ -94,9 +92,7 @@ class TestInitCommand:
             "indexed.core.model_cache.is_model_cached",
             return_value=True,
         ):
-            with patch(
-                "indexed.core.model_cache.ensure_model"
-            ) as mock_dl:
+            with patch("indexed.core.model_cache.ensure_model") as mock_dl:
                 mock_dl.return_value = "/tmp/hf/snapshot"
                 with patch(
                     "indexed.core.model_cache.get_cache_info",
@@ -111,9 +107,7 @@ class TestInitCommand:
                     mock_dl.assert_called_once()
 
     def test_skip_model(self):
-        with patch(
-            "indexed.core.model_cache.ensure_model"
-        ) as mock_dl:
+        with patch("indexed.core.model_cache.ensure_model") as mock_dl:
             with patch(
                 "indexed.core.model_cache.get_cache_info",
                 return_value={
@@ -131,9 +125,7 @@ class TestInitCommand:
             "indexed.core.model_cache.is_model_cached",
             return_value=False,
         ):
-            with patch(
-                "indexed.core.model_cache.ensure_model"
-            ) as mock_dl:
+            with patch("indexed.core.model_cache.ensure_model") as mock_dl:
                 mock_dl.return_value = "/tmp/hf/snap"
                 with patch(
                     "indexed.core.model_cache.get_cache_info",

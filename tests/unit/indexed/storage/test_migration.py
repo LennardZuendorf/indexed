@@ -354,7 +354,9 @@ def test_relocation_refuses_case_aliased_stores(workspace: Path) -> None:
     with pytest.raises(_migration.MigrationError, match="non-overlapping stores"):
         _migration.migrate(workspace, registry=registry, on_collision="adopt")
     with pytest.raises(_migration.MigrationError, match="non-overlapping stores"):
-        _migration._require_distinct_stores(local.parent, registry.global_root / "data" / "collections" / "future")
+        _migration._require_distinct_stores(
+            local.parent, registry.global_root / "data" / "collections" / "future"
+        )
 
     assert (local / "documents.json").read_bytes() == before
     assert not registry.path.exists()
@@ -386,7 +388,9 @@ def test_relocation_preview_does_not_recover_stranded_store(
 
 
 def test_completed_relocation_rerun_does_not_rewrite_journal(
-    workspace: Path, registry: CollectionRegistry, monkeypatch: pytest.MonkeyPatch,
+    workspace: Path,
+    registry: CollectionRegistry,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _fake_collection(workspace / ".indexed" / "data" / "collections", "docs")
     _migration.migrate(workspace, registry=registry)

@@ -299,7 +299,9 @@ def test_purge_backup_standalone_reports_false_when_residual_files_remain(
 
 
 @pytest.mark.parametrize("operation", ["dry_run", "replaced_v2", "changed_backup"])
-def test_purge_preserves_unverified_or_previewed_backup(tmp_path: Path, operation: str) -> None:
+def test_purge_preserves_unverified_or_previewed_backup(
+    tmp_path: Path, operation: str
+) -> None:
     base = tmp_path / "cols"
     collection = _write_v1_collection(base, "c1", _corpus())
     with mock_embedding(embed_dim=8):
@@ -315,7 +317,9 @@ def test_purge_preserves_unverified_or_previewed_backup(tmp_path: Path, operatio
     before = _dir_fingerprint(base)
     with pytest.raises(CoreV2Error, match="separately|Cannot verify"):
         migration.migrate(
-            "c1", collections_path=str(base), purge_backup=True,
+            "c1",
+            collections_path=str(base),
+            purge_backup=True,
             dry_run=operation == "dry_run",
         )
     assert _dir_fingerprint(base) == before
@@ -323,7 +327,8 @@ def test_purge_preserves_unverified_or_previewed_backup(tmp_path: Path, operatio
 
 @pytest.mark.parametrize("with_invalid_json", [False, True])
 def test_purge_keeps_backup_when_current_store_is_broken(
-    tmp_path: Path, with_invalid_json: bool,
+    tmp_path: Path,
+    with_invalid_json: bool,
 ) -> None:
     collection = _write_v1_collection(tmp_path, "c1", _corpus())
     with mock_embedding(embed_dim=8):
@@ -371,7 +376,9 @@ def test_from_source_rebuilds_from_live_source(tmp_path: Path) -> None:
     # Stored (offline) content differs from what the "live source" returns, so we
     # can prove the source path was used.
     _write_v1_collection(
-        base, "c1", [make_doc("stored.txt", ["old stored content"])],
+        base,
+        "c1",
+        [make_doc("stored.txt", ["old stored content"])],
         reader={
             "type": "localFiles",
             "basePath": str(tmp_path),
@@ -415,7 +422,9 @@ def test_scope_and_chunk_validation_leave_old_snapshot_intact(tmp_path: Path) ->
 
     with pytest.raises(CoreV2Error, match="recorded source scope"):
         migration.migrate(
-            "c1", collections_path=str(tmp_path), from_source=True,
+            "c1",
+            collections_path=str(tmp_path),
+            from_source=True,
             manifest_factory=forbidden_factory,
         )
     document = collection / "documents" / "needle.txt.json"
@@ -444,7 +453,9 @@ def test_retargeted_files_root_blocks_live_reads_but_keeps_offline_upgrade(
         pytest.skip("This platform does not allow creating a symlink")
     base = tmp_path / "collections"
     collection = _write_v1_collection(
-        base, "c1", _corpus(),
+        base,
+        "c1",
+        _corpus(),
         reader={
             "type": "localFiles",
             "basePath": str(original),
@@ -455,16 +466,22 @@ def test_retargeted_files_root_blocks_live_reads_but_keeps_offline_upgrade(
             "changeTracking": "auto",
         },
     )
-    (collection / "state.json").write_text(json.dumps({
-        "file_hashes": {"alpha.txt": "first", "needle.txt": "second"},
-    }))
+    (collection / "state.json").write_text(
+        json.dumps(
+            {
+                "file_hashes": {"alpha.txt": "first", "needle.txt": "second"},
+            }
+        )
+    )
 
     def forbidden_factory(*args):
         pytest.fail("A reader opened a retargeted source directory")
 
     with pytest.raises(CoreV2Error, match="resolves to a different directory"):
         migration.migrate(
-            "c1", collections_path=str(base), from_source=True,
+            "c1",
+            collections_path=str(base),
+            from_source=True,
             manifest_factory=forbidden_factory,
         )
     with mock_embedding(embed_dim=8):
@@ -479,7 +496,8 @@ def test_retargeted_files_root_blocks_live_reads_but_keeps_offline_upgrade(
 
 
 def test_retry_reopens_candidate_after_backup_rename(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     collection = _write_v1_collection(tmp_path, "c1", _corpus())
     before = _dir_fingerprint(collection)
@@ -502,7 +520,8 @@ def test_retry_reopens_candidate_after_backup_rename(
 
 
 def test_late_destination_collision_preserves_all_generations(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     collection = _write_v1_collection(tmp_path, "c1", _corpus())
     old_files = _dir_fingerprint(collection)
@@ -527,14 +546,20 @@ def test_unfinished_storage_relocation_blocks_upgrade(tmp_path: Path) -> None:
     collection = _write_v1_collection(base, "c1", _corpus())
     old_files = _dir_fingerprint(collection)
     journal = base.parent / "registry-migration-fixture.json"
-    journal.write_text(json.dumps({
-        "completed_at": None,
-        "steps": [{
-            "state": "planned",
-            "source": str(collection),
-            "target": str(tmp_path / "other" / "c1"),
-        }],
-    }))
+    journal.write_text(
+        json.dumps(
+            {
+                "completed_at": None,
+                "steps": [
+                    {
+                        "state": "planned",
+                        "source": str(collection),
+                        "target": str(tmp_path / "other" / "c1"),
+                    }
+                ],
+            }
+        )
+    )
     with pytest.raises(CoreV2Error, match="unfinished storage relocation"):
         migration.migrate("c1", collections_path=str(base))
     assert _dir_fingerprint(collection) == old_files
@@ -542,7 +567,8 @@ def test_unfinished_storage_relocation_blocks_upgrade(tmp_path: Path) -> None:
 
 
 def test_collection_guard_uses_one_lock_for_first_creation_case_aliases(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from indexed.core import collection_guard as guard
 

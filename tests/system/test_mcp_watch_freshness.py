@@ -329,7 +329,9 @@ def test_live_edit_becomes_searchable_without_a_restart(
 
 
 def test_watch_reports_legacy_collection_and_preserves_its_snapshot(
-    tmp_path: Path, isolated_home: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    isolated_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from mcp import ClientSession
     from mcp.client.stdio import stdio_client

@@ -21,7 +21,9 @@ runner = CliRunner()
 
 @pytest.fixture(autouse=True)
 def mock_live_source_for_orchestration(monkeypatch):
-    monkeypatch.setattr("indexed.core.engine.require_live_source", lambda *_a, **_kw: None)
+    monkeypatch.setattr(
+        "indexed.core.engine.require_live_source", lambda *_a, **_kw: None
+    )
 
 
 def test_update_scope_retains_legacy_collection_for_diagnostic(tmp_path):

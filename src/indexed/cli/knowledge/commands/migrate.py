@@ -233,7 +233,9 @@ def _render_result(
     if result.dry_run:
         print_info("Dry run: no files were changed. Re-run without --dry-run.")
     elif purge_requested and not result.backup_purged:
-        print_warning("The v1 backup remains. Inspect the retained data before cleanup.")
+        print_warning(
+            "The v1 backup remains. Inspect the retained data before cleanup."
+        )
 
 
 def __getattr__(name: str):

@@ -413,8 +413,17 @@ def test_create_rejects_retired_leaf_engine(
     result = runner.invoke(
         app,
         [
-            "--local", "create", "--engine", "v2", "files", "--engine", "v1",
-            "--collection", collection, "--path", str(files_corpus),
+            "--local",
+            "create",
+            "--engine",
+            "v2",
+            "files",
+            "--engine",
+            "v1",
+            "--collection",
+            collection,
+            "--path",
+            str(files_corpus),
         ],
     )
     assert result.exit_code != 0

@@ -237,7 +237,9 @@ def test_zero_score_threshold_retains_negative_cosine(
 
     cols = tmp_path / "cols"
     _build(cols, "c1", [make_doc("d1", ["penguin"])])
-    monkeypatch.setattr(MockEmbedding, "_get_query_embedding", lambda self, query: [-1.0] * 8)
+    monkeypatch.setattr(
+        MockEmbedding, "_get_query_embedding", lambda self, query: [-1.0] * 8
+    )
 
     with mock_embedding(embed_dim=8):
         results = retrieval.search(

@@ -629,9 +629,10 @@ def search(
             "or core.v2.search.min_relevance."
         )
 
-    if collection is not None and getattr(
-        status_by_name[collection], "engine_version", "2"
-    ) == "1":
+    if (
+        collection is not None
+        and getattr(status_by_name[collection], "engine_version", "2") == "1"
+    ):
         raise typer.Exit(1)
 
 

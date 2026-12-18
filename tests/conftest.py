@@ -329,7 +329,9 @@ def build_collection():
         create(
             [SourceConfig(name=name, type="localFiles", base_url_or_path="")],
             collections_path=str(collections_dir),
-            connector_factory=lambda cfg: SimpleNamespace(reader=reader, converter=converter),
+            connector_factory=lambda cfg: SimpleNamespace(
+                reader=reader, converter=converter
+            ),
         )
         return collections_dir / name
 

@@ -75,9 +75,7 @@ def _search(collection: str, *extra: str) -> dict:
     return json.loads(result.stdout)
 
 
-def _search_for(
-    collection: str, query: str, *extra: str
-) -> dict:
+def _search_for(collection: str, query: str, *extra: str) -> dict:
     result = _run(
         "search",
         query,
@@ -163,9 +161,7 @@ def test_same_content_scores_the_same_at_any_directory_depth(
 
         # Filename search still works: the relative-path chunk is embedded
         # unchanged, because a filename IS the content of that chunk.
-        by_name = _search_for(
-            deep_coll, "late.txt", "--min-relevance", "0"
-        )
+        by_name = _search_for(deep_coll, "late.txt", "--min-relevance", "0")
         assert by_name["documents"][0]["id"].endswith("late.txt")
     finally:
         shutil.rmtree(root, ignore_errors=True)

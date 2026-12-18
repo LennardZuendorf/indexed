@@ -102,7 +102,17 @@ def test_force_create_cannot_replace_legacy_collection(tmp_path, monkeypatch):
     (collection / "manifest.json").write_bytes(original)
     result = CliRunner().invoke(
         app,
-        ["--local", "index", "create", "files", "-c", "legacy", "--path", ".", "--force"],
+        [
+            "--local",
+            "index",
+            "create",
+            "files",
+            "-c",
+            "legacy",
+            "--path",
+            ".",
+            "--force",
+        ],
     )
     assert result.exit_code == 1
     assert isinstance(result.exception, LegacyCollectionError)
@@ -2266,7 +2276,9 @@ def test_create_files_reports_measured_counts_and_effective_inspect_scope(
     assert "Preparing" not in result.output
 
 
-def test_create_default_no_preserves_existing_index(tmp_path, monkeypatch, seed_v2_collection):
+def test_create_default_no_preserves_existing_index(
+    tmp_path, monkeypatch, seed_v2_collection
+):
     from typer.testing import CliRunner
 
     from indexed.cli.app import app
