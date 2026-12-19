@@ -187,17 +187,23 @@ def _same_shape_pair(
     return local, shared
 
 
-def test_structural_verify_cannot_tell_same_size_collections_apart(
+def test_structural_relocation_retains_legacy_copies_with_different_bytes(
     workspace: Path, registry: CollectionRegistry
 ) -> None:
-    """Documents the weakness: structural calls them identical and adopts."""
-    _same_shape_pair(workspace, registry)
+    local, shared = _same_shape_pair(workspace, registry)
 
     report = _migration.plan(
         workspace, on_collision="adopt", registry=registry, verify="structural"
     )
 
-    assert [item.action for item in report.collections] == ["adopt"]
+    assert [item.action for item in report.collections] == ["conflict"]
+    with pytest.raises(_migration.MigrationError, match="documents.json"):
+        _migration.migrate(
+            workspace, on_collision="adopt", registry=registry, verify="structural"
+        )
+    assert (local / "documents.json").read_text() == '{"body": "aaaa"}'
+    assert (shared / "documents.json").read_text() == '{"body": "bbbb"}'
+    assert not registry.path.exists()
 
 
 def test_hash_verify_refuses_same_size_collections_and_names_the_file(
@@ -253,7 +259,7 @@ def test_adopt_reconcile_with_hash_keeps_a_source_that_drifted(
 
 @pytest.mark.parametrize(
     ("verify", "justification"),
-    [("structural", "structural"), ("hash", "content hash")],
+    [("structural", "content hash"), ("hash", "content hash")],
 )
 def test_adopting_an_identical_copy_logs_which_check_justified_the_delete(
     workspace: Path,
@@ -322,6 +328,78 @@ def test_unknown_verify_mode_is_refused(
 ) -> None:
     with pytest.raises(_migration.MigrationError, match="Unknown verify mode"):
         _migration.plan(workspace, registry=registry, verify="md5")
+
+
+def test_relocation_refuses_same_resolved_store(workspace: Path) -> None:
+    registry = CollectionRegistry(global_root=workspace / ".indexed")
+    local = _fake_collection(registry.global_root / "data" / "collections", "docs")
+    before = (local / "documents.json").read_bytes()
+
+    with pytest.raises(_migration.MigrationError, match="non-overlapping stores"):
+        _migration.migrate(workspace, registry=registry, on_collision="adopt")
+
+    assert (local / "documents.json").read_bytes() == before
+    assert not registry.path.exists()
+    assert not (workspace / "indexed.toml").exists()
+
+
+def test_relocation_refuses_case_aliased_stores(workspace: Path) -> None:
+    alias = workspace.with_name(workspace.name.upper())
+    if not alias.is_dir() or not alias.samefile(workspace):
+        pytest.skip("Filesystem preserves distinct case aliases")
+    registry = CollectionRegistry(global_root=alias / ".indexed")
+    local = _fake_collection(workspace / ".indexed" / "data" / "collections", "docs")
+    before = (local / "documents.json").read_bytes()
+
+    with pytest.raises(_migration.MigrationError, match="non-overlapping stores"):
+        _migration.migrate(workspace, registry=registry, on_collision="adopt")
+    with pytest.raises(_migration.MigrationError, match="non-overlapping stores"):
+        _migration._require_distinct_stores(
+            local.parent, registry.global_root / "data" / "collections" / "future"
+        )
+
+    assert (local / "documents.json").read_bytes() == before
+    assert not registry.path.exists()
+    assert not (workspace / "indexed.toml").exists()
+
+
+def test_relocation_preview_does_not_recover_stranded_store(
+    tmp_path: Path,
+) -> None:
+    from tests.unit.indexed.core.test_recovery import dead_pid, make_generation
+
+    workspace = tmp_path / "workspace"
+    (workspace / ".git").mkdir(parents=True)
+    registry = CollectionRegistry(global_root=tmp_path / "global")
+    local = workspace / ".indexed" / "data" / "collections"
+    pid = dead_pid()
+    trash = local / f"docs.trash-{pid}"
+    staging = local / f"docs.tmp-{pid}-abcdef12"
+    make_generation(trash, payload="old")
+    make_generation(staging, payload="new")
+
+    with pytest.raises(_migration.MigrationError, match="Cannot classify"):
+        _migration.migrate(workspace, registry=registry, dry_run=True)
+
+    assert (trash / "payload.txt").read_text() == "old"
+    assert (staging / "payload.txt").read_text() == "new"
+    assert not (local / "docs").exists()
+    assert not registry.path.exists()
+
+
+def test_completed_relocation_rerun_does_not_rewrite_journal(
+    workspace: Path,
+    registry: CollectionRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_collection(workspace / ".indexed" / "data" / "collections", "docs")
+    _migration.migrate(workspace, registry=registry)
+
+    def forbidden_write(*args):
+        pytest.fail("A completed relocation rewrote its journal")
+
+    monkeypatch.setattr(_migration, "_save_journal", forbidden_write)
+    assert _migration.migrate(workspace, registry=registry).resumed
 
 
 def test_resume_cannot_switch_verify_mode(

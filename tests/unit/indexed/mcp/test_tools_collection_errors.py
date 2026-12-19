@@ -6,6 +6,7 @@ ambiguous. Reporting a broken index as "not found" sends an agent hunting a typo
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -35,3 +36,18 @@ def test_unknown_collection_keeps_the_original_message(tmp_path: Path) -> None:
     assert _payload(tmp_path, "ghost", None) == {
         "error": "Collection 'ghost' not found or has no indexers"
     }
+
+
+def test_scoped_search_reports_legacy_upgrade(scoped) -> None:
+    from indexed.mcp.server import mcp
+
+    context = scoped("legacy")
+
+    async def search_legacy():
+        tool = await mcp.get_tool("search_collection")
+        return await tool.fn(collection="legacy", query="query", ctx=context)
+
+    payload = asyncio.run(search_legacy())
+    assert payload["documents"] == []
+    assert payload["collection_errors"][0]["collection"] == "legacy"
+    assert "migrate --dry-run" in payload["collection_errors"][0]["error"]

@@ -11,16 +11,11 @@ live out-of-process stdio server next to the CLI over a global store holding one
 v1-engine and one v2-engine collection, with the client advertising a repository
 whose ``indexed.toml`` selects both, asserting that
 
-1. both surfaces resolve the SAME storage root — each side's reported
-   collection path resolves to the identical absolute directory, even though the
-   server runs from a directory unrelated to the repository;
-2. both see the SAME collection set with the same per-collection doc/chunk
-   counts;
-3. each collection's own engine survives on the CLI listing, and the MCP
-   per-collection tool still routes the v1 collection through its manifest
-   rather than the configured default engine;
-4. a search spanning both engines returns both collections' hits with
-   per-collection provenance intact, and the two surfaces' envelopes agree.
+1. both surfaces resolve the same storage root and collection paths, even
+   when the server runs from a directory unrelated to the repository;
+2. both see the same collection set with matching document and chunk counts;
+3. search returns the same v2 hits, with a matching migration diagnostic
+   for the saved v1 collection.
 
 A workspace that holds only a local ``./.indexed`` store and no definition is
 now out of scope by design (the #345 ruling), and is asserted as such: the
@@ -60,12 +55,6 @@ pytestmark = [
         not model_available(),
         reason="Embedding model not cached (requires all-MiniLM-L6-v2)",
     ),
-    # #397: this net pins CLI/MCP storage parity on a mixed synthetic store; its
-    # shared query is deliberately absent from both corpora (best hit 0.18 on v1,
-    # 0.24 on v2), so the shipped floor would abstain on each side and the parity
-    # assertion would compare two empty payloads. The floor itself is exercised
-    # in tests/unit/indexed/mcp/test_search_abstention.py.
-    pytest.mark.usefixtures("no_relevance_floor"),
 ]
 
 V1 = "parity-mixed-v1"
@@ -148,13 +137,11 @@ def _invoke(args: list[str]) -> None:
     assert result.exit_code == 0, result.stdout + result.stderr
 
 
-def _create(engine: str, collection: str, corpus: Path) -> None:
+def _create(collection: str, corpus: Path) -> None:
     # Run from a directory without a definition: a definition may only select
     # collections that already exist in the store, and ``create`` never edits it.
     _invoke(
         [
-            "--engine",
-            engine,
             "create",
             "files",
             "--collection",
@@ -309,9 +296,11 @@ def test_cli_and_mcp_agree_over_mixed_v1_v2_store(
     reload_config()
     collections_dir = storage_root / "data" / "collections"
 
-    # One v1-engine and one v2-engine collection in the SAME (global) root.
-    _create("v1", V1, _corpus(tmp_path, "corpus-v1", V1_NEEDLE))
-    _create("v2", V2, _corpus(tmp_path, "corpus-v2", V2_NEEDLE))
+    from tests.system.test_v2_migration_lifecycle import _copy_v1
+
+    # A saved v1 collection and a fresh v2 collection share one store.
+    _copy_v1(V1, collections_dir, _corpus(tmp_path, "corpus-v1", V1_NEEDLE))
+    _create(V2, _corpus(tmp_path, "corpus-v2", V2_NEEDLE))
     assert detect_engine_version(collections_dir / V1) == "1"
     assert detect_engine_version(collections_dir / V2) == "2"
 
@@ -325,10 +314,10 @@ def test_cli_and_mcp_agree_over_mixed_v1_v2_store(
     cli_rows = {row["name"]: row for row in _cli_list()}
     assert set(cli_rows) == {V1, V2}, cli_rows
     assert {name: cli_rows[name]["engine"] for name in (V1, V2)} == {V1: "1", V2: "2"}
-    cli_search = _cli_search(NEEDLE)
+    cli_search = _cli_search(V2_NEEDLE)
 
     # --- one live out-of-process MCP server, same on-disk store ---
-    payload = asyncio.run(_drive_mcp(mcp_cwd, repo, NEEDLE))
+    payload = asyncio.run(_drive_mcp(mcp_cwd, repo, V2_NEEDLE))
 
     # 1. SAME ROOT: each surface's collection path resolves to the same
     #    absolute directory (and to the root the fixture built).
@@ -350,37 +339,30 @@ def test_cli_and_mcp_agree_over_mixed_v1_v2_store(
             mcp_status[name]["number_of_chunks"] == cli_rows[name]["number_of_chunks"]
         )
 
-    # 2. Same search universe: the merged envelope carries BOTH engines' hits,
-    #    with provenance, and the two surfaces agree hit for hit.
+    # Both surfaces acknowledge the v1 source and retrieve only from v2.
+    assert "migrate --dry-run" in cli_rows[V1]["migration_required"]
+    assert mcp_status[V1]["migration_required"] == cli_rows[V1]["migration_required"]
     mcp_hits = _hits(payload["search"])
-    assert {collection for collection, _ in mcp_hits} == {V1, V2}, payload["search"]
-    assert mcp_hits == _hits(cli_search), (
-        f"CLI and MCP disagree on search hits (cli={_hits(cli_search)}, mcp={mcp_hits})"
-    )
+    assert {collection for collection, _ in mcp_hits} == {V2}
+    assert mcp_hits == _hits(cli_search)
     for envelope in (payload["search"], cli_search):
-        assert not envelope["collection_errors"]
         assert envelope["schema"] == "indexed.search/1"
         assert (
             envelope["counts"]["hits"]
             == sum(len(doc["hits"]) for doc in envelope["documents"])
             > 0
         )
+        assert {doc["score_kind"] for doc in envelope["documents"]} == {"hybrid"}
+        [error] = envelope["collection_errors"]
+        assert error["collection"] == V1
+        assert "migrate --dry-run" in error["error"]
     assert payload["search"]["counts"]["hits"] == cli_search["counts"]["hits"]
-    # Mixed set → the cross-engine relevance path ran, tagging each hit with the
-    # REAL score kind: v1 has no scoreKind (so it reports l2_squared) and v2
-    # reports the fused rank order it actually used (hybrid is the default).
-    kinds = {
-        (doc["collection"], doc["score_kind"]) for doc in payload["search"]["documents"]
-    }
-    assert kinds == {(V1, "l2_squared"), (V2, "hybrid")}
+    assert payload["search"]["collection_errors"] == cli_search["collection_errors"]
 
-    # 3. The MCP per-collection tool routes by manifest, so the v1 collection is
-    #    searchable through the server even with the default engine at "1"/"2".
-    for key, name in (("search_v1", V1), ("search_v2", V2)):
-        hits = _hits(payload[key])
-        assert hits, f"{key} returned no hits: {payload[key]}"
-        assert {collection for collection, _ in hits} == {name}, payload[key]
-        assert "not found" not in str(payload[key]).lower()
+    assert _hits(payload["search_v2"])
+    assert {collection for collection, _ in _hits(payload["search_v2"])} == {V2}
+    assert _hits(payload["search_v1"]) == set()
+    assert payload["search_v1"]["collection_errors"] == cli_search["collection_errors"]
 
 
 def test_local_only_workspace_without_a_definition_is_out_of_scope(
@@ -409,8 +391,6 @@ def test_local_only_workspace_without_a_definition_is_out_of_scope(
             "--log-level",
             "ERROR",
             "--local",
-            "--engine",
-            "1",
             "create",
             "files",
             "--collection",

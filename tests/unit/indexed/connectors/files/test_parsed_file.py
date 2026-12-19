@@ -1,10 +1,10 @@
-"""Tests for V1FormatAdapter."""
+"""Tests for parsed file reader records."""
 
 import os
 
 from indexed.parsing.schema import ParsedChunk, ParsedDocument
 
-from indexed.connectors.files.v1_adapter import V1FormatAdapter
+from indexed.connectors.files._parsed_file import parsed_file_record
 
 
 def _make_parsed_doc(file_path: str) -> ParsedDocument:
@@ -33,7 +33,7 @@ class TestV1ReaderOutput:
         f = tmp_path / "doc.txt"
         f.write_text("hello")
         doc = _make_parsed_doc(str(f))
-        result = V1FormatAdapter.reader_output(doc, str(tmp_path))
+        result = parsed_file_record(doc, str(tmp_path))
 
         assert "fileRelativePath" in result
         assert "fileFullPath" in result
@@ -45,7 +45,7 @@ class TestV1ReaderOutput:
         f.parent.mkdir()
         f.write_text("hello")
         doc = _make_parsed_doc(str(f))
-        result = V1FormatAdapter.reader_output(doc, str(tmp_path))
+        result = parsed_file_record(doc, str(tmp_path))
 
         assert result["fileRelativePath"] == os.path.join("sub", "doc.txt")
 
@@ -53,35 +53,7 @@ class TestV1ReaderOutput:
         f = tmp_path / "doc.txt"
         f.write_text("hello")
         doc = _make_parsed_doc(str(f))
-        result = V1FormatAdapter.reader_output(doc, str(tmp_path))
+        result = parsed_file_record(doc, str(tmp_path))
 
         assert len(result["content"]) == 2
         assert result["content"][0]["text"] == "Heading\nchunk one"
-
-
-class TestV1ConverterOutput:
-    def test_structure(self, tmp_path):
-        f = tmp_path / "doc.txt"
-        f.write_text("hello")
-        doc = _make_parsed_doc(str(f))
-        result = V1FormatAdapter.converter_output(doc, str(tmp_path))
-
-        assert isinstance(result, list)
-        assert len(result) == 1
-        entry = result[0]
-        assert "id" in entry
-        assert "url" in entry
-        assert "text" in entry
-        assert "chunks" in entry
-        assert entry["url"].startswith("file://")
-
-    def test_first_chunk_is_file_path(self, tmp_path):
-        f = tmp_path / "doc.txt"
-        f.write_text("hello")
-        doc = _make_parsed_doc(str(f))
-        result = V1FormatAdapter.converter_output(doc, str(tmp_path))
-
-        chunks = result[0]["chunks"]
-        assert chunks[0]["indexedData"] == "doc.txt"
-        # Plus 2 real chunks
-        assert len(chunks) == 3

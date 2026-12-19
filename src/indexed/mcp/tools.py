@@ -89,7 +89,7 @@ def _run_search(
     # Only the requested git keys are splatted: all default to None (off), and
     # an omitted option must not reach the engine as an explicit override. An
     # omitted ``git_provenance``/``git_line_blame`` means "configured default",
-    # exactly like the CLI (``[core.v1.search] git_provenance``) — the CLI/MCP
+    # exactly like the CLI (``[core.v2.search] git_provenance``) — the CLI/MCP
     # parity invariant of ``_load_search_config`` applies to both keys (#279).
     git_kwargs: Dict[str, Any] = {}
     if changed_since is not None:
@@ -227,7 +227,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
         Parameters:
             query (str): The search query text.
             min_relevance (Optional[float]): Relevance floor for this call, in
-                unified relevance (0-1). Overrides ``core.v1.search.min_relevance``
+                unified relevance (0-1). Overrides ``core.v2.search.min_relevance``
                 for this request only; `0` disables the floor, returning every
                 nearest neighbour. Omitted keeps the configured default. The floor
                 actually applied is reported as `min_relevance` (with `abstained`)
@@ -238,11 +238,11 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             git_provenance (Optional[bool]): Add the document-level ``git`` block
                 (commit/short/author/committedAt/subject), omitted for a file
                 changed since it was indexed
-                (defaults to core.v1.search.git_provenance).
+                (defaults to core.v2.search.git_provenance).
             git_line_blame (Optional[bool]): Add per-hit line blame when available.
             git_rerank (Optional[bool]): Re-rank by git recency, churn and author
                 signals, with the blended score reported as score_kind git-rerank
-                (defaults to core.v1.search.git_rerank).
+                (defaults to core.v2.search.git_rerank).
             include_freshness (Optional[bool]): Add a per-collection ``freshness``
                 verdict (fresh/stale/unknown) to the envelope — how far behind the
                 source working tree each index is.
@@ -278,7 +278,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
         # project answered different questions.
         try:
             # Off the event loop: status scans manifests and search is CPU/IO
-            # bound (FAISS + embeddings). One long-lived server serves many
+            # bound (retrieval + embeddings). One long-lived server serves many
             # clients, so a blocking call here would stall every other request.
             statuses = await asyncio.to_thread(
                 svc_status,
@@ -359,7 +359,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             collection: Name of the collection to search
             query: The search query text
             min_relevance: Relevance floor for this call, in unified relevance
-                (0-1). Overrides core.v1.search.min_relevance for this request
+                (0-1). Overrides core.v2.search.min_relevance for this request
                 only; 0 disables it, so every nearest neighbour is returned.
                 Omitted keeps the configured default.
             changed_since: Keep only files changed since this git ref, tag or commit
@@ -368,12 +368,12 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             git_provenance: Add the document-level ``git`` block
                 (commit/short/author/committedAt/subject), omitted for a file
                 changed since it was indexed
-                (defaults to core.v1.search.git_provenance)
+                (defaults to core.v2.search.git_provenance)
             git_line_blame: Add git_line_commit/git_line_author/git_line_committed_at
                 to rows whose chunk records a line span
-                (defaults to core.v1.search.git_line_blame)
+                (defaults to core.v2.search.git_line_blame)
             git_rerank: Re-rank by git recency, churn and author signals
-                (defaults to core.v1.search.git_rerank)
+                (defaults to core.v2.search.git_rerank)
             include_freshness: Add a per-collection freshness verdict (fresh/stale/
                 unknown) to the envelope, in the same words `index inspect` uses
             ctx: FastMCP Context — carries this client's MCP roots (request scope)

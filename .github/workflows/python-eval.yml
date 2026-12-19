@@ -146,7 +146,7 @@ jobs:
         from docling_core.transforms.chunker import HybridChunker
         from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
         from transformers import AutoConfig, AutoTokenizer
-        from indexed.core.v1.engine.indexes.embeddings.model_manager import ensure_model
+        from indexed.core.model_cache import ensure_model
         from indexed.eval.runner import DEFAULT_MODEL
         from indexed.parsing._model_window import DEFAULT_MODEL_MAX_SEQ_LENGTH, DEFAULT_TOKENIZER_MODEL
 

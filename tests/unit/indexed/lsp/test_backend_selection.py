@@ -73,3 +73,30 @@ def test_no_selection_leaves_statuses_unfiltered(tmp_path) -> None:
 
     assert [status.name for status in backend.statuses()] == ["docs", "notes"]
     assert backend.status_for("notes") is not None
+
+
+def test_search_uses_the_selected_v2_names_and_keeps_empty_scope(tmp_path) -> None:
+    legacy = _status("legacy")
+    legacy.engine_version = "1"
+    statuses = Recorder([legacy, _status("v2"), _status("outside")])
+    searched = []
+    backend = KnowledgeBackend(
+        str(tmp_path),
+        status_fn=statuses,
+        search_fn=lambda _, **kwargs: searched.append(kwargs["configs"]) or {},
+        selected_names=("legacy", "v2"),
+    )
+    backend.search("query")
+    assert [cfg.name for cfg in searched[0]] == ["v2"]
+    assert backend.search("query", "legacy") == {}
+    assert len(searched) == 1
+
+    empty = KnowledgeBackend(
+        str(tmp_path),
+        status_fn=statuses,
+        search_fn=backend.search_fn,
+        selected_names=(),
+    )
+    assert empty.search("query") == {}
+    assert statuses.calls == 1
+    assert len(searched) == 1

@@ -22,7 +22,7 @@ from ._helpers import (
 
 
 def get_config(
-    key: str = typer.Argument(..., help="Dot path (e.g., core.v1.indexing.chunk_size)"),
+    key: str = typer.Argument(..., help="Dot path (e.g., core.v2.ranking.mode)"),
     verbose: bool = typer.Option(
         False,
         "--verbose",
@@ -55,6 +55,16 @@ def get_config(
 
     raw = config.load_raw() or {}
     value = get_by_path(raw, key, default=None)
+    is_default = False
+    if key == "core.engine":
+        from indexed.core.facade_config import DEFAULT_ENGINE, normalize_engine_selector
+
+        is_default = value is None
+        value = (
+            DEFAULT_ENGINE
+            if is_default
+            else normalize_engine_selector(value, persisted=True)
+        )
 
     from indexed.cli.utils.simple_output import is_simple_output, print_json
 
@@ -73,20 +83,6 @@ def get_config(
             out = value
         print_json({key: out})
         return
-
-    # L2: `core.engine` always has an effective value even when unset — the
-    # engine selector for NEW collections defaults to "1" (v1). Resolve and
-    # show that default (marked as such) instead of "Key not found", so users
-    # can discover it. Every other key keeps the plain not-found path.
-    is_default = False
-    if value is None and key == "core.engine":
-        from indexed.core.facade_config import CoreEngineConfig
-
-        # Built-in field default ("1") — no bind(), no whole-config
-        # validation. `config get` on a single unset key must not fail just
-        # because some unrelated section has bad data.
-        value = CoreEngineConfig().engine
-        is_default = True
 
     if value is None:
         console.print()

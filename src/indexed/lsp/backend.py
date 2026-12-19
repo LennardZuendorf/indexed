@@ -3,7 +3,7 @@
 One place where the server is wired to ``indexed.core.engine``: collection
 status, collection-ownership of a source file, and one-collection search. The
 server itself takes a backend, so its dispatch is testable without an engine,
-an embedding model or a FAISS index.
+an embedding model or a stored vector index.
 
 Cost discipline: a language server is called while a human types. ``statuses()``
 enumerates every collection's manifest, so it is cached for a short window, and
@@ -29,6 +29,7 @@ from typing import (
 )
 
 from indexed.protocols.models import SourceConfig
+from loguru import logger
 
 #: Derived once from the SourceConfig Literal so the set stays in sync with the
 #: model (same derivation as ``indexed.mcp.tools``).
@@ -95,14 +96,23 @@ class KnowledgeBackend:
         now = self._clock()
         if self._statuses is not None and now - self._statuses_at < STATUS_TTL_SECONDS:
             return self._statuses
-        self._statuses = list(self.status_fn(collections_path=self.collections_path))
-        if self._selected_names is not None:
+        if self._selected_names is None:
+            self._statuses = list(
+                self.status_fn(collections_path=self.collections_path)
+            )
+        elif self._selected_names:
+            statuses = self.status_fn(
+                collection_names=list(self._selected_names),
+                collections_path=self.collections_path,
+            )
             selected = set(self._selected_names)
             self._statuses = [
                 status
-                for status in self._statuses
+                for status in statuses
                 if getattr(status, "name", None) in selected
             ]
+        else:
+            self._statuses = []
         self._statuses_at = now
         return self._statuses
 
@@ -208,6 +218,9 @@ class KnowledgeBackend:
             if target == base or target.startswith(base + os.sep):
                 if len(base) > best_len:
                     best, best_len = status, len(base)
+        if best is not None and _is_legacy(best):
+            _report_legacy(best)
+            return None
         return best
 
     # -- search --------------------------------------------------------------
@@ -232,7 +245,19 @@ class KnowledgeBackend:
             status = self.status_for(collection)
             if status is None:
                 return {}
+            if _is_legacy(status):
+                _report_legacy(status)
+                return {}
             configs = [self._source_config(status)]
+        elif self._selected_names is not None:
+            configs = []
+            for status in self.statuses():
+                if _is_legacy(status):
+                    _report_legacy(status)
+                    continue
+                configs.append(self._source_config(status))
+            if not configs:
+                return {}
         return self.search_fn(
             query,
             configs=configs,
@@ -255,6 +280,16 @@ class KnowledgeBackend:
             base_url_or_path="",
             indexer=indexers[0] if indexers else None,
         )
+
+
+def _is_legacy(status: Any) -> bool:
+    return getattr(status, "engine_version", "2") == "1"
+
+
+def _report_legacy(status: Any) -> None:
+    from indexed.core.errors import LegacyCollectionError
+
+    logger.warning("{}", LegacyCollectionError(status.name))
 
 
 __all__ = ["STATUS_TTL_SECONDS", "KnowledgeBackend"]

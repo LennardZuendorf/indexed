@@ -26,7 +26,6 @@ updates:
           - "sentence-transformers"
           - "transformers"
           - "onnxruntime*"
-          - "faiss-cpu"
           - "docling*"
           - "tree-sitter*"
       dev-tooling:

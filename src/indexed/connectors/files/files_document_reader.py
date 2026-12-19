@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 from .change_tracker import ChangeStrategy
 from .schema import DEFAULT_EXCLUDED_DIRS
-from .v1_adapter import V1FormatAdapter
+from ._parsed_file import parsed_file_record
 
 
 def default_storage_roots(base_path: str) -> frozenset[Path]:
@@ -227,7 +227,7 @@ class FilesDocumentReader:
         ``modifiedTime``, ``content``.
         """
         for parsed in self.read_all_parsed():
-            yield V1FormatAdapter.reader_output(parsed, self.base_path)
+            yield parsed_file_record(parsed, self.base_path)
 
     # -- helpers ----------------------------------------------------------
 

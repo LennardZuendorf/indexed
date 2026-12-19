@@ -77,10 +77,10 @@ class RunConfig:
 
     def __post_init__(self) -> None:
         """Reject unsupported engine settings and unreachable hit-rate cutoffs."""
-        if self.engine == "1" and self.rerank:
-            raise ValueError("rerank is only supported by engine '2'")
-        if self.engine == "1" and self.embedding_model != DEFAULT_MODEL:
-            raise ValueError("engine '1' uses the fixed eval source embedding model")
+        if self.engine != "2":
+            raise ValueError(
+                f"Only engine '2' can run evaluations, got {self.engine!r}"
+            )
         if self.top_k < 1:
             raise ValueError(f"top_k must be >= 1, got {self.top_k}")
         if self.max_docs < self.top_k:
@@ -88,8 +88,6 @@ class RunConfig:
                 f"max_docs ({self.max_docs}) must be >= top_k ({self.top_k}) — "
                 "hit-rate@k is unreachable beyond the returned documents"
             )
-        if self.engine not in {"1", "2"}:
-            raise ValueError(f"engine must be '1' or '2', got {self.engine!r}")
         if self.ranking not in {"dense", "hybrid"}:
             raise ValueError(
                 f"ranking must be 'dense' or 'hybrid', got {self.ranking!r}"
@@ -185,12 +183,8 @@ def _hf_cache_dir() -> Path:
     return Path.home() / ".cache" / "huggingface" / "hub"
 
 
-def _model_cache_hint(model: str, *, engine: str = "2") -> Dict[str, Any]:
-    """Where the embedding weights come from — recorded so drift is visible.
-
-    Repo-ID loaders require a main reference, config and weights. V1 instead
-    loads its selected snapshot path directly and supports orphan snapshots.
-    """
+def _model_cache_hint(model: str) -> Dict[str, Any]:
+    """Record the selected model snapshot and its weights."""
     cache = _hf_cache_dir()
     repo_id = model if "/" in model else f"sentence-transformers/{model}"
     slug = "models--" + repo_id.replace("/", "--")
@@ -202,20 +196,7 @@ def _model_cache_hint(model: str, *, engine: str = "2") -> Dict[str, Any]:
         snapshot = snapshots / reference.read_text().strip()
         if snapshot.is_dir():
             selected = snapshot
-    elif engine == "1" and snapshots.is_dir():
-        selected = next(
-            (
-                snapshot
-                for snapshot in sorted(snapshots.iterdir())
-                if snapshot.is_dir()
-                and any(
-                    (snapshot / name).is_file()
-                    for name in ("model.safetensors", "pytorch_model.bin")
-                )
-            ),
-            None,
-        )
-    if selected is not None and (engine == "1" or (selected / "config.json").is_file()):
+    if selected is not None and (selected / "config.json").is_file():
         weights = [
             name
             for name in ("model.safetensors", "pytorch_model.bin")
@@ -287,11 +268,7 @@ def _search_one(
         # Pinned like rerank: the eval measures one declared rank order, never
         # whatever the ambient default happens to be that day (#205).
         ranking=config.ranking,
-        score_threshold=(
-            config.score_threshold
-            if config.engine == "2" or config.score_threshold > 0
-            else None
-        ),
+        score_threshold=config.score_threshold,
     )
 
 
@@ -390,10 +367,7 @@ def run_eval(
                 records.append(record)
                 if not record["error"]:
                     payload = result[config.collection]
-                    if config.engine == "2":
-                        embedding_model = embedding_model or payload.get(
-                            "indexerName", ""
-                        )
+                    embedding_model = embedding_model or payload.get("indexerName", "")
                     score_kind = score_kind or payload.get("scoreKind", "")
     finally:
         if owns_collections and workdir is not None:
@@ -430,7 +404,6 @@ def run_eval(
             ),
             "embedding_model_cache": _model_cache_hint(
                 embedding_model or applied_config["embedding_model"],
-                engine=config.engine,
             ),
             **(
                 {

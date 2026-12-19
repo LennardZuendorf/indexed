@@ -18,9 +18,9 @@ from ._helpers import (
 )
 
 SELECT_DEFAULTS = {
-    ("core", "v1.embedding.model_name"),
-    ("core", "v1.embedding.provider"),
-    ("core", "v1.storage.type"),
+    ("core", "engine"),
+    ("core", "v2.embedding.model_name"),
+    ("core", "v2.ranking.mode"),
     ("logging", "level"),
 }
 

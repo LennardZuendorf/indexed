@@ -52,12 +52,16 @@ def hit_text(hit: Dict[str, Any]) -> tuple[str, Dict[str, Any]]:
 
 
 def is_path_chunk(text: str, metadata: Dict[str, Any], doc: Dict[str, Any]) -> bool:
-    """True for the chunk-0 path stub every v1 document carries.
+    """True for the path stub added by the files connector.
 
-    It states the document's relative path and nothing else; emitting it as a
-    symbol would flood the palette with position-less entries.
+    V2 adds engine metadata to the stub. Parsed file chunks also carry their
+    own path metadata, so keep those even when the text matches the filename.
     """
-    if metadata:
+    if metadata and (
+        metadata.get("chunk_number") != 0
+        or "file_path" in metadata
+        or not str(doc.get("url") or "").startswith("file://")
+    ):
         return False
     stripped = text.strip()
     if not stripped:
