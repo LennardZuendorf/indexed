@@ -37,8 +37,10 @@ has a passage, and keeps a single identity-chunk row for a document whose only
 match is its name — deleting that document would hide a hit the payload
 returned and leave the heading counting fewer rows than `--json`. That row
 prints `Matched by document name — no passage of this document contained the
-query.` and keeps the rank its relevance gives it, the same rank the compact
-view shows.
+query.` and keeps the relevance its own chunk carries, listed where that
+relevance places it among the rows this view prints. Rank ordinals can differ
+from the compact view — that one keeps a single row per document, this one
+keeps every passage — but the number on the row is the same number.
 
 ## Inspect output (`indexed inspect`)
 

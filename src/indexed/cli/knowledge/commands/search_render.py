@@ -382,7 +382,7 @@ def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]
     # only match *is* its name must still get a row — deleting it removes a
     # document the payload returned, and the heading then counts fewer hits
     # than `--json` and lists fewer rows than `--compact`. The kept row stays
-    # where its relevance puts it, the same rank `--compact` gives it.
+    # where its own relevance puts it among the rows this view prints.
     content = [hit for hit in hits if not _is_content_free(hit)]
     if not content:
         return hits
