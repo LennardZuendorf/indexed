@@ -377,7 +377,25 @@ def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]
         ),
         reverse=True,
     )
-    return [hit for hit in hits if not _is_content_free(hit)] or hits
+    # A name match is a real hit (#427): drop a document's identity chunk only
+    # because the document has passages of its own to show. A document whose
+    # only match *is* its name must still get a row — deleting it removes a
+    # document the payload returned, and the heading then counts fewer hits
+    # than `--json` and lists fewer rows than `--compact`. The kept row stays
+    # where its relevance puts it, the same rank `--compact` gives it.
+    content = [hit for hit in hits if not _is_content_free(hit)]
+    if not content:
+        return hits
+    seen = {(hit["collection"], hit["doc_id"]) for hit in content}
+    kept: list[ChunkInfo] = []
+    for hit in hits:
+        if _is_content_free(hit):
+            key = (hit["collection"], hit["doc_id"])
+            if key in seen:
+                continue
+            seen.add(key)
+        kept.append(hit)
+    return kept
 
 
 def _score_kind(source: dict, *, label_v1: bool = False) -> str:

@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-13
+updated: 2026-12-19
 ---
 
 # Output Formats
@@ -17,7 +17,8 @@ updated: 2026-12-13
 Search shows the displayed and total counts when results are capped. Every
 row shares the same rank and filename columns. The relevance score and
 eight-cell meter move below the filename on narrow terminals. Compact and
-no-content views show collection names and raw scores alongside relevance.
+no-content views show collection names alongside relevance; the raw engine
+score is a `--verbose` view on every surface, labelled with its scale.
 The passage view adds available locators and excerpts. When the first hit has
 a valid reference, a copyable `indexed index expand` command follows the list
 and includes `--local` for a local-store search.
@@ -29,6 +30,15 @@ cannot report a relevance its best passage does not have. A document matched
 only by name still lists, on that chunk. Rows are ranked by that relevance
 within their collection — rank 1 is the most relevant row — while collections
 keep their own order and the per-collection `--limit` still applies.
+
+The passage view applies the same rule with the opposite risk: it prints one
+row per matching passage, drops a document's identity chunk when that document
+has a passage, and keeps a single identity-chunk row for a document whose only
+match is its name — deleting that document would hide a hit the payload
+returned and leave the heading counting fewer rows than `--json`. That row
+prints `Matched by document name — no passage of this document contained the
+query.` and keeps the rank its relevance gives it, the same rank the compact
+view shows.
 
 ## Inspect output (`indexed inspect`)
 

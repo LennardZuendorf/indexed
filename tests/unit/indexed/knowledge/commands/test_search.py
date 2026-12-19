@@ -206,6 +206,73 @@ class TestIsContentFree:
         assert search_render._is_content_free(chunk_info) is False
 
 
+class TestNameMatchKeepsItsDocument:
+    """A document whose only match is its own name is a real hit (#427).
+
+    The identity chunk is filtered out of the card view so a filename never
+    leads a document's own passages — but that filter must not delete a whole
+    document the payload returned. Measured on the dogfood scope: the query
+    "abstention floor" listed `tests/system/test_v2_abstention_floor.py` at
+    `0.6125` by name, and the card view dropped it while `--compact` printed it
+    first and `--json` counted it.
+    """
+
+    RESULTS: Dict[str, Any] = {
+        "code": {
+            "scoreKind": "l2_squared",
+            "results": [
+                {
+                    "id": "docs/abstention.md",
+                    "matchedChunks": [
+                        {
+                            "score": 0.9,
+                            "content": {"indexedData": "The floor is 0.45."},
+                        },
+                        {
+                            "score": 0.1,
+                            "content": {"indexedData": "docs/abstention.md"},
+                        },
+                    ],
+                },
+                {
+                    "id": "test_abstention_floor.py",
+                    "matchedChunks": [
+                        {
+                            "score": 0.6,
+                            "content": {"indexedData": "test_abstention_floor.py"},
+                        }
+                    ],
+                },
+            ],
+        }
+    }
+
+    def test_document_matched_only_by_name_keeps_a_row(self):
+        """The name match is ranked (rel 0.70 vs 0.55) and never dropped."""
+        ranked = search_render._ranked_hits(self.RESULTS, documents=False)
+
+        assert [hit["doc_id"] for hit in ranked] == [
+            "test_abstention_floor.py",
+            "docs/abstention.md",
+        ]
+
+    def test_heading_counts_the_hits_the_payload_returned(self, monkeypatch):
+        """Two documents with a passage each are two hits, not one."""
+        outputs: List[str] = []
+
+        def fake_print(*args, **kwargs):
+            outputs.append(" ".join(str(a) for a in args))
+
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
+
+        search_render.format_search_results("abstention floor", results=self.RESULTS)
+
+        joined = "\n".join(outputs)
+        assert "2 hits across 1 collection" in joined
+        assert "Matched by document name" in joined
+
+
 class TestFormatSearchResults:
     """Tests for the search result formatting helpers."""
 
