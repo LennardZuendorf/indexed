@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Output Formats
@@ -29,7 +29,10 @@ never speaks for a document that also matched on content, so a filename match
 cannot report a relevance its best passage does not have. A document matched
 only by name still lists, on that chunk. Rows are ranked by that relevance
 within their collection — rank 1 is the most relevant row — while collections
-keep their own order and the per-collection `--limit` still applies.
+keep their own order and the per-collection `--limit` still applies. The
+passage view caps differently: `--limit` there is a total across collections,
+because its rows are passages rather than documents, and the heading prints
+`N of M hits` so a capped page never reads as the whole answer.
 
 The passage view applies the same rule with the opposite risk: it prints one
 row per matching passage, drops a document's identity chunk when that document

@@ -2860,3 +2860,24 @@ class TestWorkspaceSelectionScope:
         # the configured default it would have applied.
         assert payload["min_relevance"] == CoreV1SearchConfig().min_relevance
         assert payload["abstained"] is False
+
+
+def test_search_help_states_what_limit_counts_in_each_view():
+    """`--limit` is per collection in the list views and a total in the passage view.
+
+    The option help used to say only "Number of results per collection", which the
+    default view does not honour: `--limit 3` on a three-collection scope printed
+    `3 of 12 hits`, three rows where the help promised nine. The behaviour is
+    deliberate (pinned by the `N of M hits` heading test); the description was the
+    lie, and this is the test that keeps it from drifting back.
+    """
+    runner = CliRunner()
+    result = runner.invoke(search_cmd.app, ["--help"])
+
+    assert result.exit_code == 0
+    clean = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+    # The option table wraps help text inside a bordered column, so the sentence
+    # only reads whole once the box glyphs are gone and the whitespace collapses.
+    prose = " ".join(re.sub(r"[│╭╮╰╯─]", " ", clean).split())
+    assert "per collection in --compact and --no-content" in prose
+    assert "in total in the passage view" in prose

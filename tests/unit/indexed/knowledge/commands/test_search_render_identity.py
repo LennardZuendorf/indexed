@@ -905,3 +905,61 @@ def test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill(monkeypatc
     assert fill.color == Color.parse("#2340ff")
     assert not fill.dim and not fill.bold
     assert "\x1b[38;" not in forwarded_stream.getvalue()
+
+
+def _two_docs(collection: str, *, score_a: float, score_b: float) -> Dict[str, Any]:
+    def doc(letter: str, score: float) -> Dict[str, Any]:
+        return {
+            "id": f"{collection}/{letter}.md",
+            "path": f"/corpus/{collection}/{letter}.md",
+            "matchedChunks": [
+                {
+                    "chunkNumber": 1,
+                    "score": score,
+                    "content": {"indexedData": f"passage {letter} from {collection}"},
+                }
+            ],
+        }
+
+    return {
+        collection: {
+            "scoreKind": "cosine",
+            "results": [doc("a", score_a), doc("b", score_b)],
+        }
+    }
+
+
+def test_limit_caps_the_total_in_the_passage_view_and_per_collection_in_the_list(
+    monkeypatch,
+) -> None:
+    """`--limit` means two things, and `--help` says so (measured on dogfood).
+
+    The passage view spends the cap on the page (``hits[:limit]``), so a
+    three-collection scope with ``--limit 2`` prints two rows and says ``2 of N``;
+    the list-only views spend it per collection, so the same call lists two
+    documents from each source and ``--json`` carries that same per-collection
+    cap. The option help and docs/reference/search-output.md state both rules.
+    """
+    data: Dict[str, Any] = {}
+    for index, collection in enumerate(("wiki", "issues", "code")):
+        data.update(_two_docs(collection, score_a=0.9 - index / 10, score_b=0.7))
+
+    def fresh() -> Console:
+        target = Console(record=True, width=200, no_color=True, force_terminal=False)
+        monkeypatch.setattr(search_render, "console", target)
+        return target
+
+    target = fresh()
+    search_render.format_search_results("query", data, limit=2)
+    passage = target.export_text()
+    assert "2 of 6 hits across 3 collections" in passage
+    assert "wiki / a.md" in passage
+    assert "code / a.md" not in passage
+
+    target = fresh()
+    search_render.format_search_results_compact("query", data, limit=2)
+    listing = target.export_text()
+    assert "6 documents across 3 collections" in listing
+    for collection in ("wiki", "issues", "code"):
+        assert f"{collection} / a.md" in listing
+        assert f"{collection} / b.md" in listing
