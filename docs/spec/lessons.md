@@ -3354,3 +3354,22 @@ inventory — count them before claiming the change is small (this one touched e
 
 **Tags:** cli, rendering, relevance, engines
 **Date:** 2026-12-18
+
+### A knob's help text is a claim about every view that reads it
+
+**Pattern:** `--limit` was documented as "Number of results per collection". The
+list-only views honour that (`--compact --limit 3` on a three-collection scope
+lists nine documents), but the default passage view passes `limit` to
+`hits[:limit]`, so it caps the **total** — `--limit 3` printed `3 of 12 hits`,
+three rows where a reader expected nine. The option help is the surface every
+user and every agent reads before they ever run the thing, and no test read it.
+
+**Rule:** when one option feeds more than one renderer, its help text has to say
+what each renderer does with it, or the option has to mean the same thing
+everywhere. Check the renderers, not the option's own default: the pinning test
+here (11 collections, `limit=10`, `10 of 11 hits`) shows the behaviour was
+deliberate and only the description was wrong. A knob description that a second
+view does not honour is a lie with a good excuse.
+
+**Tags:** cli, help-text, options, docs
+**Date:** 2026-12-20

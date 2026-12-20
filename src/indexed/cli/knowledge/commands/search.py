@@ -163,7 +163,8 @@ def search(
         "--limit",
         "-l",
         help=(
-            "Number of results per collection (default: configured "
+            "Results to show: per collection in --compact and --no-content, "
+            "in total in the passage view (default: configured "
             "core.v1.search.max_docs)"
         ),
     ),
