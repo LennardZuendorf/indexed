@@ -628,6 +628,15 @@ label and the url are projected by the same shared module
 - **The list-only views follow the same rule.** `--compact` and `--no-content`
   print `label` (falling back to `id`) instead of the raw document id, taking the
   heading from the document's best matched chunk when it carried one.
+- **`--limit` counts different things in the two shapes.** The list-only views
+  keep up to `--limit` **documents per collection**, so a three-collection search
+  with `--limit 3` can list nine rows and every source keeps its quota; `--json`
+  carries that same per-collection cap, so the payload and those views agree. The
+  passage view keeps at most `--limit` **passages in total** across all
+  collections — each hit is a passage with a locator and an excerpt, so the cap is
+  on the page, not on a source — and its heading says `N of M hits` whenever the
+  cap bit, which is what stops the shorter page from reading as a shorter answer.
+  The default for every surface is `core.v1.search.max_docs`.
 
 Labels and previews are document content: ANSI escapes and control characters
 are stripped before display, and any value rendered through Rich markup is
