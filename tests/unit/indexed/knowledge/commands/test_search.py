@@ -2881,3 +2881,91 @@ def test_search_help_states_what_limit_counts_in_each_view():
     prose = " ".join(re.sub(r"[│╭╮╰╯─]", " ", clean).split())
     assert "per collection in --compact and --no-content" in prose
     assert "in total in the passage view" in prose
+
+
+def _capped_scope_with_a_weak_document() -> Dict[str, Any]:
+    """Three collections at `--limit 2`, each one weak document behind the cap.
+
+    Every collection returned two documents — the cap — and in every collection
+    the second scores `0.1`, so `apply_relevance_floor` deletes it before the
+    renderer runs. The fetch was capped at two per collection; what the renderer
+    sees holds three documents, one per collection, so nothing the payload still
+    carries sits on the cap.
+    """
+
+    def doc(name: str, collection: str, score: float) -> Dict[str, Any]:
+        return {
+            "id": f"{collection}/{name}.md",
+            "path": f"/corpus/{collection}/{name}.md",
+            "matchedChunks": [
+                {
+                    "chunkNumber": 1,
+                    "score": score,
+                    "content": {"indexedData": f"passage {name} from {collection}"},
+                }
+            ],
+        }
+
+    return {
+        "wiki": {
+            "scoreKind": "cosine",
+            "results": [doc("a", "wiki", 0.9), doc("b", "wiki", 0.1)],
+        },
+        "issues": {
+            "scoreKind": "cosine",
+            "results": [doc("a", "issues", 0.9), doc("b", "issues", 0.1)],
+        },
+        "code": {
+            "scoreKind": "cosine",
+            "results": [doc("a", "code", 0.9), doc("b", "code", 0.1)],
+        },
+    }
+
+
+def test_search_heading_names_the_cap_even_when_the_floor_trims_a_document(
+    monkeypatch,
+):
+    """The cap note is a fact about the fetch, so the floor cannot swallow it (#470).
+
+    `search.py` applied `apply_relevance_floor` before rendering, so the shipped
+    `_quota_detail` judged the cap on the trimmed payload: with `--limit 2`,
+    `--compact` and a floor that removes the fetched tail, every collection fell
+    below its quota and the heading read `3 documents across 3 collections` with
+    no note while the same fetch had been capped at two per collection — the
+    number that names a cap-dependent count reads as the total again, which is
+    the defect #470 exists to prevent.
+    """
+    from unittest.mock import MagicMock, Mock
+
+    statuses = [
+        type("S", (), {"name": name, "indexers": ["default"], "source_type": "files"})()
+        for name in ("wiki", "issues", "code")
+    ]
+
+    monkeypatch.setattr(search_cmd, "status", lambda *a, **kw: statuses)
+    monkeypatch.setattr(search_cmd, "setup_root_logger", lambda **kw: None)
+    monkeypatch.setattr(search_cmd, "is_verbose_mode", lambda: False)
+    monkeypatch.setattr(search_cmd, "SourceConfig", lambda **kw: Mock())
+    monkeypatch.setattr(
+        search_cmd,
+        "svc_search",
+        lambda *a, **kw: _capped_scope_with_a_weak_document(),
+    )
+
+    phased_mock = MagicMock()
+    phased_mock.__enter__ = Mock(return_value=phased_mock)
+    phased_mock.__exit__ = Mock(return_value=False)
+    monkeypatch.setattr(search_cmd, "create_phased_progress", lambda **kw: phased_mock)
+
+    result = runner.invoke(
+        search_cmd.app,
+        ["my-query", "--compact", "--limit", "2", "--min-relevance", "0.45"],
+    )
+
+    assert result.exit_code == 0, result.stdout
+    heading = result.stdout.splitlines()[0]
+    # The floor removed a fetched document from every collection, so three is
+    # what the page holds...
+    assert "3 documents across 3 collections" in heading, heading
+    # ...and the fetch was still capped at two per collection.
+    assert "top 2 per collection, more may match" in heading, heading

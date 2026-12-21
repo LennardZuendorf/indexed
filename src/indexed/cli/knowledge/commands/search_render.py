@@ -398,6 +398,31 @@ def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]
     return kept
 
 
+def quota_filled(results: Dict[str, Any], cap: int) -> bool:
+    """Whether any collection came back holding at least ``cap`` documents.
+
+    ``--limit`` caps the *fetch* at ``cap`` documents per collection, so a
+    collection sitting on the cap is the only evidence the cap may have bit. This
+    is a fact about the fetch, so it must be judged on the payload the engine
+    returned — not on one the relevance floor has since trimmed.
+    """
+    if cap <= 0:
+        return False
+    counts = [
+        len(source.get("results") or [])
+        for source in results.values()
+        if isinstance(source, dict) and "error" not in source
+    ]
+    return any(count >= cap for count in counts)
+
+
+def cap_note(cap: int) -> str:
+    """The dim heading detail that names the fetch cap, or ``""`` for no cap."""
+    if cap <= 0:
+        return ""
+    return f"top {cap} per collection, more may match"
+
+
 def _quota_detail(results: Dict[str, Any], cap: int) -> str:
     """Name the per-collection cap when it may have cut a collection's answer.
 
@@ -408,17 +433,12 @@ def _quota_detail(results: Dict[str, Any], cap: int) -> str:
     the whole answer, which ``docs/spec/concepts/output-formats.md`` forbids. A
     collection holding exactly ``cap`` documents is the only evidence the cap may
     have bit, and it is stated as the cap — never as a total we cannot know.
+
+    Callers that watched the fetch itself pass ``capped`` to
+    :func:`format_search_results` instead; this derivation remains truthful for
+    direct callers that cannot.
     """
-    if cap <= 0:
-        return ""
-    counts = [
-        len(source.get("results") or [])
-        for source in results.values()
-        if isinstance(source, dict) and "error" not in source
-    ]
-    if not counts or not any(count >= cap for count in counts):
-        return ""
-    return f"top {cap} per collection, more may match"
+    return cap_note(cap) if quota_filled(results, cap) else ""
 
 
 def _score_kind(source: dict, *, label_v1: bool = False) -> str:
@@ -606,8 +626,14 @@ def format_search_results(
     *,
     local_store: bool = False,
     abstained: bool = False,
+    capped: bool | None = None,
 ) -> None:
-    """Render the ranked passages, or a list of documents when content is hidden."""
+    """Render the ranked passages, or a list of documents when content is hidden.
+
+    ``capped`` is the caller's verdict on the *fetch* the payload came from
+    (``quota_filled``): ``True``/``False`` state it, ``None`` derives it from the
+    payload for callers that never saw the fetch.
+    """
     _advisories(results)
     hits = _ranked_hits(results, documents=not show_content)
     if not hits:
@@ -630,9 +656,11 @@ def format_search_results(
     heading = f"{count} {noun}{'s' if count != 1 else ''} across {scope} collection{'s' if scope != 1 else ''}"
     if len(selected) != count:
         heading = f"{len(selected)} of {heading}"
-    console.print(
-        locator_heading(heading, _quota_detail(results, limit), target=console)
-    )
+    if capped is None:
+        detail = _quota_detail(results, limit)
+    else:
+        detail = cap_note(limit) if capped else ""
+    console.print(locator_heading(heading, detail, target=console))
     if not selected:
         return
     _render_grid(selected, results, show_content=show_content, verbose=verbose)
@@ -663,6 +691,7 @@ def format_search_results_compact(
     local_store: bool = False,
     verbose: bool = False,
     abstained: bool = False,
+    capped: bool | None = None,
 ) -> None:
     """List matching documents without passage excerpts."""
     format_search_results(
@@ -673,4 +702,5 @@ def format_search_results_compact(
         verbose=verbose,
         local_store=local_store,
         abstained=abstained,
+        capped=capped,
     )

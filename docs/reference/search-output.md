@@ -645,7 +645,8 @@ label and the url are projected by the same shared module
   `top N per collection, more may match` in the dim detail slot. It states the
   cap and never invents a total, because the CLI cannot see past the fetch it was
   given. A collection that matched fewer than `--limit` documents adds nothing,
-  since nothing was cut.
+  since nothing was cut. The notice names the **fetch**, so it still appears when
+  the relevance floor later removed one of the fetched documents.
 
   ```console
   $ indexed index search "relevance meter" --limit 3 --compact
