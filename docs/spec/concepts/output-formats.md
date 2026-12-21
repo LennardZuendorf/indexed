@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Output Formats
@@ -33,6 +33,12 @@ keep their own order and the per-collection `--limit` still applies. The
 passage view caps differently: `--limit` there is a total across collections,
 because its rows are passages rather than documents, and the heading prints
 `N of M hits` so a capped page never reads as the whole answer.
+
+A filled per-collection quota is named in **both** shapes. The fetch stops at
+`--limit` documents per collection, so the size of the returned page is not the
+number of documents that matched; when any collection returns exactly the cap,
+the heading carries `top N per collection, more may match` in its dim detail.
+It names the cap and never states a total the CLI cannot see.
 
 The passage view applies the same rule with the opposite risk: it prints one
 row per matching passage, drops a document's identity chunk when that document

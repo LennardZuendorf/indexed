@@ -637,6 +637,20 @@ label and the url are projected by the same shared module
   on the page, not on a source — and its heading says `N of M hits` whenever the
   cap bit, which is what stops the shorter page from reading as a shorter answer.
   The default for every surface is `core.v1.search.max_docs`.
+- **A filled quota is named, in both shapes.** Because the fetch is capped, the
+  size of what came back is not the number of documents that matched: on the
+  dogfood scope one query printed `9`, `22`, `62` and `68 documents` at
+  `--limit 3/10/50/500`. So when any collection returns exactly `--limit`
+  documents — the only evidence the cap may have bit — both headings carry
+  `top N per collection, more may match` in the dim detail slot. It states the
+  cap and never invents a total, because the CLI cannot see past the fetch it was
+  given. A collection that matched fewer than `--limit` documents adds nothing,
+  since nothing was cut.
+
+  ```console
+  $ indexed index search "relevance meter" --limit 3 --compact
+  ⌜▪⌟ 9 documents across 3 collections  top 3 per collection, more may match
+  ```
 
 Labels and previews are document content: ANSI escapes and control characters
 are stripped before display, and any value rendered through Rich markup is

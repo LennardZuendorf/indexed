@@ -398,6 +398,29 @@ def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]
     return kept
 
 
+def _quota_detail(results: Dict[str, Any], cap: int) -> str:
+    """Name the per-collection cap when it may have cut a collection's answer.
+
+    ``--limit`` caps the *fetch* at ``cap`` documents per collection, so the size
+    of the returned payload is not the number of documents that matched: on the
+    dogfood scope one query printed ``9``, ``22``, ``62`` and ``68 documents`` at
+    ``--limit 3/10/50/500``. A heading that prints the capped size alone reads as
+    the whole answer, which ``docs/spec/concepts/output-formats.md`` forbids. A
+    collection holding exactly ``cap`` documents is the only evidence the cap may
+    have bit, and it is stated as the cap — never as a total we cannot know.
+    """
+    if cap <= 0:
+        return ""
+    counts = [
+        len(source.get("results") or [])
+        for source in results.values()
+        if isinstance(source, dict) and "error" not in source
+    ]
+    if not counts or not any(count >= cap for count in counts):
+        return ""
+    return f"top {cap} per collection, more may match"
+
+
 def _score_kind(source: dict, *, label_v1: bool = False) -> str:
     kind = source.get("scoreKind")
     if label_v1 and kind in (None, V1_SCORE_KIND):
@@ -607,7 +630,9 @@ def format_search_results(
     heading = f"{count} {noun}{'s' if count != 1 else ''} across {scope} collection{'s' if scope != 1 else ''}"
     if len(selected) != count:
         heading = f"{len(selected)} of {heading}"
-    console.print(locator_heading(heading, target=console))
+    console.print(
+        locator_heading(heading, _quota_detail(results, limit), target=console)
+    )
     if not selected:
         return
     _render_grid(selected, results, show_content=show_content, verbose=verbose)

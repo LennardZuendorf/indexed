@@ -963,3 +963,86 @@ def test_limit_caps_the_total_in_the_passage_view_and_per_collection_in_the_list
     for collection in ("wiki", "issues", "code"):
         assert f"{collection} / a.md" in listing
         assert f"{collection} / b.md" in listing
+
+
+def _docs(collection: str, count: int) -> Dict[str, Any]:
+    """One collection whose payload holds exactly ``count`` documents."""
+
+    def doc(letter: str) -> Dict[str, Any]:
+        return {
+            "id": f"{collection}/{letter}.md",
+            "path": f"/corpus/{collection}/{letter}.md",
+            "matchedChunks": [
+                {
+                    "chunkNumber": 1,
+                    "score": 0.8,
+                    "content": {"indexedData": f"passage {letter} from {collection}"},
+                }
+            ],
+        }
+
+    return {
+        collection: {
+            "scoreKind": "cosine",
+            "results": [doc(letter) for letter in "abcdef"[:count]],
+        }
+    }
+
+
+def _three_collections(docs_each: int) -> Dict[str, Any]:
+    data: Dict[str, Any] = {}
+    for collection in ("wiki", "issues", "code"):
+        data.update(_docs(collection, docs_each))
+    return data
+
+
+def test_a_filled_quota_is_announced_in_both_shapes(monkeypatch) -> None:
+    """A capped fetch must not read as the whole answer (#470, measured on dogfood).
+
+    ``--limit`` caps the fetch at N documents per collection, so the size of what
+    came back is not the number that matched. On the dogfood scope the same query
+    printed ``9`` / ``22`` / ``62`` / ``68 documents`` at ``--limit 3/10/50/500``:
+    the heading stated a cap-dependent count as the total, and
+    ``docs/spec/concepts/output-formats.md`` already requires a capped page never
+    read as the whole answer. Both shapes now name the cap when a collection
+    filled its quota; the counts and the cap are unchanged.
+    """
+    data = _three_collections(docs_each=2)
+
+    def fresh() -> Console:
+        target = Console(record=True, width=200, no_color=True, force_terminal=False)
+        monkeypatch.setattr(search_render, "console", target)
+        return target
+
+    for render, expected in (
+        (search_render.format_search_results, "2 of 6 hits across 3 collections"),
+        (
+            search_render.format_search_results_compact,
+            "6 documents across 3 collections",
+        ),
+    ):
+        target = fresh()
+        render("query", data, limit=2)
+        heading = target.export_text().splitlines()[0]
+        assert expected in heading
+        assert "top 2 per collection, more may match" in heading, heading
+
+
+def test_an_unfilled_quota_stays_quiet(monkeypatch) -> None:
+    """No collection reached the cap, so there is nothing to announce."""
+    data = _three_collections(docs_each=1)
+
+    def fresh() -> Console:
+        target = Console(record=True, width=200, no_color=True, force_terminal=False)
+        monkeypatch.setattr(search_render, "console", target)
+        return target
+
+    target = fresh()
+    search_render.format_search_results_compact("query", data, limit=2)
+    listing = target.export_text()
+    assert "3 documents across 3 collections" in listing
+    assert "more may match" not in listing
+
+    target = fresh()
+    search_render.format_search_results("query", data, limit=2)
+    assert "more may match" not in target.export_text()
