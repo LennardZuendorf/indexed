@@ -83,7 +83,7 @@ jobs:
     - name: Run benchmarks
       id: benchmark
       continue-on-error: true
-      uses: lennardzuendorf/pytest-bench-action@415e71e2b6cbd14309df691521a84e44093b8c46 # v1.0.2
+      uses: lennardzuendorf/pytest-bench-action@fc2a4b07ce31422e4b72e483a680721e54ede062 # v1.0.3
       with:
         # One interpreter, pinned: numbers from different interpreters are not
         # comparable, and the baseline is written by whichever run refreshes it.
@@ -312,7 +312,7 @@ jobs:
     # against main's previous numbers fails the run here instead — that is a
     # regression to investigate, not a baseline to adopt.
     - name: Measure main
-      uses: lennardzuendorf/pytest-bench-action@415e71e2b6cbd14309df691521a84e44093b8c46 # v1.0.2
+      uses: lennardzuendorf/pytest-bench-action@fc2a4b07ce31422e4b72e483a680721e54ede062 # v1.0.3
       with:
         python-version: "3.14"
         github-token: ${{ secrets.GITHUB_TOKEN }}
