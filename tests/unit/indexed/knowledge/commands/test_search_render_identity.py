@@ -1046,3 +1046,79 @@ def test_an_unfilled_quota_stays_quiet(monkeypatch) -> None:
     target = fresh()
     search_render.format_search_results("query", data, limit=2)
     assert "more may match" not in target.export_text()
+
+
+def _after_the_floor() -> Dict[str, Any]:
+    """A capped fetch, as the renderer sees it once the floor dropped one document.
+
+    ``wiki`` and ``issues`` came back at the cap of 2; ``code`` returned 2 and
+    lost one to ``apply_relevance_floor``, so the payload holds 5 documents where
+    the fetch held 6.
+    """
+    data = _docs("wiki", 2)
+    data.update(_docs("issues", 2))
+    data.update(_docs("code", 1))
+    return data
+
+
+def _recorder(monkeypatch) -> Console:
+    target = Console(record=True, width=200, no_color=True, force_terminal=False)
+    monkeypatch.setattr(search_render, "console", target)
+    return target
+
+
+def test_the_cap_note_survives_the_relevance_floor(monkeypatch) -> None:
+    """The notice names the fetch, not what the floor left behind (#470).
+
+    ``apply_relevance_floor`` deletes whole documents below ``min_relevance``
+    from the payload handed to the renderer, so a capped fetch can arrive one
+    document short in every collection and lose its note — and the heading then
+    reads as a total again. The cap is a fact of the fetch, passed in as such.
+    """
+    data = _after_the_floor()
+
+    for render, expected in (
+        (search_render.format_search_results, "2 of 5 hits across 3 collections"),
+        (
+            search_render.format_search_results_compact,
+            "5 documents across 3 collections",
+        ),
+    ):
+        target = _recorder(monkeypatch)
+        render("query", data, limit=2, capped=True)
+        heading = target.export_text().splitlines()[0]
+        assert expected in heading
+        assert "top 2 per collection, more may match" in heading, heading
+
+
+def test_the_cap_note_follows_the_fetch_not_the_floor(monkeypatch) -> None:
+    """The flag wins over what the payload happens to look like.
+
+    ``capped=False`` silences the note even on a payload a collection fills, and
+    the ``None`` default still derives it from the payload for direct callers.
+    """
+    data = _after_the_floor()
+
+    target = _recorder(monkeypatch)
+    search_render.format_search_results_compact("query", data, limit=2, capped=False)
+    listing = target.export_text()
+    assert "5 documents across 3 collections" in listing
+    assert "more may match" not in listing
+
+    target = _recorder(monkeypatch)
+    search_render.format_search_results("query", data, limit=2, capped=False)
+    assert "more may match" not in target.export_text()
+
+    filled = _three_collections(docs_each=2)
+    for render, expected in (
+        (search_render.format_search_results, "2 of 6 hits across 3 collections"),
+        (
+            search_render.format_search_results_compact,
+            "6 documents across 3 collections",
+        ),
+    ):
+        target = _recorder(monkeypatch)
+        render("query", filled, limit=2)
+        heading = target.export_text().splitlines()[0]
+        assert expected in heading
+        assert "top 2 per collection, more may match" in heading, heading

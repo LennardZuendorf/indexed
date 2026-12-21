@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-18
+updated: 2026-12-21
 ---
 
 # Lessons Learned
@@ -3373,3 +3373,24 @@ view does not honour is a lie with a good excuse.
 
 **Tags:** cli, help-text, options, docs
 **Date:** 2026-12-20
+
+### A count that names a cap must be judged before every filter that trims the same set (2026-12-21)
+
+**Pattern:** the search heading learned to say `top N per collection, more may match`
+when a collection filled its `--limit` fetch quota — but the renderer judged that
+quota on the payload **after** `apply_relevance_floor` had deleted whole documents
+below `min_relevance`, so a capped fetch could arrive one document short in every
+collection and lose the note. On the dogfood scope the same call then printed
+`2 documents across 2 collections` with no note while the fetch had been capped at
+three: the very understatement the note exists to prevent, reintroduced by the
+order of two statements.
+
+**Rule:** a verdict about a *fetch* (was I capped?) and a verdict about a *page*
+(what survived my filters?) are two different facts. Compute the first where the
+fetch returns, before any trimming stage runs, and pass it down explicitly; keep
+`None` as "derive from what I was given" only for callers that never saw the fetch.
+A filter that can delete a whole member of the set is the dangerous case — a
+per-hit filter that only trims hits hides the bug, a document-level one exposes it.
+
+**Tags:** cli, output-formats, counts, provenance
+**Date:** 2026-12-21
