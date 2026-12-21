@@ -38,7 +38,9 @@ A filled per-collection quota is named in **both** shapes. The fetch stops at
 `--limit` documents per collection, so the size of the returned page is not the
 number of documents that matched; when any collection returns exactly the cap,
 the heading carries `top N per collection, more may match` in its dim detail.
-It names the cap and never states a total the CLI cannot see.
+It names the cap and never states a total the CLI cannot see. The notice names
+the **fetch**, so it still appears when the relevance floor later removed one of
+the fetched documents.
 
 The passage view applies the same rule with the opposite risk: it prints one
 row per matching passage, drops a document's identity chunk when that document
