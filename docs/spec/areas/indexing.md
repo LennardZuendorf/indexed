@@ -22,5 +22,5 @@ code: [src/indexed/core, src/indexed/connectors]
 | Google Drive | 📋 Planned | Index Google Docs, Sheets, Slides |
 | Notion | 📋 Planned | Index Notion pages and databases ([#91](https://github.com/LennardZuendorf/indexed/issues/91)) |
 | Slack | 📋 Planned | Index threads from listed Slack channels, after Notion ([#479](https://github.com/LennardZuendorf/indexed/issues/479)) |
-| Declared sources | 📋 Planned | Declare sources in `indexed.toml` and build them with `indexed sync` ([source-sync](../features/source-sync/product.md)) |
+| Declared sources | 📋 Planned | Declare sources in `indexed.toml` and build them with `indexed init` ([project-init](../features/project-init/product.md)) |
 | Remote refresh | 📋 Planned | Keep remote sources current while MCP runs ([#481](https://github.com/LennardZuendorf/indexed/issues/481)) |

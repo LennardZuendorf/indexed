@@ -29,9 +29,9 @@ Root roadmap: whole-feature gates only, no unit-level backlog, no long-horizon w
 | lsp-tier0 | [product](features/lsp-tier0/product.md), [plan](features/lsp-tier0/plan.md) |
 | lsp-tier1 | [product](features/lsp-tier1/product.md) |
 | mcp-request-scope | [product](features/mcp-request-scope/product.md), [plan](features/mcp-request-scope/plan.md) |
+| project-init | [product](features/project-init/product.md) (draft) |
 | project-search | [product](features/project-search/product.md), [plan](features/project-search/plan.md) |
 | retrieval-eval | [product](features/retrieval-eval/product.md), [plan](features/retrieval-eval/plan.md) |
-| source-sync | [product](features/source-sync/product.md) (draft) |
 | workspace-selection | [product](features/workspace-selection/product.md), [plan](features/workspace-selection/plan.md) |
 
 ## Decisions

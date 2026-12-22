@@ -1,11 +1,11 @@
 ---
 type: feature-product
-feature: source-sync
+feature: project-init
 parent: ../../product.md
 updated: 2026-12-22
 ---
 
-# Feature: Source Sync — Product
+# Feature: Project Init — Product
 
 **Status:** DRAFT. Requirements are proposed and the open decisions below need an
 answer before `tech.md` and `plan.md` are written.
@@ -23,13 +23,15 @@ across repositories. Setting that up is the hardest part of using it:
   knows it needs `issues` and cannot build it.
 - MCP fails closed without that file (mcp-request-scope R4), and no command creates
   it. The documented quick start therefore ends in `NoRequestScopeError`.
-- Every source is created and updated by its own command.
+- Every source is created by its own command, and `indexed init` only prepares the model
+  and directories.
 
 ## Outcome
 
 A repository declares its sources once, in the committed `indexed.toml`.
-`indexed sync` builds what is missing and updates what exists. CLI, MCP and LSP
-then search all of it with no further setup.
+`indexed init` prepares the model and builds every declared source that is missing. CLI,
+MCP and LSP then search all of it with no further setup. `indexed index update` refreshes
+the sources afterwards, as it does today. There is no third command.
 
 ```toml
 version = 2
@@ -53,13 +55,15 @@ The shape is illustrative; `tech.md` settles the keys.
 ## Requirements
 
 - **R1 — One command from clone to answer.** In a fresh clone with an empty store and
-  valid credentials, `indexed sync` builds every declared source. The next MCP search
-  in that repository answers from them.
+  valid credentials, `indexed init` prepares the model and builds every declared source.
+  The next MCP search in that repository answers from them.
 - **R2 — Declaring is selecting.** A declared source is in scope for CLI, MCP and LSP
   without being listed a second time. `[collections] use` still selects collections
   the repository does not build itself.
-- **R3 — Repeat runs are incremental.** A second run updates each source from its last
-  state. Changing a declaration rebuilds that source only, and says so.
+- **R3 — `init` builds, `update` refreshes.** Running `init` again builds only what is
+  missing and leaves existing collections alone, so it stays safe to repeat. It names
+  `indexed index update` as the way to refresh them. A source whose declaration changed is
+  reported, and rebuilt only after confirmation or an explicit flag.
 - **R4 — Sources fail one at a time.** A failed source is reported with its name, cause
   and remedy. The others finish, its previous index stays searchable, and the command
   exits non-zero.
@@ -71,12 +75,16 @@ The shape is illustrative; `tech.md` settles the keys.
   credential error names the variable to set.
 - **R7 — Old files keep working.** A `version = 1` file resolves exactly as today. A
   release that predates `version = 2` rejects it by naming the version.
-- **R8 — `init` does not block onboarding.** `indexed init` prepares models and
-  directories even if declared collections are not built yet, and points to
-  `indexed sync`. *(Amends workspace-selection R6, which makes `init` fail there.)*
+- **R8 — A missing collection is work, not an error.** `init` builds a declared source the
+  store lacks. An entry under `[collections] use` that it cannot build is reported with its
+  remedy, and the rest continues. *(Amends workspace-selection R6, which makes `init` fail
+  there.)*
 - **R9 — A first file without hand-writing it.** In a repository without a definition,
   the command offers to create one with the local files as its first source. It never
   edits an existing file, and never writes without confirmation or an explicit flag.
+- **R10 — Today's use of `init` still works.** Outside a repository it prepares the model
+  and directories only. Building can be skipped with a flag, like `--skip-model`. Because
+  indexing can take minutes, `init` lists what it will build before it starts.
 
 ## Non-goals
 
@@ -102,6 +110,7 @@ The shape is illustrative; `tech.md` settles the keys.
 ## Acceptance
 
 Two repositories share one GitHub source, and each declares its own code and a wiki.
-Starting from an empty store, sync both and ask one question per repository through MCP
-that needs code, a page and an issue. Then sync again with one changed file, one expired
-token and one name conflict, and show R3, R4 and R5.
+Starting from an empty store, run `init` in both and ask one question per repository
+through MCP that needs code, a page and an issue. Run `init` again and show that nothing is
+rebuilt. Change a file and show that `index update` picks it up. Repeat from an empty store
+with one expired token and one name conflict, and show R4 and R5.

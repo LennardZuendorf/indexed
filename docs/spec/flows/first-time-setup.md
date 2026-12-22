@@ -21,7 +21,7 @@ version = 1
 use = ["docs"]
 ```
 
-[Source sync](../features/source-sync/product.md) is meant to replace step 4 and the file
-above with one command.
+[Project init](../features/project-init/product.md) is meant to fold step 4 and the file
+above into `indexed init`.
 
 **Critical:** This must work in <5 minutes.

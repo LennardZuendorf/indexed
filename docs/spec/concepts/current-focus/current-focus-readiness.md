@@ -13,8 +13,8 @@ tickets together, across repositories.
 
 Proposed order:
 
-1. **Setup.** Declare sources once and build them with `indexed sync`
-   ([source-sync](../../features/source-sync/product.md), [#476](https://github.com/LennardZuendorf/indexed/issues/476)).
+1. **Setup.** Declare sources once and build them with `indexed init`
+   ([project-init](../../features/project-init/product.md), [#476](https://github.com/LennardZuendorf/indexed/issues/476)).
 2. **Trustworthy search.** One engine ([#466](https://github.com/LennardZuendorf/indexed/pull/466)),
    fast on real collections ([#480](https://github.com/LennardZuendorf/indexed/issues/480)), exact names found ([#477](https://github.com/LennardZuendorf/indexed/issues/477)).
 3. **Freshness.** Remote sources refresh while the server runs ([#481](https://github.com/LennardZuendorf/indexed/issues/481)).
