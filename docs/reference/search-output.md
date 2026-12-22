@@ -743,7 +743,8 @@ apart:
   `documents`, but a per-collection Git option could not be applied to it: a
   `--changed-since` filter leaves its rows unfiltered, a `--git-rerank` leaves
   them ordered by similarity only. The collection stays in `collections`, and the
-  entry names the ref and the reason.
+  entry names the ref and the reason. A requested cross-encoder rerank is skipped
+  the same way when a defining exact match would otherwise be reranked away.
 
 Entries are per request that was not applied, not per collection: asking for both
 options on a collection that can honour neither yields two entries for that name.

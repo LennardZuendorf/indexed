@@ -1,12 +1,30 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## A score bonus says which document, not which passage (2026-12-22)
+
+**Pattern:** two fixes for #463 met in one merge: a document-scoped version lift
+and passage-level typed evidence. Under one `max` budget the lift gave every
+chunk the same bonus, so the defining passage lost its edge; a Jira title chunk
+beat its own description the same way (cosine 0.707 vs 0.478). Suppressing the
+lift whenever any passage was verified fixed the frozen sentinel and dropped the
+version set from 1.000 to 0.958 hit@1.
+
+- **Keep document selection and passage selection as separate steps.** Let one
+  bounded bonus rank documents, then order passages inside the chosen one.
+- **A tie is not an order.** The evaluator and the formatters re-sort by
+  relevance, each with its own tie-break.
+- **Run every measurement the other side of a merge brought.** Neither frozen
+  set alone showed the loss.
+
+**Tags:** search, ranking, merge, eval
 
 ## An unpatched advisory needs a version-keyed, expiring exemption — never a package-level ignore (2026-12-12)
 

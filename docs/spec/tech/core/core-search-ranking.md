@@ -1,7 +1,7 @@
 ---
 type: tech
-updated: 2026-12-17
-applies: "src/indexed/core/v2/retrieval.py, src/indexed/core/v2/lexical.py"
+updated: 2026-12-22
+applies: "src/indexed/core/v2/retrieval.py, src/indexed/core/v2/lexical.py, src/indexed/core/v2/exact.py"
 ---
 
 # Cross-source search ranking (#205)
@@ -74,6 +74,35 @@ in the fused list, so equal scores cannot order differently in two processes.
 
 Reported as `scoreKind: "hybrid"`; `unified_relevance` passes it through because
 the fused score stays on the cosine scale.
+
+## Exact evidence (#463)
+
+`core/v2/exact.py` reads typed literals from the query — versions, issue keys,
+error codes, symbols — and classifies each passage as *mentioning* one or
+*defining* it (a release heading, a diagnostic sentence, a declaration, an
+issue's own summary or description). It changes the hybrid path in four ways,
+and never in `ranking="dense"`:
+
+- A defining passage earns the same `IDENTIFIER_BONUS`, inside the same single
+  budget: `max` with the quoted-identifier and literal-share evidence, never a
+  sum. Backticks around a typed literal no longer credit a mere mention.
+- A matching passage outside the dense window is scored by a restricted
+  vector query with the same query embedding, under the same threshold.
+- Defining passages are reserved first under tight `max_docs`/`max_chunks`, and
+  an enabled cross-encoder is skipped (reported as `crossEncoderRerank`) while
+  one survives the presentation floor.
+- **The defining passage leads its document.** A literal share lifts every chunk
+  alike, and an issue title outscores its own description on cosine, so neither
+  says which passage answers. The best defining passage of a literal-lifted
+  document — or a Jira issue's marked description, against its title only — is
+  placed one ULP above the higher rival, so a re-sort by relevance keeps the
+  order. It takes the document's score; the document does not move, and a
+  passage under the floor is never lifted over it.
+
+Versions stay document-scoped: a page that only mentions the named version is
+lifted like the page that defines it. Jira description provenance is recorded
+at conversion, so existing Jira collections need a source reread to gain it.
+Measured with `scripts/measure_exact_queries.py` on `eval/exact/`.
 
 ## The pool is the scope, never the answer
 
