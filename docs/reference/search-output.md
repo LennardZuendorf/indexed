@@ -431,7 +431,7 @@ onto it deliberately:
 |---|---|---|
 | `l2_squared` | `1 - score/2` | v1 collections: squared-L2 distance over unit vectors, so the formula recovers cosine. Can go negative above distance 2. |
 | `cosine` | `score` unchanged | v2 with `[core.v2.ranking] mode=dense`: already a bounded similarity. |
-| `hybrid` | `score` unchanged | v2 default: the fused relevance — cosine plus a bounded lexical re-order term plus evidence that a token you quoted appears verbatim. Stays on the cosine scale, so it may exceed 1.0 and stays comparable with the other kinds. |
+| `hybrid` | `score` unchanged | v2 default: the fused relevance — cosine plus a bounded lexical re-order term, plus evidence that the document carries what you named (a quoted token, a version, an identifier such as `OPS-152`, or its own id), plus a small signed term for how many of your rare words the text uses. A query that is only an identifier starts matching documents at 0.45 and lowers every hit by 0.15 when nothing in scope carries it. Stays on the cosine scale and comparable with the other kinds, but can fall below the cosine, even below 0, and may exceed 1.0. |
 | `rerank` | `1 / (1 + e^-score)` | v2 cross-encoder: the raw score is an unbounded logit, squashed into (0, 1). |
 | `git-rerank` | `score` unchanged | The blended cosine is returned **as-is** (see below). |
 
