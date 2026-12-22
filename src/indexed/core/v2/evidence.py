@@ -98,7 +98,8 @@ _SUFFIXES = (
 
 def stem(word: str) -> str:
     """A light English stem, so "rotating" and "rotate" count as one word."""
-    if len(word) <= 3 or any(char.isdigit() for char in word):
+    # Three letters still take y->i below, so "key" matches "keys".
+    if len(word) <= 2 or any(char.isdigit() for char in word):
         return word
     for suffix, replacement in _SUFFIXES:
         if len(word) - len(suffix) >= 3 and word.endswith(suffix):

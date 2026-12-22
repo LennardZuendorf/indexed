@@ -379,6 +379,11 @@ def test_coverage_is_bounded() -> None:
         ("policy", "policies"),
         ("stop", "stops", "stopped", "stopping"),
         ("class", "classes"),
+        ("key", "keys"),
+        ("day", "days"),
+        ("pay", "pays", "paying"),
+        ("way", "ways"),
+        ("try", "tries"),
     ],
 )
 def test_inflections_share_a_stem(words: Tuple[str, ...]) -> None:
