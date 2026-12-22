@@ -176,6 +176,7 @@ re-rank and freshness are all off by default, so none of them appears in it.
 | `query` | string | The query as submitted. |
 | `counts.documents` | int | Number of entries in `documents`. |
 | `counts.hits` | int | Total hits across all documents. |
+| `refs` | object, optional | `{admitted, omitted}` — how many hits kept their `ref` handle and how many lost it to the payload's size ceiling. Present **only when at least one handle was dropped**; an answer that keeps every handle omits the key for byte-identical output. `omitted > 0` means `expand` cannot open those hits at this `--limit` — lower the limit or narrow the scope to get handles back. |
 | `collections` | string[] | Collections that were **searched and answered**. Empty means nothing was searched or nothing answered, which is not the same as "searched and nothing matched". A source whose `sources.status` is not `ok` (`empty`, `missing`, `unusable`, `failed`) is **not** listed here — it answered nothing, and `sources` says why. A collection whose *requested option* was skipped is still listed here, because it was searched and its documents are in the payload; it then also appears in `collection_errors`. |
 | `collection_errors` | object[] | Always present, `[]` when every request was carried out as asked. Each entry is `{"collection": "<name>", "error": "<message>"}` and means **something was not done as asked** — which is not the same as "this collection failed". Read `collections` to tell the two states apart: a collection that **failed** is absent from `collections` and contributes no documents; a collection whose requested Git option was **skipped** is in `collections` with its documents present, just unfiltered/unranked (see [Requests that were not carried out](#requests-that-were-not-carried-out)). Entries are per request-not-applied, so one collection can have more than one. CLI collections with readable status but no indexers also appear here when other collections are searched. The CLI resolves `collections` through status, so a collection with an unreadable manifest is omitted from both arrays. MCP `search` enumerates every collection directory, so a collection it cannot search is reported here; `search_collection` checks status first and returns a top-level error for a present but unusable named collection (see Failures). |
 | `sources` | object[] | One entry per collection the request meant to search — the `indexed.toml` selection's scope, or the single name given to `--collection` — in that order. It is always present and always a superset of `collections`. Each entry is `{collection, source_type?, status, documents?, hits?, error?}` — `hits` only on `ok`, `error` on every non-`ok` entry, naming the source and the remedy and mirrored into `collection_errors`. `status` is `ok`, `empty`, `missing`, `unusable` or `failed`, and the verdict does not depend on a workspace selection: an undeclared collection whose opened index holds no vectors is `empty` too. This is how "three sources were meant to answer, one did not" becomes visible; before it, a dead source was indistinguishable from a corpus that never had it. See [`sources[]`](#sources-did-every-source-answer). |
@@ -405,16 +406,40 @@ MCP tool, `--git-provenance` on the CLI) or enabled by
 | `locator` | object | Where the hit sits. See below. |
 | `text` | string | The matched chunk's text. Only an exact leading `# <metadata.file_path>\n` prefix is removed when that metadata path is present; other text stays unchanged. `kind: "document"` means position unknown: the text may still be a body fragment, not a title or whole-document chunk. A hit whose whole text is only the document's own name or path is a **name match** (filename search). It is still emitted, but always after that document's passages — a path never leads where a passage exists. |
 | `chunk` | int, optional | The chunk's 0-based position in its document. Present when the engine recorded one; display only — persist `ref`, not this number. |
-| `ref` | string, optional | An opaque `indexed.ref/1` token naming this exact chunk (collection + document + position + a digest of the stored text). Store it and pass it to `expand` to read the match with bounded neighbours. The format and the stale-reference contract are in [Expand a hit into context](expand-output.md). Present whenever `chunk` is. |
+| `ref` | string, optional | An opaque `indexed.ref/1` token naming this exact chunk (collection + document + position + a digest of the stored text). Store it and pass it to `expand` to read the match with bounded neighbours. The format and the stale-reference contract are in [Expand a hit into context](expand-output.md). Present whenever `chunk` is **and** the payload had room for the handle; an answer that lost handles names them in [`refs`](#reference-handles-and-the-payload-ceiling). |
 | `url` | string, optional | Where this hit opens, **only when that is narrower than its document** — a GitHub issue comment hit points at the comment, not the issue. Omitted otherwise; use the document's `url`/`path`. |
 | `git` | object, optional | Line-level blame for this hit's own span, present only when line blame was requested and the chunk records a span. See [Hit `git` block](#hit-git-block). |
 
-A reference costs about 33 bytes per hit, and the payload has a documented size
-ceiling. `ref` is therefore **admitted best-first**: hits are given their token
-in rank order until the next one would push the payload past the ceiling, so a
-payload that is already near the limit still returns, and the hits a caller is
-most likely to follow are the ones that keep a handle. A hit without `ref` is
-still a valid result — re-run the search to get one.
+A reference costs about 33 bytes per hit, and one payload is held to
+**50,000 bytes** of JSON. `ref` is therefore **admitted best-first**: hits are
+given their token in rank order until the next one would push the payload past
+the ceiling, so the hits a caller is most likely to follow are the ones that
+keep a handle.
+
+The ceiling bounds the **payload**, not the answer. A broad `--limit` returns
+documents and excerpts that can already be past 50,000 bytes before the first
+handle is offered — measured on this repository's own three-collection scope,
+`--limit 50` returned 154 hits, every one carrying `chunk` and not one carrying
+`ref` — and the result set is never trimmed to make room for handles. When that
+happens the payload says so once, in `refs`:
+
+```json
+"refs": {"admitted": 0, "omitted": 154}
+```
+
+A hit without `ref` is still a valid result. To get its handle, **lower the
+limit** (or search fewer collections) until the answer is small enough to carry
+them; re-running the same search returns the same handle-less answer.
+
+### Reference handles and the payload ceiling
+
+The paragraph above is the whole contract; this heading exists so the `refs`
+row and the hit table can link to it. Two rules follow for a consumer:
+
+- Read `refs` before calling `expand`. `omitted > 0` means some hits in this
+  payload cannot be expanded at all — not "expired", just never handed a token.
+- `refs` is absent when every hit kept its handle, so a payload that does not
+  mention it lost nothing.
 
 Each hit also carries `chunk` and `ref` when the engine recorded a chunk
 number. `ref` is the storable handle for that chunk: hand it to
