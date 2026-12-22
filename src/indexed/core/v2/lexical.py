@@ -45,6 +45,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from functools import lru_cache
 from typing import (
     TYPE_CHECKING,
     Dict,
@@ -139,12 +140,38 @@ def quoted_identifiers(query: str) -> Tuple[str, ...]:
     return tuple(seen)
 
 
+#: A character that continues a word. Thai, Lao, Burmese, Khmer, Japanese, Chinese
+#: and Korean are left out: they put no space next to an identifier.
+_WORD_CHARACTER = (
+    r"[^\W\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff"
+    r"\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]"
+)
+
+
+@lru_cache(maxsize=128)
+def whole_word(token: str, pattern: Optional[str] = None) -> "re.Pattern[str]":
+    """``token``, or ``pattern`` standing for it, not continued by a longer word.
+
+    An edge is checked only where the token itself has a word character there, so
+    ``--flag``, ``.env`` and ``foo()`` still match beside one.
+    """
+    before = rf"(?<!{_WORD_CHARACTER})" if re.match(_WORD_CHARACTER, token) else ""
+    after = rf"(?!{_WORD_CHARACTER})" if re.match(_WORD_CHARACTER, token[-1]) else ""
+    body = re.escape(token) if pattern is None else pattern
+    return re.compile(before + body + after, re.IGNORECASE)
+
+
 def identifier_present(text: str, identifiers: Sequence[str]) -> bool:
-    """True when ``text`` contains any quoted identifier verbatim (case-insensitive)."""
+    """True when ``text`` has any quoted identifier as a whole word, in any case."""
     if not identifiers:
         return False
     haystack = text.lower()
-    return any(identifier in haystack for identifier in identifiers)
+    for identifier in identifiers:
+        # Finding the substring first is far cheaper than scanning with the pattern.
+        found = haystack.find(identifier)
+        if found >= 0 and whole_word(identifier).search(haystack, max(found - 1, 0)):
+            return True
+    return False
 
 
 class LexicalShard:
@@ -353,4 +380,5 @@ __all__ = [
     "reciprocal_rank_fusion",
     "rrf_share",
     "tokenize",
+    "whole_word",
 ]

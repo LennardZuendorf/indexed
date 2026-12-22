@@ -25,9 +25,11 @@ from indexed.core.v2.lexical import (
     literal_terms,
     quoted_identifiers,
     tokenize,
+    whole_word,
 )
 
 if TYPE_CHECKING:
+    from indexed.core.v2.lexical import LexicalShard
     from indexed.core.v2.loaded import LoadedCollection
 
 #: Relevance between covering none and all of a question's rare words.
@@ -62,6 +64,10 @@ _IDENTIFIER = re.compile(
 #: ``formatEta``, but also ``PostgreSQL``: worth matching verbatim, yet a word the
 #: embedder knows, so it never makes a question bare.
 _MIXED_CASE = re.compile(r"\w*[a-z][A-Z]\w*")
+
+#: Tokens other people may space differently: ``ISO-27001``, ``iso 27001``. A lone
+#: ``#356`` or a dotted path has no other spelling.
+_RESPACEABLE = re.compile(r"[a-z0-9]+(?:[\s_-][a-z0-9]+)*", re.IGNORECASE | re.ASCII)
 
 #: Words that only say what kind of thing an identifier is ("issue #356").
 _IDENTIFIER_NOUNS = frozenset({"issue", "ticket", "pr", "error"})
@@ -271,6 +277,54 @@ def identifier_share(
     return best
 
 
+def _spelled_chunks(shard: "LexicalShard", parts: List[str]) -> Set[str]:
+    """Chunks whose tokens can hold ``parts`` in order, however they are joined."""
+    # holding[i]: chunks with tokens for parts[i:], built from the last part back.
+    holding: List[Set[str]] = [set() for _ in parts]
+    for start in reversed(range(len(parts))):
+        for stop in range(start + 1, len(parts) + 1):
+            found = set(shard.containing("".join(parts[start:stop])))
+            holding[start] |= found if stop == len(parts) else found & holding[stop]
+    return holding[0]
+
+
+def spelling_share(
+    collections: "Mapping[str, LoadedCollection]", identifiers: Tuple[str, ...]
+) -> Dict[Tuple[str, str], float]:
+    """Each document's share for another spelling of an identifier nobody writes.
+
+    ``ISO-27001`` is "ISO 27001" or "ISO27001" to another author. A document whose
+    id is such a spelling is the one asked for; text is worth a mention.
+    """
+    best: Dict[Tuple[str, str], float] = {}
+    for identifier in identifiers:
+        if len(identifier) > _MAX_IDENTIFIER or not _RESPACEABLE.fullmatch(identifier):
+            continue
+        parts = re.findall(r"[a-z]+|[0-9]+", identifier.lower())
+        if len(parts) < 2:
+            continue
+        body = parts[0]
+        for left, right in zip(parts, parts[1:]):
+            # Two numbers need their separator, or P1-23 would equal P12-3.
+            optional = "" if left.isdigit() and right.isdigit() else "?"
+            body += rf"[\s_-]{optional}{right}"
+        spelling = whole_word(identifier, body)
+        documents = _documents(collections)
+        mentions = {
+            (name, document_key(collection.docs[node_id]))
+            for name, collection in collections.items()
+            for node_id in _spelled_chunks(collection.lexical, parts)
+            if spelling.search(collection.docs[node_id].get_content())
+        }
+        weight = _MENTION_SHARE * _rarity(len(mentions), len(documents))
+        for key in mentions:
+            best[key] = max(best.get(key, 0.0), weight)
+        for key in documents:
+            if spelling.fullmatch(key[1]):
+                best[key] = 1.0
+    return best
+
+
 def term_coverage(
     collections: "Mapping[str, LoadedCollection]", terms: Tuple[str, ...]
 ) -> Dict[Key, float]:
@@ -330,12 +384,17 @@ class Evidence:
         named = (
             not question.bare
             or bool(shares)
-            or any(
+            # Without quoted tokens there is nothing to read every chunk for.
+            or bool(question.quoted)
+            and any(
                 identifier_present(node.get_content(), question.quoted)
                 for collection in collections.values()
                 for node in collection.docs.values()
             )
         )
+        if not named:
+            shares = spelling_share(collections, question.quoted + question.identifiers)
+            named = bool(shares)
         return cls(
             question=question,
             document_share=shares,
@@ -358,11 +417,12 @@ class Evidence:
         if self.document_share:
             share = self.document_share.get((key[0], document_key(node)), 0.0)
         if share < 1.0 and self.question.quoted:
-            text = node.get_content().lower()
-            for token in self.question.quoted:
-                if token in text:
-                    worth = _MENTION_SHARE if token in self.quoted_ids else 1.0
-                    share = max(share, worth)
+            text = node.get_content()
+            others = tuple(t for t in self.question.quoted if t not in self.quoted_ids)
+            if identifier_present(text, others):
+                return 1.0
+            if identifier_present(text, self.quoted_ids):
+                return max(share, _MENTION_SHARE)
         return share
 
     def coverage_lift(self, key: Key) -> float:
@@ -383,6 +443,7 @@ __all__: List[str] = [
     "document_key",
     "identifier_share",
     "literal_share",
+    "spelling_share",
     "stem",
     "term_coverage",
 ]

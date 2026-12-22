@@ -232,6 +232,101 @@ def test_a_quoted_token_that_names_no_document_is_worth_the_full_share() -> None
     } == {"OPS-152": 1.0, "a": 1.0, "b": 0.5}
 
 
+@pytest.mark.parametrize(
+    "query, text",
+    [
+        ("ISO-27001", "certified to ISO 27001 since May"),
+        ("SHA-256", "signed with SHA256"),
+        ("SHA256", "signed with SHA-256"),
+        ("UTF-8", "saved as utf8"),
+        ("GPT-4", "drafted by GPT_4"),
+        ("ISO-27001", "certified to ISO\n27001"),
+        ("ERR_SIG_MISMATCH", "the err-sig mismatch case"),
+        ("`ISO-27001`", "certified to ISO 27001 since May"),
+        ("`SHA256`", "signed with SHA-256"),
+        ("`iso 27001`", "certified to ISO-27001"),
+        ("SHA-256", "使用SHA256签名"),
+    ],
+)
+def test_another_spelling_of_a_bare_identifier_is_found(query: str, text: str) -> None:
+    documents = {"page": (0.28, text), "other": (0.30, "Lunch is served at noon")}
+
+    ranked = _ranked(query, documents)
+
+    assert ranked[0][0] == "page" and ranked[0][1] >= 0.45
+    assert 0.30 <= ranked[1][1] < 0.45
+
+
+@pytest.mark.parametrize(
+    "query, text",
+    [
+        ("OPS-999", "see OPS-171"),
+        ("OPS-15", "see OPS-152 and OPS 152 and OPS152"),
+        ("OPS-15", "see DEVOPS-15"),
+        ("OPS-152", "ops closed 152 tickets"),
+        ("P1-23", "see P12-3 and P123"),
+        ("#356", "356 parcels"),
+        ("`#356`", "356 parcels"),
+        ("`OPS-15`", "see OPS-152"),
+        ("`sync.batch`", "sync batch"),
+    ],
+)
+def test_a_different_identifier_is_not_another_spelling(query: str, text: str) -> None:
+    scope = {"ops": loaded_chunks(_nodes({"a": text}))}
+
+    assert not Evidence.gather(Question.parse(query), scope).named
+
+
+def test_a_spelling_variant_is_worth_less_than_the_exact_identifier() -> None:
+    scope = {"ops": loaded_chunks(_nodes({"a": "ISO 27001", "b": "ISO-27001"}))}
+
+    exact = Evidence.gather(Question.parse("ISO-27001"), scope)
+    variant = Evidence.gather(Question.parse("ISO_27001"), scope)
+
+    assert exact.document_share == {("ops", "b"): 1.0}
+    assert 0.0 < max(variant.document_share.values()) <= 0.5
+
+
+def test_a_ticket_key_typed_without_its_dash_names_the_ticket() -> None:
+    assert _ranked("OPS160", TICKETS)[0][0] == "OPS-160"
+
+
+def test_a_spelling_check_reads_only_chunks_that_hold_the_parts() -> None:
+    texts = {f"d{index}": "nothing to see" for index in range(50)}
+    docs = _nodes({**texts, "iso": "ISO 27001"})
+    scope = {"ops": loaded_chunks(docs)}
+    scope["ops"].lexical
+    read: list[str] = []
+
+    class _Watched(TextNode):
+        def get_content(self, *args: object, **kwargs: object) -> str:
+            read.append(self.node_id)
+            return super().get_content()
+
+    for node_id, node in docs.items():
+        docs[node_id] = _Watched(id_=node_id, text=node.text, metadata=node.metadata)
+
+    assert Evidence.gather(Question.parse("ISO-27001"), scope).named
+    assert set(read) == {"iso::0"}
+
+
+@pytest.mark.parametrize(
+    "query, text",
+    [
+        ("`id`", "video idea"),
+        ("`ram`", "parameter"),
+        ("`OPS-152`", "see OPS-1521"),
+        ("`flag`", "red_flags"),
+    ],
+)
+def test_a_quoted_token_inside_a_longer_word_is_no_evidence(
+    query: str, text: str
+) -> None:
+    documents = {"a": (0.10, text), "b": (0.05, "Lunch is served at noon")}
+
+    assert all(score < 0.10 for _, score in _ranked(query, documents))
+
+
 def test_a_longer_identifier_is_not_a_mention_of_a_shorter_one() -> None:
     scope = {"ops": loaded_chunks(_nodes({"a": "see OPS-1521", "b": "see OPS-152"}))}
 

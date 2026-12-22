@@ -39,7 +39,7 @@ and evidence in `core/v2/evidence.py`) then fuses the whole scope:
 |---|---|---|
 | cosine | the base relevance, in absolute units | the only signal a fixed floor can judge; bounded by the model, not by the query |
 | `LEXICAL_TIE_BREAK · rrf_share` | bounded re-order from a pooled BM25 list | rewards agreement between two independent retrievers without letting a rank score impersonate a similarity |
-| `IDENTIFIER_BONUS` (verbatim quoted identifier) | lifts a chunk that contains a token the user quoted; if the token is the id of a document in scope (`` `#356` ``), that document earns the full share, even if its text lacks the id, and a mention earns half | the one lexical signal that is evidence about the *question*, not a statistical side effect |
+| `IDENTIFIER_BONUS` (verbatim quoted identifier) | lifts a chunk that contains a token the user quoted, as a whole word (`` `id` `` is not in "video"; `` `--flag` `` and `` `foo()` `` are bounded only where they end in a word character); if the token is the id of a document in scope (`` `#356` ``), that document earns the full share, even if its text lacks the id, and a mention earns half | the one lexical signal that is evidence about the *question*, not a statistical side effect |
 | `IDENTIFIER_BONUS · literal_share` (a literal the query names) | lifts *every chunk of a document* by how strongly that document carries a dotted-numeric literal | a version is an identity, not a meaning: the densest semantic cluster in any corpus is a release history, and the only term that separates it is the one no vector can hold |
 | `IDENTIFIER_BONUS · identifier_share` (an unquoted `OPS-152`, `#356`, `MAX_OVERBOOKING`, `UN3480`, `formatEta`) | the document the identifier *names* earns the full share; one that mentions it earns its share of the mentions × rarity, halved when the named document is in scope | people type ticket keys without backticks, and the embedder ranks them by their prefix |
 | `COVERAGE_WEIGHT · (coverage − COVERAGE_NEUTRAL)` | −0.04 to +0.06 by the IDF-weighted share of the question's words the chunk uses (English stop words removed, light stemming) | absolute, unlike a rank: a word the scope never uses has the highest IDF, so a question about something absent stays low everywhere |
@@ -67,7 +67,19 @@ Such a *bare* question starts every document that carries the
 identifier, or that it names by id, at `BARE_IDENTIFIER_COSINE = 0.45`, skips coverage (it would count the
 same words twice), and, when nothing in the scope carries it or has it as its id, lowers every hit by
 one `IDENTIFIER_BONUS` so the search abstains instead of offering `OPS-171` for
-`OPS-999`. Rarity exists because product names have identifier shapes too: a
+`OPS-999`.
+
+Before a bare identifier counts as absent, `spelling_share` looks for another
+spelling: the same letter and digit parts in order, with a space, hyphen, underscore
+or nothing between them (two numbers need a separator, so `P1-23` is not `P12-3`).
+`ISO-27001` finds "ISO 27001" and `SHA256` finds "SHA-256". A mention in such a
+spelling earns half a share × rarity, and with it the 0.45 base; a document whose id
+is one earns the full share. Lifting the penalty alone was not enough: the embedder
+puts `SHA-256` at 0.28 from a page about "SHA256", still under the floor. If the scope
+has the exact spelling anywhere, other spellings earn nothing. The parts are looked up
+in the postings, so only chunks that can match are read.
+
+Rarity exists because product names have identifier shapes too: a
 `GitHub` half the scope mentions is worth almost nothing.
 
 No step looks at a source type. The BM25 index is built over **every chunk of
