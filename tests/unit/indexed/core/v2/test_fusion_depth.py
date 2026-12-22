@@ -292,3 +292,25 @@ def test_unrelated_or_independent_identity_keeps_its_normal_rank(other, cap):
         if cap == 1
         else ["other-name", *(rest or ["gold", "other-content"])]
     )
+
+
+def test_an_issue_description_answers_ahead_of_its_title():
+    url = "https://tracker.example/browse/SYNC-1"
+    entry = _release_candidates(
+        [
+            ("title", "SYNC-1", "SYNC-1 : Sync stalls after a failover", 0.71),
+            ("body", "SYNC-1", "The cursor advanced before the commit.", 0.48),
+        ]
+    )
+    for number, row in enumerate(entry.nodes):
+        row.node.metadata.update(url=url, chunk_number=number)
+    entry.nodes[1].node.metadata["_jira_primary_description"] = True
+    reader = {"type": "jiraCloud", "baseUrl": "https://tracker.example"}
+    entry.manifest = SimpleNamespace(reader=SimpleNamespace(model_dump=lambda: reader))
+
+    body, title = retrieval._fuse_candidates(
+        [entry], "What caused SYNC-1?", max_chunks=2, allow_lexical_only=False
+    )["docs"]
+
+    assert [body.node.node_id, title.node.node_id] == ["body", "title"]
+    assert body.score > title.score == pytest.approx(0.71 + 0.15, abs=0.021)
