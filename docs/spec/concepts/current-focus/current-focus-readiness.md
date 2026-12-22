@@ -1,33 +1,27 @@
 ---
 type: concept
-updated: 2026-11-30
+updated: 2026-12-22
 ---
 
 # Current Focus: Readiness
 
 [Current focus](README.md) · [Readiness milestones](../readiness/README.md)
 
-The Shared Project Workspace contract is settled for storage, selection and
-migration: one global store with a stable-id registry, a committed `indexed.toml`
-that CLI, LSP and MCP (from its process CWD) resolve, and `indexed storage migrate`
-with dry run, resume, rollback and `--verify structural|hash`. What remains of the
-milestone is per-request MCP scope ([#345](https://github.com/LennardZuendorf/indexed/issues/345))
-and the checkout-difference case.
+Shared Project Workspace and Merged Project Search closed on 2026-12-03, and v0.3.2 shipped
+on 2026-12-09. The focus is now everyday use: one question answered from code, docs and
+tickets together, across repositories.
 
-Next, the work whose gate is already met: installer lifecycles for Droid, Hermes
-Agent and OpenClaw ([#351](https://github.com/LennardZuendorf/indexed/issues/351),
-[#352](https://github.com/LennardZuendorf/indexed/issues/352),
-[#354](https://github.com/LennardZuendorf/indexed/issues/354)) reusing the Codex and
-OpenCode modules, and the held-out evaluation that starts merged search
-([#204](https://github.com/LennardZuendorf/indexed/issues/204)). The evaluation now
-has its ranking decision: dense + BM25 fusion is the default because it matches the
-strongest baseline's MRR at a fourteenth of its latency with no unanswerable leak
-([M2 four-variant ranking benchmark](../../eval/m2-ranking.md),
-[#205](https://github.com/LennardZuendorf/indexed/issues/205)).
+Proposed order:
 
-In parallel: the published v0.0.11 Quick Start is the remaining unbounded Python
-claim ([#336](https://github.com/LennardZuendorf/indexed/issues/336),
-[#218](https://github.com/LennardZuendorf/indexed/issues/218)) — the repository, the
-classifiers and the package metadata already state 3.11.5–3.14. The
-[#358](https://github.com/LennardZuendorf/indexed/issues/358) macOS MCP catch-up
-timeout has its import-race fix on `main` (#361, #362) and still needs a macOS run.
+1. **Setup.** Declare sources once and build them with `indexed sync`
+   ([source-sync](../../features/source-sync/product.md), [#476](https://github.com/LennardZuendorf/indexed/issues/476)).
+2. **Trustworthy search.** One engine ([#466](https://github.com/LennardZuendorf/indexed/pull/466)),
+   fast on real collections ([#480](https://github.com/LennardZuendorf/indexed/issues/480)), exact names found ([#477](https://github.com/LennardZuendorf/indexed/issues/477)).
+3. **Freshness.** Remote sources refresh while the server runs ([#481](https://github.com/LennardZuendorf/indexed/issues/481)).
+4. **Linked evidence.** Ticket, PR, commit and file
+   ([knowledge graph](../knowledge-graph.md), [#148](https://github.com/LennardZuendorf/indexed/issues/148), [#355](https://github.com/LennardZuendorf/indexed/issues/355)).
+5. **More sources.** Notion ([#91](https://github.com/LennardZuendorf/indexed/issues/91)), then Slack ([#479](https://github.com/LennardZuendorf/indexed/issues/479)).
+
+Still open from before: installers for Droid, Hermes Agent and OpenClaw ([#351](https://github.com/LennardZuendorf/indexed/issues/351),
+[#352](https://github.com/LennardZuendorf/indexed/issues/352), [#354](https://github.com/LennardZuendorf/indexed/issues/354)), and the macOS MCP catch-up timeout ([#358](https://github.com/LennardZuendorf/indexed/issues/358)), which
+has its import-race fix on `main` and needs a macOS run.

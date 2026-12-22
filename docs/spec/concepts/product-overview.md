@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-11-23
+updated: 2026-12-22
 ---
 
 # Product overview
@@ -25,7 +25,7 @@ history and development sources, code graph traversal, a full language server fo
 supported languages, and plugin setup across the target agent clients. Clear
 documentation and product copy make these workflows usable from a clean install.
 
-**Status:** [Alpha v0.0.11](https://github.com/LennardZuendorf/indexed/releases/tag/v0.0.11).
+**Status:** [Alpha v0.3.2](https://github.com/LennardZuendorf/indexed/releases/tag/v0.3.2).
 
 **Privacy:** keep indexing, embedding and ranking local. Fetch configured remote
 sources and requested model files.

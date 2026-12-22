@@ -1,6 +1,6 @@
 ---
 type: area
-updated: 2026-11-23
+updated: 2026-12-22
 code: [src/indexed/core]
 ---
 
@@ -16,6 +16,7 @@ code: [src/indexed/core]
 | **Multiple Formats** | ✅ Shipped | Table, card, compact, JSON output |
 | **Reranking (v2)** | ✅ Shipped | Optional cross-encoder for v2 collections only (`--rerank`/`--no-rerank`); the separate reranker model must be prepared for offline use |
 | **Git-aware search** | ✅ Shipped | Changed-since filtering, provenance, line blame, freshness and optional Git-signal ranking |
+| Bare identifiers | 📋 Planned | Rank a document containing an exact name first without backticks ([#477](https://github.com/LennardZuendorf/indexed/issues/477)); today only backticked terms and version literals get the boost |
 | Filters | 📋 Planned | Filter by date, source type, metadata |
 | Boolean Operators | 📋 Planned | AND, OR, NOT query composition |
 | Phrase Search | 📋 Planned | Exact phrase matching |

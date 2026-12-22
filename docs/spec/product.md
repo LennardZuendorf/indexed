@@ -1,11 +1,11 @@
 ---
 type: hub
-updated: 2026-11-23
+updated: 2026-12-22
 ---
 
 # Product
 
-**indexed** builds a local, privacy-first knowledge base per project: code, docs, issues and wikis become searchable collections, exposed to AI agents over MCP. All processing stays local. Status: [Alpha v0.0.11](https://github.com/LennardZuendorf/indexed/releases/tag/v0.0.11).
+**indexed** builds a local, privacy-first knowledge base per project: code, docs, issues and wikis become searchable collections, exposed to AI agents over MCP. All processing stays local. Status: [Alpha v0.3.2](https://github.com/LennardZuendorf/indexed/releases/tag/v0.3.2).
 
 Architecture is in [tech.md](tech.md), sequencing in [plan.md](plan.md), the interface language in [design.md](design.md).
 
@@ -15,7 +15,7 @@ Architecture is in [tech.md](tech.md), sequencing in [plan.md](plan.md), the int
 - [Product overview](concepts/product-overview.md): what indexed is and its core principle.
 - [Vision](concepts/vision.md): why one index over many sources.
 - [Non-goals](concepts/non-goals.md): what indexed deliberately is not.
-- [Knowledge graph](concepts/knowledge-graph.md): direction, not yet shipped.
+- [Knowledge graph](concepts/knowledge-graph.md): linked evidence across sources, first slice defined, not yet shipped.
 
 ## Areas
 
