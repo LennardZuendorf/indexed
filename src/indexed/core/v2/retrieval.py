@@ -838,6 +838,52 @@ def _passes_presentation_floor(score: float, floor: Optional[float]) -> bool:
     return floor is None or floor <= 0 or score >= floor
 
 
+def _lead_with_answers(
+    candidates: Sequence[Tuple[float, Any]],
+    verified_ids: FrozenSet[str],
+    literal_documents: FrozenSet[str],
+    floor: Optional[float],
+) -> List[Tuple[float, Any]]:
+    """Put a document's best verified passage ahead of what only shares its identity.
+
+    A named literal lifts every chunk of its document alike, and an issue title
+    outscores its own description on cosine. Neither says which passage answers,
+    so the verified one takes the lead without moving the document.
+    """
+    answers: Dict[str, Tuple[float, Any]] = {}
+    for score, node in candidates:
+        # Never lift a passage over the floor it would otherwise fail.
+        if node.node_id not in verified_ids or not _passes_presentation_floor(
+            score, floor
+        ):
+            continue
+        key = _document_key(node)
+        if (
+            key not in literal_documents
+            and node.metadata.get(JIRA_DESCRIPTION_MARKER) is not True
+        ):
+            continue
+        if key not in answers or score > answers[key][0]:
+            answers[key] = (score, node)
+    rivals: Dict[str, float] = {}
+    for score, node in candidates:
+        key = _document_key(node)
+        if key not in answers or node.node_id == answers[key][1].node_id:
+            continue
+        # Within an issue only the title yields; comments keep their own rank.
+        if key in literal_documents or (
+            node.node_id in verified_ids and node.metadata.get("chunk_number") == 0
+        ):
+            rivals[key] = max(score, rivals.get(key, score))
+    # One ULP above, not a tie: every consumer re-sorts by relevance.
+    lifted = {
+        node.node_id: math.nextafter(rivals[key], math.inf)
+        for key, (score, node) in answers.items()
+        if key in rivals and rivals[key] >= score
+    }
+    return [(lifted.get(node.node_id, score), node) for score, node in candidates]
+
+
 def _admit_hybrid_passages(
     ranked: List[Tuple[float, Any]],
     *,
@@ -1119,6 +1165,13 @@ def _fuse_candidates(
     cap = max(max_chunks, 1)
     result: Dict[str, List["NodeWithScore"]] = {}
     for name, candidates in scored.items():
+        if verified:
+            candidates = _lead_with_answers(
+                candidates,
+                frozenset(node_id for scope, node_id in verified if scope == name),
+                frozenset(doc for scope, doc in literal_share if scope == name),
+                presentation_floor,
+            )
         verified_ids = (
             {
                 node.node_id: verified[name, node.node_id]
