@@ -930,8 +930,8 @@ def _admit_hybrid_passages(
         ):
             continue
         candidates.append((score, node))
-        if exact_id is None or node.node_id == exact_id:
-            representatives.setdefault(source_id, node.node_id)
+        # The document keeps its best passage's place; only the reserved chunk changes.
+        representatives.setdefault(source_id, exact_id or node.node_id)
 
     selected = dict(list(representatives.items())[: min(max_docs, cap)])
     representative_ids = set(selected.values())

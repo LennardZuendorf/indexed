@@ -23,6 +23,10 @@ version set from 1.000 to 0.958 hit@1.
   relevance, each with its own tie-break.
 - **Run every measurement the other side of a merge brought.** Neither frozen
   set alone showed the loss.
+- **Reserving a passage must not move its document.** Entering a document at its
+  defining chunk's rank dropped the file that held a class from the top ten,
+  because a weak usage chunk was the only "verified" one. A bare-identifier run
+  on this repository found it; the frozen cases did not.
 
 **Tags:** search, ranking, merge, eval
 

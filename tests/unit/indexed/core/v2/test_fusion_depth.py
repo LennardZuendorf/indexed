@@ -314,3 +314,18 @@ def test_an_issue_description_answers_ahead_of_its_title():
 
     assert [body.node.node_id, title.node.node_id] == ["body", "title"]
     assert body.score > title.score == pytest.approx(0.71 + 0.15, abs=0.021)
+
+
+def test_a_weak_defining_passage_never_drops_its_document():
+    entry = _release_candidates(
+        [
+            ("usage", "config.py", "ERR_SYNC is returned on lag.", 0.70),
+            ("definition", "config.py", "ERR_SYNC means the replica lagged.", 0.30),
+            ("other", "guide.md", "Deployment procedures", 0.60),
+        ]
+    )
+    ranked = retrieval._fuse_candidates(
+        [entry], "ERR_SYNC", max_docs=1, max_chunks=2, allow_lexical_only=False
+    )["docs"]
+
+    assert [row.node.node_id for row in ranked] == ["usage", "definition"]
