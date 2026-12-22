@@ -38,14 +38,14 @@ all seven collections (`scope`, the headline) and against its own source (`solo`
 
 | Slice | hit@1 | hit@5 | MRR | answered | leaked |
 |---|---|---|---|---|---|
-| all | 0.847 → 0.908 | 0.949 → 0.990 | 0.895 → 0.947 | 0.673 → 0.755 | 15 → 10 of 42 |
-| dev | 0.800 → 0.880 | 0.920 → 0.980 | 0.856 → 0.930 | 0.620 → 0.740 | 7 → 4 of 22 |
+| all | 0.847 → 0.918 | 0.949 → 0.990 | 0.895 → 0.952 | 0.673 → 0.755 | 15 → 10 of 42 |
+| dev | 0.800 → 0.900 | 0.920 → 0.980 | 0.856 → 0.940 | 0.620 → 0.740 | 7 → 4 of 22 |
 | **holdout** | 0.896 → 0.938 | 0.979 → 1.000 | 0.935 → 0.965 | 0.729 → 0.771 | 8 → 6 of 20 |
 | ticket key | 0.333 → 1.000 | 0.667 → 1.000 | 0.488 → 1.000 | 0.333 → 1.000 | |
 | identifier | 0.812 → 0.938 | 0.875 → 1.000 | 0.839 → 0.969 | 0.688 → 0.938 | |
 | absent identifier | | | | | 3 → 0 of 7 |
 | near-miss | | | | | 12 → 10 of 21 |
-| paraphrase | 0.806 → 0.778 | 0.972 → 0.972 | 0.884 → 0.870 | 0.556 → 0.500 | |
+| paraphrase | 0.806 → 0.806 | 0.972 → 0.972 | 0.884 → 0.884 | 0.556 → 0.500 | |
 
 Other suites: `eval/cases.json` MRR 0.785 → 0.899 at hit@5 1.000; the version
 suite stays at 1.000; all four M2 variants are unchanged
@@ -89,13 +89,13 @@ scores within 4.4e-16.
 - The corpus is synthetic and its author also wrote the judgments and the ranking
   change. Judgments were frozen before any ranking experiment, but the near-miss
   and absent-identifier negatives were added after a first baseline run.
-- Holdout was looked at once before the last change (the bare-identifier rule),
-  and not used to choose it.
+- Holdout was looked at before the last changes (the bare-identifier rule and the
+  fixes from code review), and not used to choose them. It did not move with them.
 - 42 negatives and 48 holdout answers are small: one case moves a slice by ~0.02.
 - **Near-misses still leak half the time.** "How do I revoke a partner API key"
   finds the page about partner API keys, which never says how. Neither cosine nor
   word overlap can see that; a cross-encoder or an answer check could.
-- Paraphrases got no better, and slightly worse on confidence: a question that
+- Paraphrases rank no better, and are slightly worse on confidence: a question that
   shares no words with its answer now loses up to 0.04.
 - Stop words and stemming are English. Other languages keep cosine and exact
   identifiers, if a space or backticks set those off, and gain little from coverage.

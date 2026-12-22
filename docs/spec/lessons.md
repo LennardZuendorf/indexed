@@ -17,6 +17,8 @@ judged absent too, because only chunk text was checked, never document ids.
 - **Reward on a loose shape, penalise only on a strict one.** A wrong lift is
   bounded by rarity; a wrong "absent" makes the whole search abstain.
 - **Before calling something absent, check every place it can live**, ids included.
+- **A shortcut must not skip a rewrite its longer forms still get.** `stem` returned
+  "key" untouched but made "keys" into "kei", so the two never matched.
 **Tags:** search, ranking, identifiers
 
 ## Test a text rule with text its tokenizer cannot see (2026-12-22)
