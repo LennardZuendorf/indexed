@@ -26,14 +26,14 @@
       },
       "system": "Linux"
     },
-    "indexed_version": "0.0.0.post50+gad357c2af",
-    "indexed_git_rev": "689b63b40e24ac2e748c43be27966231ed97fae5",
+    "indexed_version": "0.0.0.post62+g06558a787",
+    "indexed_git_rev": "15bf9a70070902c37040f8caf963535f36b26a15",
     "indexed_worktree_dirty": false,
-    "indexed_source_sha256": "2cdc116e2149a83bcf3f48399a47c89b21d850207173d33752e9c957fd34bbde",
+    "indexed_source_sha256": "31502dd5642051dc2ff303210daf943833afed9ba2a03889a4c319d2676a168f",
     "numerical_dependencies": {
       "numpy": "2.4.0",
       "torch": "2.13.0",
-      "transformers": "5.20.2",
+      "transformers": "5.27.1",
       "sentence-transformers": "6.3.0",
       "llama-index-core": "0.14.26"
     }
@@ -42,9 +42,9 @@
     "scope": {
       "pooled": {
         "answerable": 98,
-        "hit@1": 0.908163,
+        "hit@1": 0.918367,
         "hit@5": 0.989796,
-        "mrr": 0.947279,
+        "mrr": 0.952381,
         "answered": 0.755102,
         "unanswerable": 42,
         "leaked": 10
@@ -52,9 +52,9 @@
       "by_split": {
         "dev": {
           "answerable": 50,
-          "hit@1": 0.88,
+          "hit@1": 0.9,
           "hit@5": 0.98,
-          "mrr": 0.93,
+          "mrr": 0.94,
           "answered": 0.74,
           "unanswerable": 22,
           "leaked": 4
@@ -108,9 +108,9 @@
         },
         "outline": {
           "answerable": 14,
-          "hit@1": 0.785714,
+          "hit@1": 0.857143,
           "hit@5": 0.928571,
-          "mrr": 0.869048,
+          "mrr": 0.904762,
           "answered": 0.714286,
           "unanswerable": 6,
           "leaked": 1
@@ -137,9 +137,9 @@
       "by_kind": {
         "paraphrase": {
           "answerable": 36,
-          "hit@1": 0.777778,
+          "hit@1": 0.805556,
           "hit@5": 0.972222,
-          "mrr": 0.87037,
+          "mrr": 0.884259,
           "answered": 0.5,
           "unanswerable": 0,
           "leaked": 0
@@ -227,8 +227,8 @@
         }
       },
       "latency_ms": {
-        "p50": 14.312,
-        "p95": 15.504
+        "p50": 13.494,
+        "p95": 20.745
       }
     },
     "solo": {
@@ -419,8 +419,8 @@
         }
       },
       "latency_ms": {
-        "p50": 6.504,
-        "p95": 7.375
+        "p50": 4.971,
+        "p95": 6.407
       }
     }
   },
@@ -458,7 +458,7 @@
           0.2972
         ]
       ],
-      "elapsed_ms": 27.118
+      "elapsed_ms": 13.281
     },
     {
       "case_id": "jira-02",
@@ -493,7 +493,7 @@
           0.2433
         ]
       ],
-      "elapsed_ms": 15.824
+      "elapsed_ms": 12.092
     },
     {
       "case_id": "jira-03",
@@ -528,7 +528,7 @@
           0.2019
         ]
       ],
-      "elapsed_ms": 15.626
+      "elapsed_ms": 12.183
     },
     {
       "case_id": "jira-04",
@@ -563,7 +563,7 @@
           0.2365
         ]
       ],
-      "elapsed_ms": 15.658
+      "elapsed_ms": 12.617
     },
     {
       "case_id": "jira-05",
@@ -598,7 +598,7 @@
           0.2461
         ]
       ],
-      "elapsed_ms": 14.875
+      "elapsed_ms": 11.391
     },
     {
       "case_id": "jira-06",
@@ -633,7 +633,7 @@
           0.2598
         ]
       ],
-      "elapsed_ms": 14.75
+      "elapsed_ms": 11.661
     },
     {
       "case_id": "jira-07",
@@ -668,7 +668,7 @@
           0.1885
         ]
       ],
-      "elapsed_ms": 15.504
+      "elapsed_ms": 11.955
     },
     {
       "case_id": "jira-08",
@@ -703,7 +703,7 @@
           0.2318
         ]
       ],
-      "elapsed_ms": 14.894
+      "elapsed_ms": 11.478
     },
     {
       "case_id": "jira-09",
@@ -738,7 +738,7 @@
           0.1295
         ]
       ],
-      "elapsed_ms": 14.522
+      "elapsed_ms": 11.135
     },
     {
       "case_id": "jira-10",
@@ -773,7 +773,7 @@
           0.2214
         ]
       ],
-      "elapsed_ms": 13.984
+      "elapsed_ms": 12.876
     },
     {
       "case_id": "jira-11",
@@ -808,7 +808,7 @@
           0.3218
         ]
       ],
-      "elapsed_ms": 13.672
+      "elapsed_ms": 10.771
     },
     {
       "case_id": "jira-12",
@@ -843,7 +843,7 @@
           0.296
         ]
       ],
-      "elapsed_ms": 15.563
+      "elapsed_ms": 11.599
     },
     {
       "case_id": "jira-13",
@@ -878,7 +878,7 @@
           0.2373
         ]
       ],
-      "elapsed_ms": 14.274
+      "elapsed_ms": 20.408
     },
     {
       "case_id": "jira-14",
@@ -913,7 +913,7 @@
           0.192
         ]
       ],
-      "elapsed_ms": 13.964
+      "elapsed_ms": 18.465
     },
     {
       "case_id": "jira-15",
@@ -948,7 +948,7 @@
           0.2003
         ]
       ],
-      "elapsed_ms": 14.195
+      "elapsed_ms": 13.551
     },
     {
       "case_id": "jira-16",
@@ -983,7 +983,7 @@
           0.2951
         ]
       ],
-      "elapsed_ms": 13.97
+      "elapsed_ms": 11.994
     },
     {
       "case_id": "jira-17",
@@ -1018,7 +1018,7 @@
           0.2005
         ]
       ],
-      "elapsed_ms": 14.15
+      "elapsed_ms": 13.759
     },
     {
       "case_id": "jira-18",
@@ -1053,7 +1053,7 @@
           0.1953
         ]
       ],
-      "elapsed_ms": 13.606
+      "elapsed_ms": 11.59
     },
     {
       "case_id": "jira-19",
@@ -1088,7 +1088,7 @@
           0.1815
         ]
       ],
-      "elapsed_ms": 13.994
+      "elapsed_ms": 11.729
     },
     {
       "case_id": "jira-20",
@@ -1123,7 +1123,7 @@
           0.0795
         ]
       ],
-      "elapsed_ms": 12.887
+      "elapsed_ms": 19.887
     },
     {
       "case_id": "jiraCloud-01",
@@ -1158,7 +1158,7 @@
           0.2922
         ]
       ],
-      "elapsed_ms": 13.628
+      "elapsed_ms": 13.622
     },
     {
       "case_id": "jiraCloud-02",
@@ -1193,7 +1193,7 @@
           0.3598
         ]
       ],
-      "elapsed_ms": 13.891
+      "elapsed_ms": 13.249
     },
     {
       "case_id": "jiraCloud-03",
@@ -1228,7 +1228,7 @@
           0.2999
         ]
       ],
-      "elapsed_ms": 14.693
+      "elapsed_ms": 14.31
     },
     {
       "case_id": "jiraCloud-04",
@@ -1263,7 +1263,7 @@
           0.1783
         ]
       ],
-      "elapsed_ms": 13.933
+      "elapsed_ms": 13.212
     },
     {
       "case_id": "jiraCloud-05",
@@ -1298,7 +1298,7 @@
           0.2395
         ]
       ],
-      "elapsed_ms": 13.721
+      "elapsed_ms": 13.494
     },
     {
       "case_id": "jiraCloud-06",
@@ -1333,7 +1333,7 @@
           0.1431
         ]
       ],
-      "elapsed_ms": 13.391
+      "elapsed_ms": 13.919
     },
     {
       "case_id": "jiraCloud-07",
@@ -1368,7 +1368,7 @@
           0.3174
         ]
       ],
-      "elapsed_ms": 14.327
+      "elapsed_ms": 15.429
     },
     {
       "case_id": "jiraCloud-08",
@@ -1403,7 +1403,7 @@
           0.2001
         ]
       ],
-      "elapsed_ms": 13.389
+      "elapsed_ms": 11.422
     },
     {
       "case_id": "jiraCloud-09",
@@ -1438,7 +1438,7 @@
           0.2543
         ]
       ],
-      "elapsed_ms": 13.822
+      "elapsed_ms": 14.923
     },
     {
       "case_id": "jiraCloud-10",
@@ -1473,7 +1473,7 @@
           0.2159
         ]
       ],
-      "elapsed_ms": 14.674
+      "elapsed_ms": 15.818
     },
     {
       "case_id": "jiraCloud-11",
@@ -1508,7 +1508,7 @@
           0.3615
         ]
       ],
-      "elapsed_ms": 12.813
+      "elapsed_ms": 12.651
     },
     {
       "case_id": "jiraCloud-12",
@@ -1524,11 +1524,11 @@
       "top": [
         [
           "jiraCloud:PAY-226",
-          0.5274
+          0.5268
         ],
         [
           "jiraCloud:PAY-255",
-          0.4329
+          0.432
         ],
         [
           "confluence:5110",
@@ -1540,10 +1540,10 @@
         ],
         [
           "jiraCloud:PAY-211",
-          0.2911
+          0.2902
         ]
       ],
-      "elapsed_ms": 13.737
+      "elapsed_ms": 13.296
     },
     {
       "case_id": "jiraCloud-13",
@@ -1578,7 +1578,7 @@
           0.1964
         ]
       ],
-      "elapsed_ms": 14.227
+      "elapsed_ms": 22.612
     },
     {
       "case_id": "jiraCloud-14",
@@ -1613,7 +1613,7 @@
           0.2373
         ]
       ],
-      "elapsed_ms": 13.989
+      "elapsed_ms": 19.638
     },
     {
       "case_id": "jiraCloud-15",
@@ -1648,7 +1648,7 @@
           0.2086
         ]
       ],
-      "elapsed_ms": 13.932
+      "elapsed_ms": 11.847
     },
     {
       "case_id": "jiraCloud-16",
@@ -1683,7 +1683,7 @@
           0.2258
         ]
       ],
-      "elapsed_ms": 14.298
+      "elapsed_ms": 11.733
     },
     {
       "case_id": "jiraCloud-17",
@@ -1699,26 +1699,26 @@
       "top": [
         [
           "jiraCloud:PAY-226",
-          0.4079
-        ],
-        [
-          "jiraCloud:PAY-240",
-          0.337
+          0.4071
         ],
         [
           "outline:a1f0c2d4-0008-4000-8000-000000000008",
-          0.3252
+          0.3426
+        ],
+        [
+          "jiraCloud:PAY-240",
+          0.3362
         ],
         [
           "jiraCloud:PAY-281",
-          0.3127
+          0.3129
         ],
         [
           "outline:a1f0c2d4-0007-4000-8000-000000000007",
-          0.302
+          0.3022
         ]
       ],
-      "elapsed_ms": 14.713
+      "elapsed_ms": 13.59
     },
     {
       "case_id": "jiraCloud-18",
@@ -1753,7 +1753,7 @@
           0.326
         ]
       ],
-      "elapsed_ms": 13.772
+      "elapsed_ms": 12.279
     },
     {
       "case_id": "jiraCloud-19",
@@ -1788,7 +1788,7 @@
           0.2636
         ]
       ],
-      "elapsed_ms": 13.757
+      "elapsed_ms": 13.969
     },
     {
       "case_id": "jiraCloud-20",
@@ -1804,26 +1804,26 @@
       "top": [
         [
           "jiraCloud:PAY-211",
-          0.3675
+          0.3662
         ],
         [
           "jiraCloud:PAY-233",
-          0.3613
+          0.36
         ],
         [
           "jiraCloud:PAY-281",
-          0.356
+          0.3547
         ],
         [
           "jiraCloud:PAY-255",
-          0.3531
+          0.3518
         ],
         [
           "outline:a1f0c2d4-0012-4000-8000-000000000012",
-          0.2972
+          0.2977
         ]
       ],
-      "elapsed_ms": 14.366
+      "elapsed_ms": 17.419
     },
     {
       "case_id": "confluence-01",
@@ -1858,7 +1858,7 @@
           0.1546
         ]
       ],
-      "elapsed_ms": 14.672
+      "elapsed_ms": 14.263
     },
     {
       "case_id": "confluence-02",
@@ -1893,7 +1893,7 @@
           0.1386
         ]
       ],
-      "elapsed_ms": 15.071
+      "elapsed_ms": 11.933
     },
     {
       "case_id": "confluence-03",
@@ -1928,7 +1928,7 @@
           0.2273
         ]
       ],
-      "elapsed_ms": 14.226
+      "elapsed_ms": 13.056
     },
     {
       "case_id": "confluence-04",
@@ -1963,7 +1963,7 @@
           0.2219
         ]
       ],
-      "elapsed_ms": 14.57
+      "elapsed_ms": 14.387
     },
     {
       "case_id": "confluence-05",
@@ -1998,7 +1998,7 @@
           0.2367
         ]
       ],
-      "elapsed_ms": 14.56
+      "elapsed_ms": 14.833
     },
     {
       "case_id": "confluence-06",
@@ -2033,7 +2033,7 @@
           0.2755
         ]
       ],
-      "elapsed_ms": 13.628
+      "elapsed_ms": 11.169
     },
     {
       "case_id": "confluence-07",
@@ -2068,7 +2068,7 @@
           0.2809
         ]
       ],
-      "elapsed_ms": 15.275
+      "elapsed_ms": 16.037
     },
     {
       "case_id": "confluence-08",
@@ -2103,7 +2103,7 @@
           0.1726
         ]
       ],
-      "elapsed_ms": 13.954
+      "elapsed_ms": 14.299
     },
     {
       "case_id": "confluence-09",
@@ -2138,7 +2138,7 @@
           0.2034
         ]
       ],
-      "elapsed_ms": 13.188
+      "elapsed_ms": 10.853
     },
     {
       "case_id": "confluence-10",
@@ -2173,7 +2173,7 @@
           0.1883
         ]
       ],
-      "elapsed_ms": 13.517
+      "elapsed_ms": 10.591
     },
     {
       "case_id": "confluence-11",
@@ -2208,7 +2208,7 @@
           0.2566
         ]
       ],
-      "elapsed_ms": 13.426
+      "elapsed_ms": 15.247
     },
     {
       "case_id": "confluence-12",
@@ -2243,7 +2243,7 @@
           0.205
         ]
       ],
-      "elapsed_ms": 14.417
+      "elapsed_ms": 14.684
     },
     {
       "case_id": "confluence-13",
@@ -2278,7 +2278,7 @@
           0.2634
         ]
       ],
-      "elapsed_ms": 15.387
+      "elapsed_ms": 23.456
     },
     {
       "case_id": "confluence-14",
@@ -2294,11 +2294,11 @@
       "top": [
         [
           "confluence:5110",
-          0.4116
+          0.4238
         ],
         [
           "jiraCloud:PAY-240",
-          0.2561
+          0.2552
         ],
         [
           "confluenceCloud:88106",
@@ -2306,14 +2306,14 @@
         ],
         [
           "jiraCloud:PAY-290",
-          0.2514
+          0.2506
         ],
         [
           "jiraCloud:PAY-255",
-          0.2282
+          0.2274
         ]
       ],
-      "elapsed_ms": 15.052
+      "elapsed_ms": 12.77
     },
     {
       "case_id": "confluence-15",
@@ -2333,22 +2333,22 @@
         ],
         [
           "jiraCloud:PAY-290",
-          0.2588
+          0.2592
         ],
         [
           "confluence:5110",
-          0.2569
+          0.2573
         ],
         [
           "confluence:5102",
-          0.2356
+          0.236
         ],
         [
           "confluence:5107",
-          0.2307
+          0.2292
         ]
       ],
-      "elapsed_ms": 14.976
+      "elapsed_ms": 14.447
     },
     {
       "case_id": "confluence-16",
@@ -2383,7 +2383,7 @@
           0.1554
         ]
       ],
-      "elapsed_ms": 14.523
+      "elapsed_ms": 16.758
     },
     {
       "case_id": "confluence-17",
@@ -2418,7 +2418,7 @@
           0.2047
         ]
       ],
-      "elapsed_ms": 15.115
+      "elapsed_ms": 16.192
     },
     {
       "case_id": "confluence-18",
@@ -2453,7 +2453,7 @@
           0.2734
         ]
       ],
-      "elapsed_ms": 14.97
+      "elapsed_ms": 17.131
     },
     {
       "case_id": "confluence-19",
@@ -2488,7 +2488,7 @@
           0.1372
         ]
       ],
-      "elapsed_ms": 14.483
+      "elapsed_ms": 14.459
     },
     {
       "case_id": "confluence-20",
@@ -2523,7 +2523,7 @@
           0.0322
         ]
       ],
-      "elapsed_ms": 13.627
+      "elapsed_ms": 22.598
     },
     {
       "case_id": "confluenceCloud-01",
@@ -2558,7 +2558,7 @@
           0.2057
         ]
       ],
-      "elapsed_ms": 15.033
+      "elapsed_ms": 13.975
     },
     {
       "case_id": "confluenceCloud-02",
@@ -2593,7 +2593,7 @@
           0.3773
         ]
       ],
-      "elapsed_ms": 14.936
+      "elapsed_ms": 17.76
     },
     {
       "case_id": "confluenceCloud-03",
@@ -2628,7 +2628,7 @@
           0.2575
         ]
       ],
-      "elapsed_ms": 14.882
+      "elapsed_ms": 13.944
     },
     {
       "case_id": "confluenceCloud-04",
@@ -2663,7 +2663,7 @@
           0.2383
         ]
       ],
-      "elapsed_ms": 14.695
+      "elapsed_ms": 13.263
     },
     {
       "case_id": "confluenceCloud-05",
@@ -2698,7 +2698,7 @@
           0.194
         ]
       ],
-      "elapsed_ms": 14.465
+      "elapsed_ms": 13.37
     },
     {
       "case_id": "confluenceCloud-06",
@@ -2733,7 +2733,7 @@
           0.3086
         ]
       ],
-      "elapsed_ms": 14.312
+      "elapsed_ms": 15.498
     },
     {
       "case_id": "confluenceCloud-07",
@@ -2768,7 +2768,7 @@
           0.2559
         ]
       ],
-      "elapsed_ms": 14.919
+      "elapsed_ms": 14.792
     },
     {
       "case_id": "confluenceCloud-08",
@@ -2803,7 +2803,7 @@
           0.2229
         ]
       ],
-      "elapsed_ms": 13.725
+      "elapsed_ms": 13.022
     },
     {
       "case_id": "confluenceCloud-09",
@@ -2838,7 +2838,7 @@
           0.1855
         ]
       ],
-      "elapsed_ms": 14.692
+      "elapsed_ms": 15.135
     },
     {
       "case_id": "confluenceCloud-10",
@@ -2873,7 +2873,7 @@
           0.3156
         ]
       ],
-      "elapsed_ms": 14.351
+      "elapsed_ms": 14.726
     },
     {
       "case_id": "confluenceCloud-11",
@@ -2908,7 +2908,7 @@
           0.2182
         ]
       ],
-      "elapsed_ms": 14.468
+      "elapsed_ms": 14.252
     },
     {
       "case_id": "confluenceCloud-12",
@@ -2943,7 +2943,7 @@
           0.2976
         ]
       ],
-      "elapsed_ms": 14.829
+      "elapsed_ms": 13.752
     },
     {
       "case_id": "confluenceCloud-13",
@@ -2978,7 +2978,7 @@
           0.1921
         ]
       ],
-      "elapsed_ms": 14.225
+      "elapsed_ms": 20.512
     },
     {
       "case_id": "confluenceCloud-14",
@@ -3013,7 +3013,7 @@
           0.2506
         ]
       ],
-      "elapsed_ms": 14.819
+      "elapsed_ms": 20.327
     },
     {
       "case_id": "confluenceCloud-15",
@@ -3048,7 +3048,7 @@
           0.1382
         ]
       ],
-      "elapsed_ms": 14.384
+      "elapsed_ms": 14.499
     },
     {
       "case_id": "confluenceCloud-16",
@@ -3083,7 +3083,7 @@
           0.165
         ]
       ],
-      "elapsed_ms": 14.116
+      "elapsed_ms": 14.845
     },
     {
       "case_id": "confluenceCloud-17",
@@ -3118,7 +3118,7 @@
           0.1847
         ]
       ],
-      "elapsed_ms": 13.932
+      "elapsed_ms": 14.771
     },
     {
       "case_id": "confluenceCloud-18",
@@ -3153,7 +3153,7 @@
           0.2934
         ]
       ],
-      "elapsed_ms": 14.394
+      "elapsed_ms": 13.701
     },
     {
       "case_id": "confluenceCloud-19",
@@ -3188,7 +3188,7 @@
           0.2806
         ]
       ],
-      "elapsed_ms": 14.17
+      "elapsed_ms": 11.822
     },
     {
       "case_id": "confluenceCloud-20",
@@ -3223,7 +3223,7 @@
           0.222
         ]
       ],
-      "elapsed_ms": 15.338
+      "elapsed_ms": 16.433
     },
     {
       "case_id": "outline-01",
@@ -3258,7 +3258,7 @@
           0.321
         ]
       ],
-      "elapsed_ms": 15.234
+      "elapsed_ms": 12.42
     },
     {
       "case_id": "outline-02",
@@ -3293,7 +3293,7 @@
           0.2283
         ]
       ],
-      "elapsed_ms": 14.479
+      "elapsed_ms": 14.62
     },
     {
       "case_id": "outline-03",
@@ -3303,17 +3303,17 @@
       "view": "scope",
       "query": "how much do we pay when a package disappears",
       "answerable": true,
-      "rank": 2,
+      "rank": 1,
       "answered": true,
       "leaked": false,
       "top": [
         [
-          "jiraCloud:PAY-255",
-          0.5032
+          "outline:a1f0c2d4-0008-4000-8000-000000000008",
+          0.508
         ],
         [
-          "outline:a1f0c2d4-0008-4000-8000-000000000008",
-          0.4951
+          "jiraCloud:PAY-255",
+          0.5023
         ],
         [
           "jiraCloud:PAY-204",
@@ -3321,14 +3321,14 @@
         ],
         [
           "jiraCloud:PAY-211",
-          0.3336
+          0.3327
         ],
         [
-          "jiraCloud:PAY-240",
-          0.331
+          "github:harbor/courier-gateway#325",
+          0.3308
         ]
       ],
-      "elapsed_ms": 14.489
+      "elapsed_ms": 13.337
     },
     {
       "case_id": "outline-04",
@@ -3363,7 +3363,7 @@
           0.0945
         ]
       ],
-      "elapsed_ms": 14.235
+      "elapsed_ms": 13.233
     },
     {
       "case_id": "outline-05",
@@ -3398,7 +3398,7 @@
           0.1664
         ]
       ],
-      "elapsed_ms": 13.672
+      "elapsed_ms": 11.97
     },
     {
       "case_id": "outline-06",
@@ -3433,7 +3433,7 @@
           0.3898
         ]
       ],
-      "elapsed_ms": 14.715
+      "elapsed_ms": 14.327
     },
     {
       "case_id": "outline-07",
@@ -3468,7 +3468,7 @@
           0.31
         ]
       ],
-      "elapsed_ms": 14.636
+      "elapsed_ms": 12.186
     },
     {
       "case_id": "outline-08",
@@ -3503,7 +3503,7 @@
           0.1135
         ]
       ],
-      "elapsed_ms": 31.597
+      "elapsed_ms": 11.592
     },
     {
       "case_id": "outline-09",
@@ -3538,7 +3538,7 @@
           0.2081
         ]
       ],
-      "elapsed_ms": 14.848
+      "elapsed_ms": 12.759
     },
     {
       "case_id": "outline-10",
@@ -3573,7 +3573,7 @@
           0.3281
         ]
       ],
-      "elapsed_ms": 13.948
+      "elapsed_ms": 15.562
     },
     {
       "case_id": "outline-11",
@@ -3608,7 +3608,7 @@
           0.1929
         ]
       ],
-      "elapsed_ms": 13.945
+      "elapsed_ms": 11.163
     },
     {
       "case_id": "outline-12",
@@ -3643,7 +3643,7 @@
           0.2184
         ]
       ],
-      "elapsed_ms": 14.383
+      "elapsed_ms": 11.717
     },
     {
       "case_id": "outline-13",
@@ -3678,7 +3678,7 @@
           0.2218
         ]
       ],
-      "elapsed_ms": 14.073
+      "elapsed_ms": 23.817
     },
     {
       "case_id": "outline-14",
@@ -3713,7 +3713,7 @@
           0.1404
         ]
       ],
-      "elapsed_ms": 14.414
+      "elapsed_ms": 20.898
     },
     {
       "case_id": "outline-15",
@@ -3748,7 +3748,7 @@
           0.2058
         ]
       ],
-      "elapsed_ms": 14.942
+      "elapsed_ms": 17.461
     },
     {
       "case_id": "outline-16",
@@ -3783,7 +3783,7 @@
           0.0706
         ]
       ],
-      "elapsed_ms": 14.053
+      "elapsed_ms": 12.993
     },
     {
       "case_id": "outline-17",
@@ -3818,7 +3818,7 @@
           0.2941
         ]
       ],
-      "elapsed_ms": 14.304
+      "elapsed_ms": 11.892
     },
     {
       "case_id": "outline-18",
@@ -3853,7 +3853,7 @@
           0.1869
         ]
       ],
-      "elapsed_ms": 13.248
+      "elapsed_ms": 11.571
     },
     {
       "case_id": "outline-19",
@@ -3888,7 +3888,7 @@
           0.3736
         ]
       ],
-      "elapsed_ms": 14.36
+      "elapsed_ms": 14.65
     },
     {
       "case_id": "outline-20",
@@ -3923,7 +3923,7 @@
           0.1819
         ]
       ],
-      "elapsed_ms": 13.987
+      "elapsed_ms": 22.131
     },
     {
       "case_id": "github-01",
@@ -3958,7 +3958,7 @@
           0.251
         ]
       ],
-      "elapsed_ms": 14.97
+      "elapsed_ms": 13.004
     },
     {
       "case_id": "github-02",
@@ -3993,7 +3993,7 @@
           0.3127
         ]
       ],
-      "elapsed_ms": 14.302
+      "elapsed_ms": 12.288
     },
     {
       "case_id": "github-03",
@@ -4028,7 +4028,7 @@
           0.2699
         ]
       ],
-      "elapsed_ms": 14.721
+      "elapsed_ms": 11.761
     },
     {
       "case_id": "github-04",
@@ -4063,7 +4063,7 @@
           0.279
         ]
       ],
-      "elapsed_ms": 14.836
+      "elapsed_ms": 11.746
     },
     {
       "case_id": "github-05",
@@ -4098,7 +4098,7 @@
           0.2435
         ]
       ],
-      "elapsed_ms": 14.137
+      "elapsed_ms": 11.236
     },
     {
       "case_id": "github-06",
@@ -4133,7 +4133,7 @@
           0.2689
         ]
       ],
-      "elapsed_ms": 13.895
+      "elapsed_ms": 11.146
     },
     {
       "case_id": "github-07",
@@ -4168,7 +4168,7 @@
           0.3394
         ]
       ],
-      "elapsed_ms": 14.781
+      "elapsed_ms": 12.673
     },
     {
       "case_id": "github-08",
@@ -4203,7 +4203,7 @@
           0.2158
         ]
       ],
-      "elapsed_ms": 13.758
+      "elapsed_ms": 13.775
     },
     {
       "case_id": "github-09",
@@ -4219,26 +4219,26 @@
       "top": [
         [
           "github:harbor/courier-gateway#331",
-          0.795
+          0.855
         ],
         [
           "localFiles:src/barcode.py",
-          0.4986
+          0.4586
         ],
         [
           "localFiles:web/formatEta.ts",
-          0.2218
+          0.1818
         ],
         [
           "localFiles:src/ledger_entries.py",
-          0.2122
+          0.1722
         ],
         [
           "jiraCloud:PAY-226",
-          0.2117
+          0.1717
         ]
       ],
-      "elapsed_ms": 13.873
+      "elapsed_ms": 12.457
     },
     {
       "case_id": "github-10",
@@ -4273,7 +4273,7 @@
           0.3125
         ]
       ],
-      "elapsed_ms": 13.835
+      "elapsed_ms": 14.584
     },
     {
       "case_id": "github-11",
@@ -4308,7 +4308,7 @@
           0.3261
         ]
       ],
-      "elapsed_ms": 13.852
+      "elapsed_ms": 11.073
     },
     {
       "case_id": "github-12",
@@ -4343,7 +4343,7 @@
           0.1977
         ]
       ],
-      "elapsed_ms": 13.218
+      "elapsed_ms": 12.495
     },
     {
       "case_id": "github-13",
@@ -4378,7 +4378,7 @@
           0.2597
         ]
       ],
-      "elapsed_ms": 14.808
+      "elapsed_ms": 20.745
     },
     {
       "case_id": "github-14",
@@ -4413,7 +4413,7 @@
           0.1773
         ]
       ],
-      "elapsed_ms": 14.077
+      "elapsed_ms": 22.046
     },
     {
       "case_id": "github-15",
@@ -4448,7 +4448,7 @@
           0.1887
         ]
       ],
-      "elapsed_ms": 14.328
+      "elapsed_ms": 15.91
     },
     {
       "case_id": "github-16",
@@ -4483,7 +4483,7 @@
           0.331
         ]
       ],
-      "elapsed_ms": 14.414
+      "elapsed_ms": 14.307
     },
     {
       "case_id": "github-17",
@@ -4518,7 +4518,7 @@
           0.305
         ]
       ],
-      "elapsed_ms": 15.26
+      "elapsed_ms": 12.749
     },
     {
       "case_id": "github-18",
@@ -4553,7 +4553,7 @@
           0.2181
         ]
       ],
-      "elapsed_ms": 16.063
+      "elapsed_ms": 11.948
     },
     {
       "case_id": "github-19",
@@ -4588,7 +4588,7 @@
           0.1993
         ]
       ],
-      "elapsed_ms": 14.56
+      "elapsed_ms": 11.292
     },
     {
       "case_id": "github-20",
@@ -4623,7 +4623,7 @@
           0.1487
         ]
       ],
-      "elapsed_ms": 13.421
+      "elapsed_ms": 11.351
     },
     {
       "case_id": "localFiles-01",
@@ -4658,7 +4658,7 @@
           0.2151
         ]
       ],
-      "elapsed_ms": 14.276
+      "elapsed_ms": 13.023
     },
     {
       "case_id": "localFiles-02",
@@ -4693,7 +4693,7 @@
           0.2698
         ]
       ],
-      "elapsed_ms": 14.891
+      "elapsed_ms": 12.516
     },
     {
       "case_id": "localFiles-03",
@@ -4728,7 +4728,7 @@
           0.2798
         ]
       ],
-      "elapsed_ms": 14.633
+      "elapsed_ms": 11.599
     },
     {
       "case_id": "localFiles-04",
@@ -4763,7 +4763,7 @@
           0.3435
         ]
       ],
-      "elapsed_ms": 14.943
+      "elapsed_ms": 13.141
     },
     {
       "case_id": "localFiles-05",
@@ -4798,7 +4798,7 @@
           0.2602
         ]
       ],
-      "elapsed_ms": 14.429
+      "elapsed_ms": 13.477
     },
     {
       "case_id": "localFiles-06",
@@ -4833,7 +4833,7 @@
           0.1362
         ]
       ],
-      "elapsed_ms": 13.066
+      "elapsed_ms": 14.598
     },
     {
       "case_id": "localFiles-07",
@@ -4868,7 +4868,7 @@
           0.2608
         ]
       ],
-      "elapsed_ms": 14.2
+      "elapsed_ms": 13.667
     },
     {
       "case_id": "localFiles-08",
@@ -4903,7 +4903,7 @@
           0.3457
         ]
       ],
-      "elapsed_ms": 14.814
+      "elapsed_ms": 14.523
     },
     {
       "case_id": "localFiles-09",
@@ -4938,7 +4938,7 @@
           0.2677
         ]
       ],
-      "elapsed_ms": 13.808
+      "elapsed_ms": 11.395
     },
     {
       "case_id": "localFiles-10",
@@ -4973,7 +4973,7 @@
           0.1846
         ]
       ],
-      "elapsed_ms": 13.762
+      "elapsed_ms": 10.962
     },
     {
       "case_id": "localFiles-11",
@@ -4989,26 +4989,26 @@
       "top": [
         [
           "localFiles:src/ledger_entries.py",
-          0.797
+          0.857
         ],
         [
           "confluenceCloud:88102",
-          0.4142
+          0.3742
         ],
         [
           "localFiles:src/barcode.py",
-          0.2431
+          0.2031
         ],
         [
           "jiraCloud:PAY-204",
-          0.2421
+          0.2021
         ],
         [
           "outline:a1f0c2d4-0001-4000-8000-000000000001",
-          0.24
+          0.2
         ]
       ],
-      "elapsed_ms": 13.746
+      "elapsed_ms": 14.938
     },
     {
       "case_id": "localFiles-12",
@@ -5043,7 +5043,7 @@
           0.2438
         ]
       ],
-      "elapsed_ms": 14.025
+      "elapsed_ms": 11.547
     },
     {
       "case_id": "localFiles-13",
@@ -5078,7 +5078,7 @@
           0.1906
         ]
       ],
-      "elapsed_ms": 13.743
+      "elapsed_ms": 17.455
     },
     {
       "case_id": "localFiles-14",
@@ -5113,7 +5113,7 @@
           0.1833
         ]
       ],
-      "elapsed_ms": 13.926
+      "elapsed_ms": 19.983
     },
     {
       "case_id": "localFiles-15",
@@ -5148,7 +5148,7 @@
           0.1517
         ]
       ],
-      "elapsed_ms": 14.16
+      "elapsed_ms": 11.692
     },
     {
       "case_id": "localFiles-16",
@@ -5183,7 +5183,7 @@
           0.1328
         ]
       ],
-      "elapsed_ms": 13.898
+      "elapsed_ms": 12.506
     },
     {
       "case_id": "localFiles-17",
@@ -5218,7 +5218,7 @@
           0.1583
         ]
       ],
-      "elapsed_ms": 14.794
+      "elapsed_ms": 17.368
     },
     {
       "case_id": "localFiles-18",
@@ -5253,7 +5253,7 @@
           0.3224
         ]
       ],
-      "elapsed_ms": 14.216
+      "elapsed_ms": 15.147
     },
     {
       "case_id": "localFiles-19",
@@ -5288,7 +5288,7 @@
           0.2445
         ]
       ],
-      "elapsed_ms": 14.375
+      "elapsed_ms": 14.163
     },
     {
       "case_id": "localFiles-20",
@@ -5323,7 +5323,7 @@
           0.1373
         ]
       ],
-      "elapsed_ms": 13.598
+      "elapsed_ms": 19.815
     },
     {
       "case_id": "jira-01",
@@ -5358,7 +5358,7 @@
           0.2484
         ]
       ],
-      "elapsed_ms": 9.2
+      "elapsed_ms": 6.631
     },
     {
       "case_id": "jira-02",
@@ -5393,7 +5393,7 @@
           0.1825
         ]
       ],
-      "elapsed_ms": 7.524
+      "elapsed_ms": 5.946
     },
     {
       "case_id": "jira-03",
@@ -5428,7 +5428,7 @@
           0.0686
         ]
       ],
-      "elapsed_ms": 7.381
+      "elapsed_ms": 5.813
     },
     {
       "case_id": "jira-04",
@@ -5463,7 +5463,7 @@
           0.2039
         ]
       ],
-      "elapsed_ms": 7.468
+      "elapsed_ms": 5.721
     },
     {
       "case_id": "jira-05",
@@ -5498,7 +5498,7 @@
           0.0779
         ]
       ],
-      "elapsed_ms": 6.927
+      "elapsed_ms": 5.11
     },
     {
       "case_id": "jira-06",
@@ -5533,7 +5533,7 @@
           0.2038
         ]
       ],
-      "elapsed_ms": 6.951
+      "elapsed_ms": 6.414
     },
     {
       "case_id": "jira-07",
@@ -5568,7 +5568,7 @@
           0.1474
         ]
       ],
-      "elapsed_ms": 7.141
+      "elapsed_ms": 5.276
     },
     {
       "case_id": "jira-08",
@@ -5603,7 +5603,7 @@
           0.115
         ]
       ],
-      "elapsed_ms": 6.581
+      "elapsed_ms": 5.055
     },
     {
       "case_id": "jira-09",
@@ -5638,7 +5638,7 @@
           0.0779
         ]
       ],
-      "elapsed_ms": 6.547
+      "elapsed_ms": 5.871
     },
     {
       "case_id": "jira-10",
@@ -5673,7 +5673,7 @@
           0.0833
         ]
       ],
-      "elapsed_ms": 5.975
+      "elapsed_ms": 5.16
     },
     {
       "case_id": "jira-11",
@@ -5708,7 +5708,7 @@
           0.3218
         ]
       ],
-      "elapsed_ms": 5.834
+      "elapsed_ms": 4.584
     },
     {
       "case_id": "jira-12",
@@ -5743,7 +5743,7 @@
           0.2685
         ]
       ],
-      "elapsed_ms": 6.473
+      "elapsed_ms": 5.061
     },
     {
       "case_id": "jira-13",
@@ -5778,7 +5778,7 @@
           0.093
         ]
       ],
-      "elapsed_ms": 6.789
+      "elapsed_ms": 5.098
     },
     {
       "case_id": "jira-14",
@@ -5813,7 +5813,7 @@
           0.1293
         ]
       ],
-      "elapsed_ms": 6.346
+      "elapsed_ms": 5.085
     },
     {
       "case_id": "jira-15",
@@ -5848,7 +5848,7 @@
           0.1253
         ]
       ],
-      "elapsed_ms": 6.611
+      "elapsed_ms": 6.075
     },
     {
       "case_id": "jira-16",
@@ -5883,7 +5883,7 @@
           0.1708
         ]
       ],
-      "elapsed_ms": 6.551
+      "elapsed_ms": 5.681
     },
     {
       "case_id": "jira-17",
@@ -5918,7 +5918,7 @@
           0.0644
         ]
       ],
-      "elapsed_ms": 6.749
+      "elapsed_ms": 6.032
     },
     {
       "case_id": "jira-18",
@@ -5953,7 +5953,7 @@
           0.0671
         ]
       ],
-      "elapsed_ms": 6.568
+      "elapsed_ms": 5.12
     },
     {
       "case_id": "jira-19",
@@ -5988,7 +5988,7 @@
           0.101
         ]
       ],
-      "elapsed_ms": 6.552
+      "elapsed_ms": 4.977
     },
     {
       "case_id": "jira-20",
@@ -6023,7 +6023,7 @@
           0.0771
         ]
       ],
-      "elapsed_ms": 5.818
+      "elapsed_ms": 4.673
     },
     {
       "case_id": "jiraCloud-01",
@@ -6058,7 +6058,7 @@
           0.2888
         ]
       ],
-      "elapsed_ms": 6.549
+      "elapsed_ms": 5.151
     },
     {
       "case_id": "jiraCloud-02",
@@ -6093,7 +6093,7 @@
           0.3616
         ]
       ],
-      "elapsed_ms": 6.807
+      "elapsed_ms": 5.254
     },
     {
       "case_id": "jiraCloud-03",
@@ -6128,7 +6128,7 @@
           0.2599
         ]
       ],
-      "elapsed_ms": 6.939
+      "elapsed_ms": 6.696
     },
     {
       "case_id": "jiraCloud-04",
@@ -6163,7 +6163,7 @@
           0.0824
         ]
       ],
-      "elapsed_ms": 6.755
+      "elapsed_ms": 5.107
     },
     {
       "case_id": "jiraCloud-05",
@@ -6198,7 +6198,7 @@
           0.2017
         ]
       ],
-      "elapsed_ms": 6.625
+      "elapsed_ms": 6.321
     },
     {
       "case_id": "jiraCloud-06",
@@ -6233,7 +6233,7 @@
           0.015
         ]
       ],
-      "elapsed_ms": 6.338
+      "elapsed_ms": 4.912
     },
     {
       "case_id": "jiraCloud-07",
@@ -6268,7 +6268,7 @@
           0.1732
         ]
       ],
-      "elapsed_ms": 7.003
+      "elapsed_ms": 7.889
     },
     {
       "case_id": "jiraCloud-08",
@@ -6303,7 +6303,7 @@
           0.0925
         ]
       ],
-      "elapsed_ms": 6.425
+      "elapsed_ms": 4.961
     },
     {
       "case_id": "jiraCloud-09",
@@ -6338,7 +6338,7 @@
           0.1821
         ]
       ],
-      "elapsed_ms": 6.526
+      "elapsed_ms": 5.178
     },
     {
       "case_id": "jiraCloud-10",
@@ -6373,7 +6373,7 @@
           0.0923
         ]
       ],
-      "elapsed_ms": 6.709
+      "elapsed_ms": 5.15
     },
     {
       "case_id": "jiraCloud-11",
@@ -6408,7 +6408,7 @@
           0.3615
         ]
       ],
-      "elapsed_ms": 5.913
+      "elapsed_ms": 4.62
     },
     {
       "case_id": "jiraCloud-12",
@@ -6424,11 +6424,11 @@
       "top": [
         [
           "jiraCloud:PAY-226",
-          0.5171
+          0.5167
         ],
         [
           "jiraCloud:PAY-255",
-          0.4239
+          0.4233
         ],
         [
           "jiraCloud:PAY-204",
@@ -6436,14 +6436,14 @@
         ],
         [
           "jiraCloud:PAY-211",
-          0.2826
+          0.282
         ],
         [
           "jiraCloud:PAY-233",
-          0.2824
+          0.2818
         ]
       ],
-      "elapsed_ms": 6.3
+      "elapsed_ms": 4.971
     },
     {
       "case_id": "jiraCloud-13",
@@ -6478,7 +6478,7 @@
           0.0803
         ]
       ],
-      "elapsed_ms": 6.77
+      "elapsed_ms": 5.129
     },
     {
       "case_id": "jiraCloud-14",
@@ -6513,7 +6513,7 @@
           0.1872
         ]
       ],
-      "elapsed_ms": 6.508
+      "elapsed_ms": 4.925
     },
     {
       "case_id": "jiraCloud-15",
@@ -6548,7 +6548,7 @@
           0.2111
         ]
       ],
-      "elapsed_ms": 6.415
+      "elapsed_ms": 4.929
     },
     {
       "case_id": "jiraCloud-16",
@@ -6583,7 +6583,7 @@
           0.1404
         ]
       ],
-      "elapsed_ms": 6.484
+      "elapsed_ms": 4.885
     },
     {
       "case_id": "jiraCloud-17",
@@ -6599,26 +6599,26 @@
       "top": [
         [
           "jiraCloud:PAY-226",
-          0.4029
+          0.4024
         ],
         [
           "jiraCloud:PAY-240",
-          0.3232
+          0.3225
         ],
         [
           "jiraCloud:PAY-281",
-          0.3086
+          0.3087
         ],
         [
           "jiraCloud:PAY-204",
-          0.2617
+          0.2618
         ],
         [
           "jiraCloud:PAY-255",
-          0.2385
+          0.2377
         ]
       ],
-      "elapsed_ms": 6.655
+      "elapsed_ms": 4.999
     },
     {
       "case_id": "jiraCloud-18",
@@ -6653,7 +6653,7 @@
           0.3203
         ]
       ],
-      "elapsed_ms": 6.445
+      "elapsed_ms": 4.762
     },
     {
       "case_id": "jiraCloud-19",
@@ -6688,7 +6688,7 @@
           0.1876
         ]
       ],
-      "elapsed_ms": 6.507
+      "elapsed_ms": 4.792
     },
     {
       "case_id": "jiraCloud-20",
@@ -6704,26 +6704,26 @@
       "top": [
         [
           "jiraCloud:PAY-211",
-          0.3527
+          0.3519
         ],
         [
           "jiraCloud:PAY-233",
-          0.3468
+          0.346
         ],
         [
           "jiraCloud:PAY-281",
-          0.3412
+          0.3404
         ],
         [
           "jiraCloud:PAY-255",
-          0.3383
+          0.3375
         ],
         [
           "jiraCloud:PAY-240",
-          0.2744
+          0.2736
         ]
       ],
-      "elapsed_ms": 6.514
+      "elapsed_ms": 4.99
     },
     {
       "case_id": "confluence-01",
@@ -6758,7 +6758,7 @@
           0.0295
         ]
       ],
-      "elapsed_ms": 6.793
+      "elapsed_ms": 4.991
     },
     {
       "case_id": "confluence-02",
@@ -6793,7 +6793,7 @@
           0.0914
         ]
       ],
-      "elapsed_ms": 6.768
+      "elapsed_ms": 4.87
     },
     {
       "case_id": "confluence-03",
@@ -6828,7 +6828,7 @@
           0.1068
         ]
       ],
-      "elapsed_ms": 6.487
+      "elapsed_ms": 4.704
     },
     {
       "case_id": "confluence-04",
@@ -6863,7 +6863,7 @@
           0.1084
         ]
       ],
-      "elapsed_ms": 6.658
+      "elapsed_ms": 4.784
     },
     {
       "case_id": "confluence-05",
@@ -6898,7 +6898,7 @@
           0.129
         ]
       ],
-      "elapsed_ms": 6.537
+      "elapsed_ms": 5.082
     },
     {
       "case_id": "confluence-06",
@@ -6933,7 +6933,7 @@
           0.2238
         ]
       ],
-      "elapsed_ms": 5.908
+      "elapsed_ms": 4.589
     },
     {
       "case_id": "confluence-07",
@@ -6968,7 +6968,7 @@
           0.1486
         ]
       ],
-      "elapsed_ms": 6.74
+      "elapsed_ms": 5.017
     },
     {
       "case_id": "confluence-08",
@@ -7003,7 +7003,7 @@
           0.1189
         ]
       ],
-      "elapsed_ms": 5.948
+      "elapsed_ms": 4.671
     },
     {
       "case_id": "confluence-09",
@@ -7038,7 +7038,7 @@
           0.1125
         ]
       ],
-      "elapsed_ms": 5.79
+      "elapsed_ms": 6.246
     },
     {
       "case_id": "confluence-10",
@@ -7073,7 +7073,7 @@
           0.1083
         ]
       ],
-      "elapsed_ms": 5.727
+      "elapsed_ms": 4.649
     },
     {
       "case_id": "confluence-11",
@@ -7108,7 +7108,7 @@
           0.1545
         ]
       ],
-      "elapsed_ms": 5.724
+      "elapsed_ms": 4.374
     },
     {
       "case_id": "confluence-12",
@@ -7143,7 +7143,7 @@
           0.0633
         ]
       ],
-      "elapsed_ms": 6.202
+      "elapsed_ms": 4.515
     },
     {
       "case_id": "confluence-13",
@@ -7178,7 +7178,7 @@
           0.1746
         ]
       ],
-      "elapsed_ms": 6.683
+      "elapsed_ms": 5.154
     },
     {
       "case_id": "confluence-14",
@@ -7194,7 +7194,7 @@
       "top": [
         [
           "confluence:5110",
-          0.4116
+          0.4309
         ],
         [
           "confluence:5101",
@@ -7213,7 +7213,7 @@
           0.1191
         ]
       ],
-      "elapsed_ms": 6.504
+      "elapsed_ms": 4.935
     },
     {
       "case_id": "confluence-15",
@@ -7233,22 +7233,22 @@
         ],
         [
           "confluence:5110",
-          0.2579
+          0.2586
         ],
         [
           "confluence:5102",
-          0.2316
+          0.2322
         ],
         [
           "confluence:5107",
-          0.2293
+          0.2263
         ],
         [
           "confluence:5103",
           0.1439
         ]
       ],
-      "elapsed_ms": 6.56
+      "elapsed_ms": 4.768
     },
     {
       "case_id": "confluence-16",
@@ -7283,7 +7283,7 @@
           0.1284
         ]
       ],
-      "elapsed_ms": 6.259
+      "elapsed_ms": 5.437
     },
     {
       "case_id": "confluence-17",
@@ -7318,7 +7318,7 @@
           0.1273
         ]
       ],
-      "elapsed_ms": 6.322
+      "elapsed_ms": 5.818
     },
     {
       "case_id": "confluence-18",
@@ -7353,7 +7353,7 @@
           0.152
         ]
       ],
-      "elapsed_ms": 6.547
+      "elapsed_ms": 5.365
     },
     {
       "case_id": "confluence-19",
@@ -7388,7 +7388,7 @@
           0.0868
         ]
       ],
-      "elapsed_ms": 6.108
+      "elapsed_ms": 6.321
     },
     {
       "case_id": "confluence-20",
@@ -7423,7 +7423,7 @@
           -0.0313
         ]
       ],
-      "elapsed_ms": 5.645
+      "elapsed_ms": 4.472
     },
     {
       "case_id": "confluenceCloud-01",
@@ -7458,7 +7458,7 @@
           0.1154
         ]
       ],
-      "elapsed_ms": 6.501
+      "elapsed_ms": 5.176
     },
     {
       "case_id": "confluenceCloud-02",
@@ -7493,7 +7493,7 @@
           0.2058
         ]
       ],
-      "elapsed_ms": 6.653
+      "elapsed_ms": 5.165
     },
     {
       "case_id": "confluenceCloud-03",
@@ -7528,7 +7528,7 @@
           0.0866
         ]
       ],
-      "elapsed_ms": 6.414
+      "elapsed_ms": 5.091
     },
     {
       "case_id": "confluenceCloud-04",
@@ -7563,7 +7563,7 @@
           0.1421
         ]
       ],
-      "elapsed_ms": 6.61
+      "elapsed_ms": 6.075
     },
     {
       "case_id": "confluenceCloud-05",
@@ -7598,7 +7598,7 @@
           0.1279
         ]
       ],
-      "elapsed_ms": 6.045
+      "elapsed_ms": 5.441
     },
     {
       "case_id": "confluenceCloud-06",
@@ -7633,7 +7633,7 @@
           0.1724
         ]
       ],
-      "elapsed_ms": 6.296
+      "elapsed_ms": 4.927
     },
     {
       "case_id": "confluenceCloud-07",
@@ -7668,7 +7668,7 @@
           0.1496
         ]
       ],
-      "elapsed_ms": 6.112
+      "elapsed_ms": 4.787
     },
     {
       "case_id": "confluenceCloud-08",
@@ -7703,7 +7703,7 @@
           0.151
         ]
       ],
-      "elapsed_ms": 5.689
+      "elapsed_ms": 4.344
     },
     {
       "case_id": "confluenceCloud-09",
@@ -7738,7 +7738,7 @@
           0.0912
         ]
       ],
-      "elapsed_ms": 6.264
+      "elapsed_ms": 4.807
     },
     {
       "case_id": "confluenceCloud-10",
@@ -7773,7 +7773,7 @@
           0.1303
         ]
       ],
-      "elapsed_ms": 5.962
+      "elapsed_ms": 4.979
     },
     {
       "case_id": "confluenceCloud-11",
@@ -7808,7 +7808,7 @@
           0.1437
         ]
       ],
-      "elapsed_ms": 6.124
+      "elapsed_ms": 4.771
     },
     {
       "case_id": "confluenceCloud-12",
@@ -7843,7 +7843,7 @@
           0.182
         ]
       ],
-      "elapsed_ms": 6.63
+      "elapsed_ms": 5.067
     },
     {
       "case_id": "confluenceCloud-13",
@@ -7878,7 +7878,7 @@
           0.1369
         ]
       ],
-      "elapsed_ms": 6.139
+      "elapsed_ms": 5.12
     },
     {
       "case_id": "confluenceCloud-14",
@@ -7913,7 +7913,7 @@
           0.1175
         ]
       ],
-      "elapsed_ms": 6.466
+      "elapsed_ms": 5.164
     },
     {
       "case_id": "confluenceCloud-15",
@@ -7948,7 +7948,7 @@
           0.1
         ]
       ],
-      "elapsed_ms": 6.294
+      "elapsed_ms": 4.891
     },
     {
       "case_id": "confluenceCloud-16",
@@ -7983,7 +7983,7 @@
           0.0179
         ]
       ],
-      "elapsed_ms": 6.187
+      "elapsed_ms": 4.656
     },
     {
       "case_id": "confluenceCloud-17",
@@ -8018,7 +8018,7 @@
           0.0779
         ]
       ],
-      "elapsed_ms": 6.134
+      "elapsed_ms": 4.613
     },
     {
       "case_id": "confluenceCloud-18",
@@ -8053,7 +8053,7 @@
           0.1316
         ]
       ],
-      "elapsed_ms": 6.254
+      "elapsed_ms": 4.607
     },
     {
       "case_id": "confluenceCloud-19",
@@ -8088,7 +8088,7 @@
           0.2327
         ]
       ],
-      "elapsed_ms": 6.151
+      "elapsed_ms": 4.721
     },
     {
       "case_id": "confluenceCloud-20",
@@ -8123,7 +8123,7 @@
           0.1443
         ]
       ],
-      "elapsed_ms": 6.602
+      "elapsed_ms": 4.736
     },
     {
       "case_id": "outline-01",
@@ -8158,7 +8158,7 @@
           0.2204
         ]
       ],
-      "elapsed_ms": 6.91
+      "elapsed_ms": 5.109
     },
     {
       "case_id": "outline-02",
@@ -8193,7 +8193,7 @@
           0.1688
         ]
       ],
-      "elapsed_ms": 7.375
+      "elapsed_ms": 4.641
     },
     {
       "case_id": "outline-03",
@@ -8209,7 +8209,7 @@
       "top": [
         [
           "outline:a1f0c2d4-0008-4000-8000-000000000008",
-          0.4982
+          0.5193
         ],
         [
           "outline:a1f0c2d4-0001-4000-8000-000000000001",
@@ -8228,7 +8228,7 @@
           0.1692
         ]
       ],
-      "elapsed_ms": 6.612
+      "elapsed_ms": 4.803
     },
     {
       "case_id": "outline-04",
@@ -8263,7 +8263,7 @@
           0.0213
         ]
       ],
-      "elapsed_ms": 6.14
+      "elapsed_ms": 4.93
     },
     {
       "case_id": "outline-05",
@@ -8298,7 +8298,7 @@
           0.1149
         ]
       ],
-      "elapsed_ms": 6.286
+      "elapsed_ms": 4.508
     },
     {
       "case_id": "outline-06",
@@ -8333,7 +8333,7 @@
           0.2169
         ]
       ],
-      "elapsed_ms": 6.477
+      "elapsed_ms": 5.024
     },
     {
       "case_id": "outline-07",
@@ -8368,7 +8368,7 @@
           0.1967
         ]
       ],
-      "elapsed_ms": 6.773
+      "elapsed_ms": 4.957
     },
     {
       "case_id": "outline-08",
@@ -8403,7 +8403,7 @@
           0.0999
         ]
       ],
-      "elapsed_ms": 5.729
+      "elapsed_ms": 4.302
     },
     {
       "case_id": "outline-09",
@@ -8438,7 +8438,7 @@
           0.1185
         ]
       ],
-      "elapsed_ms": 6.449
+      "elapsed_ms": 4.779
     },
     {
       "case_id": "outline-10",
@@ -8473,7 +8473,7 @@
           0.2651
         ]
       ],
-      "elapsed_ms": 6.097
+      "elapsed_ms": 4.393
     },
     {
       "case_id": "outline-11",
@@ -8508,7 +8508,7 @@
           0.0792
         ]
       ],
-      "elapsed_ms": 6.173
+      "elapsed_ms": 4.492
     },
     {
       "case_id": "outline-12",
@@ -8543,7 +8543,7 @@
           0.1653
         ]
       ],
-      "elapsed_ms": 6.373
+      "elapsed_ms": 4.849
     },
     {
       "case_id": "outline-13",
@@ -8578,7 +8578,7 @@
           0.1441
         ]
       ],
-      "elapsed_ms": 6.2
+      "elapsed_ms": 4.938
     },
     {
       "case_id": "outline-14",
@@ -8613,7 +8613,7 @@
           0.0245
         ]
       ],
-      "elapsed_ms": 6.522
+      "elapsed_ms": 4.827
     },
     {
       "case_id": "outline-15",
@@ -8648,7 +8648,7 @@
           0.0999
         ]
       ],
-      "elapsed_ms": 6.651
+      "elapsed_ms": 4.985
     },
     {
       "case_id": "outline-16",
@@ -8683,7 +8683,7 @@
           -0.001
         ]
       ],
-      "elapsed_ms": 6.173
+      "elapsed_ms": 4.982
     },
     {
       "case_id": "outline-17",
@@ -8718,7 +8718,7 @@
           0.1775
         ]
       ],
-      "elapsed_ms": 7.283
+      "elapsed_ms": 4.735
     },
     {
       "case_id": "outline-18",
@@ -8753,7 +8753,7 @@
           0.0691
         ]
       ],
-      "elapsed_ms": 6.15
+      "elapsed_ms": 4.324
     },
     {
       "case_id": "outline-19",
@@ -8788,7 +8788,7 @@
           0.3107
         ]
       ],
-      "elapsed_ms": 6.27
+      "elapsed_ms": 4.533
     },
     {
       "case_id": "outline-20",
@@ -8823,7 +8823,7 @@
           0.0646
         ]
       ],
-      "elapsed_ms": 6.313
+      "elapsed_ms": 5.301
     },
     {
       "case_id": "github-01",
@@ -8858,7 +8858,7 @@
           0.1266
         ]
       ],
-      "elapsed_ms": 7.002
+      "elapsed_ms": 5.014
     },
     {
       "case_id": "github-02",
@@ -8893,7 +8893,7 @@
           0.154
         ]
       ],
-      "elapsed_ms": 6.541
+      "elapsed_ms": 4.811
     },
     {
       "case_id": "github-03",
@@ -8928,7 +8928,7 @@
           0.1924
         ]
       ],
-      "elapsed_ms": 6.541
+      "elapsed_ms": 4.775
     },
     {
       "case_id": "github-04",
@@ -8963,7 +8963,7 @@
           0.1855
         ]
       ],
-      "elapsed_ms": 6.593
+      "elapsed_ms": 4.812
     },
     {
       "case_id": "github-05",
@@ -8998,7 +8998,7 @@
           0.1374
         ]
       ],
-      "elapsed_ms": 6.241
+      "elapsed_ms": 4.532
     },
     {
       "case_id": "github-06",
@@ -9033,7 +9033,7 @@
           0.2301
         ]
       ],
-      "elapsed_ms": 6.342
+      "elapsed_ms": 4.741
     },
     {
       "case_id": "github-07",
@@ -9068,7 +9068,7 @@
           0.2426
         ]
       ],
-      "elapsed_ms": 6.787
+      "elapsed_ms": 7.159
     },
     {
       "case_id": "github-08",
@@ -9103,7 +9103,7 @@
           0.1078
         ]
       ],
-      "elapsed_ms": 5.798
+      "elapsed_ms": 6.138
     },
     {
       "case_id": "github-09",
@@ -9119,26 +9119,26 @@
       "top": [
         [
           "github:harbor/courier-gateway#331",
-          0.795
+          0.855
         ],
         [
           "github:harbor/courier-gateway#363",
-          0.1459
+          0.1059
         ],
         [
           "github:harbor/courier-gateway#350",
-          0.1269
+          0.0869
         ],
         [
           "github:harbor/courier-gateway#344",
-          0.1251
+          0.0851
         ],
         [
           "github:harbor/courier-gateway#358",
-          0.1123
+          0.0723
         ]
       ],
-      "elapsed_ms": 6.046
+      "elapsed_ms": 6.517
     },
     {
       "case_id": "github-10",
@@ -9173,7 +9173,7 @@
           0.2723
         ]
       ],
-      "elapsed_ms": 6.11
+      "elapsed_ms": 5.925
     },
     {
       "case_id": "github-11",
@@ -9208,7 +9208,7 @@
           0.2845
         ]
       ],
-      "elapsed_ms": 5.64
+      "elapsed_ms": 4.179
     },
     {
       "case_id": "github-12",
@@ -9243,7 +9243,7 @@
           0.1535
         ]
       ],
-      "elapsed_ms": 5.553
+      "elapsed_ms": 4.186
     },
     {
       "case_id": "github-13",
@@ -9278,7 +9278,7 @@
           0.1914
         ]
       ],
-      "elapsed_ms": 6.465
+      "elapsed_ms": 4.892
     },
     {
       "case_id": "github-14",
@@ -9313,7 +9313,7 @@
           0.1544
         ]
       ],
-      "elapsed_ms": 6.185
+      "elapsed_ms": 4.512
     },
     {
       "case_id": "github-15",
@@ -9348,7 +9348,7 @@
           0.0349
         ]
       ],
-      "elapsed_ms": 6.298
+      "elapsed_ms": 4.51
     },
     {
       "case_id": "github-16",
@@ -9383,7 +9383,7 @@
           0.1778
         ]
       ],
-      "elapsed_ms": 6.368
+      "elapsed_ms": 5.894
     },
     {
       "case_id": "github-17",
@@ -9418,7 +9418,7 @@
           0.2845
         ]
       ],
-      "elapsed_ms": 6.879
+      "elapsed_ms": 5.148
     },
     {
       "case_id": "github-18",
@@ -9453,7 +9453,7 @@
           0.1361
         ]
       ],
-      "elapsed_ms": 6.49
+      "elapsed_ms": 4.8
     },
     {
       "case_id": "github-19",
@@ -9488,7 +9488,7 @@
           0.0947
         ]
       ],
-      "elapsed_ms": 6.171
+      "elapsed_ms": 4.47
     },
     {
       "case_id": "github-20",
@@ -9523,7 +9523,7 @@
           0.1208
         ]
       ],
-      "elapsed_ms": 5.739
+      "elapsed_ms": 4.185
     },
     {
       "case_id": "localFiles-01",
@@ -9558,7 +9558,7 @@
           0.0914
         ]
       ],
-      "elapsed_ms": 7.564
+      "elapsed_ms": 5.161
     },
     {
       "case_id": "localFiles-02",
@@ -9593,7 +9593,7 @@
           0.1236
         ]
       ],
-      "elapsed_ms": 9.398
+      "elapsed_ms": 5.519
     },
     {
       "case_id": "localFiles-03",
@@ -9628,7 +9628,7 @@
           0.1425
         ]
       ],
-      "elapsed_ms": 7.607
+      "elapsed_ms": 4.977
     },
     {
       "case_id": "localFiles-04",
@@ -9663,7 +9663,7 @@
           0.1697
         ]
       ],
-      "elapsed_ms": 7.364
+      "elapsed_ms": 5.202
     },
     {
       "case_id": "localFiles-05",
@@ -9698,7 +9698,7 @@
           0.0298
         ]
       ],
-      "elapsed_ms": 6.548
+      "elapsed_ms": 4.826
     },
     {
       "case_id": "localFiles-06",
@@ -9733,7 +9733,7 @@
           0.0684
         ]
       ],
-      "elapsed_ms": 6.282
+      "elapsed_ms": 4.741
     },
     {
       "case_id": "localFiles-07",
@@ -9768,7 +9768,7 @@
           0.1697
         ]
       ],
-      "elapsed_ms": 6.862
+      "elapsed_ms": 4.926
     },
     {
       "case_id": "localFiles-08",
@@ -9803,7 +9803,7 @@
           0.1771
         ]
       ],
-      "elapsed_ms": 7.347
+      "elapsed_ms": 5.894
     },
     {
       "case_id": "localFiles-09",
@@ -9838,7 +9838,7 @@
           0.196
         ]
       ],
-      "elapsed_ms": 6.578
+      "elapsed_ms": 5.529
     },
     {
       "case_id": "localFiles-10",
@@ -9873,7 +9873,7 @@
           0.0893
         ]
       ],
-      "elapsed_ms": 6.529
+      "elapsed_ms": 4.748
     },
     {
       "case_id": "localFiles-11",
@@ -9889,26 +9889,26 @@
       "top": [
         [
           "localFiles:src/ledger_entries.py",
-          0.797
+          0.857
         ],
         [
           "localFiles:src/barcode.py",
-          0.2432
+          0.2032
         ],
         [
           "localFiles:src/volumetric.py",
-          0.2023
+          0.1623
         ],
         [
           "localFiles:src/geofence.py",
-          0.1791
+          0.1391
         ],
         [
           "localFiles:web/useParcelTimeline.ts",
-          0.1203
+          0.0803
         ]
       ],
-      "elapsed_ms": 6.49
+      "elapsed_ms": 4.782
     },
     {
       "case_id": "localFiles-12",
@@ -9943,7 +9943,7 @@
           0.1816
         ]
       ],
-      "elapsed_ms": 6.541
+      "elapsed_ms": 4.768
     },
     {
       "case_id": "localFiles-13",
@@ -9978,7 +9978,7 @@
           0.1333
         ]
       ],
-      "elapsed_ms": 6.44
+      "elapsed_ms": 7.323
     },
     {
       "case_id": "localFiles-14",
@@ -10013,7 +10013,7 @@
           0.146
         ]
       ],
-      "elapsed_ms": 6.603
+      "elapsed_ms": 6.407
     },
     {
       "case_id": "localFiles-15",
@@ -10048,7 +10048,7 @@
           0.0925
         ]
       ],
-      "elapsed_ms": 6.797
+      "elapsed_ms": 5.041
     },
     {
       "case_id": "localFiles-16",
@@ -10083,7 +10083,7 @@
           0.079
         ]
       ],
-      "elapsed_ms": 6.553
+      "elapsed_ms": 4.76
     },
     {
       "case_id": "localFiles-17",
@@ -10118,7 +10118,7 @@
           0.0869
         ]
       ],
-      "elapsed_ms": 6.846
+      "elapsed_ms": 5.019
     },
     {
       "case_id": "localFiles-18",
@@ -10153,7 +10153,7 @@
           0.2755
         ]
       ],
-      "elapsed_ms": 6.717
+      "elapsed_ms": 4.921
     },
     {
       "case_id": "localFiles-19",
@@ -10188,7 +10188,7 @@
           0.0504
         ]
       ],
-      "elapsed_ms": 7.001
+      "elapsed_ms": 5.202
     },
     {
       "case_id": "localFiles-20",
@@ -10223,7 +10223,7 @@
           0.0613
         ]
       ],
-      "elapsed_ms": 6.578
+      "elapsed_ms": 4.829
     }
   ]
 }
