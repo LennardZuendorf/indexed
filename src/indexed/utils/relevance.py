@@ -37,8 +37,8 @@ def unified_relevance(raw_score: float, score_kind: str) -> float:
       (0,1), comparable to cosine/l2_squared instead of overwhelming or
       underwhelming them when sorted together (issue #186).
     - "hybrid" (v2 with [core.v2.ranking] mode=hybrid, #205): the fused
-      relevance — cosine plus a bounded RRF re-order term plus verbatim
-      quoted-identifier evidence — already on the cosine scale, returned as-is.
+      relevance — cosine plus bounded lexical terms (rank agreement, verbatim
+      evidence, rare-word coverage) — already on the cosine scale, returned as-is.
     - anything else ("l2_squared"/v1, or absent): v1's squared-L2 distance
       d^2 over unit-normalized vectors — sim = 1 - d^2/2 recovers the cosine
       exactly.

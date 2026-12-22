@@ -1,12 +1,33 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## Profile the load before tuning the ranking, and judge every source before trusting either (2026-12-22)
+
+**Pattern:** v2 search took ~610 ms over 197 chunks and 16 s over 10,000. Neither
+number came from retrieval: ~80% was LlamaIndex decoding stored vectors float by
+float, on every query. The evals stayed green because they covered files and a
+fixture reader, never the five other remote connectors, and none of them typed a
+ticket key without backticks.
+
+- **An eval covers what goes through it.** Mock the transport, not the reader, or
+  pagination, auth and conversion stay unmeasured. Tie the suite to
+  `CONNECTOR_REGISTRY` so a new connector cannot arrive unjudged.
+- **Ship the speed-up as a proven no-op first.** Diff old and new payloads on real
+  queries before touching a score, or a ranking change hides inside a refactor.
+- **Write near-miss negatives.** Off-topic probes leaked 0 of 14; on-topic
+  questions the corpus does not answer leaked 12 of 21.
+- **Only absolute signals may cross a floor.** A rank always has a winner; IDF
+  coverage with unseen words at full weight does not.
+- **Key a process cache by file identity, not only mtime and size.** An atomic
+  swap can land inside one clock tick; the inode still changes.
+**Tags:** eval, search, performance, caching
 
 ## An unpatched advisory needs a version-keyed, expiring exemption — never a package-level ignore (2026-12-12)
 

@@ -1,7 +1,7 @@
 """BM25 lexical retrieval and rank fusion for v2's hybrid ranking (#205).
 
-Pure Python, no LlamaIndex/torch import: unit-testable without the ML stack and
-safe on the <1 s CLI startup path.
+No LlamaIndex/torch import (numpy only, function-local): unit-testable without
+the ML stack and safe on the <1 s CLI startup path.
 
 **Why BM25.** The dense retriever's weakness on a mixed corpus is not ranking
 (it finds the answer's document first in every M2 slice) but confidence on
@@ -27,8 +27,8 @@ question quotes its identifier in backticks and no unanswerable probe quotes
 anything, while lexical overlap alone cannot tell "mentions Postgres" from
 "answers about Postgres" (lesson: 2026-11-30). Quoted-token presence is
 therefore the one lexical signal that is *evidence about the question* rather
-than a statistical side effect, and it is the only signal allowed to lift a
-document over the floor.
+than a statistical side effect. Unquoted identifiers and rare-word coverage,
+the other signals that may move a hit across the floor, live in ``evidence.py``.
 
 **Why dotted numerics are compound tokens.** A version (``v0.3.2``) is an
 *identity* token: it carries no meaning to a bag of words or to a dense vector,
@@ -45,7 +45,19 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from typing import Dict, Iterable, List, Mapping, Sequence, Tuple
+from typing import (
+    TYPE_CHECKING,
+    Dict,
+    Iterable,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Tuple,
+)
+
+if TYPE_CHECKING:
+    import numpy as np
 
 #: One candidate, identified by its collection and the docstore node id.
 Key = Tuple[str, str]
@@ -135,63 +147,132 @@ def identifier_present(text: str, identifiers: Sequence[str]) -> bool:
     return any(identifier in haystack for identifier in identifiers)
 
 
-class Bm25Index:
-    """An in-memory Okapi BM25 index over one scope's chunk texts.
+class LexicalShard:
+    """One collection's term statistics, independent of the scope it is asked in.
 
-    Built from ``{key: text}``. The corpus is the *scope's* chunks — every
-    collection a search was asked for, pooled into one index — because the
-    point of hybrid ranking is one cross-source order, not one per source.
+    Everything BM25 needs that does not depend on the other collections, so it
+    can be kept between searches while the scope-wide IDF and average length are
+    still computed over exactly the collections a search names.
+    """
+
+    def __init__(self, texts: Mapping[str, str]) -> None:
+        import numpy as np
+
+        self.ids: List[str] = sorted(texts)
+        lengths: List[int] = []
+        rows: Dict[str, List[int]] = {}
+        counts: Dict[str, List[int]] = {}
+        for row, node_id in enumerate(self.ids):
+            tokens = tokenize(texts[node_id])
+            lengths.append(len(tokens))
+            for term, count in Counter(tokens).items():
+                rows.setdefault(term, []).append(row)
+                counts.setdefault(term, []).append(count)
+        self.lengths = np.array(lengths, dtype=np.float64)
+        self._postings = {
+            term: (
+                np.array(rows[term], dtype=np.int32),
+                np.array(counts[term], dtype=np.int32),
+            )
+            for term in rows
+        }
+        self._stems: Optional[Dict[str, List[str]]] = None
+
+    def __len__(self) -> int:
+        return len(self.ids)
+
+    def rows_of_stem(self, wanted: str) -> "np.ndarray":
+        """The rows whose text contains any word with the stem ``wanted``."""
+        import numpy as np
+
+        if self._stems is None:
+            from indexed.core.v2.evidence import stem
+
+            stems: Dict[str, List[str]] = {}
+            for term in self._postings:
+                stems.setdefault(stem(term), []).append(term)
+            self._stems = stems
+        found = [self._postings[term][0] for term in self._stems.get(wanted, ())]
+        if not found:
+            return np.empty(0, dtype=np.int32)
+        return found[0] if len(found) == 1 else np.unique(np.concatenate(found))
+
+    def postings(self, term: str) -> "Optional[Tuple[np.ndarray, np.ndarray]]":
+        """``(rows, counts)`` of the chunks containing ``term``, or ``None``."""
+        return self._postings.get(term)
+
+    def containing(self, term: str) -> List[str]:
+        """The node ids whose text contains ``term`` as a whole token."""
+        found = self._postings.get(term)
+        return [] if found is None else [self.ids[row] for row in found[0].tolist()]
+
+
+class Bm25Index:
+    """Okapi BM25 over one scope's chunk texts.
+
+    Built from ``{key: text}``, or from per-collection shards. The corpus is the
+    *scope's* chunks — every collection a search was asked for, pooled into one
+    index — because the point of hybrid ranking is one cross-source order, not
+    one per source.
     """
 
     def __init__(self, documents: Mapping[Key, str]) -> None:
+        texts: Dict[str, Dict[str, str]] = {}
+        for (collection, node_id), text in documents.items():
+            texts.setdefault(collection, {})[node_id] = text
+        self._use({name: LexicalShard(chunks) for name, chunks in texts.items()})
+
+    @classmethod
+    def over(cls, shards: Mapping[str, LexicalShard]) -> "Bm25Index":
+        """The index over already-built collection shards, keyed by collection."""
+        index = cls.__new__(cls)
+        index._use(shards)
+        return index
+
+    def _use(self, shards: Mapping[str, LexicalShard]) -> None:
         # Keys are visited in canonical order, so two processes that see the same
         # chunks in a different discovery order score and tie-break identically —
         # the same query must produce the same order through the CLI and the MCP
         # server (#205 parity).
-        self._keys: List[Key] = sorted(documents)
-        self._tokens: List[Counter[str]] = []
-        self._lengths: List[int] = []
-        document_frequency: Counter[str] = Counter()
-        for key in self._keys:
-            tokens = tokenize(documents[key])
-            counts = Counter(tokens)
-            self._tokens.append(counts)
-            self._lengths.append(len(tokens))
-            document_frequency.update(counts.keys())
-        total = len(self._keys)
-        self._average_length = (sum(self._lengths) / total if total else 0.0) or 1.0
-        self._idf = {
-            term: math.log((total - frequency + 0.5) / (frequency + 0.5) + 1.0)
-            for term, frequency in document_frequency.items()
-        }
+        self._shards = sorted(shards.items())
+        self._total = sum(len(shard) for _, shard in self._shards)
+        length = sum(float(shard.lengths.sum()) for _, shard in self._shards)
+        self._average_length = (length / self._total if self._total else 0.0) or 1.0
 
     def __len__(self) -> int:
-        return len(self._keys)
+        return self._total
+
+    def idf(self, term: str) -> float:
+        """How rare ``term`` is in the scope; highest for a term it never contains."""
+        frequency = sum(
+            len(found[0])
+            for _, shard in self._shards
+            if (found := shard.postings(term)) is not None
+        )
+        return math.log((self._total - frequency + 0.5) / (frequency + 0.5) + 1.0)
 
     def scores(self, query: str) -> Dict[Key, float]:
         """BM25 score for every chunk that shares at least one query token."""
-        terms = tokenize(query)
-        if not terms:
-            return {}
+        import numpy as np
+
+        terms = Counter(tokenize(query))
+        idf = {term: self.idf(term) for term in terms}
         out: Dict[Key, float] = {}
-        for key, counts, length in zip(self._keys, self._tokens, self._lengths):
-            total = 0.0
-            for term in terms:
-                frequency = counts.get(term)
-                if not frequency:
+        for name, shard in self._shards:
+            totals = np.zeros(len(shard))
+            norm = BM25_K1 * (
+                1 - BM25_B + BM25_B * shard.lengths / self._average_length
+            )
+            for term, repeats in terms.items():
+                found = shard.postings(term)
+                if found is None:
                     continue
-                total += (
-                    self._idf[term]
-                    * frequency
-                    * (BM25_K1 + 1)
-                    / (
-                        frequency
-                        + BM25_K1
-                        * (1 - BM25_B + BM25_B * length / self._average_length)
-                    )
+                rows, counts = found
+                totals[rows] += (
+                    repeats * idf[term] * counts * (BM25_K1 + 1) / (counts + norm[rows])
                 )
-            if total > 0.0:
-                out[key] = total
+            for row in np.flatnonzero(totals).tolist():
+                out[(name, shard.ids[row])] = float(totals[row])
         return out
 
     def top(self, query: str, limit: int) -> List[Tuple[Key, float]]:
@@ -223,7 +304,12 @@ def rrf_share(score: float, *, k: int = RRF_K) -> float:
 
 
 def fused_relevance(
-    cosine: float, rrf: float, *, identifier: bool, literal_share: float = 0.0
+    cosine: float,
+    rrf: float,
+    *,
+    identifier: bool,
+    literal_share: float = 0.0,
+    coverage: float = 0.0,
 ) -> float:
     """The one cross-source relevance a hybrid hit reports.
 
@@ -239,14 +325,16 @@ def fused_relevance(
     ``IDENTIFIER_BONUS``, never their sum. Stacking them would hand a hit 0.30 of
     verbatim lift where the floor margin (0.060) was measured against 0.15, and
     a fused score near the floor could then turn an abstention into an answer
-    the evidence does not support.
+    the evidence does not support. A negative share (a question that is only an
+    identifier nothing in the scope carries) lowers the hit by the same bound.
+
+    ``coverage`` is the already-bounded lift for the question's rare words.
     """
     relevance = cosine + LEXICAL_TIE_BREAK * rrf_share(rrf)
-    evidence = min(max(literal_share, 0.0), 1.0)
+    evidence = min(max(literal_share, -1.0), 1.0)
     if identifier:
         evidence = 1.0
-    relevance += IDENTIFIER_BONUS * evidence
-    return relevance
+    return relevance + IDENTIFIER_BONUS * evidence + coverage
 
 
 __all__ = [
@@ -257,6 +345,7 @@ __all__ = [
     "RRF_K",
     "Bm25Index",
     "Key",
+    "LexicalShard",
     "fused_relevance",
     "identifier_present",
     "literal_terms",

@@ -15,13 +15,15 @@ sits at module level, for annotations.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import json
+from typing import TYPE_CHECKING, Any, Dict, List, Tuple
 
 from indexed.core.errors import UnknownVectorStoreError
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import numpy as np
     from llama_index.core import StorageContext
 
     from indexed.core.v2.manifest import V2Manifest
@@ -55,13 +57,45 @@ def load_storage_context(
     recorded store → :class:`~indexed.core.errors.UnknownVectorStoreError`,
     raised BEFORE any I/O or heavy import — fail loud, never a silent fallback.
     """
-    store = manifest.engine.vector_store
-    if store not in known_vector_stores():
-        raise UnknownVectorStoreError(store, known=known_vector_stores())
+    _require_known_store(manifest)
 
     from llama_index.core import StorageContext
 
     return StorageContext.from_defaults(persist_dir=str(persist_dir))
+
+
+def _require_known_store(manifest: "V2Manifest") -> None:
+    store = manifest.engine.vector_store
+    if store not in known_vector_stores():
+        raise UnknownVectorStoreError(store, known=known_vector_stores())
+
+
+def load_search_data(
+    persist_dir: "Path", manifest: "V2Manifest"
+) -> "Tuple[Dict[str, Any], List[str], np.ndarray]":
+    """``(chunks by node id, node ids, their vectors)`` — all a search reads.
+
+    ``StorageContext`` decodes every float of every vector store through
+    ``dataclasses_json``, which was ~80% of a query on the connector suite; the
+    persisted JSON is read directly instead. Same fail-loud store dispatch.
+    """
+    _require_known_store(manifest)
+
+    import numpy as np
+    from llama_index.core.storage.docstore import SimpleDocumentStore
+
+    docstore = SimpleDocumentStore.from_persist_path(str(persist_dir / "docstore.json"))
+    stored = json.loads(
+        (persist_dir / "default__vector_store.json").read_text(encoding="utf-8")
+    )
+    embeddings = stored["embedding_dict"]
+    # float32 is lossless: it is the precision the embedder produced.
+    vectors = np.array(list(embeddings.values()), dtype=np.float32)
+    return (
+        dict(docstore.docs),
+        list(embeddings),
+        vectors if len(embeddings) else vectors.reshape(0, 0),
+    )
 
 
 def persist(storage_context: "StorageContext", storage_dir: "Path") -> None:
@@ -75,6 +109,7 @@ def persist(storage_context: "StorageContext", storage_dir: "Path") -> None:
 
 __all__ = [
     "known_vector_stores",
+    "load_search_data",
     "load_storage_context",
     "new_storage_context",
     "persist",
