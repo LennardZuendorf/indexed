@@ -628,6 +628,30 @@ label and the url are projected by the same shared module
 - **The list-only views follow the same rule.** `--compact` and `--no-content`
   print `label` (falling back to `id`) instead of the raw document id, taking the
   heading from the document's best matched chunk when it carried one.
+- **`--limit` counts different things in the two shapes.** The list-only views
+  keep up to `--limit` **documents per collection**, so a three-collection search
+  with `--limit 3` can list nine rows and every source keeps its quota; `--json`
+  carries that same per-collection cap, so the payload and those views agree. The
+  passage view keeps at most `--limit` **passages in total** across all
+  collections — each hit is a passage with a locator and an excerpt, so the cap is
+  on the page, not on a source — and its heading says `N of M hits` whenever the
+  cap bit, which is what stops the shorter page from reading as a shorter answer.
+  The default for every surface is `core.v1.search.max_docs`.
+- **A filled quota is named, in both shapes.** Because the fetch is capped, the
+  size of what came back is not the number of documents that matched: on the
+  dogfood scope one query printed `9`, `22`, `62` and `68 documents` at
+  `--limit 3/10/50/500`. So when any collection returns exactly `--limit`
+  documents — the only evidence the cap may have bit — both headings carry
+  `top N per collection, more may match` in the dim detail slot. It states the
+  cap and never invents a total, because the CLI cannot see past the fetch it was
+  given. A collection that matched fewer than `--limit` documents adds nothing,
+  since nothing was cut. The notice names the **fetch**, so it still appears when
+  the relevance floor later removed one of the fetched documents.
+
+  ```console
+  $ indexed index search "relevance meter" --limit 3 --compact
+  ⌜▪⌟ 9 documents across 3 collections  top 3 per collection, more may match
+  ```
 
 Labels and previews are document content: ANSI escapes and control characters
 are stripped before display, and any value rendered through Rich markup is

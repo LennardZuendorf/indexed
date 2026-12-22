@@ -105,18 +105,18 @@ def test_fused_relevance_does_not_depend_on_the_output_cap() -> None:
 
 def test_git_score_without_raw_cosine_cannot_supply_typed_evidence() -> None:
     entry = _prepared(chunks=1)
-    node = TextNode(id_="chunk_00", text="# Rivet v0.3.2 release")
+    node = TextNode(id_="chunk_00", text="ERR_SYNC means the replica lagged.")
     entry.index.docstore.docs[node.node_id] = node
     entry.manifest = SimpleNamespace(reader=SimpleNamespace(model_dump=lambda: {}))
     entry.nodes = [NodeWithScore(node=node, score=0.9)]
     entry.raw_dense_scores = {node.node_id: None}
-    entry.query_bundle = QueryBundle("v0.3.2", embedding=[1.0, 0.0])
+    entry.query_bundle = QueryBundle("ERR_SYNC", embedding=[1.0, 0.0])
     entry.score_threshold = 0.0
     verified: set[tuple[str, str]] = set()
 
     ranked = retrieval._fuse_candidates(
         [entry],
-        "v0.3.2",
+        "ERR_SYNC",
         max_chunks=1,
         allow_lexical_only=True,
         verified_keys=verified,
@@ -159,9 +159,7 @@ def test_verified_representative_reserves_room_under_a_crowded_cap(
 ):
     from indexed.core.v2 import lexical
 
-    monkeypatch.setattr(
-        lexical, "fused_relevance", lambda score, rrf, identifier: score
-    )
+    monkeypatch.setattr(lexical, "fused_relevance", lambda score, rrf, **_: score)
     entry = _release_candidates(
         [
             ("a-name", "rivet-v0.3.2.md", "rivet-v0.3.2.md", 0.95),
@@ -209,9 +207,7 @@ def test_verified_version_beats_wrong_identity_at_both_output_caps():
 def test_typed_relevance_ties_use_the_canonical_node_id(monkeypatch):
     from indexed.core.v2 import lexical
 
-    monkeypatch.setattr(
-        lexical, "fused_relevance", lambda score, rrf, identifier: score
-    )
+    monkeypatch.setattr(lexical, "fused_relevance", lambda score, rrf, **_: score)
     entry = _release_candidates(
         [
             ("z-content", "z", "# Rivet v0.3.2 release", 0.8),
@@ -231,17 +227,17 @@ def test_typed_relevance_ties_use_the_canonical_node_id(monkeypatch):
 @pytest.mark.parametrize(
     ("text", "bonus"),
     [
-        ("# Rivet v0.3.2 and v0.3.4 release notes", 0.15),
-        ("# Rivet v0.3.2 release notes", 0.0),
-        ("# Rivet v0.3.20 and v0.3.4 release notes", 0.0),
-        ("rivet-v0.3.2-v0.3.4.md", 0.0),
+        ("ERR_ALPHA and ERR_BETA mean the retry failed", 0.15),
+        ("ERR_ALPHA means the retry failed", 0.0),
+        ("ERR_ALPHAX and ERR_BETA mean the retry failed", 0.0),
+        ("ERR_ALPHA-ERR_BETA.md", 0.0),
     ],
 )
 def test_fusion_lifts_only_same_passage_support_once(text, bonus):
     entry = _release_candidates([("passage", "rivet-v0.3.2-v0.3.4.md", text, 0.6)])
     nodes = retrieval._fuse_candidates(
         [entry],
-        "Compare releases `v0.3.2`, `v0.3.4`, `v0.3.2`",
+        "Compare `ERR_ALPHA`, `ERR_BETA`, `ERR_ALPHA`",
         max_chunks=1,
         allow_lexical_only=False,
     )
@@ -251,9 +247,7 @@ def test_fusion_lifts_only_same_passage_support_once(text, bonus):
 def test_unverified_typed_request_keeps_ordinary_fusion_ties(monkeypatch):
     from indexed.core.v2 import lexical
 
-    monkeypatch.setattr(
-        lexical, "fused_relevance", lambda score, rrf, identifier: score
-    )
+    monkeypatch.setattr(lexical, "fused_relevance", lambda score, rrf, **_: score)
     entry = _release_candidates(
         [
             ("z-content", "z", "An example mentions v0.3.2 somewhere.", 0.8),
@@ -290,6 +284,10 @@ def test_unrelated_or_independent_identity_keeps_its_normal_rank(other, cap):
         allow_lexical_only=False,
         presentation_floor=0.45,
     )["docs"]
+    # A sibling naming the same version is lifted whole, filler chunk included.
+    rest = ["other-content", "gold"] if other == "rivet-v0.3.2.md" else []
     assert [row.node.node_id for row in ranked] == (
-        ["other-name"] if cap == 1 else ["other-name", "gold", "other-content"]
+        ["other-name"]
+        if cap == 1
+        else ["other-name", *(rest or ["gold", "other-content"])]
     )

@@ -848,7 +848,12 @@ def test_compact_narrow_score_keeps_the_meter_beside_relevance(monkeypatch):
 
     output = target.export_text()
     assert "      rel 0.9241  ⣿⣿⣿⣿⣿⣿⣿⣀" in output
-    assert "      2.5000 (rerank)" in output
+    # The raw logit is a --verbose view — never a second number on the default row.
+    assert "2.5000" not in output
+
+    search_render.format_search_results_compact("q", data, verbose=True)
+
+    assert "Score 2.5000 (rerank)" in target.export_text()
 
 
 def test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill(monkeypatch):
@@ -900,3 +905,220 @@ def test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill(monkeypatc
     assert fill.color == Color.parse("#2340ff")
     assert not fill.dim and not fill.bold
     assert "\x1b[38;" not in forwarded_stream.getvalue()
+
+
+def _two_docs(collection: str, *, score_a: float, score_b: float) -> Dict[str, Any]:
+    def doc(letter: str, score: float) -> Dict[str, Any]:
+        return {
+            "id": f"{collection}/{letter}.md",
+            "path": f"/corpus/{collection}/{letter}.md",
+            "matchedChunks": [
+                {
+                    "chunkNumber": 1,
+                    "score": score,
+                    "content": {"indexedData": f"passage {letter} from {collection}"},
+                }
+            ],
+        }
+
+    return {
+        collection: {
+            "scoreKind": "cosine",
+            "results": [doc("a", score_a), doc("b", score_b)],
+        }
+    }
+
+
+def test_limit_caps_the_total_in_the_passage_view_and_per_collection_in_the_list(
+    monkeypatch,
+) -> None:
+    """`--limit` means two things, and `--help` says so (measured on dogfood).
+
+    The passage view spends the cap on the page (``hits[:limit]``), so a
+    three-collection scope with ``--limit 2`` prints two rows and says ``2 of N``;
+    the list-only views spend it per collection, so the same call lists two
+    documents from each source and ``--json`` carries that same per-collection
+    cap. The option help and docs/reference/search-output.md state both rules.
+    """
+    data: Dict[str, Any] = {}
+    for index, collection in enumerate(("wiki", "issues", "code")):
+        data.update(_two_docs(collection, score_a=0.9 - index / 10, score_b=0.7))
+
+    def fresh() -> Console:
+        target = Console(record=True, width=200, no_color=True, force_terminal=False)
+        monkeypatch.setattr(search_render, "console", target)
+        return target
+
+    target = fresh()
+    search_render.format_search_results("query", data, limit=2)
+    passage = target.export_text()
+    assert "2 of 6 hits across 3 collections" in passage
+    assert "wiki / a.md" in passage
+    assert "code / a.md" not in passage
+
+    target = fresh()
+    search_render.format_search_results_compact("query", data, limit=2)
+    listing = target.export_text()
+    assert "6 documents across 3 collections" in listing
+    for collection in ("wiki", "issues", "code"):
+        assert f"{collection} / a.md" in listing
+        assert f"{collection} / b.md" in listing
+
+
+def _docs(collection: str, count: int) -> Dict[str, Any]:
+    """One collection whose payload holds exactly ``count`` documents."""
+
+    def doc(letter: str) -> Dict[str, Any]:
+        return {
+            "id": f"{collection}/{letter}.md",
+            "path": f"/corpus/{collection}/{letter}.md",
+            "matchedChunks": [
+                {
+                    "chunkNumber": 1,
+                    "score": 0.8,
+                    "content": {"indexedData": f"passage {letter} from {collection}"},
+                }
+            ],
+        }
+
+    return {
+        collection: {
+            "scoreKind": "cosine",
+            "results": [doc(letter) for letter in "abcdef"[:count]],
+        }
+    }
+
+
+def _three_collections(docs_each: int) -> Dict[str, Any]:
+    data: Dict[str, Any] = {}
+    for collection in ("wiki", "issues", "code"):
+        data.update(_docs(collection, docs_each))
+    return data
+
+
+def test_a_filled_quota_is_announced_in_both_shapes(monkeypatch) -> None:
+    """A capped fetch must not read as the whole answer (#470, measured on dogfood).
+
+    ``--limit`` caps the fetch at N documents per collection, so the size of what
+    came back is not the number that matched. On the dogfood scope the same query
+    printed ``9`` / ``22`` / ``62`` / ``68 documents`` at ``--limit 3/10/50/500``:
+    the heading stated a cap-dependent count as the total, and
+    ``docs/spec/concepts/output-formats.md`` already requires a capped page never
+    read as the whole answer. Both shapes now name the cap when a collection
+    filled its quota; the counts and the cap are unchanged.
+    """
+    data = _three_collections(docs_each=2)
+
+    def fresh() -> Console:
+        target = Console(record=True, width=200, no_color=True, force_terminal=False)
+        monkeypatch.setattr(search_render, "console", target)
+        return target
+
+    for render, expected in (
+        (search_render.format_search_results, "2 of 6 hits across 3 collections"),
+        (
+            search_render.format_search_results_compact,
+            "6 documents across 3 collections",
+        ),
+    ):
+        target = fresh()
+        render("query", data, limit=2)
+        heading = target.export_text().splitlines()[0]
+        assert expected in heading
+        assert "top 2 per collection, more may match" in heading, heading
+
+
+def test_an_unfilled_quota_stays_quiet(monkeypatch) -> None:
+    """No collection reached the cap, so there is nothing to announce."""
+    data = _three_collections(docs_each=1)
+
+    def fresh() -> Console:
+        target = Console(record=True, width=200, no_color=True, force_terminal=False)
+        monkeypatch.setattr(search_render, "console", target)
+        return target
+
+    target = fresh()
+    search_render.format_search_results_compact("query", data, limit=2)
+    listing = target.export_text()
+    assert "3 documents across 3 collections" in listing
+    assert "more may match" not in listing
+
+    target = fresh()
+    search_render.format_search_results("query", data, limit=2)
+    assert "more may match" not in target.export_text()
+
+
+def _after_the_floor() -> Dict[str, Any]:
+    """A capped fetch, as the renderer sees it once the floor dropped one document.
+
+    ``wiki`` and ``issues`` came back at the cap of 2; ``code`` returned 2 and
+    lost one to ``apply_relevance_floor``, so the payload holds 5 documents where
+    the fetch held 6.
+    """
+    data = _docs("wiki", 2)
+    data.update(_docs("issues", 2))
+    data.update(_docs("code", 1))
+    return data
+
+
+def _recorder(monkeypatch) -> Console:
+    target = Console(record=True, width=200, no_color=True, force_terminal=False)
+    monkeypatch.setattr(search_render, "console", target)
+    return target
+
+
+def test_the_cap_note_survives_the_relevance_floor(monkeypatch) -> None:
+    """The notice names the fetch, not what the floor left behind (#470).
+
+    ``apply_relevance_floor`` deletes whole documents below ``min_relevance``
+    from the payload handed to the renderer, so a capped fetch can arrive one
+    document short in every collection and lose its note — and the heading then
+    reads as a total again. The cap is a fact of the fetch, passed in as such.
+    """
+    data = _after_the_floor()
+
+    for render, expected in (
+        (search_render.format_search_results, "2 of 5 hits across 3 collections"),
+        (
+            search_render.format_search_results_compact,
+            "5 documents across 3 collections",
+        ),
+    ):
+        target = _recorder(monkeypatch)
+        render("query", data, limit=2, capped=True)
+        heading = target.export_text().splitlines()[0]
+        assert expected in heading
+        assert "top 2 per collection, more may match" in heading, heading
+
+
+def test_the_cap_note_follows_the_fetch_not_the_floor(monkeypatch) -> None:
+    """The flag wins over what the payload happens to look like.
+
+    ``capped=False`` silences the note even on a payload a collection fills, and
+    the ``None`` default still derives it from the payload for direct callers.
+    """
+    data = _after_the_floor()
+
+    target = _recorder(monkeypatch)
+    search_render.format_search_results_compact("query", data, limit=2, capped=False)
+    listing = target.export_text()
+    assert "5 documents across 3 collections" in listing
+    assert "more may match" not in listing
+
+    target = _recorder(monkeypatch)
+    search_render.format_search_results("query", data, limit=2, capped=False)
+    assert "more may match" not in target.export_text()
+
+    filled = _three_collections(docs_each=2)
+    for render, expected in (
+        (search_render.format_search_results, "2 of 6 hits across 3 collections"),
+        (
+            search_render.format_search_results_compact,
+            "6 documents across 3 collections",
+        ),
+    ):
+        target = _recorder(monkeypatch)
+        render("query", filled, limit=2)
+        heading = target.export_text().splitlines()[0]
+        assert expected in heading
+        assert "top 2 per collection, more may match" in heading, heading

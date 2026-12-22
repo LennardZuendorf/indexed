@@ -29,6 +29,15 @@ anything, while lexical overlap alone cannot tell "mentions Postgres" from
 therefore the one lexical signal that is *evidence about the question* rather
 than a statistical side effect, and it is the only signal allowed to lift a
 document over the floor.
+
+**Why dotted numerics are compound tokens.** A version (``v0.3.2``) is an
+*identity* token: it carries no meaning to a bag of words or to a dense vector,
+it only names one release. Splitting it into ``v0 3 2`` leaves three tokens that
+every page in a release history contains, which destroys the single term that
+tells eight near-duplicate release-notes pages apart. ``tokenize`` therefore
+emits each dotted-numeric run as one extra token ALONGSIDE the split ones, on
+both sides, so the term is rare exactly where it is discriminating (lesson:
+2026-12-16).
 """
 
 from __future__ import annotations
@@ -55,11 +64,14 @@ RRF_K = 60
 #: this bound is the harness's, and the harness applies it explicitly.
 LEXICAL_TIE_BREAK = 0.02
 
-#: Absolute relevance credited to a chunk that contains a query token the user
-#: quoted. The weakest identifier-keyed answer on the corpus sits at cosine
-#: 0.510, so identifier evidence must be worth >= 0.090 to clear the harness's
-#: 0.60 floor; 0.15 leaves that case a margin (0.060) wider than the closest
-#: negative probe's (0.026) — the rule is stated as a value, not tuned per case.
+#: Absolute relevance credited to a chunk that carries verbatim evidence for the
+#: question — a token the user quoted, or a literal (version) the query names.
+#: One constant for both because both are the same signal: the text contains the
+#: thing that was asked about. The weakest identifier-keyed answer on the corpus
+#: sits at cosine 0.510, so evidence must be worth >= 0.090 to clear the
+#: harness's 0.60 floor; 0.15 leaves that case a margin (0.060) wider than the
+#: closest negative probe's (0.026). The lift is bounded here, not per hit: a
+#: document earns at most this much, whatever the query quotes or names.
 IDENTIFIER_BONUS = 0.15
 
 #: Okapi BM25 parameters. Fixed at the textbook defaults; the corpus is 24
@@ -76,10 +88,33 @@ _QUOTED = re.compile(r"`([^`]+)`")
 #: underscores, or with dashes.
 _TOKEN = re.compile(r"[a-z0-9]+")
 
+#: A dotted-numeric run — ``0.3.2`` inside ``v0.3.2``. Emitted as ONE extra
+#: compound token beside the split ones (see the module docstring): a date like
+#: ``2026-12-16`` has no dots and produces none.
+_DOTTED = re.compile(r"\d+(?:\.\d+)+")
+
 
 def tokenize(text: str) -> List[str]:
-    """Lowercase alphanumeric tokens — the ONE tokenization both sides use."""
-    return _TOKEN.findall(text.lower())
+    """Lowercased alphanumeric tokens plus dotted-numeric runs — ONE tokenization.
+
+    Both sides of a search use this, so ``indexed v0.3.2 release notes`` yields
+    ``[..., "v0", "3", "2", "0.3.2"]`` on both a query and a chunk it matches.
+    """
+    lowered = text.lower()
+    return _TOKEN.findall(lowered) + _DOTTED.findall(lowered)
+
+
+def literal_terms(query: str) -> Tuple[str, ...]:
+    """The query's dotted-numeric literals, lowercased, in first-appearance order.
+
+    A version names an identity, not a meaning, so a match on it is *evidence*
+    about which document was asked for rather than a statistical coincidence
+    (``quoted_identifiers`` for the same reason, on backticked tokens).
+    """
+    seen: Dict[str, None] = {}
+    for match in _DOTTED.finditer(query.lower()):
+        seen.setdefault(match.group(0), None)
+    return tuple(seen)
 
 
 def quoted_identifiers(query: str) -> Tuple[str, ...]:
@@ -187,16 +222,30 @@ def rrf_share(score: float, *, k: int = RRF_K) -> float:
     return min(score / best, 1.0) if best else 0.0
 
 
-def fused_relevance(cosine: float, rrf: float, *, identifier: bool) -> float:
+def fused_relevance(
+    cosine: float, rrf: float, *, identifier: bool, literal_share: float = 0.0
+) -> float:
     """The one cross-source relevance a hybrid hit reports.
 
     Cosine (the absolute, model-bounded signal the floor judges) plus a bounded
-    lexical re-order term and one evidence bonus. The caller sets ``identifier``
-    for verified typed evidence or a legacy verbatim quoted identifier.
+    lexical re-order term plus verbatim evidence. ``identifier`` says whether the
+    chunk carries verified typed evidence or a quoted identifier; ``literal_share`` is how strongly
+    its DOCUMENT carries a literal the query names — ``count / top`` over the
+    scope, so a document that names the literal in every chunk earns the full
+    ``IDENTIFIER_BONUS`` and one that names it nowhere earns nothing.
+
+    Both are the SAME signal (the text contains something the question named),
+    so they share ONE bounded lift: the stronger of the two sets the multiple of
+    ``IDENTIFIER_BONUS``, never their sum. Stacking them would hand a hit 0.30 of
+    verbatim lift where the floor margin (0.060) was measured against 0.15, and
+    a fused score near the floor could then turn an abstention into an answer
+    the evidence does not support.
     """
     relevance = cosine + LEXICAL_TIE_BREAK * rrf_share(rrf)
+    evidence = min(max(literal_share, 0.0), 1.0)
     if identifier:
-        relevance += IDENTIFIER_BONUS
+        evidence = 1.0
+    relevance += IDENTIFIER_BONUS * evidence
     return relevance
 
 
@@ -210,6 +259,7 @@ __all__ = [
     "Key",
     "fused_relevance",
     "identifier_present",
+    "literal_terms",
     "quoted_identifiers",
     "reciprocal_rank_fusion",
     "rrf_share",

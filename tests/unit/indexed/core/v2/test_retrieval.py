@@ -1418,15 +1418,23 @@ def exact_window(tmp_path, monkeypatch, request):
     from llama_index.core.vector_stores.simple import SimpleVectorStore
 
     cols = tmp_path / "cols"
+    param = getattr(request, "param", False)
+    # An error code isolates typed evidence from the version-literal lift.
+    literal = "ERR_SYNC" if param == "error" else "v0.3.2"
     texts = {
         "dense": ("Deployment procedures", 0.73),
         "decoy": (
             "# Rivet v0.3.2.1 release"
-            if getattr(request, "param", False)
-            else "An example mentions v0.3.2 somewhere.",
+            if param is True
+            else f"An example mentions {literal} somewhere.",
             0.72,
         ),
-        "gold": ("# Rivet v0.3.2 release", 0.60),
+        "gold": (
+            "ERR_SYNC means the replica lagged."
+            if param == "error"
+            else "# Rivet v0.3.2 release",
+            0.60,
+        ),
     }
     query_calls = []
     requests = []
@@ -1466,9 +1474,10 @@ def exact_window(tmp_path, monkeypatch, request):
     return cols, query_calls, requests
 
 
+@pytest.mark.parametrize("exact_window", ["error"], indirect=True)
 def test_hybrid_recovers_both_persisted_vectors_before_clipping(exact_window):
     cols, query_calls, requests = exact_window
-    query = "What changed in v0.3.2?"
+    query = "What does ERR_SYNC mean?"
     dense = retrieval.search(
         query, collections_path=str(cols), ranking="dense", max_chunks=3, rerank=False
     )
@@ -1508,6 +1517,7 @@ def test_hybrid_recovers_both_persisted_vectors_before_clipping(exact_window):
     )
 
 
+@pytest.mark.parametrize("exact_window", ["error"], indirect=True)
 @pytest.mark.parametrize(
     ("gold_vector", "threshold", "expected_gold"),
     [
@@ -1534,7 +1544,7 @@ def test_exact_recovery_requires_an_eligible_raw_cosine(
         vectors["gold::chunk_0"] = gold_vector
     path.write_text(json.dumps(data))
 
-    query = "What changed in v0.3.2?"
+    query = "What does ERR_SYNC mean?"
     prepared = retrieval._prepare(
         cols,
         "exact",
@@ -1612,6 +1622,7 @@ def test_exact_recovery_matches_git_scope_before_raw_threshold(
         assert len(requests) == 1
 
 
+@pytest.mark.parametrize("exact_window", ["error"], indirect=True)
 def test_recovery_keeps_collection_local_ids_and_skips_mixed_models(exact_window):
     from shutil import copytree
 
@@ -1621,7 +1632,7 @@ def test_recovery_keeps_collection_local_ids_and_skips_mixed_models(exact_window
 
     def search(configs=None):
         return retrieval.search(
-            "What changed in v0.3.2?",
+            "What does ERR_SYNC mean?",
             configs=configs,
             collections_path=str(cols),
             ranking="hybrid",
@@ -1643,7 +1654,7 @@ def test_recovery_keeps_collection_local_ids_and_skips_mixed_models(exact_window
         name: [doc["id"] for doc in result["results"]] for name, result in both.items()
     } == {"exact": ["gold"], "collision": ["gold"]}
     assert len(requests) == 4
-    assert query_calls == ["What changed in v0.3.2?"]
+    assert query_calls == ["What does ERR_SYNC mean?"]
     requests.clear()
 
     path = cols / "collision" / "manifest.json"
@@ -1782,9 +1793,10 @@ def test_wrong_package_same_version_runs_requested_reranker(exact_window, monkey
     assert len(calls) == 1
     assert result["scoreKind"] == "rerank"
     assert "crossEncoderRerank" not in result
-    assert all(
-        row.score < 0.63 for row in calls[0] if row.node.node_id == "gold::chunk_0"
-    )
+    # The named version still lifts the page; only rerank protection needs the owner.
+    assert [row.score for row in calls[0] if row.node.node_id == "gold::chunk_0"] == [
+        pytest.approx(0.60 + 0.15, abs=0.021)
+    ]
 
 
 def test_jira_private_description_role_stays_out_of_search_and_expand(tmp_path: Path):

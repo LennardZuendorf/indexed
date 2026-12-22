@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-02
+updated: 2026-12-17
 applies: "src/indexed/core/v2/retrieval.py, src/indexed/core/v2/lexical.py"
 ---
 
@@ -28,7 +28,7 @@ mode = "hybrid"   # default; "dense" restores the pre-#205 cosine order
   "v1-engine"}` and is cosine-ordered, exactly as a skipped git filter is
   reported rather than silently ignored.
 
-## One path, three signals
+## One path, four signals
 
 `_prepare()` gathers each collection's dense candidates (retrieval, threshold,
 git filter, git re-rank) without grouping them. `_fuse_candidates()`
@@ -40,6 +40,21 @@ scope:
 | cosine | the base relevance, in absolute units | the only signal a fixed floor can judge; bounded by the model, not by the query |
 | `LEXICAL_TIE_BREAK · rrf_share` | bounded re-order from a pooled BM25 list | rewards agreement between two independent retrievers without letting a rank score impersonate a similarity |
 | `IDENTIFIER_BONUS` (verbatim quoted identifier) | lifts a chunk that contains a token the user quoted | the one lexical signal that is evidence about the *question*, not a statistical side effect |
+| `IDENTIFIER_BONUS · literal_share` (a literal the query names) | lifts *every chunk of a document* by how strongly that document carries a dotted-numeric literal | a version is an identity, not a meaning: the densest semantic cluster in any corpus is a release history, and the only term that separates it is the one no vector can hold |
+
+The last two are the same signal at different granularity — "the text contains
+the thing that was asked about" — which is why they share one bounded constant
+rather than getting one each. `literal_share` is `count / top` over the scope: a
+document that names the literal in every chunk earns the full bonus and one that
+names it nowhere earns nothing, so evidence can never exceed the constant the
+floor margin was measured against. A literal counts only as a **whole dotted
+run**, using the same tokenizer the query went through: `v0.3.20` is not evidence
+for a `0.3.2` query, because crediting a neighbouring release is precisely the
+failure the signal exists to fix. Document-scoped rather than chunk-scoped so a
+document still ranks by its best chunk and no row displays a score that
+contradicts its place (#451). Measured in
+[the version-literal report](../../eval/version-literal-2026-12-16.md).
+
 
 No step looks at a source type. The BM25 index is built over **every chunk of
 every collection in the scope**, so the two ranked lists are global and the
@@ -103,6 +118,14 @@ largest round value that leaves the closest negative probe under the harness's
 value with a margin wider than that probe's. Changing either without re-running
 `scripts/measure_m2_ranking.py` moves the default on vibes, which is the failure
 mode the report exists to prevent.
+
+`IDENTIFIER_BONUS` now funds two forms of evidence — a quoted identifier and a
+literal the query names — but as a **share of the one constant, never as a
+second bonus**, so the maximum lift a chunk can receive from evidence is
+unchanged and the bound above still holds. Adding the literal signal re-ran the
+M2 matrix, which no M2 query exercises (none contains a dotted numeric), and it
+is inert there by construction — see
+[the version-literal report](../../eval/version-literal-2026-12-16.md).
 
 The *product* floor is a different number — `0.45`, measured on a real corpus
 ([abstention-floor report](../../eval/abstention-floor-2026-12-02.md)) — and these

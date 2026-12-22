@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-12
+updated: 2026-12-21
 ---
 
 # Lessons Learned
@@ -3288,3 +3288,109 @@ Verify emitted ANSI from two consoles with different depths in the same process.
 **Tags:** cli, rendering, rich, regression
 **Date:** 2026-12-12
 **Pinned-by:** `test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill`
+
+### A fix measured through the default path measures code that never ran
+
+**Pattern:** a version-ranking fix in `core/v2/lexical.py` was measured "before
+and after" across 24 cases and returned *the same numbers and the same rank for
+every single case*. That was recorded as "the fix is inert" and the branch was
+parked. The cause was upstream of the fix: the collections being searched were
+**v1** collections, and v1 has no lexical arm at all, so both "binaries" executed
+the same code. The measurement was real; the conclusion was wrong. Re-building
+the corpus as a v2 collection showed the fix moving hit@1 from 0.625 to 1.000.
+
+**Rule:** before measuring a fix, prove the changed module is on the path — print
+`module.__file__` per arm, or assert the new symbol exists. Check the collection's
+engine version, not just the package version. And treat *identical results in
+every case* as a suspect signal: two independent arms that agree perfectly are
+more likely to be one arm run twice than a genuinely inert change. When an engine
+migration is in flight, "which engine does this collection use" is a required
+input to every measurement.
+
+**Tags:** eval, measurement, engines, migration
+**Date:** 2026-12-16
+
+### A bound stated in a docstring is not a bound; compose it into one value and assert it
+
+**Pattern:** version-literal ranking reused the bounded `IDENTIFIER_BONUS`
+(0.15, the value a 0.60 relevance floor's margin was measured against) as
+"a share of the same constant, never a second bonus". The docstring said exactly
+that. The code added it twice — `if identifier: += BONUS` and then
+`+= BONUS * literal_share` — so a hit that quoted a token *and* named a version
+carried 0.30 of verbatim lift, and a fused score near the floor could turn an
+abstention into an answer no evidence supported. Separately, the evidence
+matched with `literal in text.lower()`, so a `v0.3.2` query was vouched for by a
+`v0.3.20` page: the one error the signal exists to prevent. Both were found in
+review, not by a test.
+
+**Rule:** when a second signal reuses a constant that a measured margin depends
+on, compute the composed lift as one value (`evidence = max(identifier, share)`)
+and assert the cap on the function that emits the score, not on its prose. And
+an identity match must be made in the unit the tokenizer emits — a whole dotted
+run — never with substring containment. A neighbouring version that contains the
+literal as a prefix is a wrong document, and wrong documents are the failure
+mode, not a near miss.
+
+**Tags:** ranking, bounds, tokenization, tests
+**Date:** 2026-12-17
+
+### A number a user reads must be the number the decision uses — two scales on one row is one number too many
+
+**Pattern:** the result row printed `rel 0.0735` (unified relevance, the value the
+abstention floor compares and the meter draws) beside `Score 1.8529` — a squared-L2
+*distance*, where higher is worse. On the v1 engine (still the `index create`
+default) the two numbers point in opposite directions, so the least relevant hit
+in a list carries the largest "score". The raw number existed because an earlier
+change wanted the engine's own value preserved, and nothing reconciled that with
+the meter sitting next to it. Fixed by making the default view print exactly one
+number per hit — the unified relevance — and moving the raw score behind
+`--verbose`, where it is printed with its scale's name (`Score 1.8093 (l2_squared)`).
+
+**Rule:** a value shown next to a quality meter has to be on that meter's scale.
+If the raw engine number is worth keeping for diagnosis, keep it in the diagnostic
+view and label it with its kind; never render it bare on a row a user is meant to
+rank by. When a display contract changes, the tests that encode it are the
+inventory — count them before claiming the change is small (this one touched eight).
+
+**Tags:** cli, rendering, relevance, engines
+**Date:** 2026-12-18
+
+### A knob's help text is a claim about every view that reads it
+
+**Pattern:** `--limit` was documented as "Number of results per collection". The
+list-only views honour that (`--compact --limit 3` on a three-collection scope
+lists nine documents), but the default passage view passes `limit` to
+`hits[:limit]`, so it caps the **total** — `--limit 3` printed `3 of 12 hits`,
+three rows where a reader expected nine. The option help is the surface every
+user and every agent reads before they ever run the thing, and no test read it.
+
+**Rule:** when one option feeds more than one renderer, its help text has to say
+what each renderer does with it, or the option has to mean the same thing
+everywhere. Check the renderers, not the option's own default: the pinning test
+here (11 collections, `limit=10`, `10 of 11 hits`) shows the behaviour was
+deliberate and only the description was wrong. A knob description that a second
+view does not honour is a lie with a good excuse.
+
+**Tags:** cli, help-text, options, docs
+**Date:** 2026-12-20
+
+### A count that names a cap must be judged before every filter that trims the same set (2026-12-21)
+
+**Pattern:** the search heading learned to say `top N per collection, more may match`
+when a collection filled its `--limit` fetch quota — but the renderer judged that
+quota on the payload **after** `apply_relevance_floor` had deleted whole documents
+below `min_relevance`, so a capped fetch could arrive one document short in every
+collection and lose the note. On the dogfood scope the same call then printed
+`2 documents across 2 collections` with no note while the fetch had been capped at
+three: the very understatement the note exists to prevent, reintroduced by the
+order of two statements.
+
+**Rule:** a verdict about a *fetch* (was I capped?) and a verdict about a *page*
+(what survived my filters?) are two different facts. Compute the first where the
+fetch returns, before any trimming stage runs, and pass it down explicitly; keep
+`None` as "derive from what I was given" only for callers that never saw the fetch.
+A filter that can delete a whole member of the set is the dangerous case — a
+per-hit filter that only trims hits hides the bug, a document-level one exposes it.
+
+**Tags:** cli, output-formats, counts, provenance
+**Date:** 2026-12-21

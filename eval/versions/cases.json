@@ -1,0 +1,151 @@
+{
+  "schema": "indexed.eval.version-cases.v1",
+  "description": "The eight shipped release-notes pages of one product family, asked for by version in three phrasings. The named page is the only correct answer: the family is near-duplicate by design, so the version is the only discriminating term (issue #463).",
+  "k": 5,
+  "cases": [
+    {
+      "id": "v0.0.11-named-first",
+      "query": "release notes for indexed v0.0.11",
+      "doc": "indexed-v0.0.11-release-notes.md",
+      "version": "v0.0.11"
+    },
+    {
+      "id": "v0.0.11-named-second",
+      "query": "indexed v0.0.11 release notes",
+      "doc": "indexed-v0.0.11-release-notes.md",
+      "version": "v0.0.11"
+    },
+    {
+      "id": "v0.0.11-weak-paraphrase",
+      "query": "what changed in indexed v0.0.11",
+      "doc": "indexed-v0.0.11-release-notes.md",
+      "version": "v0.0.11"
+    },
+    {
+      "id": "v0.1.0-named-first",
+      "query": "release notes for indexed v0.1.0",
+      "doc": "indexed-v0.1.0-release-notes.md",
+      "version": "v0.1.0"
+    },
+    {
+      "id": "v0.1.0-named-second",
+      "query": "indexed v0.1.0 release notes",
+      "doc": "indexed-v0.1.0-release-notes.md",
+      "version": "v0.1.0"
+    },
+    {
+      "id": "v0.1.0-weak-paraphrase",
+      "query": "what changed in indexed v0.1.0",
+      "doc": "indexed-v0.1.0-release-notes.md",
+      "version": "v0.1.0"
+    },
+    {
+      "id": "v0.1.1-named-first",
+      "query": "release notes for indexed v0.1.1",
+      "doc": "indexed-v0.1.1-release-notes.md",
+      "version": "v0.1.1"
+    },
+    {
+      "id": "v0.1.1-named-second",
+      "query": "indexed v0.1.1 release notes",
+      "doc": "indexed-v0.1.1-release-notes.md",
+      "version": "v0.1.1"
+    },
+    {
+      "id": "v0.1.1-weak-paraphrase",
+      "query": "what changed in indexed v0.1.1",
+      "doc": "indexed-v0.1.1-release-notes.md",
+      "version": "v0.1.1"
+    },
+    {
+      "id": "v0.2.0-named-first",
+      "query": "release notes for indexed v0.2.0",
+      "doc": "indexed-v0.2.0-release-notes.md",
+      "version": "v0.2.0"
+    },
+    {
+      "id": "v0.2.0-named-second",
+      "query": "indexed v0.2.0 release notes",
+      "doc": "indexed-v0.2.0-release-notes.md",
+      "version": "v0.2.0"
+    },
+    {
+      "id": "v0.2.0-weak-paraphrase",
+      "query": "what changed in indexed v0.2.0",
+      "doc": "indexed-v0.2.0-release-notes.md",
+      "version": "v0.2.0"
+    },
+    {
+      "id": "v0.3.0-named-first",
+      "query": "release notes for indexed v0.3.0",
+      "doc": "indexed-v0.3.0-release-notes.md",
+      "version": "v0.3.0"
+    },
+    {
+      "id": "v0.3.0-named-second",
+      "query": "indexed v0.3.0 release notes",
+      "doc": "indexed-v0.3.0-release-notes.md",
+      "version": "v0.3.0"
+    },
+    {
+      "id": "v0.3.0-weak-paraphrase",
+      "query": "what changed in indexed v0.3.0",
+      "doc": "indexed-v0.3.0-release-notes.md",
+      "version": "v0.3.0"
+    },
+    {
+      "id": "v0.3.1-named-first",
+      "query": "release notes for indexed v0.3.1",
+      "doc": "indexed-v0.3.1-release-notes.md",
+      "version": "v0.3.1"
+    },
+    {
+      "id": "v0.3.1-named-second",
+      "query": "indexed v0.3.1 release notes",
+      "doc": "indexed-v0.3.1-release-notes.md",
+      "version": "v0.3.1"
+    },
+    {
+      "id": "v0.3.1-weak-paraphrase",
+      "query": "what changed in indexed v0.3.1",
+      "doc": "indexed-v0.3.1-release-notes.md",
+      "version": "v0.3.1"
+    },
+    {
+      "id": "v0.3.2-named-first",
+      "query": "release notes for indexed v0.3.2",
+      "doc": "indexed-v0.3.2-release-notes.md",
+      "version": "v0.3.2"
+    },
+    {
+      "id": "v0.3.2-named-second",
+      "query": "indexed v0.3.2 release notes",
+      "doc": "indexed-v0.3.2-release-notes.md",
+      "version": "v0.3.2"
+    },
+    {
+      "id": "v0.3.2-weak-paraphrase",
+      "query": "what changed in indexed v0.3.2",
+      "doc": "indexed-v0.3.2-release-notes.md",
+      "version": "v0.3.2"
+    },
+    {
+      "id": "v0.4.0-named-first",
+      "query": "release notes for indexed v0.4.0",
+      "doc": "indexed-v0.4.0-release-notes.md",
+      "version": "v0.4.0"
+    },
+    {
+      "id": "v0.4.0-named-second",
+      "query": "indexed v0.4.0 release notes",
+      "doc": "indexed-v0.4.0-release-notes.md",
+      "version": "v0.4.0"
+    },
+    {
+      "id": "v0.4.0-weak-paraphrase",
+      "query": "what changed in indexed v0.4.0",
+      "doc": "indexed-v0.4.0-release-notes.md",
+      "version": "v0.4.0"
+    }
+  ]
+}

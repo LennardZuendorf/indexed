@@ -376,7 +376,68 @@ def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]
         ),
         reverse=True,
     )
-    return [hit for hit in hits if not _is_content_free(hit)] or hits
+    # A name match is a real hit (#427): drop a document's identity chunk only
+    # because the document has passages of its own to show. A document whose
+    # only match *is* its name must still get a row — deleting it removes a
+    # document the payload returned, and the heading then counts fewer hits
+    # than `--json` and lists fewer rows than `--compact`. The kept row stays
+    # where its own relevance puts it among the rows this view prints.
+    content = [hit for hit in hits if not _is_content_free(hit)]
+    if not content:
+        return hits
+    seen = {(hit["collection"], hit["doc_id"]) for hit in content}
+    kept: list[ChunkInfo] = []
+    for hit in hits:
+        if _is_content_free(hit):
+            key = (hit["collection"], hit["doc_id"])
+            if key in seen:
+                continue
+            seen.add(key)
+        kept.append(hit)
+    return kept
+
+
+def quota_filled(results: Dict[str, Any], cap: int) -> bool:
+    """Whether any collection came back holding at least ``cap`` documents.
+
+    ``--limit`` caps the *fetch* at ``cap`` documents per collection, so a
+    collection sitting on the cap is the only evidence the cap may have bit. This
+    is a fact about the fetch, so it must be judged on the payload the engine
+    returned — not on one the relevance floor has since trimmed.
+    """
+    if cap <= 0:
+        return False
+    counts = [
+        len(source.get("results") or [])
+        for source in results.values()
+        if isinstance(source, dict) and "error" not in source
+    ]
+    return any(count >= cap for count in counts)
+
+
+def cap_note(cap: int) -> str:
+    """The dim heading detail that names the fetch cap, or ``""`` for no cap."""
+    if cap <= 0:
+        return ""
+    return f"top {cap} per collection, more may match"
+
+
+def _quota_detail(results: Dict[str, Any], cap: int) -> str:
+    """Name the per-collection cap when it may have cut a collection's answer.
+
+    ``--limit`` caps the *fetch* at ``cap`` documents per collection, so the size
+    of the returned payload is not the number of documents that matched: on the
+    dogfood scope one query printed ``9``, ``22``, ``62`` and ``68 documents`` at
+    ``--limit 3/10/50/500``. A heading that prints the capped size alone reads as
+    the whole answer, which ``docs/spec/concepts/output-formats.md`` forbids. A
+    collection holding exactly ``cap`` documents is the only evidence the cap may
+    have bit, and it is stated as the cap — never as a total we cannot know.
+
+    Callers that watched the fetch itself pass ``capped`` to
+    :func:`format_search_results` instead; this derivation remains truthful for
+    direct callers that cannot.
+    """
+    return cap_note(cap) if quota_filled(results, cap) else ""
 
 
 def _score_kind(source: dict, *, label_v1: bool = False) -> str:
@@ -444,7 +505,7 @@ def _hit_details(
         if passage or not raw.strip():
             rows.append(Text(passage or "(no matched text)"))
     score = hit.get("score")
-    if show_content and score is not None:
+    if verbose and show_content and score is not None:
         rows.append(Text(f"Score {_raw_score(score, kind)}", style="dim"))
     if verbose:
         rows.append(Text(strip_control(f"Document {hit['doc_id']}"), style="dim"))
@@ -467,6 +528,16 @@ def _hit_details(
 def _render_grid(
     hits: list[ChunkInfo], results: dict, *, show_content: bool, verbose: bool
 ) -> None:
+    """Render the ranked rows: one comparable number, plus the raw score on demand.
+
+    The default view prints exactly one number per hit — the unified relevance
+    the floor and the meter already use. The raw engine score is a second
+    number on a *different* scale and is only honest when it carries that
+    scale's name, so it waits for ``--verbose`` (#429): on a ``v1`` collection
+    a hit reads ``rel 0.0735`` beside ``Score 1.8529``, where the second number
+    is a squared-L2 *distance* on a higher-is-worse scale. Users picked the
+    wrong row by reading it.
+    """
     unicode = can_encode(console, "⌜⌟⣿⣀")
     filled, empty = ("⣿", "⣀") if unicode else ("#", "-")
     rank_width = len(str(len(hits)))
@@ -476,10 +547,9 @@ def _render_grid(
         kind = _score_kind(results[hit["collection"]], label_v1=verbose)
         score = hit.get("score")
         raw = Text()
-        if not show_content and score is not None:
-            value = _raw_score(score, kind)
+        if verbose and not show_content and score is not None:
             raw = render_user_text(
-                f"Score {value}" if verbose else value, style="dim", target=console
+                f"Score {_raw_score(score, kind)}", style="dim", target=console
             )
         if isinstance(score, (int, float)):
             relevance = _relevance(score, kind)
@@ -555,8 +625,14 @@ def format_search_results(
     *,
     local_store: bool = False,
     abstained: bool = False,
+    capped: bool | None = None,
 ) -> None:
-    """Render the ranked passages, or a list of documents when content is hidden."""
+    """Render the ranked passages, or a list of documents when content is hidden.
+
+    ``capped`` is the caller's verdict on the *fetch* the payload came from
+    (``quota_filled``): ``True``/``False`` state it, ``None`` derives it from the
+    payload for callers that never saw the fetch.
+    """
     _advisories(results)
     hits = _ranked_hits(results, documents=not show_content)
     if not hits:
@@ -579,7 +655,11 @@ def format_search_results(
     heading = f"{count} {noun}{'s' if count != 1 else ''} across {scope} collection{'s' if scope != 1 else ''}"
     if len(selected) != count:
         heading = f"{len(selected)} of {heading}"
-    console.print(locator_heading(heading, target=console))
+    if capped is None:
+        detail = _quota_detail(results, limit)
+    else:
+        detail = cap_note(limit) if capped else ""
+    console.print(locator_heading(heading, detail, target=console))
     if not selected:
         return
     _render_grid(selected, results, show_content=show_content, verbose=verbose)
@@ -610,6 +690,7 @@ def format_search_results_compact(
     local_store: bool = False,
     verbose: bool = False,
     abstained: bool = False,
+    capped: bool | None = None,
 ) -> None:
     """List matching documents without passage excerpts."""
     format_search_results(
@@ -620,4 +701,5 @@ def format_search_results_compact(
         verbose=verbose,
         local_store=local_store,
         abstained=abstained,
+        capped=capped,
     )

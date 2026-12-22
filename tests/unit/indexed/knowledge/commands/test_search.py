@@ -206,6 +206,73 @@ class TestIsContentFree:
         assert search_render._is_content_free(chunk_info) is False
 
 
+class TestNameMatchKeepsItsDocument:
+    """A document whose only match is its own name is a real hit (#427).
+
+    The identity chunk is filtered out of the card view so a filename never
+    leads a document's own passages — but that filter must not delete a whole
+    document the payload returned. Measured on the dogfood scope: the query
+    "abstention floor" listed `tests/system/test_v2_abstention_floor.py` at
+    `0.6125` by name, and the card view dropped it while `--compact` printed it
+    first and `--json` counted it.
+    """
+
+    RESULTS: Dict[str, Any] = {
+        "code": {
+            "scoreKind": "l2_squared",
+            "results": [
+                {
+                    "id": "docs/abstention.md",
+                    "matchedChunks": [
+                        {
+                            "score": 0.9,
+                            "content": {"indexedData": "The floor is 0.45."},
+                        },
+                        {
+                            "score": 0.1,
+                            "content": {"indexedData": "docs/abstention.md"},
+                        },
+                    ],
+                },
+                {
+                    "id": "test_abstention_floor.py",
+                    "matchedChunks": [
+                        {
+                            "score": 0.6,
+                            "content": {"indexedData": "test_abstention_floor.py"},
+                        }
+                    ],
+                },
+            ],
+        }
+    }
+
+    def test_document_matched_only_by_name_keeps_a_row(self):
+        """The name match is ranked (rel 0.70 vs 0.55) and never dropped."""
+        ranked = search_render._ranked_hits(self.RESULTS, documents=False)
+
+        assert [hit["doc_id"] for hit in ranked] == [
+            "test_abstention_floor.py",
+            "docs/abstention.md",
+        ]
+
+    def test_heading_counts_the_hits_the_payload_returned(self, monkeypatch):
+        """Two documents with a passage each are two hits, not one."""
+        outputs: List[str] = []
+
+        def fake_print(*args, **kwargs):
+            outputs.append(" ".join(str(a) for a in args))
+
+        monkeypatch.setattr(search_render, "console", Console(width=120))
+        monkeypatch.setattr(search_render.console, "print", fake_print)
+
+        search_render.format_search_results("abstention floor", results=self.RESULTS)
+
+        joined = "\n".join(outputs)
+        assert "2 hits across 1 collection" in joined
+        assert "Matched by document name" in joined
+
+
 class TestFormatSearchResults:
     """Tests for the search result formatting helpers."""
 
@@ -391,7 +458,7 @@ class TestFormatSearchResults:
 
         assert [hit["doc_id"] for hit in ranked] == ["best", "mid", "worst"]
 
-    def test_mixed_engines_show_raw_and_unified_scores(self, monkeypatch):
+    def test_mixed_engines_show_one_unified_number(self, monkeypatch):
         """The displayed relevance is comparable across the two engines."""
         from rich.console import Console
 
@@ -426,12 +493,20 @@ class TestFormatSearchResults:
 
         text = record_console.export_text()
         assert "rel 0.8000" in text
-        assert "Score" in text
+        # One number per hit: the raw engine score waits for --verbose (#429).
+        assert "Score" not in text
         # v1-doc (top): raw score 0.4 -> unified relevance 1 - 0.4/2 = 0.8000
         assert "0.8000" in text
+        assert "0.4000" not in text
 
-    def test_v1_only_shows_raw_distance_and_relevance(self, monkeypatch):
-        """Preserve the raw squared-L2 score beside its derived relevance."""
+    def test_v1_only_shows_one_number_unless_verbose(self, monkeypatch):
+        """A v1 hit shows its relevance; the raw distance needs --verbose.
+
+        ``rel 0.8000`` and ``Score 0.4000`` are two scales with opposite
+        directions (1 - d^2/2 vs d^2), so printing both invites reading the
+        distance as a quality number. The default view prints the one the
+        relevance floor actually compares.
+        """
         from rich.console import Console
 
         record_console = Console(record=True, width=100, no_color=True)
@@ -454,7 +529,15 @@ class TestFormatSearchResults:
 
         text = record_console.export_text()
         assert "rel 0.8000" in text
-        assert "Score 0.4000" in text
+        assert "Score 0.4000" not in text
+
+        search_render.format_search_results(
+            "query", results=results, limit=5, verbose=True
+        )
+
+        verbose_text = record_console.export_text()
+        # Verbose keeps the raw number — and names its scale.
+        assert "Score 0.4000 (l2_squared)" in verbose_text
 
     def test_later_hits_use_unified_relevance(self, monkeypatch):
         """Subsequent hits use the same score scale as the first."""
@@ -501,10 +584,12 @@ class TestFormatSearchResults:
         # Order: v1-a (rel .8, top card) > v1-b (rel .5) > v2-a (rel .3).
         v1_b_line = next(line for line in outputs if "v1-b" in line)
         v2_a_line = next(line for line in outputs if "v2-a" in line)
-        assert any("Score 1.0000" in line for line in outputs)  # raw score unchanged
         assert "rel 0.5000" in v1_b_line
-        assert "0.3000" in v2_a_line  # v2 raw score IS its relevance
+        assert not any(
+            "Score 1.0000" in line for line in outputs
+        )  # raw waits for --verbose
         assert "rel 0.3000" in v2_a_line
+        assert "0.3000" in v2_a_line  # v2 raw score IS its relevance
 
     def test_v1_only_later_hits_show_relevance(self, monkeypatch):
         """The grid shows comparable relevance throughout a v1 collection."""
@@ -654,7 +739,12 @@ class TestFormatSearchResults:
         assert any("plain string content" in row for row in outputs)
 
     def test_passage_preserves_unknown_score(self, monkeypatch):
-        """Retain the raw label when the score cannot produce a relevance value."""
+        """An unparseable score is reported honestly, never as a bare value.
+
+        It cannot produce a relevance, so the default view says ``rel n/a``;
+        the raw string is retained in the ``--verbose`` view, where the number
+        is not competing with a scale it does not share.
+        """
         outputs: List[str] = []
 
         def fake_print(*args, **kwargs):
@@ -681,7 +771,20 @@ class TestFormatSearchResults:
 
         joined = "\n".join(outputs)
         assert "col" in joined
-        assert "high" in joined
+        assert "rel n/a" in joined
+        assert "high" not in joined
+
+        search_render.format_search_results(
+            "q",
+            {
+                "col": {
+                    "results": [{"id": "doc1", "matchedChunks": [chunk_info["chunk"]]}]
+                }
+            },
+            verbose=True,
+        )
+
+        assert "high" in "\n".join(outputs)
 
     def test_show_all_results_compact_skips_empty_but_surfaces_errors(
         self, monkeypatch
@@ -876,7 +979,10 @@ class TestFormatSearchResults:
 
     def test_rerank_score_kind_labels_top_result_score(self, monkeypatch):
         """R6: a result with scoreKind 'rerank' renders a distinguishing
-        label on the rendered score, not indistinguishable from cosine."""
+        label on the rendered score, not indistinguishable from cosine.
+
+        The raw number and its label are a ``--verbose`` view (#429).
+        """
         from rich.console import Console
 
         record_console = Console(record=True, width=100, no_color=True)
@@ -896,7 +1002,9 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results("query", results=results, limit=5)
+        search_render.format_search_results(
+            "query", results=results, limit=5, verbose=True
+        )
 
         text = record_console.export_text()
         assert "6.2700 (rerank)" in text
@@ -904,7 +1012,11 @@ class TestFormatSearchResults:
 
     def test_cosine_score_kind_labels_compact_match_score(self, monkeypatch):
         """R6: a result with scoreKind 'cosine' renders its own label on the
-        compact "Other Matches" score, not mislabeled as rerank."""
+        compact "Other Matches" score, not mislabeled as rerank.
+
+        The raw score is a ``--verbose`` view (#429), so the label is asserted
+        there — the place a reader can see the number together with its scale.
+        """
         outputs: List[str] = []
 
         def fake_print(*args, **kwargs):
@@ -937,11 +1049,20 @@ class TestFormatSearchResults:
 
         doc_b_line = next(line for line in outputs if "doc-b" in line)
         assert "rel 0.3000" in doc_b_line
-        assert any(
-            "Score 0.3000 (cosine)" in line
-            for line in outputs[outputs.index(doc_b_line) :]
+        assert not any("Score 0.3000" in line for line in outputs)
+
+        verbose_outputs: List[str] = []
+
+        def fake_verbose_print(*args, **kwargs):
+            verbose_outputs.append(" ".join(str(a) for a in args))
+
+        monkeypatch.setattr(search_render.console, "print", fake_verbose_print)
+        search_render.format_search_results(
+            "query", results=results, limit=5, verbose=True
         )
-        assert "(rerank)" not in doc_b_line
+
+        assert any("Score 0.3000 (cosine)" in line for line in verbose_outputs)
+        assert not any("(rerank)" in line for line in verbose_outputs)
 
     def test_rerank_and_cosine_score_kind_labels_not_cross_confused(self, monkeypatch):
         """R6: with a rerank collection and a cosine collection both present,
@@ -977,7 +1098,9 @@ class TestFormatSearchResults:
             },
         }
 
-        search_render.format_search_results("query", results=results, limit=5)
+        search_render.format_search_results(
+            "query", results=results, limit=5, verbose=True
+        )
 
         text = record_console.export_text()
         split_at = text.index("⌟\n") + 2
@@ -1059,7 +1182,9 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results("query", results=results, limit=5)
+        search_render.format_search_results(
+            "query", results=results, limit=5, verbose=True
+        )
 
         text = record_console.export_text()
         assert "(some-future-kind)" not in text
@@ -1075,7 +1200,7 @@ class TestFormatSearchResults:
         assert "0.4000" not in others_section
 
     def test_compact_view_labels_rerank_score_kind(self, monkeypatch):
-        """The compact view preserves the raw rerank score and scale."""
+        """The compact view preserves the raw rerank score and scale on demand."""
         from rich.console import Console
 
         record_console = Console(record=True, width=100, no_color=True)
@@ -1088,7 +1213,9 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results_compact("query", results=results, limit=10)
+        search_render.format_search_results_compact(
+            "query", results=results, limit=10, verbose=True
+        )
 
         text = record_console.export_text()
         assert "6.2700 (rerank)" in text
@@ -1109,7 +1236,9 @@ class TestFormatSearchResults:
             }
         }
 
-        search_render.format_search_results_compact("query", results=results, limit=10)
+        search_render.format_search_results_compact(
+            "query", results=results, limit=10, verbose=True
+        )
 
         text = record_console.export_text()
         assert "0.3000 (cosine)" in text
@@ -1336,7 +1465,7 @@ class TestSearchCommandExecution:
         )
 
     def test_search_specific_collection_compact_output(self, monkeypatch):
-        """--compact retains the raw rerank score alongside the relevance."""
+        """--compact prints one number per hit; --verbose adds the raw rerank score."""
         from unittest.mock import Mock, MagicMock
 
         statuses = [self._make_status("myCol")]
@@ -1381,8 +1510,24 @@ class TestSearchCommandExecution:
         )
 
         assert result.exit_code == 0
-        assert "2.5000 (rerank)" in result.stdout
         assert "rel 0.9241" in result.stdout
+        assert "2.5000 (rerank)" not in result.stdout
+
+        verbose_result = runner.invoke(
+            search_cmd.app,
+            [
+                "my-query",
+                "--collection",
+                "myCol",
+                "--compact",
+                "--verbose",
+                "--min-relevance",
+                "0",
+            ],
+        )
+
+        assert verbose_result.exit_code == 0
+        assert "2.5000 (rerank)" in verbose_result.stdout
 
     def test_verbose_search_skips_progress(self, monkeypatch):
         """Verbose searches run without a progress display."""
@@ -2723,3 +2868,112 @@ class TestWorkspaceSelectionScope:
         # the configured default it would have applied.
         assert payload["min_relevance"] == CoreV1SearchConfig().min_relevance
         assert payload["abstained"] is False
+
+
+def test_search_help_states_what_limit_counts_in_each_view():
+    """`--limit` is per collection in the list views and a total in the passage view.
+
+    The option help used to say only "Number of results per collection", which the
+    default view does not honour: `--limit 3` on a three-collection scope printed
+    `3 of 12 hits`, three rows where the help promised nine. The behaviour is
+    deliberate (pinned by the `N of M hits` heading test); the description was the
+    lie, and this is the test that keeps it from drifting back.
+    """
+    runner = CliRunner()
+    result = runner.invoke(search_cmd.app, ["--help"])
+
+    assert result.exit_code == 0
+    clean = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+    # The option table wraps help text inside a bordered column, so the sentence
+    # only reads whole once the box glyphs are gone and the whitespace collapses.
+    prose = " ".join(re.sub(r"[│╭╮╰╯─]", " ", clean).split())
+    assert "per collection in --compact and --no-content" in prose
+    assert "in total in the passage view" in prose
+
+
+def _capped_scope_with_a_weak_document() -> Dict[str, Any]:
+    """Three collections at `--limit 2`, each one weak document behind the cap.
+
+    Every collection returned two documents — the cap — and in every collection
+    the second scores `0.1`, so `apply_relevance_floor` deletes it before the
+    renderer runs. The fetch was capped at two per collection; what the renderer
+    sees holds three documents, one per collection, so nothing the payload still
+    carries sits on the cap.
+    """
+
+    def doc(name: str, collection: str, score: float) -> Dict[str, Any]:
+        return {
+            "id": f"{collection}/{name}.md",
+            "path": f"/corpus/{collection}/{name}.md",
+            "matchedChunks": [
+                {
+                    "chunkNumber": 1,
+                    "score": score,
+                    "content": {"indexedData": f"passage {name} from {collection}"},
+                }
+            ],
+        }
+
+    return {
+        "wiki": {
+            "scoreKind": "cosine",
+            "results": [doc("a", "wiki", 0.9), doc("b", "wiki", 0.1)],
+        },
+        "issues": {
+            "scoreKind": "cosine",
+            "results": [doc("a", "issues", 0.9), doc("b", "issues", 0.1)],
+        },
+        "code": {
+            "scoreKind": "cosine",
+            "results": [doc("a", "code", 0.9), doc("b", "code", 0.1)],
+        },
+    }
+
+
+def test_search_heading_names_the_cap_even_when_the_floor_trims_a_document(
+    monkeypatch,
+):
+    """The cap note is a fact about the fetch, so the floor cannot swallow it (#470).
+
+    `search.py` applied `apply_relevance_floor` before rendering, so the shipped
+    `_quota_detail` judged the cap on the trimmed payload: with `--limit 2`,
+    `--compact` and a floor that removes the fetched tail, every collection fell
+    below its quota and the heading read `3 documents across 3 collections` with
+    no note while the same fetch had been capped at two per collection — the
+    number that names a cap-dependent count reads as the total again, which is
+    the defect #470 exists to prevent.
+    """
+    from unittest.mock import MagicMock, Mock
+
+    statuses = [
+        type("S", (), {"name": name, "indexers": ["default"], "source_type": "files"})()
+        for name in ("wiki", "issues", "code")
+    ]
+
+    monkeypatch.setattr(search_cmd, "status", lambda *a, **kw: statuses)
+    monkeypatch.setattr(search_cmd, "setup_root_logger", lambda **kw: None)
+    monkeypatch.setattr(search_cmd, "is_verbose_mode", lambda: False)
+    monkeypatch.setattr(search_cmd, "SourceConfig", lambda **kw: Mock())
+    monkeypatch.setattr(
+        search_cmd,
+        "svc_search",
+        lambda *a, **kw: _capped_scope_with_a_weak_document(),
+    )
+
+    phased_mock = MagicMock()
+    phased_mock.__enter__ = Mock(return_value=phased_mock)
+    phased_mock.__exit__ = Mock(return_value=False)
+    monkeypatch.setattr(search_cmd, "create_phased_progress", lambda **kw: phased_mock)
+
+    result = runner.invoke(
+        search_cmd.app,
+        ["my-query", "--compact", "--limit", "2", "--min-relevance", "0.45"],
+    )
+
+    assert result.exit_code == 0, result.stdout
+    heading = result.stdout.splitlines()[0]
+    # The floor removed a fetched document from every collection, so three is
+    # what the page holds...
+    assert "3 documents across 3 collections" in heading, heading
+    # ...and the fetch was still capped at two per collection.
+    assert "top 2 per collection, more may match" in heading, heading

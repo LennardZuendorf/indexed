@@ -26,7 +26,7 @@ from ...utils.components.theme import (
 from ...utils.components import print_error, print_info
 from ...errors import exit_code_for, format_cli_error
 from indexed.core.errors import EmptyQueryError
-from .search_render import format_search_results
+from .search_render import format_search_results, quota_filled
 
 app = typer.Typer(help="Search collections")
 
@@ -163,7 +163,8 @@ def search(
         "--limit",
         "-l",
         help=(
-            "Number of results per collection (default: configured "
+            "Results to show: per collection in --compact and --no-content, "
+            "in total in the passage view (default: configured "
             "core.v1.search.max_docs)"
         ),
     ),
@@ -622,6 +623,10 @@ def search(
     # JSON payload abstained on.
     from indexed.mcp.formatting import apply_relevance_floor
 
+    # The floor deletes whole documents whose every hit is below the threshold,
+    # so judge the cap before it: a capped fetch that loses one document would
+    # otherwise lose its note and read as the total (#470).
+    capped = quota_filled(results, display_limit)
     floor_outcome = apply_relevance_floor(results, effective_floor)
     results = floor_outcome.results
 
@@ -657,6 +662,7 @@ def search(
             local_store=local_store,
             abstained=floor_outcome.abstained,
             verbose=verbose or is_verbose_mode(),
+            capped=capped,
         )
     if not simple and floor_outcome.abstained:
         # The refusal states its cost, not just its verdict: "nothing cleared
