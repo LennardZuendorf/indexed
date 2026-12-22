@@ -150,8 +150,7 @@ def _release_candidates(rows):
 @pytest.mark.parametrize(
     ("floor", "expected"),
     [
-        # The answer takes over the score its filename chunk earned the document.
-        (0.45, [("a-content", pytest.approx(0.95)), ("b-content", 0.70)]),
+        (0.45, [("a-content", 0.90), ("b-content", 0.70)]),
         (0.92, [("a-name", 0.95), ("a-content", 0.90)]),
     ],
 )

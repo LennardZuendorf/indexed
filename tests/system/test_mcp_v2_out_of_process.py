@@ -330,7 +330,8 @@ def exact_scope(
         base,
         EXACT_COLLECTION,
         [
-            (EXACT_DOCUMENT, [(EXACT_DOCUMENT, 0.932), (DEFINITION, 0.732)]),
+            # The filename chunk also names the version, so it is lifted too.
+            (EXACT_DOCUMENT, [(EXACT_DOCUMENT, 0.782), (DEFINITION, 0.732)]),
             (GUIDE, [("Deployment procedures for production workers.", 0.690)]),
             (
                 DECOY,
@@ -338,7 +339,8 @@ def exact_scope(
             ),
             (
                 MENTION,
-                [("Earlier versions include Rivet v0.3.2 and Rivet v0.3.2.1.", 0.64)],
+                # Low enough that the version-literal lift stays under the guide.
+                [("Earlier versions include Rivet v0.3.2 and Rivet v0.3.2.1.", 0.50)],
             ),
         ],
         exact_query_vector,

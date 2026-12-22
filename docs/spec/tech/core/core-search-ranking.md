@@ -91,17 +91,17 @@ and never in `ranking="dense"`:
 - Defining passages are reserved first under tight `max_docs`/`max_chunks`, and
   an enabled cross-encoder is skipped (reported as `crossEncoderRerank`) while
   one survives the presentation floor.
-- **The defining passage leads its document.** A literal share lifts every chunk
-  alike, and an issue title outscores its own description on cosine, so neither
-  says which passage answers. The best defining passage of a literal-lifted
-  document — or a Jira issue's marked description, against its title only — is
-  placed one ULP above the higher rival, so a re-sort by relevance keeps the
-  order. It takes the document's score; the document does not move, and a
-  passage under the floor is never lifted over it.
+- **A Jira description leads its own title.** The `KEY : summary` chunk
+  outscores the description on cosine, so an issue's best verified, marked
+  description is placed one ULP above that title (a tie would be re-broken by
+  each consumer). The document does not move, comments keep their own rank, and
+  a passage under the floor is never lifted over it.
 
-Versions stay document-scoped: a page that only mentions the named version is
-lifted like the page that defines it. Jira description provenance is recorded
-at conversion, so existing Jira collections need a source reread to gain it.
+Versions stay document-scoped (above): a page that only mentions the named
+version is lifted like the page that defines it, so a mention with a higher
+cosine can outrank the defining passage of another page. This is the frozen
+`V1` sentinel, which reports passage rank 3. Jira description provenance is
+recorded at conversion, so existing Jira collections need a source reread.
 Measured with `scripts/measure_exact_queries.py` on `eval/exact/`.
 
 ## The pool is the scope, never the answer
