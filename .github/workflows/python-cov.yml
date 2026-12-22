@@ -75,9 +75,21 @@ jobs:
           python -m uv sync
 
       - name: Security audit (OSV)
+        # An advisory with no published fix cannot be satisfied by upgrading.
+        # pillow 13.0.0 is the newest PyPI release and its open range ends at
+        # `last_affected 13.0.0` with no `fixed` event (checked 2026-12-22,
+        # card t_03da2b77), so the audit ignores exactly that advisory -- and
+        # only while the installed version is exactly the keyed one, which is
+        # the table in scripts/osv_audit_ignores.py. The exemption is reviewed
+        # by 2027-01-10 and tests/unit/test_osv_audit_ignores.py fails after
+        # that date; raise the pillow floor and delete the entry as soon as a
+        # fixed release exists.
         run: |
           audit_site_packages=$(uv run python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
-          uv tool run pip-audit --vulnerability-service osv --path "$audit_site_packages"
+          pillow_version=$(uv run python -c 'import PIL; print(PIL.__version__)')
+          ignores=$(python scripts/osv_audit_ignores.py "$pillow_version")
+          echo "pillow $pillow_version -> ${ignores:-no exemptions}"
+          uv tool run pip-audit --vulnerability-service osv ${ignores:+$ignores} --path "$audit_site_packages"
 
       - name: Run Ruff Linter
         run: |
