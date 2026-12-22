@@ -537,13 +537,30 @@ def test_history_uses_literal_path_and_committer_date(git_repo):
     assert info["committedAt"].startswith("2022-01-01")
     line = git_meta.blame_lines(str(git_repo), "note[1].md")[0]
     assert line["committedAt"].startswith("2022-01-01")
-    # One commit, one spelling: document-level `git.committedAt` comes from git's
-    # own `%cI`, so blame must render the same instant byte-identically — git
-    # writes `Z` for a zero offset, `datetime.isoformat()` writes `+00:00`.
+    # One commit, one spelling: document and hit level agree byte for byte.
     assert line["committedAt"] == info["committedAt"]
     assert line["committedAt"].endswith("Z")
     assert line["epoch"] == 1577836800
     assert git_meta.recent_commit_count(str(git_repo), "note[1].md", 0) == 1
+
+
+@pytest.mark.parametrize(
+    ("printed", "expected"),
+    [
+        ("2022-01-01T00:00:00Z", "2022-01-01T00:00:00Z"),
+        ("2022-01-01T00:00:00+00:00", "2022-01-01T00:00:00Z"),
+        ("2022-01-01T00:00:00-00:00", "2022-01-01T00:00:00Z"),
+        ("2022-01-01T01:00:00+01:00", "2022-01-01T01:00:00+01:00"),
+    ],
+)
+def test_last_commit_spells_a_zero_offset_one_way(
+    monkeypatch: pytest.MonkeyPatch, printed: str, expected: str
+) -> None:
+    out = "\x00".join(["a" * 40, "a" * 7, "Test", "t@t.com", printed, "s"])
+    monkeypatch.setattr(git_meta, "_run", lambda *args: out + "\n")
+    info = git_meta.last_commit("repo", "a.txt")
+    assert info is not None
+    assert info["committedAt"] == expected
 
 
 def test_git_subprocess_explicit_utf8(monkeypatch, git_repo):

@@ -3455,3 +3455,13 @@ per-hit filter that only trims hits hides the bug, a document-level one exposes 
 
 **Tags:** cli, output-formats, counts, provenance
 **Date:** 2026-12-21
+
+### A tool's output format depends on its version (2026-12-22)
+**Pattern:** `%cI` prints a zero offset as `Z` on some git releases and `+00:00` on others
+(2.43.0 here), so passing it through broke the "one commit, one spelling" contract on
+older hosts. A second test ran `git show <old sha>`, which a shallow clone does not have.
+**Rule:** normalise an external tool's output in the product and test both spellings with a
+stubbed reply. A test must not depend on clone history: commit the historical bytes as a
+fixture and pin them by git blob id.
+**Tags:** git, contract, testing
+**Date:** 2026-12-22
