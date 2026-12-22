@@ -8,6 +8,19 @@ updated: 2026-12-22
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Test a text rule with text its tokenizer cannot see (2026-12-22)
+
+**Pattern:** `#１２３` crashed every hybrid search and `почему OPS-999 не работает`
+was judged a bare identifier. In both, one regex accepted Unicode while
+`tokenize()` keeps ASCII only, and no test asked for an identifier in a question
+that was not English.
+
+- **`\d` and `\w` are Unicode in Python.** Write `[0-9]` when the next step is
+  ASCII-only, and guard any `set.intersection(*parts)` against empty parts.
+- **"Nothing left" may mean "nothing I can read".** Before concluding a question
+  has no other words, check for words the tokenizer dropped.
+**Tags:** search, regex, unicode, testing
+
 ## Profile the load before tuning the ranking, and judge every source before trusting either (2026-12-22)
 
 **Pattern:** v2 search took ~610 ms over 197 chunks and 16 s over 10,000. Neither

@@ -98,4 +98,4 @@ scores within 4.4e-16.
 - Paraphrases got no better, and slightly worse on confidence: a question that
   shares no words with its answer now loses up to 0.04.
 - Stop words and stemming are English. Other languages keep cosine and exact
-  identifiers and gain little from coverage.
+  identifiers, if a space or backticks set those off, and gain little from coverage.

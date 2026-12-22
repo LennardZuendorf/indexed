@@ -76,6 +76,15 @@ def _ranked(
         ("how do I add a colleague", (), False),
         ("dock 4 printer", (), False),
         ("", (), False),
+        ("почему OPS-999 не работает", ("OPS-999",), False),
+        ("почему v0.3.2 не работает", (), False),
+        ("`pg_dump` 为什么失败", (), False),
+        ("`pg_dump`为什么失败", (), False),
+        ("为什么parseTrackingNumber失败", ("为什么parseTrackingNumber失败",), False),
+        ("à OPS-152", ("OPS-152",), False),
+        ("été OPS-152", ("OPS-152",), False),
+        ("naïve OPS-152", ("OPS-152",), False),
+        ("OPS-152？", ("OPS-152",), True),
     ],
 )
 def test_a_question_is_parsed_into_what_can_be_checked(
@@ -88,6 +97,44 @@ def test_a_question_is_parsed_into_what_can_be_checked(
 
 def test_an_overlong_token_is_not_matched_as_an_identifier() -> None:
     assert Question.parse("a_" * 50_000).identifiers == ()
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "#１２３",
+        "issue #١٢٣",
+        "#१२३",
+        "#1２3",
+        "OPS-１５２",
+        "UN３４８０",
+        "v１.２.３",
+        "１_２",
+        "ф_１",
+    ],
+)
+def test_digits_outside_ascii_are_no_identifier_and_no_crash(query: str) -> None:
+    scope = {"ops": loaded_chunks(_nodes({"OPS-152": "see #123", "b": "UN3480"}))}
+
+    question = Question.parse(query)
+    evidence = Evidence.gather(question, scope)
+
+    assert (question.identifiers, question.bare) == ((), False)
+    assert (evidence.document_share, evidence.named) == ({}, True)
+
+
+def test_an_identifier_without_searchable_tokens_is_no_evidence() -> None:
+    scope = {"ops": loaded_chunks(_nodes({"a": "see #１２３ and OPS-152"}))}
+
+    assert identifier_share(scope, ("#１２３",)) == {}
+    assert identifier_share(scope, ("#１２３", "OPS-152")) == {("ops", "a"): 1.0}
+
+
+def test_an_absent_identifier_in_a_foreign_question_does_not_sink_the_scope() -> None:
+    scope = {"ops": loaded_chunks(_nodes({"a": "VPN не работает"}))}
+    evidence = Evidence.gather(Question.parse("почему OPS-999 не работает"), scope)
+
+    assert evidence.share_of(("ops", "a::0"), scope["ops"].docs["a::0"]) == 0.0
 
 
 def test_a_ticket_key_ranks_the_ticket_over_a_mention_of_it() -> None:

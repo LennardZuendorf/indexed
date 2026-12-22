@@ -6,8 +6,9 @@ and that it uses none of the question's rare words. Both are absolute — a term
 the scope never contains counts against every hit — so unlike a rank they can
 move a hit across the abstention floor honestly.
 
-Weights were fitted on the connector suite's dev split only; its holdout split,
-M2 and the version suite are the check (docs/spec/eval/connector-suite-2026-12-22.md).
+Weights were chosen on the connector suite's dev split together with M2, the
+version suite and ``eval/cases.json``; only the connector holdout split is held
+out (docs/spec/eval/connector-suite-2026-12-22.md).
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import math
 import re
 from collections import Counter
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Set, Tuple
 
 from indexed.core.v2.lexical import (
     Key,
@@ -46,16 +47,16 @@ _MENTION_SHARE = 0.5
 _MAX_IDENTIFIER = 128
 
 _QUOTED_RUN = re.compile(r"`[^`]*`")
-_VERSION_RUN = re.compile(r"\bv?\d+(?:\.\d+)+\b", re.IGNORECASE)
+_VERSION_RUN = re.compile(r"\bv?[0-9]+(?:\.[0-9]+)+\b", re.IGNORECASE)
 _WORD = re.compile(r"[#\w][\w\-]*")
 
 #: Shapes prose does not take: ``#356``, ``OPS-152``, snake_case, ``UN3480``,
-#: camelCase.
+#: camelCase. ASCII digits only, like the words ``tokenize`` yields.
 _IDENTIFIER = re.compile(
-    r"#\d+"
-    r"|[A-Za-z][A-Za-z0-9]*-\d+"
+    r"#[0-9]+"
+    r"|[A-Za-z][A-Za-z0-9]*-[0-9]+"
     r"|\w*[A-Za-z0-9]_\w+"
-    r"|[A-Za-z]+\d{2,}\w*"
+    r"|[A-Za-z]+[0-9]{2,}\w*"
     r"|\w*[a-z][A-Z]\w*"
 )
 
@@ -123,12 +124,13 @@ class Question:
         identifiers = tuple(
             dict.fromkeys(word for word in words if _IDENTIFIER.fullmatch(word))
         )
-        rest = {
-            token
-            for word in _WORD.findall(prose)
-            if word not in identifiers
-            for token in tokenize(word)
-        }
+        rest: Set[str] = set()
+        for word in _WORD.findall(prose):
+            # Kept whole: tokenize drops other scripts, and unspaced CJK is a sentence.
+            if not word.isascii():
+                rest.add(word)
+            elif word not in identifiers:
+                rest.update(tokenize(word))
         terms = dict.fromkeys(
             stem(token)
             for token in tokenize(query)
@@ -231,6 +233,8 @@ def identifier_share(
             rf"{boundary}{re.escape(identifier)}(?!\w)", re.IGNORECASE
         )
         parts = tokenize(identifier)
+        if not parts:
+            continue
         mentions: Counter[Tuple[str, str]] = Counter()
         for name, collection in collections.items():
             # Postings narrow the scan to chunks holding every part of the token.
