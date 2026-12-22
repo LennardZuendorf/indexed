@@ -105,6 +105,31 @@ def test_the_cache_is_bounded_by_chunks_oldest_out(tmp_path: Path) -> None:
     assert list(loaded._collections) == [str(second.absolute())]
 
 
+def test_an_oversized_collection_leaves_the_others_cached(tmp_path: Path) -> None:
+    small = _build(tmp_path, "small", ["one"])
+    large = _build(tmp_path, "large", ["one", "two", "three"])
+    with patch.object(loaded, "_MAX_CACHED_CHUNKS", 2):
+        kept = loaded.load_collection(small)
+        assert len(loaded.load_collection(large).docs) == 3
+
+        assert list(loaded._collections) == [str(small.absolute())]
+        assert loaded.load_collection(small) is kept
+
+
+def test_a_collection_that_outgrew_the_cache_drops_its_stale_entry(
+    tmp_path: Path,
+) -> None:
+    other = _build(tmp_path, "other", ["one"])
+    grown = _build(tmp_path, "grown", ["one"])
+    with patch.object(loaded, "_MAX_CACHED_CHUNKS", 2):
+        loaded.load_collection(grown)
+        loaded.load_collection(other)
+        _build(tmp_path, "grown", ["one", "two", "three"])
+        loaded.load_collection(grown)
+
+    assert list(loaded._collections) == [str(other.absolute())]
+
+
 def test_a_missing_collection_still_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         loaded.load_collection(tmp_path / "absent")

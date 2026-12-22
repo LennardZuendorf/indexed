@@ -126,8 +126,10 @@ def load_collection(collection_dir: Path) -> LoadedCollection:
     # Cache only what was read from one unchanging version of the files.
     if stamp is not None and stamp == _stamp(collection_dir):
         with _lock:
-            _collections[key] = (stamp, loaded)
-            _collections.move_to_end(key)
+            _collections.pop(key, None)
+            # Inserting one that can never fit would evict all the others first.
+            if len(loaded.docs) <= _MAX_CACHED_CHUNKS:
+                _collections[key] = (stamp, loaded)
             while sum(len(item.docs) for _, item in _collections.values()) > (
                 _MAX_CACHED_CHUNKS
             ):
