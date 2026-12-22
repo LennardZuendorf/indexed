@@ -77,9 +77,9 @@ RRF_K = 60
 LEXICAL_TIE_BREAK = 0.02
 
 #: Absolute relevance credited to a chunk that carries verbatim evidence for the
-#: question — a token the user quoted, or a literal (version) the query names.
-#: One constant for both because both are the same signal: the text contains the
-#: thing that was asked about. The weakest identifier-keyed answer on the corpus
+#: question — a token the user quoted, a literal (version) the query names, or an
+#: unquoted identifier. One constant because all are the same signal: the text
+#: contains the thing that was asked about. The weakest identifier-keyed answer on the corpus
 #: sits at cosine 0.510, so evidence must be worth >= 0.090 to clear the
 #: harness's 0.60 floor; 0.15 leaves that case a margin (0.060) wider than the
 #: closest negative probe's (0.026). The lift is bounded here, not per hit: a
