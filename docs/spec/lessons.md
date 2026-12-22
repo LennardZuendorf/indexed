@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Lessons Learned
@@ -41,6 +41,22 @@ suppresses the same IDs on any future orjson release that still carries the bug.
   string the flags are empty. A green audit alone does not prove the exemption
   is narrow.
 **Tags:** security, dependencies, ci
+
+**Second use (2026-12-22, card t_03da2b77):** #449 dropped `orjson` by
+removing the script and the workflow wiring along with it, and ten days
+later a different package landed in the same spot: `pillow 13.0.0` carries
+`CVE-2026-137940` (ImageMath integer division and modulo can trigger a
+hardware exception), `introduced 0` through `last_affected 13.0.0` with no
+`fixed` event, and 13.0.0 is still the newest PyPI release — so every PR
+went red at the OSV step on an unchanged lock. The mechanism came back
+restored, not reinvented: the same `IGNORES_BY_VERSION` keyed to the exact
+version, the same `REVIEW_BY` with a test that fails after it, the workflow
+still holding no advisory ID. The two fixable advisories found in the same
+sweep (`docutils` 0.23.1, `transformers` 5.25.0) went to `constraint-dependencies`
+instead, which is where a fixable advisory always goes. Before writing the
+entry, the "a null `first_patched_version` can be a snapshot artefact" rule
+was honoured the only way it can be: PyPI's newest release and the OSV range
+were fetched again that day rather than trusted from the alert text.
 
 ## A hand-maintained copy of a release-computed value drifts, so delete the copy (2026-12-08)
 
