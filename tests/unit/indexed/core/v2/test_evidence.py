@@ -85,6 +85,12 @@ def _ranked(
         ("été OPS-152", ("OPS-152",), False),
         ("naïve OPS-152", ("OPS-152",), False),
         ("OPS-152？", ("OPS-152",), True),
+        ("PostgreSQL", ("PostgreSQL",), False),
+        ("iPhone", ("iPhone",), False),
+        ("parseTrackingNumber", ("parseTrackingNumber",), False),
+        ("GitHub OPS-152", ("GitHub", "OPS-152"), False),
+        ("`PostgreSQL`", (), True),
+        ("issue `#356`", (), True),
     ],
 )
 def test_a_question_is_parsed_into_what_can_be_checked(
@@ -148,6 +154,82 @@ def test_an_identifier_nothing_carries_lowers_every_hit() -> None:
     ranked = _ranked("OPS-999", TICKETS)
 
     assert all(score < TICKETS[document][0] for document, score in ranked)
+
+
+def test_a_product_name_the_scope_spells_differently_is_not_absent() -> None:
+    documents = {
+        "db": (0.55, "Restore Postgres from the nightly backup"),
+        "lunch": (0.10, "Lunch is served at noon"),
+    }
+
+    ranked = _ranked("PostgreSQL", documents)
+
+    assert ranked == _ranked("postgresql", documents)
+    assert ranked[0][0] == "db" and ranked[0][1] >= 0.45
+
+
+def test_a_common_product_name_does_not_lift_every_mention_to_the_floor() -> None:
+    documents = {
+        f"d{index}": (0.10, f"Page {index} is hosted on GitHub") for index in range(9)
+    }
+
+    assert all(score < 0.45 for _, score in _ranked("GitHub", documents))
+
+
+def test_a_mixed_case_word_still_earns_its_identifier_share() -> None:
+    documents = {
+        "code": (0.30, "formatEta renders the arrival time"),
+        "other": (0.35, "Arrival times are shown to drivers"),
+    }
+
+    assert _ranked("formatEta", documents)[0][0] == "code"
+
+
+@pytest.mark.parametrize(
+    "query, document",
+    [
+        ("`#356`", "org/repo#356"),
+        ("issue `#356`", "org/repo#356"),
+        ("`OPS-152`", "OPS-152"),
+    ],
+)
+def test_a_quoted_document_id_names_the_document(query: str, document: str) -> None:
+    documents = {
+        "mention": (0.40, "Unlike #356 and OPS-152, this one is about the printer"),
+        document: (0.38, "Remote access drops after ten minutes"),
+        "other": (0.35, "Too many open files on the label host"),
+    }
+
+    ranked = _ranked(query, documents)
+
+    assert ranked[0][0] == document
+    assert ranked[0][1] > documents[document][0]
+
+
+def test_a_quoted_document_id_nobody_mentions_is_not_absent() -> None:
+    scope = {
+        "gh": loaded_chunks(_nodes({"org/repo#356": "VPN drops", "org/repo#7": "Jam"}))
+    }
+    evidence = Evidence.gather(Question.parse("`#356`"), scope)
+    docs = scope["gh"].docs
+
+    assert evidence.named
+    assert [
+        evidence.share_of(("gh", node_id), docs[node_id])
+        for node_id in ("org/repo#356::0", "org/repo#7::0")
+    ] == [1.0, 0.0]
+
+
+def test_a_quoted_token_that_names_no_document_is_worth_the_full_share() -> None:
+    texts = {"OPS-152": "VPN drops", "a": "run pg_dump", "b": "see OPS-152"}
+    scope = {"ops": loaded_chunks(_nodes(texts))}
+    evidence = Evidence.gather(Question.parse("`pg_dump` in `OPS-152`"), scope)
+    docs = scope["ops"].docs
+
+    assert {
+        name: evidence.share_of(("ops", f"{name}::0"), docs[f"{name}::0"])
+        for name in texts
+    } == {"OPS-152": 1.0, "a": 1.0, "b": 0.5}
 
 
 def test_a_longer_identifier_is_not_a_mention_of_a_shorter_one() -> None:

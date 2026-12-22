@@ -8,6 +8,17 @@ updated: 2026-12-22
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## A shape that ordinary words share cannot prove absence (2026-12-22)
+
+**Pattern:** `PostgreSQL` has the shape of `formatEta`, so a scope that says
+"Postgres" was judged not to contain it and every hit was lowered. `` `#356` `` was
+judged absent too, because only chunk text was checked, never document ids.
+
+- **Reward on a loose shape, penalise only on a strict one.** A wrong lift is
+  bounded by rarity; a wrong "absent" makes the whole search abstain.
+- **Before calling something absent, check every place it can live**, ids included.
+**Tags:** search, ranking, identifiers
+
 ## Test a text rule with text its tokenizer cannot see (2026-12-22)
 
 **Pattern:** `#１２３` crashed every hybrid search and `почему OPS-999 не работает`

@@ -50,15 +50,18 @@ _QUOTED_RUN = re.compile(r"`[^`]*`")
 _VERSION_RUN = re.compile(r"\bv?[0-9]+(?:\.[0-9]+)+\b", re.IGNORECASE)
 _WORD = re.compile(r"[#\w][\w\-]*")
 
-#: Shapes prose does not take: ``#356``, ``OPS-152``, snake_case, ``UN3480``,
-#: camelCase. ASCII digits only, like the words ``tokenize`` yields.
+#: Shapes prose does not take: ``#356``, ``OPS-152``, snake_case, ``UN3480``.
+#: ASCII digits only, like the words ``tokenize`` yields.
 _IDENTIFIER = re.compile(
     r"#[0-9]+"
     r"|[A-Za-z][A-Za-z0-9]*-[0-9]+"
     r"|\w*[A-Za-z0-9]_\w+"
     r"|[A-Za-z]+[0-9]{2,}\w*"
-    r"|\w*[a-z][A-Z]\w*"
 )
+
+#: ``formatEta``, but also ``PostgreSQL``: worth matching verbatim, yet a word the
+#: embedder knows, so it never makes a question bare.
+_MIXED_CASE = re.compile(r"\w*[a-z][A-Z]\w*")
 
 #: Words that only say what kind of thing an identifier is ("issue #356").
 _IDENTIFIER_NOUNS = frozenset({"issue", "ticket", "pr", "error"})
@@ -121,15 +124,20 @@ class Question:
         literals = literal_terms(query)
         prose = _VERSION_RUN.sub(" ", _QUOTED_RUN.sub(" ", query))
         words = [word for word in _WORD.findall(prose) if len(word) <= _MAX_IDENTIFIER]
+        unambiguous = {word for word in words if _IDENTIFIER.fullmatch(word)}
         identifiers = tuple(
-            dict.fromkeys(word for word in words if _IDENTIFIER.fullmatch(word))
+            dict.fromkeys(
+                word
+                for word in words
+                if word in unambiguous or _MIXED_CASE.fullmatch(word)
+            )
         )
         rest: Set[str] = set()
         for word in _WORD.findall(prose):
             # Kept whole: tokenize drops other scripts, and unspaced CJK is a sentence.
             if not word.isascii():
                 rest.add(word)
-            elif word not in identifiers:
+            elif word not in unambiguous:
                 rest.update(tokenize(word))
         terms = dict.fromkeys(
             stem(token)
@@ -209,6 +217,16 @@ def _names_document(identifier: str, document: str) -> bool:
     return actual == wanted or (wanted[0] == "#" and actual.endswith(wanted))
 
 
+def _documents(
+    collections: "Mapping[str, LoadedCollection]",
+) -> Set[Tuple[str, str]]:
+    return {
+        (name, document_key(node))
+        for name, collection in collections.items()
+        for node in collection.docs.values()
+    }
+
+
 def identifier_share(
     collections: "Mapping[str, LoadedCollection]", identifiers: Tuple[str, ...]
 ) -> Dict[Tuple[str, str], float]:
@@ -222,11 +240,7 @@ def identifier_share(
     best: Dict[Tuple[str, str], float] = {}
     if not identifiers:
         return best
-    documents = {
-        (name, document_key(node))
-        for name, collection in collections.items()
-        for node in collection.docs.values()
-    }
+    documents = _documents(collections)
     for identifier in identifiers:
         boundary = "" if identifier[0] == "#" else r"(?<![\w-])"
         verbatim = re.compile(
@@ -295,6 +309,8 @@ class Evidence:
     coverage: Mapping[Key, float]
     #: False when a bare identifier question names nothing the scope contains.
     named: bool
+    #: Quoted tokens that are the id of a document in scope.
+    quoted_ids: Tuple[str, ...] = ()
 
     @classmethod
     def gather(
@@ -305,6 +321,12 @@ class Evidence:
         shares = literal_share(collections, question.literals)
         for key, share in identifier_share(collections, question.identifiers).items():
             shares[key] = max(share, shares.get(key, 0.0))
+        documents = _documents(collections) if question.quoted else set()
+        quoted_ids = []
+        for token in question.quoted:
+            if owners := {key for key in documents if _names_document(token, key[1])}:
+                quoted_ids.append(token)
+                shares.update(dict.fromkeys(owners, 1.0))
         named = (
             not question.bare
             or bool(shares)
@@ -319,6 +341,7 @@ class Evidence:
             document_share=shares,
             coverage=term_coverage(collections, question.terms),
             named=named,
+            quoted_ids=tuple(quoted_ids),
         )
 
     def cosine(self, cosine: float, share: float) -> float:
@@ -331,13 +354,16 @@ class Evidence:
         """Verbatim evidence for one chunk, in ``[-1, 1]``."""
         if not self.named:
             return -1.0
-        if self.question.quoted and identifier_present(
-            node.get_content(), self.question.quoted
-        ):
-            return 1.0
-        if not self.document_share:
-            return 0.0
-        return self.document_share.get((key[0], document_key(node)), 0.0)
+        share = 0.0
+        if self.document_share:
+            share = self.document_share.get((key[0], document_key(node)), 0.0)
+        if share < 1.0 and self.question.quoted:
+            text = node.get_content().lower()
+            for token in self.question.quoted:
+                if token in text:
+                    worth = _MENTION_SHARE if token in self.quoted_ids else 1.0
+                    share = max(share, worth)
+        return share
 
     def coverage_lift(self, key: Key) -> float:
         """Signed relevance for the words of the question this chunk uses."""
