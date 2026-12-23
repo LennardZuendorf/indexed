@@ -8,7 +8,7 @@
 [![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)](#)
 [![MCP Compatible](https://img.shields.io/badge/MCP-Compatible-5A45FF)](#mcp-integration)
 
-[![Python Full Test Suite with Coverage](https://github.com/LennardZuendorf/indexed/actions/workflows/python-cov.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/python-cov.yml) [![Python Build and System Tests](https://github.com/LennardZuendorf/indexed/actions/workflows/python-ci.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/python-ci.yml) [![Python Performance Benchmarks](https://github.com/LennardZuendorf/indexed/actions/workflows/python-benchmark.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/python-benchmark.yml) [![codecov](https://codecov.io/gh/LennardZuendorf/indexed/graph/badge.svg?token=6P99FW1Z1A)](https://codecov.io/gh/LennardZuendorf/indexed)
+[![ci](https://github.com/LennardZuendorf/indexed/actions/workflows/ci.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/ci.yml) [![weekly](https://github.com/LennardZuendorf/indexed/actions/workflows/weekly.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/weekly.yml)
 
 [Quickstart](#quick-start) · [Documentation](https://indexed.sh/docs) · [Guides](https://indexed.sh/guides)
 
@@ -778,16 +778,12 @@ vs. planned.
 git clone https://github.com/LennardZuendorf/indexed.git
 cd indexed
 uv sync --all-groups
-uv run pytest -q
+uv run task check            # what a PR runs for your changes
+uv run task check -- --all   # everything
 ```
 
-Performance benchmarks (`tests/benchmarks/`, `tests/system/`) run in CI via
-[`pytest-bench-action`](https://github.com/LennardZuendorf/pytest-bench-action)
-— see `.github/workflows/python-benchmark.yml`. Run them locally with:
-
-```bash
-uv run pytest tests/system tests/benchmarks --benchmark-only
-```
+`task lint`, `task test` and `task e2e` run the parts on their own. A weekly
+workflow benchmarks `main` against the last release (`task bench`).
 
 Retrieval quality has its own measurement: a pinned corpus and judged query set
 with hit-rate@k / MRR, so a ranking change can be compared instead of argued

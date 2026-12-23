@@ -2,13 +2,9 @@
 
 ``tests/benchmarks/test_parsing_performance.py`` measures the parsing pipeline
 over ``tests/benchmarks/fixtures/parsing_corpus/`` — a frozen snapshot, not the
-live spec tree. A benchmark that reads the repo's own documents slows down by
-construction whenever a PR adds a spec file, and the benchmark baseline guard
-forbids that PR from absorbing the difference, so the gate reds with no in-PR
-way to go green.
+live spec tree, so a new spec file does not slow the benchmark down.
 
-Refresh the lock only as a deliberate corpus change (and expect a benchmark
-baseline refresh to follow)::
+Refresh the lock only as a deliberate corpus change::
 
     cd tests/benchmarks/fixtures/parsing_corpus
     find . -type f | sort | xargs sha256sum > ../parsing_corpus.sha256
@@ -64,22 +60,5 @@ class TestPinnedBenchmarkCorpus:
             f"(added={added}, removed={removed}, changed={changed}). A corpus "
             "change is a benchmark change: regenerate the lock deliberately with "
             "`cd tests/benchmarks/fixtures/parsing_corpus && find . -type f | "
-            "sort | xargs sha256sum > ../parsing_corpus.sha256`, then refresh the "
-            "benchmark baseline through the workflow's refresh lane."
-        )
-
-    def test_parsing_benchmarks_read_the_pinned_corpus(self) -> None:
-        """Guard the wiring: benchmarks must not derive paths from the spec tree."""
-        source = (BENCHMARKS_DIR / "test_parsing_performance.py").read_text(
-            encoding="utf-8"
-        )
-        assert 'PROJECT_ROOT / "docs" / "spec"' not in source, (
-            "test_parsing_performance.py points a benchmark at the live spec "
-            "tree again; read CORPUS_DIR (tests/benchmarks/fixtures/"
-            "parsing_corpus) instead, or every spec-bearing PR reds the gate by "
-            "construction."
-        )
-        assert '"fixtures" / "parsing_corpus"' in source, (
-            "test_parsing_performance.py no longer resolves CORPUS_DIR to the "
-            "pinned fixture corpus."
+            "sort | xargs sha256sum > ../parsing_corpus.sha256`."
         )

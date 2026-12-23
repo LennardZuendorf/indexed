@@ -36,8 +36,8 @@ PINNED = (
     "tests/benchmarks/fixtures/parsing_corpus/",
 )
 
-#: This gate and its test name the legacy root on purpose.
-SELF = ("scripts/check_spec_root.py", "tests/unit/test_check_spec_root.py")
+#: This gate names the legacy root on purpose.
+SELF = ("scripts/check_spec_root.py",)
 
 _LEGACY_REF = re.compile(r"(?<![\w.])\.spec(?![\w-])")
 
