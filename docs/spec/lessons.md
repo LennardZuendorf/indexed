@@ -8,6 +8,19 @@ updated: 2026-12-23
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Test a data move by killing it at every step (2026-12-23)
+
+**Pattern:** `storage migrate` had tests for finished and interrupted runs, yet its rollback
+could delete a collection another workspace used, or report success with an incomplete copy.
+Killing the run before and after every write found these cases; single examples did not.
+
+- **Script the kills**: every write of the move and of the undo, each action, old journals,
+  and two workspaces on one store.
+- **Give deletion one rule**, written down: undo removes only what this run created and
+  nobody else uses. If ownership is unknown, keep the data and say so.
+
+**Tags:** migration, rollback, testing, data-safety
+
 ## Run a security check on the oldest supported Python too (2026-12-23)
 
 **Pattern:** the check that keeps a declared `path` inside the repository passed on Python
