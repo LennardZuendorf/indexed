@@ -20,7 +20,9 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, Optional, Sequence
+from typing import Any, Mapping, Optional, Sequence, cast
+
+import tomlkit
 
 from .collection_names import STABLE_ID, internal_collection_name
 from .collections_registry import CollectionRegistry
@@ -476,8 +478,7 @@ def add_collection(
     definition = load_definition(path) if path.is_file() else None
     if definition is not None and definition.version == SOURCES_VERSION:
         if name not in definition.entries and collection_id not in definition.use:
-            text = path.read_bytes().decode("utf-8")
-            path.write_bytes(_append_use(text, collection_id, path).encode("utf-8"))
+            _add_to_v2(path, collection_id)
         return path
     existing = definition.use if definition else ()
     if collection_id in existing:
@@ -498,16 +499,52 @@ def remove_collection(root: Path, collection_id: str) -> bool:
     if not remaining and not definition.sources:
         path.unlink()
     elif definition.version == SOURCES_VERSION:
-        text = path.read_bytes().decode("utf-8")
-        path.write_bytes(_drop_use(text, collection_id, path).encode("utf-8"))
+        _remove_from_v2(path, collection_id)
     else:
         path.write_text(render_definition(remaining), encoding="utf-8")
     return True
 
 
-# Version 2 files are hand-written, so they are spliced, not re-serialised:
-# tomlkit drops trailing commas and moves line endings. Every splice is parsed
-# back and kept only if it changes exactly the intended data.
+# Version 2 files are hand-written, so only `[collections].use` is edited.
+
+
+def _add_to_v2(path: Path, collection_id: str) -> None:
+    text = path.read_bytes().decode("utf-8")
+    data = tomllib.loads(text)
+    collections = data.get("collections")
+    use = [*(collections or {}).get("use", []), collection_id]
+    data["collections"] = {"use": use}
+    if collections is None:
+        # Appended as text: tomlkit's choice of blank lines depends on the file.
+        gap = "" if text.endswith("\n") else "\n"
+        edited = f'{text}{gap}\n[collections]\nuse = ["{collection_id}"]\n'
+    else:
+        # `append` can lose its comma, or the id, in a comment after the last entry.
+        for method in ("append", "add_line"):
+            document = tomlkit.parse(text)
+            table = cast("dict[str, Any]", document["collections"])
+            getattr(table.setdefault("use", []), method)(collection_id)
+            edited = tomlkit.dumps(document)
+            if _parses_to(edited, data):
+                break
+    _write_checked(path, text, edited, data)
+
+
+def _remove_from_v2(path: Path, collection_id: str) -> None:
+    text = path.read_bytes().decode("utf-8")
+    data = tomllib.loads(text)
+    use = data["collections"]["use"]
+    matches = [i for i, entry in enumerate(use) if entry.strip() == collection_id]
+    document = tomlkit.parse(text)
+    if len(matches) == len(use):
+        del document["collections"]
+        del data["collections"]
+    else:
+        array = cast("dict[str, Any]", document["collections"])["use"]
+        for index in reversed(matches):
+            del array[index]
+            del use[index]
+    _write_checked(path, text, tomlkit.dumps(document), data)
 
 
 def _parses_to(text: str, data: dict[str, object]) -> bool:
@@ -517,81 +554,16 @@ def _parses_to(text: str, data: dict[str, object]) -> bool:
         return False
 
 
-def _append_use(text: str, collection_id: str, path: Path) -> str:
-    data = tomllib.loads(text)
-    newline = "\r\n" if "\r\n" in text else "\n"
-    item = f'"{collection_id}"'
-    collections = data.get("collections")
-    if collections is None:
-        gap = "" if text.endswith("\n") else newline
-        return f"{text}{gap}{newline}[collections]{newline}use = [{item}]{newline}"
-    use = collections.get("use")
-    if use is None:
-        pieces = (f"{newline}use = [{item}]", f"use = [{item}]")
-    else:
-        # The comma keeps a filled `[]` distinct from a table created here.
-        pieces = (f", {item}" if use else f"{item},",)
-    wanted = {
-        **data,
-        "collections": {**collections, "use": [*(use or []), collection_id]},
-    }
-    # The new text goes right after a string, a bracket or a brace.
-    for mark in re.finditer(r"""["'\[\]{]""", text):
-        for piece in pieces:
-            candidate = text[: mark.end()] + piece + text[mark.end() :]
-            if _parses_to(candidate, wanted):
-                return candidate
-    raise _cannot_edit(path)
-
-
-def _drop_use(text: str, collection_id: str, path: Path) -> str:
-    data = tomllib.loads(text)
-    collections = data["collections"]
-    use = [entry for entry in collections["use"] if entry.strip() != collection_id]
-    literal = rf"""(["'])\s*{re.escape(collection_id)}\s*\1"""
-    if not use:
-        # Undo the whole table when it reads as `_append_use` wrote it.
-        table = rf"(?:(?<=\n)\r?\n)?\[collections\]\r?\nuse = \[{literal}\]\r?\n"
-        rest = {key: value for key, value in data.items() if key != "collections"}
-        found = re.search(table, text)
-        if found:
-            candidate = text[: found.start()] + text[found.end() :]
-            if _parses_to(candidate, rest):
-                return candidate
-    remaining = list(collections["use"])
-    while len(remaining) > len(use):
-        index = next(
-            i for i, entry in enumerate(remaining) if entry.strip() == collection_id
+def _write_checked(
+    path: Path, original: str, edited: str, wanted: dict[str, object]
+) -> None:
+    """Write ``edited`` only if it parses to ``wanted``."""
+    # tomlkit writes some new lines as a lone LF, even into a CRLF file.
+    if original.count("\r\n") == original.count("\n") > 0:
+        edited = re.sub(r"(?<!\r)\n", "\r\n", edited)
+    if not _parses_to(edited, wanted):
+        raise WorkspaceSelectionError(
+            f"Workspace definition '{path}': cannot edit '[collections].use' in "
+            "place; change it by hand, then re-run."
         )
-        del remaining[index]
-        wanted = {**data, "collections": {**collections, "use": remaining}}
-        text = _drop_literal(text, literal, wanted, path)
-    return text
-
-
-def _drop_literal(
-    text: str, literal: str, wanted: dict[str, object], path: Path
-) -> str:
-    """Cut one array element, with the comma before it or else after it."""
-    for found in re.finditer(literal, text):
-        before = re.search(r",\s*\Z", text[: found.start()])
-        # Whitespace goes with the comma only when another element follows.
-        after = re.compile(r"""\s*,(?:[ \t]*(?:\r?\n[ \t]*)?(?=["']))?""").match(
-            text, found.end()
-        )
-        for start, end in (
-            (before.start() if before else found.start(), found.end()),
-            (found.start(), after.end() if after else found.end()),
-            (found.start(), found.end()),
-        ):
-            candidate = text[:start] + text[end:]
-            if _parses_to(candidate, wanted):
-                return candidate
-    raise _cannot_edit(path)
-
-
-def _cannot_edit(path: Path) -> WorkspaceSelectionError:
-    return WorkspaceSelectionError(
-        f"Workspace definition '{path}': cannot edit '[collections].use' in place; "
-        "change it by hand, then re-run."
-    )
+    path.write_bytes(edited.encode("utf-8"))

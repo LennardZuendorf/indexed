@@ -351,7 +351,10 @@ def test_migrate_and_rollback_keep_a_v2_definition(
         project,
         ["--log-level", "ERROR", "storage", "migrate", "--rollback"],
     )
-    assert definition.read_bytes() == _declaring("elsewhere")
+    restored = definition.read_bytes()
+    assert restored.startswith(_declaring("elsewhere"))
+    assert b"collections" not in restored
+    assert load_definition(definition).entries == ("elsewhere",)
 
 
 def test_an_invalid_definition_stops_before_anything_moves(

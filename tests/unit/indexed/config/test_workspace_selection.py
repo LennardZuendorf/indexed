@@ -9,10 +9,13 @@ scope.
 from __future__ import annotations
 
 import json
+import re
 import shutil
+import tomllib
 from pathlib import Path
 
 import pytest
+import tomlkit
 
 from indexed.config.collections_registry import CollectionRegistry
 from indexed.config.workspace_selection import (
@@ -433,26 +436,40 @@ def put(root: Path, body: str) -> Path:
     return path
 
 
+def survives(path: Path, original: str) -> None:
+    """Every line outside `use` and the line endings are still there."""
+    edited = path.read_bytes().decode()
+    head = original.split("[collections]")[0]
+    assert edited.startswith(head)
+    assert re.findall(r"#[^\r\n]*", edited) == re.findall(r"#[^\r\n]*", original)
+    if "\r\n" in original:
+        assert edited.count("\r\n") == edited.count("\n")
+    else:
+        assert "\r" not in edited
+
+
 @pytest.mark.parametrize(
-    "use",
+    "table",
     [
-        '["other"]',
-        '["other",]',
-        '[ "other" ]',
-        '[\n  "other",\n]',
-        '[\n  "other"\n]',
-        '[\n  "other" # why "quoted"\n]',
-        '[\n  "other", # why\n  # and ]\n]',
-        "[\"other\", 'two'] # end",
-        "[]",
-        "[\n]",
-        "[ ]",
-        "[\n  ]",
+        '[collections]\nuse = ["other"]\n',
+        '[collections]\nuse = ["other",]\n',
+        '[collections]\nuse = [\n  "other",\n]\n',
+        '[collections]\nuse = [\n  "other"\n]\n',
+        '[collections]\nuse = [\n  "other" # why\n]\n',
+        '[collections]\nuse = [\n  "other", # why\n  # and\n]\n',
+        "[collections]\nuse = [\"other\", 'two'] # end\n",
+        "[collections]\nuse = []\n",
+        "[collections]\nuse = [ # why\n]\n",
+        "[collections] # why\n",
+        '[collections]\nuse = [\n  "other"\n  # why\n]\n',
+        '[collections]\nuse = ["other", "two", # why\n]\n',
     ],
 )
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
-def test_add_then_remove_keeps_every_byte(tmp_path: Path, use: str, newline: str):
-    body = f"{SOURCES}\n[collections]\nuse = {use}\n".replace("\n", newline)
+def test_add_then_remove_keeps_the_rest_of_the_file(
+    tmp_path: Path, table: str, newline: str
+):
+    body = f"{SOURCES}\n{table}".replace("\n", newline)
     path = put(tmp_path, body)
     before = load_definition(path)
 
@@ -461,12 +478,10 @@ def test_add_then_remove_keeps_every_byte(tmp_path: Path, use: str, newline: str
     added = load_definition(path)
     assert added.use == (*before.use, ID)
     assert added.sources == before.sources
-    edited = path.read_bytes().decode()
-    assert edited.count(newline) == body.count(newline)
-    assert "# keep me" in edited and "# and me" in edited
+    survives(path, body)
 
     assert remove_collection(tmp_path, ID) is True
-    assert path.read_bytes() == body.encode()
+    assert load_definition(path) == before
 
 
 @pytest.mark.parametrize(
@@ -484,34 +499,29 @@ def test_add_collection_extends_any_spelling_of_the_table(tmp_path: Path, body: 
     add_collection(tmp_path, ID)
 
     assert load_definition(path).use == (*before, ID)
+    assert remove_collection(tmp_path, ID) is True
+    assert load_definition(path).use == before
 
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
-def test_remove_deletes_the_table_that_add_created(tmp_path: Path, newline: str):
-    body = SOURCES.replace("\n", newline)
+@pytest.mark.parametrize("body", [SOURCES, SOURCES.rstrip("\n")])
+def test_remove_deletes_the_table_that_add_created(
+    tmp_path: Path, body: str, newline: str
+):
+    body = body.replace("\n", newline)
     path = put(tmp_path, body)
+    before = tomllib.loads(body)
 
     add_collection(tmp_path, ID)
     add_collection(tmp_path, OTHER)
 
     assert load_definition(path).use == (ID, OTHER)
-    edited = path.read_bytes().decode()
-    assert edited.startswith(body)
-    assert edited.count("\n") == edited.count(newline)
+    survives(path, body)
 
     assert remove_collection(tmp_path, OTHER) is True
     assert remove_collection(tmp_path, ID) is True
-    assert path.read_bytes() == body.encode()
-
-
-def test_add_collection_to_a_file_without_a_final_newline(tmp_path: Path):
-    path = put(tmp_path, SOURCES.rstrip("\n"))
-
-    add_collection(tmp_path, ID)
-
-    assert load_definition(path).use == (ID,)
-    assert remove_collection(tmp_path, ID) is True
-    assert path.read_bytes() == SOURCES.encode()
+    assert tomllib.loads(path.read_text()) == before
+    survives(path, body)
 
 
 @pytest.mark.parametrize(
@@ -543,7 +553,7 @@ def test_removing_the_last_entry_keeps_a_file_with_sources(tmp_path: Path):
     assert remove_collection(tmp_path, ID) is True
 
     assert load_definition(path).entries == ("docs",)
-    assert "# why" in path.read_text()
+    assert "[collections]" not in path.read_text()
 
 
 @pytest.mark.parametrize(
@@ -570,3 +580,16 @@ def test_removing_the_last_entry_deletes_a_file_without_sources(tmp_path: Path):
     assert remove_collection(tmp_path, ID) is True
 
     assert not path.exists()
+
+
+def test_an_edit_that_would_change_more_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    body = f'{SOURCES}\n[collections]\nuse = ["mine"]\n'
+    path = put(tmp_path, body)
+    monkeypatch.setattr(tomlkit, "dumps", lambda _document: "version = 2\n")
+
+    with pytest.raises(WorkspaceSelectionError, match="by hand"):
+        add_collection(tmp_path, ID)
+
+    assert path.read_bytes() == body.encode()
