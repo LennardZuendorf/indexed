@@ -377,6 +377,7 @@ def test_a_client_presenting_two_definitions_is_told_it_is_ambiguous(
     assert str(beta / "indexed.toml") in payload["error"]
 
 
+@requires_model
 def test_a_client_sees_declared_and_used_collections(
     tmp_path: Path, isolated_home: Path, server: str
 ) -> None:
@@ -402,7 +403,7 @@ def test_a_client_sees_declared_and_used_collections(
     async def drive() -> list[dict]:
         payloads = []
         for repo in (whole, gappy):
-            async with Client(server, roots=_roots(repo)) as client:
+            async with Client(server, roots=_roots(repo), mode="legacy") as client:
                 result = await client.call_tool("search", {"query": ALPHA_NEEDLE})
                 payloads.append(_payload(result))
         return payloads
