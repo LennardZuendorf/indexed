@@ -1,71 +1,162 @@
-name: Retrieval Evaluation
-
-# Gates retrieval quality on the product's actual promise: the right passage in
-# the top k. The verdict comes from two measurements taken back to back in THIS
-# job on THIS runner — the captured event base and corresponding merge result —
-# because a retrieval number carries the machine that produced it. The old job
-# compared one fresh run against the committed `eval/baseline.json` and had to
-# stay informative: the runner is a different interpreter/CPU build from the
-# baseline's arm64 machine, and that alone moved hit@5 from 0.818 to 0.909.
-# Same-job measurement cancels the machine out (see docs/spec/tech/retrieval-eval-gate/README.md
-# and scripts/benchmark_ab.py).
+# Every check for PRs and main. `changes` picks the parts a change can affect
+# (scripts/ci_changes.py); `ci` is the one check to require. See
+# docs/spec/tech/ci.md. Local equivalent: `task check`.
+name: ci
 
 on:
   workflow_dispatch:
     inputs:
       variance_repeats:
-        # Tolerance provenance, not a gate input: measure the head tree N times
-        # in one job and print the run-to-run spread. The constant in
-        # scripts/benchmark_ab.py carries the observed number.
-        description: >-
-          Measure the head tree this many times and report the metric spread
-          (1 = gate only).
+        description: Measure the head tree this many times and report the spread.
         type: number
         default: 1
   pull_request:
-    paths:
-      - 'src/indexed/core/**'
-      - 'src/indexed/eval/**'
-      - 'src/indexed/connectors/**'
-      - 'src/indexed/parsing/**'
-      - 'eval/**'
-      - 'scripts/build_eval_corpus.py'
-      - 'scripts/benchmark_ab.py'
-      - 'scripts/eval_ab_run.py'
-      - 'tests/unit/indexed/eval/**'
-      - 'tests/eval/**'
-      - 'tests/unit/test_benchmark_ab.py'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      - '.github/scripts/**'
-      - '.github/workflows/python-eval.yml'
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: eval-${{ github.event_name }}-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  retrieval-baseline:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft != true
-    name: Retrieval Baseline
+  changes:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      lint: ${{ steps.detect.outputs.lint }}
+      spec: ${{ steps.detect.outputs.spec }}
+      audit: ${{ steps.detect.outputs.audit }}
+      test: ${{ steps.detect.outputs.test }}
+      e2e: ${{ steps.detect.outputs.e2e }}
+      eval: ${{ steps.detect.outputs.eval }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # hatch-vcs reads the version from tags.
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Select the parts to run
+      id: detect
+      env:
+        # A PR is checked out as its merge commit, whose first parent is the base.
+        BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+      run: python3 scripts/ci_changes.py detect --event "$GITHUB_EVENT_NAME" --base "$BASE"
+
+  lint:
+    needs: changes
+    if: >-
+      needs.changes.outputs.lint == 'true' || needs.changes.outputs.spec == 'true'
+      || needs.changes.outputs.audit == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # hatch-vcs reads the version from tags.
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up Python
+      if: needs.changes.outputs.lint == 'true' || needs.changes.outputs.audit == 'true'
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+    - name: Install dependencies
+      if: needs.changes.outputs.lint == 'true' || needs.changes.outputs.audit == 'true'
+      run: |
+        python -m pip install uv
+        python -m uv sync --locked
+    - name: Lint, types and import graph
+      if: needs.changes.outputs.lint == 'true'
+      run: uv run task lint
+    - name: Spec root
+      if: needs.changes.outputs.spec == 'true'
+      run: python3 scripts/check_spec_root.py
+    - name: Dependency audit
+      if: needs.changes.outputs.audit == 'true'
+      run: uv run task audit
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.test == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # hatch-vcs reads the version from tags.
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+    - name: Install dependencies
+      run: |
+        python -m pip install uv
+        python -m uv sync --locked
+    - name: Unit and integration tests with coverage
+      env:
+        # A skipped live-model test proves nothing.
+        INDEXED_REQUIRE_LIVE_MODEL: "1"
+      run: uv run task test
+
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # hatch-vcs reads the version from tags.
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+    - name: Install dependencies
+      run: |
+        python -m pip install uv
+        python -m uv sync --locked
+    - name: Install the OpenCode host
+      run: npm i -g @opencode/cli@2.3.2
+    - name: Wheel, installer and host smokes
+      run: uv run task e2e
+
+  eval:
+    # Retrieval quality: captured base and merge result, measured back to back
+    # on this runner. See docs/spec/tech/retrieval-eval-gate/README.md.
+    needs: changes
+    if: needs.changes.outputs.eval == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
       pull-requests: write
     env:
+      # One interpreter for both measured sides, whatever the base pins.
+      UV_PYTHON: "3.14"
       BASE_REPORT: eval-ab-base.json
       HEAD_REPORT: eval-ab-head.json
       # The head's own code measured under the captured base configuration. It
       # exists only when the two sides disagree on the retrieval configuration.
       HEAD_BASE_CONFIG_REPORT: eval-ab-head-base-config.json
       AB_RESULT: eval-ab.json
-      # Absolute metric points; the derivation lives next to the constant in
+      # Absolute metric points; derived next to the constant in
       # scripts/benchmark_ab.py (measured base/head boundary + margin).
       AB_TOLERANCE: "0.04"
-
+      # Tolerance provenance on manual runs: raise to report run-to-run spread.
+      REPEATS: ${{ inputs.variance_repeats || '1' }}
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -102,7 +193,7 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: "3.13"
+        python-version: "3.14"
 
     # Pin and validate one model cache before either measured side parses.
 
@@ -118,12 +209,6 @@ jobs:
       id: corpus
       run: uv run python scripts/build_eval_corpus.py --check
 
-    - name: Unit tests for the harness and the comparator
-      id: harness
-      run: |
-        uv run pytest tests/unit/indexed/eval -q
-        uv run pytest tests/unit/test_benchmark_ab.py -q
-
     - name: Pin retrieval model cache
       id: model_cache_pin
       run: |
@@ -137,7 +222,7 @@ jobs:
 
     - name: Prepare retrieval model cache
       id: model_preflight
-      if: ${{ !cancelled() && steps.corpus.outcome == 'success' && steps.harness.outcome == 'success' && steps.revisions.outcome == 'success' && steps.model_cache_pin.outcome == 'success' }}
+      if: ${{ !cancelled() && steps.corpus.outcome == 'success' && steps.revisions.outcome == 'success' && steps.model_cache_pin.outcome == 'success' }}
       run: |
         uv run --no-sync python - <<'PYCODE'
         import json
@@ -193,21 +278,20 @@ jobs:
     # One common captured launcher injects only the canonical connector factory.
     - name: Measure captured base and merge result in this job
       id: measure
-      if: ${{ !cancelled() && steps.corpus.outcome == 'success' && steps.harness.outcome == 'success' && steps.revisions.outcome == 'success' && steps.model_cache_pin.outcome == 'success' && steps.model_preflight.outcome == 'success' }}
+      if: ${{ !cancelled() && steps.corpus.outcome == 'success' && steps.revisions.outcome == 'success' && steps.model_cache_pin.outcome == 'success' && steps.model_preflight.outcome == 'success' }}
       env:
         BASE_SHA: ${{ steps.revisions.outputs.base }}
         MERGE_SHA: ${{ steps.revisions.outputs.merge }}
         PR_HEAD_SHA: ${{ steps.revisions.outputs.head }}
         BASE_DIR: ${{ runner.temp }}/eval-ab-base
         MERGE_DIR: ${{ runner.temp }}/eval-ab-merge
-        REPEATS: ${{ inputs.variance_repeats || '1' }}
       run: |
         set -Eeuo pipefail
         trap 'echo "::error title=Same-job measurement invalid::A/B setup or measurement did not complete; no verdict."; exit 2' ERR
-        # Same proof as python-benchmark.yml: the merge commit is the immutable
+        # The merge commit is the immutable
         # statement of what is compared, so its first parent is the measured
         # base. The event payload's base SHA is an earlier snapshot and can lag
-        # the merge GitHub actually built. See docs/spec/tech/ci-benchmarking/README.md.
+        # the merge GitHub actually built. See docs/spec/tech/retrieval-eval-gate/README.md.
         verify_pr_merge() {
           local parents first revision
           local -a merge_parents
@@ -356,7 +440,6 @@ jobs:
       continue-on-error: true
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
-        HARNESS_OUTCOME: ${{ steps.harness.outcome }}
         MEASURE_OUTCOME: ${{ steps.measure.outcome }}
         GATE_OUTCOME: ${{ steps.gate.outcome }}
       with:
@@ -364,8 +447,24 @@ jobs:
           await require('./.github/scripts/eval-comment.cjs').publishReport({
             github, context, core,
             outcomes: {
-              harness: process.env.HARNESS_OUTCOME,
               measure: process.env.MEASURE_OUTCOME,
               gate: process.env.GATE_OUTCOME,
             },
           });
+
+  ci:
+    needs: [changes, lint, test, e2e, eval]
+    if: >-
+      always()
+      && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Every requested job passed
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+      run: python3 scripts/ci_changes.py gate

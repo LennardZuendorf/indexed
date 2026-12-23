@@ -22,7 +22,7 @@ function data() {
       invalid_reasons: [],
     },
     runUrl: 'https://github.com/o/r/actions/runs/10', headSha: 'head123',
-    outcomes: { harness: 'success', measure: 'success', gate: 'failure' },
+    outcomes: { measure: 'success', gate: 'failure' },
   };
 }
 test('renders the same-job verdict, both revisions, fingerprints and per-case movement', () => {
@@ -57,11 +57,6 @@ test('an invalid measurement names the harness bug and its reasons', () => {
   input.ab.invalid_reasons = [];
   assert.match(renderReport(input), /Verdict: unavailable/);
 });
-test('keeps the harness warning above the table', () => {
-  const input = data(); input.outcomes.harness = 'failure';
-  const body = renderReport(input), tableIndex = body.indexOf('| Metric |');
-  assert.match(body.slice(0, tableIndex), /\*\*Warning: harness tests failed\.\*\*/);
-});
 test('escapes untrusted Markdown, HTML, newlines and mentions and bounds details', () => {
   const input = data();
   input.ab.cases = Array.from({ length: 50 }, () => ({ id: '@all |\n<img> **x** [link](bad)', rank_before: 3, rank_after: 1 }));
@@ -80,13 +75,12 @@ test('bounds long warnings and errors below the comment size', () => {
 });
 test('omits whole details when escaped multi-section output reaches the budget', () => {
   const input = data(), hostile = '@'.repeat(10000);
-  input.outcomes.harness = 'failure';
   input.ab.cases = Array(100).fill({ id: hostile, rank_before: 2, rank_after: 1 });
   input.ab.warnings = Array(100).fill(hostile);
   input.errors = Array(100).fill(hostile);
   const body = renderReport(input);
   assert.ok(body.length <= 60000, `escaped body length ${body.length}`);
-  for (const text of ['Verdict: fail', '| Metric | Merge base | Head | Delta | Verdict |', '**Warning: harness tests failed.**', '/10#artifacts']) assert.ok(body.includes(text), text);
+  for (const text of ['Verdict: fail', '| Metric | Merge base | Head | Delta | Verdict |', '/10#artifacts']) assert.ok(body.includes(text), text);
   assert.equal((body.match(/<details>/g) || []).length, (body.match(/<\/details>/g) || []).length);
   assert.match(body, /\[Report artifacts\]\(https:\/\/github.com\/o\/r\/actions\/runs\/10#artifacts\)/);
 });

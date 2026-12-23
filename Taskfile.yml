@@ -1,0 +1,52 @@
+# CI runs these same commands. Without a global `task`: `uv run task <name>`.
+version: "3"
+
+tasks:
+  lint:
+    desc: Ruff check and format check, ty, import graph
+    cmds:
+      - uv run ruff check
+      - uv run ruff format --check
+      - uv run ty check src/indexed
+      - uv run python scripts/check_imports.py
+
+  spec:
+    desc: Spec root check
+    cmds:
+      - python3 scripts/check_spec_root.py
+
+  audit:
+    desc: OSV dependency audit
+    cmds:
+      - scripts/audit.sh
+
+  test:
+    desc: Unit and integration tests with the 85% coverage gate
+    cmds:
+      - scripts/test.sh
+
+  test:unit:
+    desc: Unit tests only
+    cmds:
+      - uv run pytest tests/unit -n auto -q
+
+  e2e:
+    desc: Build the wheel, install it and smoke the installers and hosts
+    cmds:
+      - tests/e2e/run.sh
+
+  eval:
+    desc: Retrieval assertions on the pinned corpora
+    cmds:
+      - uv run python scripts/build_eval_corpus.py --check
+      - uv run pytest tests/eval -q
+
+  bench:
+    desc: A/B benchmark of HEAD against the last release
+    cmds:
+      - scripts/benchmark_release.sh {{.CLI_ARGS}}
+
+  check:
+    desc: What a PR runs for your changes; `task check -- --all` runs everything
+    cmds:
+      - python3 scripts/ci_changes.py check {{.CLI_ARGS}}
