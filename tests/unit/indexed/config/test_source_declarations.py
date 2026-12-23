@@ -203,6 +203,64 @@ def test_rules_are_loud(tmp_path: Path, body: str, fragment: str):
     assert fragment in refused(tmp_path, body)
 
 
+@pytest.mark.parametrize(
+    "authority",
+    [
+        "localhost",
+        "localhost:1",
+        "my-host.example-corp.com:65535",
+        "jira_internal",
+        "example.com.",
+        "10.0.0.1:8080",
+        "[::1]",
+        "[2001:db8::1]:443",
+        "[::ffff:10.0.0.1]",
+        "1password.com",
+    ],
+)
+def test_url_accepts_a_real_host_and_port(tmp_path: Path, authority: str):
+    body = source(f'type = "outline"\nurl = "https://{authority}/x"')
+    assert load_definition(write(tmp_path, body)).entries == ("s",)
+
+
+@pytest.mark.parametrize(
+    "authority",
+    [
+        "",
+        ":8080",
+        ".",
+        "...",
+        "a..b",
+        ".hidden",
+        "-",
+        "-a.example",
+        "a-.example",
+        "a" * 64,
+        "999.1.1.1",
+        "1.2.3",
+        "[]",
+        "[::::]",
+        "[10.0.0.1]",
+        "[::1",
+        "::1",
+        "zzhost:",
+        "zzhost:abc",
+        "zzhost:0",
+        "zzhost:00",
+        "zzhost:65536",
+        "zzhost:99999",
+        "zzhost:-1",
+        "zzhost:80:80",
+    ],
+)
+def test_url_refuses_a_malformed_host_or_port(tmp_path: Path, authority: str):
+    message = refused(
+        tmp_path, source(f'type = "outline"\nurl = "https://{authority}/x"')
+    )
+    assert "needs 'url' to be 'http(s)://host[:port][/path]'" in message
+    assert "zzhost" not in message
+
+
 @pytest.mark.parametrize("version", [1, 2])
 @pytest.mark.parametrize("entry", ["{n}", "[{n}]", "{{ a = {n} }}"])
 def test_an_integer_too_large_to_print_is_refused(

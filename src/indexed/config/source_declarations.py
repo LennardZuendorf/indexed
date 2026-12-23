@@ -9,6 +9,7 @@ from __future__ import annotations
 import errno
 import re
 from dataclasses import dataclass
+from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Mapping
 
@@ -56,9 +57,10 @@ _CREDENTIAL_KEYS = frozenset(
 _REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 # `@`, `?` and `#` are refused on the raw string: they can carry a secret.
 _URL = re.compile(
-    r"https?://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]{1,5})?"
-    r"(/[^\s\\\x00-\x1f\x7f]*)?"
+    r"https?://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(?::([0-9]{1,5}))?"
+    r"(?:/[^\s\\\x00-\x1f\x7f]*)?"
 )
+_HOST_LABEL = re.compile(r"(?!-)[A-Za-z0-9_-]{1,63}(?<!-)")
 
 
 @dataclass(frozen=True)
@@ -158,8 +160,8 @@ def _expected(key: str, value: object, *, path: Path, root: Path) -> str | None:
     if not isinstance(value, str) or not value.strip():
         return "a non-blank string"
     if key == "url":
-        ok = not any(mark in value for mark in "@?#") and _URL.fullmatch(value)
-        return None if ok else "'http(s)://host[/path]' without '@', '?' or '#'"
+        ok = not any(mark in value for mark in "@?#") and _url(value)
+        return None if ok else "'http(s)://host[:port][/path]' without '@', '?' or '#'"
     if key == "path" and not _inside(value, base=path.parent, root=root):
         return "a relative path, written with '/', that stays inside the repository"
     return None
@@ -167,6 +169,27 @@ def _expected(key: str, value: object, *, path: Path, root: Path) -> str | None:
 
 def _text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def _url(value: str) -> bool:
+    match = _URL.fullmatch(value)
+    if not match:
+        return False
+    host, port = match.groups()
+    return _host(host) and (port is None or 0 < int(port) <= 65535)
+
+
+def _host(host: str) -> bool:
+    try:
+        if host.startswith("["):
+            IPv6Address(host[1:-1])
+            return True
+        labels = host.removesuffix(".").split(".")
+        if labels[-1].isdigit():  # no top-level domain is a number
+            IPv4Address(host)
+    except ValueError:
+        return False
+    return all(map(_HOST_LABEL.fullmatch, labels))
 
 
 def _repo(value: object) -> bool:
