@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Output Formats
@@ -41,6 +41,14 @@ the heading carries `top N per collection, more may match` in its dim detail.
 It names the cap and never states a total the CLI cannot see. The notice names
 the **fetch**, so it still appears when the relevance floor later removed one of
 the fetched documents.
+
+The evidence handle follows the same rule. A payload is held to a size ceiling,
+and a broad `--limit` can return an answer whose documents and excerpts alone
+fill it before a single `ref` is offered; then the payload carries
+`refs: {admitted, omitted}` instead of returning hits that `expand` silently
+cannot open. An answer that keeps every handle says nothing, so the ordinary
+payload is byte-identical. A degradation a consumer cannot see is a lie by
+omission, whichever field it hides in.
 
 The passage view applies the same rule with the opposite risk: it prints one
 row per matching passage, drops a document's identity chunk when that document

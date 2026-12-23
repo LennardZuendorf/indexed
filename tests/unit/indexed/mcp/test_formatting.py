@@ -1007,3 +1007,81 @@ def test_every_hit_carries_a_reference_when_the_payload_is_small() -> None:
     payload = build_search_payload(raw, "q")
     assert len(json.dumps(payload)) <= MAX_PAYLOAD_BYTES
     assert all("ref" in hit for doc in payload["documents"] for hit in doc["hits"])
+
+
+def _big_raw(documents: int, *, text_chars: int = 2_000) -> dict:
+    """A collection whose answer is too large to carry its own hit handles."""
+    return {
+        "coll": {
+            "sourceType": "localFiles",
+            "results": [
+                {
+                    "id": f"d{i}",
+                    "url": f"file:///d{i}.py",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 1,
+                            "score": 1.0 - i / 1000,
+                            "content": {"indexedData": "x" * text_chars},
+                        }
+                    ],
+                }
+                for i in range(documents)
+            ],
+        }
+    }
+
+
+def test_a_payload_over_the_ceiling_says_every_handle_was_dropped() -> None:
+    """Silent handle loss is the bug: 154 hits kept a `chunk` and lost their `ref`.
+
+    Measured on the dogfood scope before the fix: ``--limit 50`` returned 154
+    hits, all with ``chunk``, none with ``ref``. ``docs/reference/search-output.md``
+    said a `ref` is "present whenever `chunk` is" and that a hit without one can be
+    re-run for — and neither was true, because the payload was already past the
+    ceiling before the first handle was offered. The payload must say so.
+    """
+    import json
+
+    from indexed.mcp.formatting import MAX_PAYLOAD_BYTES
+
+    payload = build_search_payload(_big_raw(60), "q")
+    hits = [hit for doc in payload["documents"] for hit in doc["hits"]]
+
+    assert len(json.dumps(payload)) > MAX_PAYLOAD_BYTES, (
+        "fixture must exceed the ceiling"
+    )
+    assert hits and all("chunk" in hit for hit in hits)
+    assert not any("ref" in hit for hit in hits)
+    assert payload.get("refs") == {"admitted": 0, "omitted": len(hits)}
+
+
+def test_a_partial_admission_names_admitted_and_omitted() -> None:
+    """When some handles fit, the payload names how many of each."""
+    import json
+
+    from indexed.mcp.formatting import MAX_PAYLOAD_BYTES
+
+    payload = {"schema": "indexed.search/1", "documents": [{"text": "x" * 49_000}]}
+    hits = [{"relevance": round(0.9 - i / 100, 2)} for i in range(20)]
+    pending = [(hit, f"iref1.{'a' * 32}{i:02d}") for i, hit in enumerate(hits)]
+
+    from indexed.mcp.formatting import _admit_references
+
+    _admit_references(payload, pending)
+
+    assert len(json.dumps(payload)) <= MAX_PAYLOAD_BYTES
+    with_ref = [hit for hit in hits if "ref" in hit]
+    without = [hit for hit in hits if "ref" not in hit]
+    assert with_ref and without, (
+        "the fixture must split the set, or this proves nothing"
+    )
+    assert payload["refs"] == {"admitted": len(with_ref), "omitted": len(without)}
+
+
+def test_no_refs_block_when_every_hit_keeps_its_handle() -> None:
+    """An ordinary answer is byte-identical: the notice exists only for a loss."""
+    payload = build_search_payload(_big_raw(3, text_chars=200), "q")
+    hits = [hit for doc in payload["documents"] for hit in doc["hits"]]
+    assert hits and all("ref" in hit for hit in hits)
+    assert "refs" not in payload
