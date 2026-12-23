@@ -13,7 +13,8 @@ Accumulated mistakes and earned defaults. Read at session start.
 FastMCP 4 exposes `roots/list` through the MCP session. Keep the capability check
 and timeout on that session so MCP 2 can still serve clients that send roots and
 the server can fall back when a client sends none. Exercise both cases over
-stdio as well as in mocked scope tests.
+stdio as well as in mocked scope tests. Use FastMCP's legacy negotiation mode
+for HTTP test clients that advertise roots, and pass SDK timeouts as seconds.
 
 ## Keep model acquisition enabled for mocked tests (2026-12-23)
 

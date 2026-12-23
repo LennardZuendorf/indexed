@@ -26,7 +26,6 @@ import json
 import os
 import sys
 import time
-from datetime import timedelta
 from pathlib import Path
 from typing import Iterator
 
@@ -287,7 +286,7 @@ async def _freshness(repo: Path, corpus: Path) -> dict:
             read,
             write,
             list_roots_callback=_roots_callback(repo),
-            read_timeout_seconds=timedelta(seconds=180),
+            read_timeout_seconds=180.0,
         ) as session:
             await session.initialize()
             # Let the watcher's opening catch-up pass finish before the edit.
@@ -381,7 +380,7 @@ async def _gated_sessions(repo: Path, corpus_a: Path, corpus_late: Path) -> dict
             read,
             write,
             list_roots_callback=_roots_callback(repo),
-            read_timeout_seconds=timedelta(seconds=180),
+            read_timeout_seconds=180.0,
         ) as session:
             await session.initialize()
             await asyncio.sleep(3.0)
@@ -417,7 +416,7 @@ async def _gated_sessions(repo: Path, corpus_a: Path, corpus_late: Path) -> dict
             read,
             write,
             list_roots_callback=_roots_callback(repo),
-            read_timeout_seconds=timedelta(seconds=180),
+            read_timeout_seconds=180.0,
         ) as session:
             await session.initialize()
             caught_up, caught_up_s = await _wait_for_text(
@@ -493,7 +492,7 @@ async def _restart_and_measure(repo: Path, edited: list[tuple[str, str, str]]) -
             read,
             write,
             list_roots_callback=_roots_callback(repo),
-            read_timeout_seconds=timedelta(seconds=180),
+            read_timeout_seconds=180.0,
         ) as session:
             await session.initialize()
             # Acceptance #358, first half: this must answer, full stop.

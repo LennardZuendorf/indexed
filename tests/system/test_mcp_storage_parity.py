@@ -35,7 +35,6 @@ import asyncio
 import json
 import os
 import sys
-from datetime import timedelta
 from pathlib import Path
 from typing import Iterator
 
@@ -239,7 +238,7 @@ async def _drive_mcp(
             read,
             write,
             list_roots_callback=_roots_callback(roots),
-            read_timeout_seconds=timedelta(seconds=180),
+            read_timeout_seconds=180.0,
         ) as session:
             await session.initialize()
             payloads = {

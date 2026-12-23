@@ -20,7 +20,6 @@ import asyncio
 import json
 import os
 import sys
-from datetime import timedelta
 from pathlib import Path
 from typing import Iterator
 
@@ -128,7 +127,7 @@ async def _drive_mcp_search(repo: Path, *, dense: bool = False) -> dict:
             read,
             write,
             list_roots_callback=_roots_callback(repo),
-            read_timeout_seconds=timedelta(seconds=120),
+            read_timeout_seconds=120.0,
         ) as session:
             await session.initialize()
             result = await session.call_tool("search", {"query": NEEDLE_QUERY})

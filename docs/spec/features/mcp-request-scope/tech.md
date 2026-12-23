@@ -50,6 +50,9 @@ through to rows 3–4; only an answered list with at least one definition decide
 the scope at row 2 (and more than one distinct definition is the #345
 ambiguity error).
 
+Clients using an MCP protocol version without roots can select a workspace with
+`INDEXED_WORKSPACE` or `--workspace`, or start the server in the workspace.
+
 ## Resolution (`src/indexed/mcp/scope.py`)
 
 ```
