@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import os
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Sequence
 
 import pytest
@@ -43,7 +44,8 @@ class _ScopedContext:
     is_background_task = False
 
     def __init__(self, roots: Sequence[Path] = (), *, lifespan: Any = None) -> None:
-        from mcp.types import FileUrl, Root
+        from mcp.types import Root
+        from pydantic import FileUrl
 
         self._roots = [
             Root(uri=FileUrl(Path(root).resolve().as_uri()), name=Path(root).name)
@@ -52,8 +54,12 @@ class _ScopedContext:
         self.lifespan_context = {} if lifespan is None else lifespan
         self._request_state: dict[str, Any] = {}
 
-    async def list_roots(self) -> list[Any]:
-        return list(self._roots)
+    @property
+    def session(self) -> "_ScopedContext":
+        return self
+
+    async def list_roots(self) -> SimpleNamespace:
+        return SimpleNamespace(roots=self._roots)
 
 
 def _define(repo: Path, *names: str) -> Path:
