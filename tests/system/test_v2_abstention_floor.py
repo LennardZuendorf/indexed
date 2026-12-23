@@ -21,7 +21,6 @@ import asyncio
 import json
 import os
 import sys
-from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -132,7 +131,8 @@ def _cli_search(query: str, *extra: str) -> dict:
 
 
 def _roots_callback(repo: Path):
-    from mcp.types import FileUrl, ListRootsResult, Root
+    from mcp.types import ListRootsResult, Root
+    from pydantic import FileUrl
 
     async def callback(_context):
         return ListRootsResult(
@@ -169,7 +169,7 @@ async def _drive_mcp(repo: Path, query: str) -> dict:
             read,
             write,
             list_roots_callback=_roots_callback(repo),
-            read_timeout_seconds=timedelta(seconds=180),
+            read_timeout_seconds=180.0,
         ) as session:
             await session.initialize()
             return _extract_payload(await session.call_tool("search", {"query": query}))
