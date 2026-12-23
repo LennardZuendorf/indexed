@@ -630,6 +630,49 @@ until you list it — unless the definition already names it, which is exactly t
 bootstrap. Names are what travel: a stable id binds one machine's registry
 record, so a definition meant for other clones lists names (`use` accepts both).
 
+#### Declaring sources (`version = 2`)
+
+A `version = 2` file can also say how the repository's own collections are built. Each
+`[sources.<name>]` table declares one, and the table name is the collection name:
+
+```toml
+version = 2
+
+[sources.acme-api]
+type = "files"
+path = "."
+exclude = ["dist/.*"]
+
+[sources.acme-wiki]
+type = "confluence"
+url = "https://acme.atlassian.net/wiki"
+query = "space = ENG"
+
+[collections]
+use = ["acme-web"]   # built elsewhere
+```
+
+| `type` | Required | Optional |
+|---|---|---|
+| `files` | `path` | `include`, `exclude`, `respect_gitignore` |
+| `github` | `repos` (list of `owner/name`) | `url` (Enterprise host) |
+| `jira`, `confluence` | `url`, `query` | |
+| `outline` | | `url` |
+
+A declared collection is in scope without being listed under `use`, and `use` is optional.
+`indexed init` does not build declared sources yet. Build each one with
+`indexed index create <type> --collection <name>`, passing the same settings as options.
+
+The file is refused when it has:
+
+- an unknown key anywhere;
+- a credential such as `token` or `password` (the error names the variable to set);
+- a `url` that is not `http(s)://host[/path]`, or that contains `@`, `?` or `#`;
+- a `path` that is absolute, starts with `~`, uses a backslash, or leaves the repository;
+- a name under both `[sources]` and `use`.
+
+Releases without `version = 2` support refuse the whole file and name the version.
+
 The older `./.indexed/collections.json` pointer is deprecated and read-only; it
 keeps working with one warning naming `indexed.toml`, and is removed in the next
 minor.

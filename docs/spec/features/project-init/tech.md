@@ -13,38 +13,53 @@ issue [#476](https://github.com/LennardZuendorf/indexed/issues/476)
 
 ## The file
 
-`config/workspace_selection.py` reads both versions.
+`config/workspace_selection.py` reads both versions;
+`config/source_declarations.py` validates `[sources]`.
 
-- `version = 1`: unchanged. `[collections] use` is required.
-- `version = 2`: `[sources.<name>]` tables, `[collections] use`, or both. At least one entry
-  in total. A name in both places is an error.
+- `version = 1`: unchanged. `[collections] use` is required and unknown keys are ignored.
+- `version = 2` (the integer, not `2.0`): `[sources.<name>]` tables, `[collections] use`, or
+  both. At least one entry in total. A name in both places is an error. An unknown key
+  anywhere in the file is an error: `[source.x]` would otherwise narrow the scope silently.
 
-| Key | Applies to | Meaning |
+| `type` | Required | Optional |
 |---|---|---|
-| `type` | all, required | `files`, `github`, `jira`, `confluence`, `outline` |
-| `path` | `files` | Relative to the directory holding `indexed.toml`. Absolute paths and paths leaving the repository are errors |
-| `include`, `exclude`, `respect_gitignore` | `files` | As in `index create files` |
-| `repos` | `github` | `owner/name` list |
-| `url`, `query` | remote | As in the matching `index create` command |
+| `files` | `path` | `include`, `exclude`, `respect_gitignore` |
+| `github` | `repos` (`owner/name` list) | `url` (Enterprise host) |
+| `jira`, `confluence` | `url`, `query` | |
+| `outline` | | `url` |
 
-Keys map to the fields of the existing connector config schemas; the `SourceSpec` for each
-type in `_create_schema.py` stays the one place that knows them. Cloud or Server is detected
-from the URL, as `create` does. An unknown key in a `version = 2` source is an error naming
-the file and the key: a misspelt `exclude` must not silently index too much. A credential
-key is refused with the variable to set instead.
+- A declared name is a valid collection name and does not look like a stable id.
+- `path` is relative to the directory holding `indexed.toml`, written with `/`. It must
+  resolve inside the Git root (without Git, that directory), symlinks included. It need not
+  exist.
+- `url` is `http(s)://host[/path]`. `@`, `?` and `#` are refused.
+- A credential key is checked first and refused with the variables to set instead.
+- No message prints a value from the file, except a declared collection name or an unknown
+  key name.
 
-The config layer returns declarations as data and does not import connectors.
+The key table lives in `config`, which imports no connector; a test holds it to the
+connector config schemas. The config layer returns declarations as data, with options as
+written in the file. Cloud or Server detection from the URL belongs to building.
 
 ## Scope
 
 `load_selection` puts declared names first, in file order, then `use`. Everything
 downstream (CLI, MCP request scope, LSP) keeps reading `WorkspaceSelection`, so nothing
 else learns about sources. A declared collection that is not built yet is an
-`UnresolvedEntry` whose remedy is `indexed init`.
+`UnresolvedEntry` whose remedy is, for now, `indexed index create <type> --collection
+<name>`; slice 2 restores `indexed init`.
 
-Writers of the file (`add_collection`, `remove_collection`, used by `storage migrate`)
-re-render it today and would drop `[sources]`. They must edit `use` in place, or refuse a
-`version = 2` file with a clear message.
+`storage migrate` writes the file (`add_collection`, `remove_collection`):
+
+- In a `version = 2` file only `[collections].use` is edited, with `tomlkit`. Sources,
+  comments, data and line endings survive; a trailing comma may change.
+- If the file already declares the name, or lists the name or id, nothing is added and the
+  report says so. Rollback removes only what the migration added.
+- The file is validated before the journal is written, dry run included, and before a
+  rollback starts.
+- An edit that would not parse to the intended data is not written; the error says what to
+  change by hand.
+- `version = 1` files are rewritten whole, as before.
 
 ## `indexed init`
 

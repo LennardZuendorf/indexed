@@ -3,7 +3,7 @@ type: feature-tech
 feature: workspace-selection
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-02
+updated: 2026-12-23
 ---
 
 # Feature: Workspace Selection — Tech
@@ -22,8 +22,8 @@ version = 1
 use = ["indexed-docs", "8b1d2f5e6a7c4b9d0e3f2a1c8d7b6e5f"]
 ```
 
-- `version` (int, required) — format version. Anything but `1` is a loud error;
-  a missing `version` is a loud error rather than an assumed default, because an
+- `version` (int, required) — format version, `1` or `2`. Anything else is a loud
+  error; a missing `version` is a loud error rather than an assumed default, because an
   unversioned definition cannot be migrated later.
 - `[collections].use` (array of strings, required) — ordered references. An
   entry of exactly 32 lowercase hex characters is a **stable id**; anything else
@@ -33,8 +33,13 @@ use = ["indexed-docs", "8b1d2f5e6a7c4b9d0e3f2a1c8d7b6e5f"]
 - Duplicate entries (same resolved collection) are an error — a selection is a
   set and a repeated entry is a typo, not intent.
 
-Nothing else is read. Unknown keys are ignored so a newer indexed's file does
-not break an older one.
+In `version = 1` nothing else is read: unknown keys are ignored so a newer
+indexed's file does not break an older one.
+
+`version = 2` adds `[sources.<name>]` tables, makes `use` optional beside them and
+refuses unknown keys. Its rules are in
+[project-init](../project-init/tech.md#the-file). The entries are then the declared
+names followed by `use`.
 
 ## Discovery
 
@@ -83,9 +88,12 @@ stdout. Each command that owns an output stream decides where the line goes:
 The **file** is fatal on every path — `WorkspaceSelectionError` (a `StorageError`)
 for each of:
 
-- file unreadable, not valid TOML, or not a table;
-- `version` missing or not `1`;
-- `[collections].use` missing, empty, or not a list of non-empty strings;
+- file unreadable or not valid TOML (the message gives the position, never the
+  parser's reason, which can quote the file; both versions);
+- `version` missing or not `1` or `2`;
+- in `version = 1`, `[collections].use` missing, empty, or not a list of non-empty
+  strings; in `version = 2`, any rule in
+  [project-init](../project-init/tech.md#the-file);
 - two entries resolving to the same collection.
 
 A **resolved entry the store does not serve** (the collection is absent,
@@ -102,7 +110,8 @@ because silently dropping it would narrow the scope without saying so:
 | `index lsp`, `index init` | the fatal `WorkspaceSelectionError` above — neither has a per-entry notice channel (#340 review: `init` must not print "Setup complete" past a broken selection) |
 
 Every message names the definition file, the offending entry, and the remedy
-(`indexed index create <source> --collection <name>` first, then
+(`indexed index create <source> --collection <name>` first, with the type filled in
+for a declared source, then
 `indexed index inspect` for the store's real names and ids — there is no
 `indexed collection list`). Errors propagate: there is no fallback to an
 unfiltered store and no fallback to an empty result. A malformed definition
@@ -180,7 +189,8 @@ Two consequences worth naming:
 `indexed storage migrate` journals the definition root (`journal["definition"]`)
 beside its steps, so a resumed run selects the collection in the same file the
 first attempt created, and a step is idempotent: re-adding an id already listed
-returns the file unchanged. `--rollback` reverses the definition entry and, for
+returns the file unchanged. A `version = 2` file is edited in place instead
+([project-init](../project-init/tech.md#scope)). `--rollback` reverses the definition entry and, for
 a workspace migrated under #346, deletes the legacy pointer — leaving it would
 keep routing that workspace at a store that no longer holds the collection.
 
@@ -195,7 +205,8 @@ the next minor. It is never written again.
 
 ## Module boundaries
 
-`config/workspace_selection.py` is the `config` layer: it reads TOML and the
+`config/workspace_selection.py` is the `config` layer, with
+`config/source_declarations.py` for `[sources]`: it reads TOML and the
 registry, and imports neither `core` nor `cli`. It is consumed by
 `cli/composition.py` and `cli/storage/commands/_migration.py`; nothing in
 `core`/`connectors` imports it.

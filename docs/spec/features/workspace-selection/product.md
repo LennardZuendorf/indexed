@@ -25,8 +25,9 @@ sprawl the global store exists to remove.
 ## Outcome
 
 A repository carries one committed `indexed.toml` at its worktree root. It is a
-*selection*: it names collections that already exist in the global store and
-nothing else. CLI and LSP resolve it the same way, so two clones of the same
+*selection*: it names collections in the global store. A `version = 2` file may also
+declare how the repository's own collections are built
+([project-init](../project-init/product.md)). CLI and LSP resolve it the same way, so two clones of the same
 repository search the same collections without any per-clone setup.
 
 ## Requirements
@@ -35,10 +36,10 @@ repository search the same collections without any per-clone setup.
   of the same repository resolve the identical collection selection. Nothing in
   the file is path-dependent, machine-dependent or credential-bearing.
 - **R2 — It is a selection, never a store.** The file carries collection
-  references only. No collection data, no absolute paths, no provider keys, no
-  per-repo cache. Removing it changes *scope* and nothing else. *(To be amended by
-  [project-init](../project-init/product.md): a `version = 2` file may also declare how the
-  repository's own collections are built.)*
+  references and, in `version = 2`, source declarations. No collection data, no
+  absolute paths, no provider keys, no per-repo cache. Removing it changes *scope*
+  and nothing else. *(Amended 2026-12-23 by
+  [project-init](../project-init/product.md): declarations were added.)*
 - **R3 — Resolution fails closed and loud.** A malformed file, an unsupported
   version, or a reference that no longer resolves is an error naming the file,
   the offending entry and the remedy. It never silently widens to the whole

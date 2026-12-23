@@ -8,6 +8,17 @@ updated: 2026-12-23
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Run a security check on the oldest supported Python too (2026-12-23)
+
+**Pattern:** the check that keeps a declared `path` inside the repository passed on Python
+3.13, while on 3.11 and 3.12 a symlink loop escaped it. `Path.resolve()` treats loops
+differently across versions.
+
+- **Test path, parsing and permission boundaries on the oldest supported Python**, not only
+  the default one.
+- **Test the hostile shapes of a path**, loops included, not only `..` and an outside link.
+**Tags:** security, paths, python-versions
+
 ## Derive a test limit from the product, not from one engine's score (2026-12-23)
 
 **Pattern:** two system tests froze numbers measured on v1 (a 0.60 floor, a 40,000 character

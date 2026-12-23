@@ -3,7 +3,8 @@
 A workspace definition *selects* collections that already live in the global
 store. It is never a store: it carries no collection data, no absolute paths and
 no credentials, so it can be committed and two clones of the same repository
-resolve the same selection.
+resolve the same selection. ``version = 2`` may also declare, in ``[sources]``,
+how the repository's own collections are built.
 
 Discovery walks up from the workspace to the nearest ``indexed.toml``, stopping
 before ``$HOME`` — a definition belongs to a repository, not to the user's home
