@@ -22,7 +22,7 @@ src/indexed/           the single package (one wheel: indexed-sh)
   utils/               logging · retry · batching
   cli/                 Typer app · composition.py (the single wiring site)
   mcp/                 FastMCP server
-tests/                 unit/ · system/ · characterization/ · benchmarks/
+tests/                 unit/ · integration/ · e2e/ · eval/ · benchmarks/
 docs/spec/            design source of truth (root specs + features/<name>/)
 ```
 

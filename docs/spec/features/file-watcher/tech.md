@@ -3,7 +3,7 @@ type: feature-tech
 feature: file-watcher
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-11-24
+updated: 2026-12-23
 ---
 
 # Feature: File Watcher — Architecture
@@ -163,10 +163,10 @@ maps them to its own surface:
   error, resumes), 3 consecutive failures → exit 1, gitignore/excluded-dir
   fingerprints, `--once`, refusals, and the reporting contract (the applied-update
   and resume lines reach stdout at the default log level).
-- `tests/system/test_watch_live_edit.py` — real corpus, real files connector,
+- `tests/integration/test_watch_live_edit.py` — real corpus, real files connector,
   real v2 ingestion (embedding mocked): a file written while the loop runs
   becomes a document and is searchable, with no manual `index update`.
-- `tests/system/test_mcp_watch_freshness.py` — out-of-process stdio server with
+- `tests/integration/test_mcp_watch_freshness.py` — out-of-process stdio server with
   `[mcp] watch_enabled = true`: a file written after startup is searchable
   through the same session (no restart, no manual update); with the gate off a
   live edit is not picked up and a collection created mid-run stays outside the

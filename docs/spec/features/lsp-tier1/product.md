@@ -3,7 +3,7 @@ type: feature-product
 feature: lsp-tier1
 sibling: tech.md
 parent: ../../plan.md
-updated: 2026-11-14
+updated: 2026-12-23
 ---
 
 # `indexed lsp` — Tier 1 (product)
@@ -105,7 +105,7 @@ easier, because "go to definition" is a feature people expect to always work.
 | 1 | Identifier with a line span → the chunk's exact indexed range | `tests/unit/indexed/lsp/test_resolver.py` |
 | 2 | Span-less source → range covering the whole document, never a fabricated position | `tests/unit/indexed/lsp/test_resolver.py` |
 | 3 | Unknown identifier / unowned file / cursor off an identifier → `null`, and no engine call where nothing is resolvable | `tests/unit/indexed/lsp/test_resolver.py` |
-| 4 | Definition is advertised only because it is implemented; other methods still `MethodNotFound` | `initialize` capabilities + `tests/system/test_lsp_out_of_process.py` |
+| 4 | Definition is advertised only because it is implemented; other methods still `MethodNotFound` | `initialize` capabilities + `tests/integration/test_lsp_out_of_process.py` |
 | 5 | Out-of-process stdio transcript and golden payload | verification slice of Tier 1 (own card) |
 | 6 | References across files: every whole-token hit in engine order, semantic neighbours (`alphabet`) excluded | `tests/unit/indexed/lsp/test_resolver.py` |
 | 7 | A reference in a span-less source degrades to the whole document, never a fabricated position | `tests/unit/indexed/lsp/test_resolver.py` |
@@ -116,5 +116,5 @@ easier, because "go to definition" is a feature people expect to always work.
 | 12 | A healthy file yields `[]`, and a reindex clears the diagnostic on the next save | `tests/unit/indexed/lsp/test_diagnostics.py`, `tests/unit/indexed/lsp/test_server.py` |
 | 13 | A file full of type errors and lint bait, with a healthy fingerprint, yields **no** diagnostic | `tests/unit/indexed/lsp/test_diagnostics.py` |
 | 14 | No `state.json` / no entry for the path → no diagnostic (unknown is not "healthy") | `tests/unit/indexed/lsp/test_diagnostics.py`, `tests/unit/indexed/lsp/test_backend.py` |
-| 15 | Out of process over a real pipe: `didOpen` on a healthy file → `[]`, editing after indexing → exactly one stale diagnostic with a measured range, `didClose` → `[]` | `tests/system/test_lsp_out_of_process.py` |
+| 15 | Out of process over a real pipe: `didOpen` on a healthy file → `[]`, editing after indexing → exactly one stale diagnostic with a measured range, `didClose` → `[]` | `tests/integration/test_lsp_out_of_process.py` |
 | 16 | Diagnostics are pushed only to a client that declared `publishDiagnostics`, and never at all before `initialize`; a failing check cannot kill the session | `tests/unit/indexed/lsp/test_server.py` |

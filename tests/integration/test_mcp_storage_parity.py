@@ -296,7 +296,7 @@ def test_cli_and_mcp_agree_over_mixed_v1_v2_store(
     reload_config()
     collections_dir = storage_root / "data" / "collections"
 
-    from tests.system._v1_store import copy_v1
+    from tests.integration._v1_store import copy_v1
 
     # A saved v1 collection and a fresh v2 collection share one store.
     copy_v1(V1, collections_dir, _corpus(tmp_path, "corpus-v1", V1_NEEDLE))

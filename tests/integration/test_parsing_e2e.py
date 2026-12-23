@@ -18,7 +18,7 @@ from indexed.connectors.files.files_document_converter import FilesDocumentConve
 from indexed.parsing import ParsingModule
 from indexed.parsing.schema import ParsedDocument
 
-# Root of the indexed project (two levels up from tests/system/)
+# Root of the indexed project (two levels up from tests/integration/)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 

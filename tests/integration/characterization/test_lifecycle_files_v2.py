@@ -1,6 +1,6 @@
 """Characterization: full v2 files-source lifecycle behavior net (core-v2/3).
 
-Mirrors ``tests/characterization/test_lifecycle_files.py`` STYLE (real CLI via
+Mirrors ``tests/integration/characterization/test_lifecycle_files.py`` STYLE (real CLI via
 ``CliRunner``, real embedding model, KNOWN-HIT search assertions) but for the v2
 engine, and adds the legs the v2 system test deliberately omits: an INCREMENTAL
 update (new doc appears, unchanged docs are NOT re-embedded — proven by
@@ -9,7 +9,7 @@ becomes unfindable). This is the R4/R5 net; it runs GREEN alongside v1's
 untouched net.
 
 The pure create/search/inspect/remove coverage overlaps
-``tests/system/test_v2_create_search_lifecycle.py`` by design (this net is the
+``tests/integration/test_v2_create_search_lifecycle.py`` by design (this net is the
 authoritative FULL v2 lifecycle — create→search→update→delete→inspect→remove);
 the system test remains as the network-free (socket-guarded) create+search
 proof.

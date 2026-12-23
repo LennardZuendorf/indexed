@@ -20,5 +20,5 @@ fi
 
 uv run pytest tests/unit -n auto --cov=indexed --cov-branch \
   --cov-report= --cov-fail-under=0
-uv run pytest tests/system tests/characterization -rs --cov=indexed --cov-branch \
+uv run pytest tests/integration -rs --cov=indexed --cov-branch \
   --cov-append --cov-report=term-missing --cov-fail-under=85

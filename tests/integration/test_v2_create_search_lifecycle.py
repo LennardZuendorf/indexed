@@ -1,7 +1,7 @@
 """System test: v2 engine CLI lifecycle — create/search/inspect/remove
 (core-v2/2d, R4 surface parity).
 
-Mirrors ``tests/characterization/test_lifecycle_files.py`` STYLE (real CLI via
+Mirrors ``tests/integration/characterization/test_lifecycle_files.py`` STYLE (real CLI via
 ``CliRunner``, real FAISS-free v2 collection, real embedding model, a KNOWN-HIT
 search assertion) but for the v2 engine, and deliberately WITHOUT an update
 step — v2 incremental update is core-v2/3's scope, which adds the FULL v2

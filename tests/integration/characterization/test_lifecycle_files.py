@@ -30,7 +30,7 @@ pytestmark = [
     ),
     # #397 follow-up: no abstention-floor exemption here any more — v1 embeds
     # chunk content, so a literal match clears the shipped floor at any
-    # directory depth (tests/system/test_path_independent_relevance.py).
+    # directory depth (tests/integration/test_path_independent_relevance.py).
 ]
 
 COLLECTION = "files-net"

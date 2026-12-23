@@ -463,7 +463,7 @@ def test_a_passage_is_ordered_before_its_document_name() -> None:
     out-scores every passage of that document. Handing the reader a path as the
     match (``hits[0].text``) teaches nothing, so the passage leads and the name
     match stays behind it. Filename search itself is a capability, pinned by
-    ``tests/system/test_path_independent_relevance.py``.
+    ``tests/integration/test_path_independent_relevance.py``.
     """
     raw = {
         "code": {

@@ -3,7 +3,7 @@ type: feature-plan
 feature: mcp-request-scope
 sibling: tech.md
 parent: ../../plan.md
-updated: 2026-11-27
+updated: 2026-12-23
 ---
 
 # Feature: MCP Request Scope — Plan
@@ -21,7 +21,7 @@ updated: 2026-11-27
 
 ## Acceptance test (can go red)
 
-`tests/system/test_mcp_request_scope.py` — one out-of-process HTTP server over
+`tests/integration/test_mcp_request_scope.py` — one out-of-process HTTP server over
 one global store, two concurrent FastMCP clients:
 
 - client A rooted at `alpha` (its `indexed.toml` selects `alpha-docs`),

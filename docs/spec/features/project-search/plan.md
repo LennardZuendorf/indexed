@@ -3,7 +3,7 @@ type: feature-plan
 feature: project-search
 sibling: tech.md
 parent: ../../plan.md
-updated: 2026-11-26
+updated: 2026-12-23
 ---
 
 # Feature: Project Search — Plan
@@ -34,10 +34,10 @@ needs the comment change to have something to bound.
 
 | Requirement | Proof |
 |---|---|
-| R1 citable hits | `tests/system/test_project_search_sources.py::test_each_source_is_citable` |
+| R1 citable hits | `tests/integration/test_project_search_sources.py::test_each_source_is_citable` |
 | R2 intent visible | `tests/unit/indexed/mcp/test_source_status_payload.py::test_a_declared_source_the_engine_never_saw_is_missing` |
-| R3 empty ≠ no match | `tests/unit/indexed/mcp/test_source_status_payload.py::test_an_empty_collection_is_not_a_zero_hit_match`, `::test_an_undeclared_empty_index_is_empty_not_ok`, `::test_an_undeclared_empty_index_does_not_hide_beside_an_ok_source`, `tests/system/test_project_search_sources.py::test_an_emptied_source_is_reported_empty`, `::test_an_emptied_source_named_directly_is_reported_empty` |
-| R4 one dead source does not blank the rest | `tests/system/test_project_search_sources.py::test_a_deleted_source_leaves_the_others_answering`, `::test_a_dead_selected_source_still_fails_non_search_commands`, `tests/unit/indexed/knowledge/commands/test_search.py::TestWorkspaceSelectionScope::test_a_selected_collection_that_vanished_is_named_and_the_rest_search` |
-| R5 bounded detail | `tests/system/test_project_search_sources.py::test_payload_and_hit_text_stay_bounded`, `tests/unit/indexed/connectors/github/test_converter.py::test_comment_parse_exception_fallback_is_bounded`, `::test_comment_empty_result_fallback_is_bounded`, `::test_bounded_fallback_payload_stays_within_the_schema_budget` |
+| R3 empty ≠ no match | `tests/unit/indexed/mcp/test_source_status_payload.py::test_an_empty_collection_is_not_a_zero_hit_match`, `::test_an_undeclared_empty_index_is_empty_not_ok`, `::test_an_undeclared_empty_index_does_not_hide_beside_an_ok_source`, `tests/integration/test_project_search_sources.py::test_an_emptied_source_is_reported_empty`, `::test_an_emptied_source_named_directly_is_reported_empty` |
+| R4 one dead source does not blank the rest | `tests/integration/test_project_search_sources.py::test_a_deleted_source_leaves_the_others_answering`, `::test_a_dead_selected_source_still_fails_non_search_commands`, `tests/unit/indexed/knowledge/commands/test_search.py::TestWorkspaceSelectionScope::test_a_selected_collection_that_vanished_is_named_and_the_rest_search` |
+| R5 bounded detail | `tests/integration/test_project_search_sources.py::test_payload_and_hit_text_stay_bounded`, `tests/unit/indexed/connectors/github/test_converter.py::test_comment_parse_exception_fallback_is_bounded`, `::test_comment_empty_result_fallback_is_bounded`, `::test_bounded_fallback_payload_stays_within_the_schema_budget` |
 | R6 additive contract | `tests/unit/indexed/mcp/test_search_payload_golden.py` (one builder, byte-identical across CLI and MCP), `tests/unit/indexed/mcp/test_source_status_payload.py::test_an_undeclared_failed_source_is_a_source_not_silence` |
 | CLI/MCP parity | `tests/unit/indexed/mcp/test_search_workspace_scope.py::test_mcp_search_uses_the_workspace_selection`, `::test_mcp_search_never_widens_to_the_store_when_every_selection_is_dead` |

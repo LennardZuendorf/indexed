@@ -58,5 +58,5 @@ in this feature.
 
 | Requirement | Test |
 |---|---|
-| R1, R5, R7 | `tests/system/test_collection_registry.py` (a name, an id and an old pointer, through the CLI) |
+| R1, R5, R7 | `tests/integration/test_collection_registry.py` (a name, an id and an old pointer, through the CLI) |
 | R7 | `tests/unit/indexed/config/test_collections_registry.py` |

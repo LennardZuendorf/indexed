@@ -26,7 +26,7 @@ from typer.testing import CliRunner
 from indexed.cli.app import app
 from indexed.parsing import ParsedChunk
 from indexed.parsing.version import CHUNKER_VERSION
-from tests.system._v2_storage import stored_chunks
+from tests.integration._v2_storage import stored_chunks
 
 runner = CliRunner()
 

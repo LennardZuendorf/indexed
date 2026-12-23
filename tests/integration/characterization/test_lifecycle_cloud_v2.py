@@ -1,7 +1,7 @@
 """Characterization: full cloud-source lifecycle behavior net on the v2 engine
 (core-v2/8, R4 surface parity).
 
-Mirrors ``tests/characterization/test_lifecycle_cloud.py`` STYLE — real
+Mirrors ``tests/integration/characterization/test_lifecycle_cloud.py`` STYLE — real
 reader+converter with the network stubbed at the ``read_documents`` boundary,
 real embeddings, KNOWN-HIT search assertions — but drives the **v2** engine
 (``indexed.core.v2.services``) instead of v1. For each cloud connector

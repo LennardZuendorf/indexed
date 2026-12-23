@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 
 from indexed.cli.app import app
 from tests.conftest import model_available
-from tests.system._v2_storage import stored_chunks
+from tests.integration._v2_storage import stored_chunks
 
 runner = CliRunner()
 

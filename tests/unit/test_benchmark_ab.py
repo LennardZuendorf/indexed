@@ -145,7 +145,7 @@ def test_different_cpu_is_an_invalid_measurement(tmp_path: Path):
 def test_no_shared_rows_is_an_invalid_measurement(tmp_path: Path):
     """Comparing nothing is not a pass — the defect this gate replaced."""
     head = results(BASE_MEAN_S)
-    head["benchmarks"][0]["fullname"] = "tests/system/test_other.py::test_other"
+    head["benchmarks"][0]["fullname"] = "tests/integration/test_other.py::test_other"
 
     proc = run(tmp_path, results(BASE_MEAN_S), head)
 

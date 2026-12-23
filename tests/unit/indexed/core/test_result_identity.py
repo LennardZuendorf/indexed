@@ -340,7 +340,7 @@ class TestIdentityText:
         )
 
     def test_a_code_header_chunk_that_is_only_the_path_is_identity(self) -> None:
-        path = "/repo/tests/system/test_abstention_floor.py"
+        path = "/repo/tests/integration/test_abstention_floor.py"
 
         assert is_identity_text(f"# {path}\n", path=path)
 

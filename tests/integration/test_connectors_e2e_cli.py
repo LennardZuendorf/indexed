@@ -39,7 +39,7 @@ from indexed.connectors.notion import connector as notion_connector
 from indexed.connectors.notion.notion_document_reader import NotionDocumentReader
 
 from tests.fixtures.connectors import payloads, stub_routes
-from tests.system._v2_storage import stored_chunks
+from tests.integration._v2_storage import stored_chunks
 from tests.unit.indexed.connectors.notion.fake_notion import FakeNotion
 
 pytestmark = [

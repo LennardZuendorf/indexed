@@ -39,5 +39,5 @@ contract.
   the store. An interrupted upgrade cannot be resumed: move the staged copy, and if the v1
   collection is still in place, build it again as above.
 
-Tests: `tests/system/test_legacy_collections.py`,
+Tests: `tests/integration/test_legacy_collections.py`,
 `tests/unit/indexed/core/test_collection_guard.py` and `test_engine_errors.py`.

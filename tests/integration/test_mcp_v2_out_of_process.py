@@ -200,7 +200,7 @@ def test_shared_search_across_processes(
 ) -> None:
     """A local fallback can return correct hits without ever using the worker."""
     from indexed.core.model_cache import _select_cached_snapshot
-    from tests.system.test_lsp_out_of_process import LspSession
+    from tests.integration.test_lsp_out_of_process import LspSession
 
     snapshot = _select_cached_snapshot("all-MiniLM-L6-v2")
     if not snapshot or not (snapshot / "onnx/model.onnx").is_file():

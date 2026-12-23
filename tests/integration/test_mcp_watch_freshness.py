@@ -335,7 +335,7 @@ def test_watch_reports_legacy_collection_and_preserves_its_snapshot(
 ) -> None:
     from mcp import ClientSession
     from mcp.client.stdio import stdio_client
-    from tests.system._v1_store import copy_v1, fingerprint
+    from tests.integration._v1_store import copy_v1, fingerprint
 
     repo = tmp_path / "repo"
     repo.mkdir()

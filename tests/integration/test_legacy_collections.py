@@ -13,7 +13,7 @@ from typer.testing import CliRunner
 
 from indexed.cli.app import app
 from tests.conftest import model_available
-from tests.system._v1_store import copy_v1, fingerprint
+from tests.integration._v1_store import copy_v1, fingerprint
 
 runner = CliRunner()
 

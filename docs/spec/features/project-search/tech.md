@@ -135,7 +135,7 @@ reference tokens are all computed on what survives.
   **content** with that one leading path line removed. The stored payload is
   untouched: `indexedData` (and therefore `locator`/`text`/`path`) still carries
   the path for consumers, and only the vector changes.
-  `tests/system/test_path_independent_relevance.py` pins it end to end through
+  `tests/integration/test_path_independent_relevance.py` pins it end to end through
   the real CLI + FAISS + model on **both engines**: same content, one query, a
   21-character corpus path vs a 151-character nested one — v1 0.8462 / 0.8462,
   v2 0.8604 / 0.6852 before its fix and 0.8662 / 0.8662 after. Chunks with no
@@ -243,7 +243,7 @@ accounted exactly once, undeclared failure, empty never in `collections`),
 both parser failure modes, payload budget),
 `tests/unit/indexed/utils/test_storage_info.py` (strict default, search opt-out),
 `tests/unit/indexed/knowledge/commands/test_search.py::TestWorkspaceSelectionScope`
-(degrade, exit code), `tests/system/test_project_search_sources.py` (three real
+(degrade, exit code), `tests/integration/test_project_search_sources.py` (three real
 seeded collections, one deleted, one emptied, non-search command still strict,
 byte budget) and `tests/unit/indexed/mcp/test_search_payload_golden.py` (shape,
 both surfaces).

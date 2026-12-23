@@ -3,7 +3,7 @@ type: feature-plan
 feature: lsp-tier0
 sibling: product.md
 parent: ../../plan.md
-updated: 2026-11-14
+updated: 2026-12-23
 ---
 
 # `indexed lsp` — Tier 0 delivery plan
@@ -21,7 +21,7 @@ not end the session.
 
 Evidence: `tests/unit/indexed/lsp/test_protocol.py`,
 `tests/unit/indexed/lsp/test_server.py`,
-`tests/system/test_lsp_out_of_process.py`.
+`tests/integration/test_lsp_out_of_process.py`.
 
 ### lsp-tier0/2 — Symbol palette with honest locations
 

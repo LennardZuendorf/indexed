@@ -3,7 +3,7 @@
 These files are the acceptance artifacts for the three methods Tier 1 adds or
 changes: `textDocument/definition`, `textDocument/references` and
 `publishDiagnostics`. They are **not** hand-written. Each one is captured by
-`tests/system/test_lsp_out_of_process.py` from the real server process —
+`tests/integration/test_lsp_out_of_process.py` from the real server process —
 `python -m indexed.cli.app --local lsp` — speaking JSON-RPC 2.0 over
 stdin/stdout with `Content-Length` framing, and each one is **asserted on every
 test run**. A capability that drifts changes the diff of a committed file; a
@@ -94,7 +94,7 @@ is behind the file on disk, which is a fact the index can prove.
 ## Refreshing
 
 ```bash
-INDEXED_LSP_EVIDENCE_UPDATE=1 uv run pytest tests/system/test_lsp_out_of_process.py
+INDEXED_LSP_EVIDENCE_UPDATE=1 uv run pytest tests/integration/test_lsp_out_of_process.py
 ```
 
 Then read the diff. Every changed line is a change in what the editor is told,

@@ -3,7 +3,7 @@ type: feature-plan
 feature: file-watcher
 sibling: tech.md
 parent: ../../plan.md
-updated: 2026-11-16
+updated: 2026-12-23
 ---
 
 # Feature: File Watcher — Plan
@@ -30,7 +30,7 @@ updated: 2026-11-16
 
 | Requirement | Proof |
 |---|---|
-| live edit changes collection content, no manual update | `tests/system/test_watch_live_edit.py` |
+| live edit changes collection content, no manual update | `tests/integration/test_watch_live_edit.py` |
 | no rebuild storm on a burst | `tests/unit/indexed/knowledge/commands/test_watch.py::test_burst_of_changes_runs_exactly_one_update` |
 | documented failure mode when the watched path disappears | `test_missing_source_path_blocks_the_update_and_resumes` + [product.md](product.md) § Failure behaviour |
 | opt-in, no daemon, cold start unchanged | command is the only entry point; `watch_service` is imported inside the command body; `tests/unit/test_import_chain.py` stays green |
@@ -39,7 +39,7 @@ updated: 2026-11-16
 
 | Requirement | Proof |
 |---|---|
-| a served `localFiles` collection returns fresh results after a source edit, no restart, no manual update | `tests/system/test_mcp_watch_freshness.py::test_live_edit_becomes_searchable_without_a_restart` (out-of-process stdio server) |
+| a served `localFiles` collection returns fresh results after a source edit, no restart, no manual update | `tests/integration/test_mcp_watch_freshness.py::test_live_edit_becomes_searchable_without_a_restart` (out-of-process stdio server) |
 | `watch_enabled=false` starts no watcher and leaves startup cost unchanged | `tests/unit/indexed/mcp/test_watch.py::test_gate_off_starts_nothing_and_imports_no_watcher` + `test_lifespan_with_gate_off_never_imports_the_watcher`; gate-off live control in `test_gate_off_watches_nothing_and_scope_is_fixed_at_startup` |
 | collections created after startup are defined and tested | plan-once unit test (`test_startup_scope_is_fixed_and_stop_joins_the_threads`) + live negative control and restart pickup in the system test; [product.md](product.md) § MCP server mode |
 | missing source path is never an update | `watch_service.resolve_watch_target` returns `None` before a thread starts (skipped with a warning); `test_missing_source_directory_is_never_a_signature` |
