@@ -1,9 +1,11 @@
 ---
 type: decision
-updated: 2026-11-22
+updated: 2026-12-23
 ---
 
 # 2026-10-27: benchmark PR runs gate only; the baseline moves via a refresh PR (issue #253)
+
+> Superseded 2026-12-23 by [the CI overhaul](ci-overhaul.md).
 
 **Decision:** The `pull_request` benchmark job now holds `contents: read` +
 `pull-requests: write` and nothing more, so `pytest-bench-action` can no longer

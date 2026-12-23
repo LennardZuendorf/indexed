@@ -33,6 +33,7 @@ Collections persist under `~/.indexed/data/collections/<name>/`
 
 ```bash
 uv sync --all-groups
+uv run task check        # what a PR runs for your changes (`-- --all` for all)
 uv run indexed index create my-docs --source files --source-path ./docs
 uv run indexed index search "query" --collection my-docs
 uv run indexed-mcp run
@@ -42,7 +43,7 @@ uv run indexed-mcp run
 
 **MUST** — run the full Workflow cycle; read `docs/spec/` before coding and cite it; run
 everything via `uv run` from the PROJECT ROOT; keep ty clean (0 diagnostics) and
-ruff clean; hold coverage >85% and run the full suite before any push; commit
+ruff clean; hold coverage >85% and run `task check` before any push; commit
 `uv.lock` with dependency changes; keep the four module edges (`core ↛ connectors`,
 `connectors ↛ core`, and `config`/`utils`/`parsing`/`protocols` never import up); route
 config through `ConfigService`; lazy-load heavy ML imports inside functions; bump

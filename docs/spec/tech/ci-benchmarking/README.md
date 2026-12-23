@@ -1,15 +1,12 @@
 ---
 type: hub
-updated: 2026-11-22
+updated: 2026-12-23
 ---
 
-# CI Benchmarking
+# Benchmarking
 
-The same-job A/B benchmark gate, advisory report, baselines and refresh lane.
+The weekly A/B against the last release, and the comparator it shares with the
+retrieval gate.
 
-- [CI Benchmarking](ci-benchmarking.md)
-- [CI benchmarking: A/B comparator](ci-benchmark-ab-comparator.md)
-- [CI benchmarking: report and baselines](ci-benchmark-report-baselines.md)
-- [CI benchmarking: refresh lane](ci-benchmark-refresh-lane.md)
-- [CI benchmarking: runner fleet rotation](ci-benchmark-fleet-rotation.md)
-- [CI benchmarking: action configuration](ci-benchmark-action-config.md)
+- [Benchmarking](ci-benchmarking.md)
+- [A/B comparator](ci-benchmark-ab-comparator.md)

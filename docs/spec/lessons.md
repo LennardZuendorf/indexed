@@ -81,7 +81,16 @@ Run the unit coverage gate without `HF_HUB_OFFLINE` or `TRANSFORMERS_OFFLINE`.
 The acquisition code checks those flags before calling the mocked downloader,
 so setting them for the whole suite turns download assertions into skips or
 failures. If the runner cannot download real model weights, report that limit
-for the live tests and use the system-test CI job to verify those paths.
+for the live tests and use the integration tests in CI to verify those paths.
+
+## A version matrix can run one interpreter four times (2026-12-23)
+
+**Pattern:** the workflow set up 3.11 to 3.14, but `uv` followed `.python-version`,
+so every leg ran 3.13. `main` crashed at import on 3.11 and 3.12 with CI green.
+
+- **Assert the running interpreter inside the test command.**
+- **Support one version unless something proves the others.**
+**Tags:** ci, python, packaging
 
 ## Derive a test limit from the product, not from one engine's score (2026-12-23)
 

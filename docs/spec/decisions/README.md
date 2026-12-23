@@ -8,6 +8,7 @@ updated: 2026-12-23
 Dated planning decisions, in the order recorded.
 
 - [2026-12-23: Both migrate commands removed](remove-migrate-commands.md)
+- [2026-12-23: one change-aware CI workflow, Python 3.14 only](ci-overhaul.md)
 - [2026-10-27: benchmark PR runs gate only; the baseline moves via a refresh PR (issue #253)](benchmark-baseline-refresh-pr.md)
 - [2026-09-03: Feature 18 (Core v2 Rendering Fixes, issue #187) shipped](feature-18-core-v2-rendering-fixes.md)
 - [2026-09-01: Feature 17 (Core v2 Discoverability, issue #188) shipped](feature-17-core-v2-discoverability-shipped.md)

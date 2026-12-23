@@ -13,7 +13,8 @@ file ≤300); the process apparatus is unvendored (one root `AGENTS.md` ≤100 l
 skills install from `skills-lock.json`); and the two deferred Foundation config
 cleanups (cached `get_config()/reload()`, single path/mode resolver) landed. Full
 suite + system tests green; coverage ≥85% on core/connectors/config; size + import
-gates enforced by `scripts/check_sizes.py` + `scripts/check_imports.py`.
+gates enforced by `scripts/check_imports.py` (the size ratchet was removed
+2026-12-23).
 
 **Feature 16 Core v2 is DONE** (implemented in PR #158 + end-to-end testing
 fixes, 2026-07-19): a LlamaIndex-based engine coexisting with the frozen v1

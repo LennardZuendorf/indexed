@@ -1,25 +1,32 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: "tests/**"
 ---
 
 # Testing Strategy
 
 **Target:** >85% coverage on `core`/`connectors`/`config`/`parsing`/`protocols`/
-`utils`. `cli`/`mcp` (UI chrome) are exempt from the gate — see [Post-Simplify
-Structural Rules](post-simplify-structural-rules.md) and `[tool.coverage.run]` in `pyproject.toml`.
+`utils`, measured over unit and integration tests together. `cli`/`mcp` (UI
+chrome) are exempt — see [Post-Simplify Structural
+Rules](post-simplify-structural-rules.md) and `[tool.coverage.run]`.
 
 ```text
 tests/
-├── unit/              # tests/unit/{indexed,utils,scripts}/ — indexed/ mirrors src/indexed/'s subpackages
-├── system/            # integration tests
-├── characterization/  # behavior-net harness (regression-guards fixed bugs)
-└── benchmarks/        # performance tests
+├── unit/          # mirrors src/indexed/'s subpackages; runs in parallel
+├── integration/   # CLI → engine → storage with real components; runs serially
+│   └── characterization/  # behaviour guards on a real on-disk collection
+├── e2e/           # shell smokes against the installed wheel
+├── eval/          # retrieval assertions on pinned corpora (eval job)
+└── benchmarks/    # performance tests (weekly)
 ```
 
 ```bash
-uv run pytest -q                              # all
-uv run pytest tests/unit/indexed/core/ -q     # one subpackage
-uv run pytest -q --cov=src/indexed --cov-report=html
+task check            # what a PR runs for your changes
+task check -- --all   # everything
+task lint | test | test:unit | e2e | eval | bench
 ```
+
+Without a global `task`, use `uv run task <name>`. A check stays only if it can
+catch a product defect that no other check catches: no tests of the CI itself,
+and none that match source text or docs wording.

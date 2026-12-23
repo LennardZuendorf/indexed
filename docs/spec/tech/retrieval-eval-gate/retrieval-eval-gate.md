@@ -1,15 +1,15 @@
 ---
 type: tech
-updated: 2026-11-30
-applies: [.github/workflows/python-eval.yml, scripts/eval_ab_run.py, scripts/benchmark_ab.py, "eval/**", "src/indexed/eval/**"]
+updated: 2026-12-23
+applies: [.github/workflows/ci.yml, scripts/eval_ab_run.py, scripts/benchmark_ab.py, "eval/**", "src/indexed/eval/**"]
 ---
 
 # Retrieval Evaluation Gate
 
-`python-eval.yml` measures the merge's first parent and its corresponding PR
-merge result in one job. It fetches immutable SHAs with depth 3 and applies the
-same proof described in CI Benchmarking — the merge commit's first parent is
-the measured base — then verifies each measured HEAD. Each side uses its own
+The `eval` job of `ci.yml` measures the merge's first parent and its PR merge
+result in one job. It fetches immutable SHAs with depth 3. The merge commit's own
+first parent is the measured base, never the event payload's older snapshot; the
+job requires two parents ending in the PR head, then verifies each measured HEAD. Each side uses its own
 detached worktree and
 `uv sync --locked` environment. Dispatch measures its captured revision twice;
 it never resolves a moving branch tip. The common launcher is captured once

@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-11-23
+updated: 2026-12-23
 ---
 
 # Tech
@@ -12,7 +12,7 @@ Architecture, rules, CI gates and the per-component specs.
 - [Package Structure](package-structure.md)
 - [Data Flow](data-flow.md)
 - [Testing Strategy](testing-strategy.md)
-- [System Tests in CI](system-tests-ci.md)
+- [CI](ci.md)
 - [Wheel](wheel-build.md)
 - [Architectural Rules](architectural-rules.md)
 - [Post-Simplify Structural Rules](post-simplify-structural-rules.md)
@@ -29,11 +29,9 @@ Architecture, rules, CI gates and the per-component specs.
 - [Import-Graph CI](import-graph-ci.md)
 - [HTTP Retry Policy](http-retry-policy.md)
 - [Spec Ledger Merging](spec-ledger-merging.md)
-- [Size-Gate CI](size-gate-ci.md)
-- [Spec-Root CI](spec-root-ci.md)
 - [Readiness Contracts](readiness-contracts.md): the cross-milestone contracts for scope, evidence and release proof.
 - [App tech spec](app/README.md)
-- [CI Benchmarking](ci-benchmarking/README.md)
+- [Benchmarking](ci-benchmarking/README.md)
 - [Config tech spec](config/README.md)
 - [Connectors tech spec](connectors/README.md)
 - [Core tech spec](core/README.md)
