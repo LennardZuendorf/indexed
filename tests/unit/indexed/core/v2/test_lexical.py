@@ -111,3 +111,28 @@ def test_identifier_presence_is_verbatim_and_case_insensitive() -> None:
     assert identifier_present("DEFAULT_BATCH_SIZE = 64", ("default_batch_size",))
     assert not identifier_present("the batch size default", ("default_batch_size",))
     assert not identifier_present("anything", ())
+
+
+@pytest.mark.parametrize(
+    "text, token, present",
+    [
+        ("pass --flag to it", "--flag", True),
+        ("pass--flag=1", "--flag", True),
+        ("pass --flags", "--flag", False),
+        ("copy .env first", ".env", True),
+        ("copy prod.env first", ".env", True),
+        ("call foo() twice", "foo()", True),
+        ("call xfoo()", "foo()", False),
+        ("the user-id field", "id", True),
+        ("video ideas", "id", False),
+        ("video id", "id", True),
+        ("使用pg_dump备份", "pg_dump", True),
+        ("pg_dump를 실행", "pg_dump", True),
+        ("数据备份失败", "备份", True),
+        ("idéal", "id", False),
+    ],
+)
+def test_a_quoted_token_matches_whole_words_only(
+    text: str, token: str, present: bool
+) -> None:
+    assert identifier_present(text, (token,)) is present

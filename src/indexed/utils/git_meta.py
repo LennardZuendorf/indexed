@@ -195,7 +195,7 @@ def last_commit(repo: str, path: str) -> dict[str, str] | None:
         "short": short,
         "author": author,
         "email": email,
-        "committedAt": committed_at,
+        "committedAt": _zulu(committed_at),
         "subject": subject[:200],
     }
 
@@ -207,13 +207,16 @@ _ZERO_SHA = "0" * 40
 _SPAN_FIELDS = ("commit", "short", "author", "email", "committedAt", "subject")
 
 
-def _iso_time(epoch: str, tz: str) -> str:
-    """Porcelain's ``<epoch> <±HHMM>`` as the same ISO-8601 form git prints.
+def _zulu(stamp: str) -> str:
+    # git releases differ on a zero offset from ``%cI``: ``Z`` or ``+00:00``.
+    return stamp[:-6] + "Z" if stamp.endswith(("+00:00", "-00:00")) else stamp
 
-    Byte-identical to ``git log --format=%cI`` for the same commit, including
-    the zero offset: git writes ``Z``, ``datetime.isoformat()`` writes
-    ``+00:00``. One commit must not carry two spellings of one instant in one
-    payload — document-level ``git.committedAt`` comes from ``%cI`` directly.
+
+def _iso_time(epoch: str, tz: str) -> str:
+    """Porcelain's ``<epoch> <±HHMM>`` as strict ISO-8601, zero offset ``Z``.
+
+    One commit must not carry two spellings of one instant in one payload, so
+    this and the document-level ``git.committedAt`` both pass through ``_zulu``.
     """
     try:
         offset_seconds = 0
@@ -227,7 +230,7 @@ def _iso_time(epoch: str, tz: str) -> str:
     except (TypeError, ValueError, OSError):
         return ""
     rendered = stamp.isoformat(timespec="seconds")
-    return rendered[:-6] + "Z" if offset_seconds == 0 else rendered
+    return _zulu(rendered)
 
 
 def _parse_porcelain(out: str) -> List[Optional[Dict[str, Any]]]:

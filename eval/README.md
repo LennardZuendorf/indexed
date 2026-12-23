@@ -15,6 +15,7 @@ Public website documentation remains a paired `indexed-web` follow-up to #204.
 | `eval/baseline.json` | Measured report at the product's default rank order (`hybrid` since #205). |
 | `eval/rerank-baseline.json` | Measured hybrid-plus-rerank report over identical cases. |
 | `eval/experiment.json` | Report hashes, configuration differences and per-case rank movement between modes. |
+| `eval/connectors/` | All seven connector types over a mocked wire: 84 authored documents, 140 judged cases, `report.json` as the committed measurement. |
 
 Code and documentation bytes come from `git show <source_repo_rev>:<source>`.
 The revision identifies the bytes actually read; it does not describe an
@@ -35,6 +36,28 @@ are informational; corruption or missing pinned bytes fail. An invalid
 ```bash
 uv run python scripts/build_eval_corpus.py --rev <full-git-revision>
 ```
+
+## Connector suite
+
+`eval/connectors/` answers "is what a connector indexes findable?" for every type
+in `CONNECTOR_REGISTRY`. The product's own readers run against mocked Jira,
+Confluence, Outline and GitHub APIs (`indexed.eval.connector_wire`); only the HTTP
+transport is replaced, and an unmocked request raises.
+
+```bash
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run python scripts/measure_connectors.py
+```
+
+- A document is `=== <id> | <title>`, optional `@key value` lines, Markdown, then
+  `--- comment <author>` blocks. Each API's own body format is rendered from it.
+- `scope` searches all seven collections at once, `solo` only the case's source.
+- Tune on `dev`; `holdout` is for reporting.
+- A new connector fails `test_every_registered_connector_is_judged` until it has
+  a corpus and answerable and unanswerable cases in both splits.
+- `tests/eval/test_connector_ranking.py` holds the engine to `report.json` within
+  0.04. Replace the report with `--write-baseline` in the change that moves it.
+
+Results and limits: [connector-suite report](../docs/spec/eval/connector-suite-2026-12-22.md).
 
 ## Judgments and metric definitions
 
