@@ -17,7 +17,9 @@ This is the ``config`` layer: it may import the registry but never ``core`` or
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -512,7 +514,7 @@ def add_collection(
         _add_to_v2(path, collection_id)
         return path
     existing = definition.use if definition else ()
-    path.write_text(render_definition((*existing, collection_id)), encoding="utf-8")
+    _replace_file(path, render_definition((*existing, collection_id)))
     return path
 
 
@@ -530,7 +532,7 @@ def remove_collection(root: Path, collection_id: str) -> bool:
     elif definition.version == SOURCES_VERSION:
         _remove_from_v2(path, collection_id)
     else:
-        path.write_text(render_definition(remaining), encoding="utf-8")
+        _replace_file(path, render_definition(remaining))
     return True
 
 
@@ -606,4 +608,23 @@ def _write_checked(
             f"Workspace definition '{path}': cannot edit '[collections].use' in "
             f"place; {change} by hand, then re-run."
         )
-    path.write_bytes(edited.encode("utf-8"))
+    _replace_file(path, edited, newline="")
+
+
+def _replace_file(path: Path, text: str, *, newline: Optional[str] = None) -> None:
+    """Write ``path`` in one step, so an interrupted run never leaves half a file."""
+    target = path.resolve()  # a symlinked definition stays a symlink
+    partial = target.with_name(f".{target.name}.tmp")
+    partial.unlink(missing_ok=True)
+    try:
+        # "x" also refuses a symlink that a repository may hold under this name.
+        with open(partial, "x", encoding="utf-8", newline=newline) as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if target.exists():
+            shutil.copymode(target, partial)
+        os.replace(partial, target)
+    except Exception:
+        partial.unlink(missing_ok=True)
+        raise

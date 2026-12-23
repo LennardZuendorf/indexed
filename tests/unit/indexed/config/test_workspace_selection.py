@@ -9,6 +9,7 @@ scope.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import tomllib
@@ -714,3 +715,47 @@ def test_an_edit_that_would_change_more_writes_nothing(
     )
     with pytest.raises(WorkspaceSelectionError, match=f"remove '{ID}' .*by hand"):
         remove_collection(tmp_path, ID)
+
+
+@pytest.mark.parametrize("action", ["add", "remove"])
+@pytest.mark.parametrize("version", [1, 2])
+def test_a_definition_write_that_dies_leaves_the_old_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, action: str, version: int
+) -> None:
+    path = tmp_path / SELECTION_FILENAME
+    before = f'version = {version}\n[collections]\nuse = ["{"a" * 32}", "docs"]\n'
+    path.write_text(before)
+
+    def die(source: object, target: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", die)
+
+    with pytest.raises(OSError, match="disk full"):
+        if action == "add":
+            add_collection(tmp_path, "b" * 32)
+        else:
+            remove_collection(tmp_path, "a" * 32)
+
+    assert path.read_text() == before
+    assert [item.name for item in tmp_path.iterdir()] == [SELECTION_FILENAME]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="modes and symlinks")
+@pytest.mark.parametrize("version", [1, 2])
+def test_a_definition_write_keeps_the_mode_and_the_symlink(
+    tmp_path: Path, version: int
+) -> None:
+    shared = tmp_path / "dotfiles" / "indexed.toml"
+    shared.parent.mkdir()
+    shared.write_text(f'version = {version}\n[collections]\nuse = ["docs"]\n')
+    shared.chmod(0o640)
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / SELECTION_FILENAME).symlink_to(shared)
+
+    add_collection(root, "b" * 32)
+
+    assert (root / SELECTION_FILENAME).is_symlink()
+    assert shared.stat().st_mode & 0o777 == 0o640
+    assert load_definition(shared).use == ("docs", "b" * 32)
