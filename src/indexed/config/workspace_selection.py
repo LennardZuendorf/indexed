@@ -291,14 +291,17 @@ def _load_sources_version(
 def _use_entries(use: list[object], *, path: Path, v2: bool = False) -> tuple[str, ...]:
     entries: list[str] = []
     for entry in use:
-        # Version 2 entries are printed in later messages: no controls, paths or urls.
+        # Version 2 entries are printed in later messages: no controls, paths,
+        # urls or `user:password@host`.
         if (
             not isinstance(entry, str)
             or not entry.strip()
             or (
                 v2
                 and not (
-                    entry.isprintable() and is_valid_collection_name(entry.strip())
+                    entry.isprintable()
+                    and is_valid_collection_name(entry.strip())
+                    and not re.search(":.*@", entry)
                 )
             )
         ):

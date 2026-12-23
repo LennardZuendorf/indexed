@@ -371,6 +371,25 @@ def test_a_path_or_url_in_a_v2_use_entry_is_refused_unprinted(
     assert "pw" not in message.replace(str(path), "")
 
 
+def test_a_v2_use_entry_with_credentials_is_refused_unprinted(tmp_path: Path):
+    path = write_definition(
+        tmp_path, 'version = 2\n[collections]\nuse = ["user:hunter2@host"]\n'
+    )
+    with pytest.raises(WorkspaceSelectionError) as excinfo:
+        load_definition(path)
+    message = str(excinfo.value)
+    assert "invalid '[collections].use' entry:" in message
+    assert "hunter2" not in message
+
+
+@pytest.mark.parametrize("entry", ["docs@v2", "team:docs", "docs@v2:latest"])
+def test_a_v2_use_entry_may_hold_a_colon_or_an_at_sign(tmp_path: Path, entry: str):
+    path = write_definition(
+        tmp_path, f'version = 2\n[collections]\nuse = ["{entry}"]\n'
+    )
+    assert load_definition(path).use == (entry,)
+
+
 def test_a_v2_use_entry_may_be_a_stable_id_or_a_name(tmp_path: Path):
     path = write_definition(
         tmp_path, f'version = 2\n[collections]\nuse = ["{"a" * 32}", " docs "]\n'
@@ -379,7 +398,7 @@ def test_a_v2_use_entry_may_be_a_stable_id_or_a_name(tmp_path: Path):
 
 
 def test_version_1_use_entries_are_not_checked_as_names(tmp_path: Path):
-    entries = ("/home/me/x", "https://u:pw@h", "../x")
+    entries = ("/home/me/x", "https://u:pw@h", "../x", "u:pw@h")
     body = ", ".join(f'"{entry}"' for entry in entries)
     path = write_definition(tmp_path, f"version = 1\n[collections]\nuse = [{body}]\n")
     assert load_definition(path).use == entries
