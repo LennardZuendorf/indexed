@@ -72,7 +72,7 @@ def run_command(
         "--rerank/--no-rerank",
         help="Rerank toggle for this run (pinned in the report; never ambient).",
     ),
-    engine: str = typer.Option("2", "--engine", help="Collection engine (1 or 2)."),
+    engine: str = typer.Option("2", "--engine", help="Collection engine (2)."),
     allow_corpus_drift: bool = typer.Option(
         False,
         "--allow-corpus-drift",

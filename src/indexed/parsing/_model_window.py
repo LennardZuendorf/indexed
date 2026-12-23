@@ -2,15 +2,9 @@
 
 Chunkers must never emit a chunk that tokenizes to more than the embedding
 model's real window — see the chunk-size invariant in
-``docs/spec/tech/core/core-batching-chunk-size.md``. The embedder that owns the
-authoritative value (``core.v1...SentenceEmbedder.max_seq_length``) lives in
-the core engine package, which this package must not import (see this
-package's ``CLAUDE.md``: "MUST NOT import core engine"). So this module loads
-the *tokenizer* for the default embedding model directly — a third-party ML
-dependency, exactly like the Docling/tree-sitter imports elsewhere in this
-package, not "core engine" code — and hardcodes that model's known
-``max_seq_length``. This constant MUST be kept in sync with
-``SentenceEmbedder``'s default model.
+``docs/spec/tech/core/core-batching-chunk-size.md``. Parsing loads the default embedding model's tokenizer
+directly and uses the model's known token window. This keeps parsing independent
+of the indexing engine.
 
 First run on a clean machine: the tokenizer lives in the same HF repository as
 the embedding model, but parsing happens BEFORE the embedder that would
@@ -31,13 +25,11 @@ from loguru import logger
 
 from indexed.utils.logger import enforce_third_party_policy
 
-# Must match `SentenceEmbedder`'s default model name
-# (core.v1.engine.indexes.embeddings.sentence_embeder.SentenceEmbedder).
+# Keep this aligned with the default embedding model.
 DEFAULT_TOKENIZER_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 # The model's real max_seq_length (from its `sentence_bert_config.json`) — NOT
-# the underlying BERT tokenizer's own `model_max_length` (512). Must be kept
-# in sync with `SentenceEmbedder.max_seq_length` for the default model.
+# the underlying BERT tokenizer's own `model_max_length` (512).
 DEFAULT_MODEL_MAX_SEQ_LENGTH = 256
 
 _OFFLINE_ENV_VARS = ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE")

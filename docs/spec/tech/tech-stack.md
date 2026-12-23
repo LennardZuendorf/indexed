@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: pyproject.toml
 ---
 
@@ -10,7 +10,7 @@ applies: pyproject.toml
 |---------|---------|---------|
 | **Python** | 3.11–3.14 | Language runtime |
 | **uv** | 0.5+ | Package manager |
-| **FAISS** | latest | Vector similarity search |
+| **LlamaIndex** | latest | Vector and document storage |
 | **sentence-transformers** | latest | Embedding generation |
 | **Typer** | 0.26+ | CLI framework |
 | **Rich** | 15.0+ | Terminal UI |

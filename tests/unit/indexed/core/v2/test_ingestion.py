@@ -246,7 +246,7 @@ def test_interrupted_create_staging_dir_excluded_from_discovery(
     # Neither discovery site may surface the staging dir; the real 'needle'
     # collection was never swapped in, so both return nothing.
     assert discover_v2_collections(cols) == []
-    assert _existing_collection_names(str(cols)) == []
+    assert _existing_collection_names(cols) == []
 
 
 def test_create_swap_failure_removes_staging_dir(

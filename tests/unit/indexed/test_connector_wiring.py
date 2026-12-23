@@ -10,7 +10,6 @@ from unittest.mock import MagicMock, patch
 from indexed.protocols import ConnectorRun, Manifest
 
 from indexed.cli.composition import (
-    make_cache_decorator_factory,
     make_connector_factory,
     make_manifest_factory,
     wiring_kwargs_for_create,
@@ -49,21 +48,11 @@ def test_make_connector_factory_delegates_to_build_connector() -> None:
         mock.assert_called_once_with(cfg, ctx.config_service, ctx.connector_registry)
 
 
-def test_make_cache_decorator_factory_wraps_reader() -> None:
-    from indexed.connectors.document_cache_reader_decorator import CacheReaderDecorator
-
-    reader = MagicMock()
-    persister = MagicMock()
-    factory = make_cache_decorator_factory()
-    result = factory(reader, persister)
-    assert isinstance(result, CacheReaderDecorator)
-
-
 def test_wiring_kwargs_keys() -> None:
     ctx = MagicMock(spec=CliContext)
     create_keys = wiring_kwargs_for_create(ctx)
     update_keys = wiring_kwargs_for_update(ctx)
-    assert set(create_keys) == {"connector_factory", "cache_decorator_factory"}
+    assert set(create_keys) == {"connector_factory"}
     assert set(update_keys) == {"manifest_factory"}
 
 

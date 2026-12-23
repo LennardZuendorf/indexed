@@ -185,7 +185,7 @@ def test_summary_records_sources_and_verdict(tmp_path: Path):
 SELECTED = (
     "tests/benchmarks/test_parsing_performance.py::test_parse_markdown_docs",
     FULLNAME,
-    "tests/system/test_search_performance.py::test_searcher_first_search",
+    "tests/benchmarks/test_e2e_performance.py::test_e2e_v2_search",
 )
 EXPECTED_ARGS = tuple(
     arg for name in SELECTED for arg in ("--expected-benchmark", name)

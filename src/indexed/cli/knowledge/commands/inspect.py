@@ -12,6 +12,7 @@ import typer
 from rich.table import Table
 
 from indexed.core.result_identity import strip_control
+from indexed.core.errors import LegacyCollectionError
 
 from ...utils.console import console, render_user_text
 from ...utils.simple_output import is_simple_output, print_json
@@ -63,6 +64,8 @@ def _build_collection_rows(
     indicator = _format_engine_indicator(engine)
     if indicator:
         rows.append(("Engine", indicator))
+    if getattr(coll, "engine_version", "2") == "1":
+        rows.append(("Upgrade", str(LegacyCollectionError(coll.name))))
     rows.append(("Type", coll.source_type or "Unknown"))
     if coll.relative_path:
         rows.append(("Storage", abspath(coll.relative_path)))
@@ -124,7 +127,11 @@ def _show_brief_list(collections: List["CollectionInfo"]) -> None:
             str(coll.number_of_documents),
             str(coll.number_of_chunks),
             format_time(coll.updated_time),
-            str(verdict.get("status") or "not recorded"),
+            (
+                "Upgrade required"
+                if getattr(coll, "engine_version", "2") == "1"
+                else str(verdict.get("status") or "not recorded")
+            ),
         )
         if wide:
             table.add_row(
@@ -215,12 +222,15 @@ def _source_json_fields(coll: "CollectionInfo") -> Dict[str, Optional[str]]:
     directory) byte-for-byte; ``storage_path`` is the unambiguous name for it.
     The source fields are ``null`` when the manifest records nothing.
     """
-    return {
+    fields = {
         "storage_path": coll.relative_path,
         "source_path": coll.source_path,
         "source_url": coll.source_url,
         "source_query": coll.source_query,
     }
+    if getattr(coll, "engine_version", "2") == "1":
+        fields["migration_required"] = str(LegacyCollectionError(coll.name))
+    return fields
 
 
 def format_collection_json(

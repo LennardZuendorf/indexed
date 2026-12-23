@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-07
+updated: 2026-12-23
 applies: ["src/indexed/mcp/**", src/indexed/protocols/results.py, src/indexed/core/result_identity.py, src/indexed/core/engine.py, src/indexed/cli/knowledge/commands/search_render.py]
 ---
 
@@ -61,7 +61,7 @@ Rules the shape encodes — each one exists because the old flat payload got it 
   additive; `id` is never removed or renamed.
 - **A document's own name is never the hit you read first.** Every collection
   carries a synthetic `chunk 0` whose whole text is the document's id or path
-  (v1's code chunks also wear a `# <path>` header). A query that names the file
+  A query that names the file
   matches that node almost purely — mean-pooled similarity has no length term —
   so it out-scores every passage of the same document: measured on the dogfood
   scope, `chunk 0` of `abstention-floor-2026-12-02.md` at `0.7676` against that
@@ -105,7 +105,7 @@ Rules the shape encodes — each one exists because the old flat payload got it 
   text's missing vector and
   reported the arithmetic as a *collection* failure — so a machine consumer read
   "the source broke" when the request had never been meaningful.
-- **A floor is stated with its cost.** When `[core.v1.search] min_relevance`
+- **A floor is stated with its cost.** When `[core.v2.search] min_relevance`
   applies, the payload carries `min_relevance` and `abstained` (since #397) and,
   since the real-corpus measurement, `suppressed_hits`, `suppressed_documents`
   and `top_suppressed_relevance`: how many hits the floor removed, how many

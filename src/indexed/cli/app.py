@@ -118,7 +118,7 @@ def _init_app(
     engine: Optional[str] = typer.Option(
         None,
         "--engine",
-        help="Engine for NEW collections: v1 or v2 (default: v1)",
+        help="Confirm the collection engine (v2)",
     ),
 ) -> None:
     """Initialize logging and handle storage flags. ConfigService is deferred to commands."""
@@ -163,13 +163,14 @@ def _init_app(
         or os.getenv("INDEXED_LOG_JSON", "false").lower() == "true"
     )
     effective_level = (level or "WARNING").upper()
+    migration_command = ctx.meta.get("indexed.format_migration") is True
     bootstrap_logging(
         level=effective_level,
         debug=(effective_level == "DEBUG"),
         quiet=(effective_level == "ERROR"),
         rich_console=_log_console,
         theme_styles=THEME_STYLES,
-        log_dir=Path.home() / ".indexed" / "logs",
+        log_dir=None if migration_command else Path.home() / ".indexed" / "logs",
         json_mode=json_mode,
     )
 
@@ -191,7 +192,7 @@ def _init_app(
 
     register_app_config(get_config(mode_override=ctx.obj.get("mode_override")))
 
-    if local:
+    if local and not migration_command:
         from indexed.config import ensure_storage_dirs, get_local_root
 
         workspace = Path.cwd()
@@ -209,7 +210,6 @@ register_commands(app)
 __all__ = [
     "app",
     "main",
-    "DEFAULT_INDEXER",  # noqa: F822
     "svc_create",  # noqa: F822
     "svc_update",  # noqa: F822
     "svc_clear",  # noqa: F822
@@ -221,11 +221,7 @@ __all__ = [
 
 def __getattr__(name: str):
     """Lazy load heavy dependencies for tests."""
-    if name == "DEFAULT_INDEXER":
-        from indexed.core.facade_config import DEFAULT_INDEXER
-
-        return DEFAULT_INDEXER
-    elif name == "svc_create":
+    if name == "svc_create":
         from indexed.core.engine import create
 
         return create

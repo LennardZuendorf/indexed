@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -20,9 +21,11 @@ MODEL_CACHE = (
 )
 
 
-@pytest.fixture(scope="session", autouse=True)
-def pin_m2_model_cache() -> None:
+@pytest.fixture(scope="module", autouse=True)
+def pin_m2_model_cache() -> Iterator[None]:
     """Use the one cache for both availability checks and model loading."""
-    os.environ["HF_HUB_CACHE"] = str(MODEL_CACHE)
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    with pytest.MonkeyPatch.context() as settings:
+        settings.setenv("HF_HUB_CACHE", str(MODEL_CACHE))
+        settings.setenv("HF_HUB_OFFLINE", "1")
+        settings.setenv("TRANSFORMERS_OFFLINE", "1")
+        yield

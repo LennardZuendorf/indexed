@@ -1,16 +1,4 @@
-"""Crash-safe directory swap for the v2 build-aside create path (core-v2/2c).
-
-``core/v2`` may not import v1's ``DiskPersister`` (import rule core/v2 ↛ core.v1;
-v1 is frozen). :func:`replace_dir` REIMPLEMENTS the exact crash-safe semantics of
-``DiskPersister.replace_folder`` (v1-surface-map §7): the destination is only ever
-removed AFTER the fully-built replacement already exists on disk, so a crash
-mid-swap never leaves neither version present, and a failed swap rolls the
-original back into place (fixes the PR #86 delete-before-persist defect).
-
-A future consolidation into ``utils`` is possible; v1 is frozen so the two
-cannot share the implementation now — this intentionally mirrors it instead.
-No third-party or LlamaIndex import: pure ``os``/``shutil``.
-"""
+"""Crash-safe publication of v2 create and update generations."""
 
 from __future__ import annotations
 

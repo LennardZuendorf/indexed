@@ -1,11 +1,11 @@
 ---
 type: hub
-updated: 2026-11-22
+updated: 2026-12-23
 ---
 
 # Core tech spec
 
-Engine components, embedding, FAISS, persistence, git awareness, freshness, performance (src/indexed/core).
+Engine components, embedding, vector search, persistence, git awareness, freshness, performance (src/indexed/core).
 
 - [Core engine overview](core-overview.md)
 - [Engine Components](core-engine-components.md)
@@ -17,7 +17,7 @@ Engine components, embedding, FAISS, persistence, git awareness, freshness, perf
 - [Acquisition failure surface (issue #210)](core-acquisition-failure-surface.md)
 - [Collection replace + interrupted-swap recovery (#126)](core-collection-replace-recovery.md)
 - [Batching](core-batching-chunk-size.md)
-- [FAISS Indexing](core-faiss-indexing.md)
+- [Vector search](core-vector-search.md)
 - [Search-Time Git Awareness (v2, issues #60/#144/#146)](core-search-time-git-awareness.md)
 - [Search-Time Git Awareness (v2, issues #60/#144/#146): Git-signal re-rank](core-search-time-git-awareness-git-signal-re-rank.md)
 - [Search-Time Git Awareness (v2, issues #60/#144/#146): Provenance never outlives its snapshot](core-search-time-git-awareness-provenance-never-outlives-its.md)

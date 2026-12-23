@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-26
+updated: 2026-12-23
 applies: ["src/indexed/mcp/**", src/indexed/protocols/results.py]
 ---
 
@@ -37,8 +37,8 @@ applies: ["src/indexed/mcp/**", src/indexed/protocols/results.py]
 - **`relevance` is comparable, `score` is not.** `relevance` is higher-is-better,
   normally 0–1 but not clamped (squared-L2 distances above 2 yield negatives),
   unified across engines (`indexed.utils.relevance.unified_relevance`); `score` is the
-  raw engine number, only comparable within one `score_kind` (`l2_squared` = v1,
-  `cosine`/`rerank` = v2).
+  raw engine number, only comparable within one `score_kind` (`hybrid`, `cosine` or
+  `rerank`).
 - **Ranking is document-first.** A document's position reflects its best hit; ties keep
   discovery order (stable sort). Ranking uses full precision before four-decimal
   output rounding.

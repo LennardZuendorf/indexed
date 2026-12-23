@@ -24,9 +24,7 @@ class TestModelManagerImportChain:
         saved = sys.modules.pop("indexed.parsing", None)
         try:
             # Re-import to trigger the full import chain
-            mod = importlib.import_module(
-                "indexed.core.v1.engine.indexes.embeddings.model_manager"
-            )
+            mod = importlib.import_module("indexed.core.model_cache")
             assert mod is not None
             # parsing should NOT have been pulled in as a side-effect
             assert "indexed.parsing" not in sys.modules, (
@@ -86,7 +84,7 @@ class TestInitCommandImportChain:
         runner = CliRunner()
 
         with patch(
-            "indexed.core.v1.engine.indexes.embeddings.model_manager.get_cache_info",
+            "indexed.core.model_cache.get_cache_info",
             return_value={
                 "cache_dir": "/tmp/hf",
                 "models": [],

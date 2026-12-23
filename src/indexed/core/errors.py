@@ -7,6 +7,7 @@ envelopes keep working unchanged.
 
 from __future__ import annotations
 
+from shlex import join
 from typing import Iterable, Sequence
 
 from indexed.config.errors import IndexedError
@@ -14,6 +15,18 @@ from indexed.config.errors import IndexedError
 
 class CoreError(IndexedError):
     """Base for core-engine detection/routing errors."""
+
+
+class LegacyCollectionError(CoreError):
+    """A legacy collection requires an explicit upgrade."""
+
+    def __init__(self, collection: str) -> None:
+        self.collection = collection
+        command = join(["indexed", "index", "migrate", "--dry-run", "--", collection])
+        super().__init__(
+            f"Collection {collection!r} uses the retired v1 engine. "
+            f"Preview its upgrade with `{command}`."
+        )
 
 
 class EmptyQueryError(CoreError):
@@ -131,8 +144,7 @@ class ModelAcquisitionError(CoreError):
     The single actionable diagnostic every surface shows instead of dependency
     retry chatter: it names the model, the local HuggingFace cache and its
     state, the failure category, and a category-specific remedy. Raised at the
-    acquisition seam in ``core.v1``'s ``model_manager`` and ``core.v2``'s
-    ``embedding.local``; inherits ``IndexedError`` so the CLI exit code and MCP
+    acquisition seam used by model setup and v2 embedding; inherits ``IndexedError`` so the CLI exit code and MCP
     error envelope keep working unchanged.
     """
 

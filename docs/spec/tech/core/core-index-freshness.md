@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-04
+updated: 2026-12-23
 applies: "src/indexed/core/**"
 ---
 
@@ -12,7 +12,7 @@ hooks, no auto-update, no new persisted state — the baseline already exists.
 **Baseline ownership.** The files connector's `state.json` (written by
 `ChangeTracker.build_state` in the connector's `post_run`, after a *successful* create or
 update) is the one baseline: `last_indexed_commit` + `file_hashes` +
-`indexed_file_count`, in the collection directory, v1 and v2 alike. It also carries
+`indexed_file_count`, in the collection directory. It also carries
 `chunker_version` (the parse+chunk generation that produced the collection's chunks — see
 `tech/parsing/parsing-overview.md`); freshness ignores it, but `from_manifest` does not: a
 mismatch re-reads the whole tree once, because change tracking alone can never see a chunker
@@ -52,8 +52,7 @@ still reads `stale`. That errs toward a spurious warning, never toward a false `
 collection (dim when fresh, a warning otherwise); the MCP search tools take
 `include_freshness` and the envelope gains a `freshness` list; the MCP collection-status
 resources include the verdict. Freshness is attached by the `core.engine` facade, not by
-either engine's inspect/status, so v1's engine behaviour is untouched and both engines
-report identically. The facade is the only place that resolves manifest reader →
+the engine's inspect/status. The facade is the only place that resolves manifest reader →
 `basePath`, so CLI/MCP cannot drift from it.
 
 **Out of scope (deferred).** `post-commit`/`post-checkout` hooks and an `install-hooks`

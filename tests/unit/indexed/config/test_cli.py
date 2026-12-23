@@ -491,7 +491,7 @@ class TestGetConfig:
     @patch("indexed.config.commands.get._resolve_config")
     def test_get_core_engine_unset_shows_effective_default(self, mock_config_service):
         """UX finding L2: with no explicit ``[core] engine``, `config get
-        core.engine` must surface the effective default ("1") marked as a
+        core.engine` must surface the effective default ("2") marked as a
         default, not "Key not found"."""
         mock_config = Mock()
         mock_config.value_layers.return_value = {}
@@ -503,7 +503,7 @@ class TestGetConfig:
         result = runner.invoke(app, ["config", "get", "core.engine"])
         assert result.exit_code == 0
         assert "not found" not in result.stdout.lower()
-        assert "1 (default)" in result.stdout
+        assert "2 (default)" in result.stdout
 
     @patch("indexed.config.get_config")
     @patch("indexed.config.commands.get._resolve_config")
@@ -543,7 +543,7 @@ class TestGetConfig:
 
         result = runner.invoke(app, ["config", "get", "core.engine"])
         assert result.exit_code == 0, result.stdout
-        assert "1 (default)" in result.stdout
+        assert "2 (default)" in result.stdout
         mock_config.bind.assert_not_called()
         mock_real_get_config.return_value.bind.assert_not_called()
 
@@ -823,7 +823,7 @@ class TestSetConfig:
         # directly, so this is the exact same message the --engine flag and
         # INDEXED__CORE__ENGINE env paths already produce — not a raw
         # multi-line pydantic ValidationError dump.
-        assert "Invalid engine 'v3'; expected one of: 1, 2, v1, v2" in result.stdout
+        assert "Invalid engine 'v3'. Expected 2 or v2." in result.stdout
         mock_config.set_value.assert_not_called()
 
     @patch("indexed.config.commands.set.get_config")

@@ -69,11 +69,11 @@ def _reference() -> str:
 
 
 def test_cli_and_mcp_expand_agree(
-    scoped: Any, home: Path, seed_v1_collection: Any
+    scoped: Any, home: Path, seed_v2_collection: Any
 ) -> None:
     store = home / ".indexed" / "data" / "collections"
     ctx = scoped("docs-demo")
-    seed_v1_collection(store, "docs-demo", documents=[_document()])
+    seed_v2_collection(store, "docs-demo", documents=[_document()])
     reference = _reference()
 
     def _context(*_args: Any, **_kwargs: Any) -> Any:

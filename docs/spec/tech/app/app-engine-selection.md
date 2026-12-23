@@ -1,39 +1,40 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: "src/indexed/cli/**"
 ---
 
 # Engine Selection (`--engine`)
 
-Selects v1 vs v2 for a **new** collection only (existing collections are
-manifest-authoritative — the facade infers their engine, a conflicting
-`--engine` fails loud). Resolution order, highest wins:
+v2 is the only engine (#466). `--engine` stays on the root, `index create` and its leaf
+commands so existing scripts keep working; it can only confirm v2.
 
-1. Leaf-command flag (e.g. `index create files --engine v2`)
-2. Group-callback flag (e.g. `index create --engine v2 files`)
-3. Root-callback flag (e.g. `indexed --engine v2 index create files`)
-4. `INDEXED__CORE__ENGINE` env var
-5. `[core] engine` in `config.toml`
-6. Built-in default (`v1`)
+| Where a v1 selector appears | Result |
+|---|---|
+| `--engine v1`, `config set core.engine v1` | refused, with the upgrade command |
+| `INDEXED__CORE__ENGINE` or `[core] engine` already saved | warning, then v2 is used, so the upgrade command still runs |
 
-All three CLI-flag tiers (leaf/group/root) write into the **same** `ctx.obj`
-dict — Click hands a child `Context` its parent's `obj` by identity, not a
-copy, so a group or leaf callback doing `ctx.obj["engine"] =
-normalize_engine_selector(v)` mutates the exact object the root callback
-populated. `execute_create_command`'s single `get_context_value("engine")`
-read sees whichever tier actually wrote, with no extra resolution code. Each
-tier writes **only when the flag was explicitly passed** (guard on
-`isinstance(value, str)`), so an unset flag at any level never clobbers a
-value set by an outer level with `None`. This is the general pattern for
-adding a flag at an intermediate level of the Typer app tree — mirror the
-root callback's write, don't invent a new resolution tier or thread a new
-parameter through every intermediate function.
+`core.facade_config.normalize_engine_selector` is the one place that decides this.
 
-All four surfaces that can reject an invalid engine value
-(`--engine`, env, `config set core.engine`, hand-edited `config.toml`) share
-one normalizer, `composition.normalize_engine_selector` — every surface
-raises the identical single-line `Invalid engine 'x'; expected one of: 1, 2,
-v1, v2`, never a raw pydantic `ValidationError` dump. `config set`'s
-`core.engine` special case and `resolve_engine_selector`'s config.toml
-branch both call it directly rather than parsing pydantic's error shape.
+## v1 collections
+
+A manifest without a `version` key is a v1 collection. It is listed by `index inspect` but
+not searched or updated: the answer names the collection and
+`indexed index migrate --dry-run -- NAME`. A search over several collections reports it as a
+failed source and still answers from the others.
+
+`indexed index migrate NAME` re-embeds the saved chunks, checks the result, and swaps it in
+under the same name. The rules it must keep:
+
+- The original is kept byte for byte as `NAME.v1-backup`. Only `--purge-backup` removes it,
+  and only when the backup and the current v2 index both verify.
+- Any failure before the swap leaves the v1 collection in place.
+- An interrupted upgrade resumes only if the staged index, its tracker and the backup still
+  match the recorded hashes. Otherwise nothing is changed and the paths are named.
+- Updates and watching continue only when the recorded source path and filters are complete
+  and the path still resolves to the same directory. Otherwise the result is a searchable
+  snapshot, and the user rebuilds it under a new name.
+- `--from-source` rereads the files instead of the saved chunks, under the same source check.
+
+Tests: `tests/unit/indexed/core/v2/test_migration.py` and `test_migration_safety.py`,
+`tests/system/test_v2_migration_lifecycle.py`.

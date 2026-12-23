@@ -212,74 +212,29 @@ def _describe_value_origin(key: str, layers: dict[str, dict[str, Any]]) -> str:
 
 
 def _get_full_config_schema() -> dict[str, dict[str, Any]]:
-    """
-    Return a mapping of configuration sections to their default values.
+    """Return user-facing defaults for the live configuration models."""
+    from indexed.core.facade_config import CoreEngineConfig, MCPConfig
+    from indexed.core.v2.config_models import (
+        CoreV2EmbeddingConfig,
+        CoreV2RankingConfig,
+        CoreV2RerankConfig,
+        CoreV2SearchConfig,
+    )
 
-    Attempts to obtain defaults from Pydantic models (core.v1 indexing,
-    embedding, search, storage; MCP; performance; logging). If those models
-    are unavailable, falls back to a minimal built-in defaults schema.
-    """
-    try:
-        from indexed.core.v1.config_models import (
-            CoreV1IndexingConfig,
-            CoreV1EmbeddingConfig,
-            CoreV1SearchConfig,
-            CoreV1StorageConfig,
-            MCPConfig,
-            PerformanceConfig,
-            LoggingConfig,
-        )
-
-        indexing_defaults = CoreV1IndexingConfig().model_dump()
-        embedding_defaults = CoreV1EmbeddingConfig().model_dump()
-        search_defaults = CoreV1SearchConfig().model_dump()
-        storage_defaults = CoreV1StorageConfig().model_dump()
-        mcp_defaults = MCPConfig().model_dump()
-        performance_defaults = PerformanceConfig().model_dump()
-        logging_defaults = LoggingConfig().model_dump()
-
-        return {
-            "core": {
-                "v1": {
-                    "indexing": indexing_defaults,
-                    "embedding": embedding_defaults,
-                    "search": search_defaults,
-                    "storage": storage_defaults,
-                }
+    return {
+        "core": {
+            "engine": CoreEngineConfig().engine,
+            "v2": {
+                "embedding": CoreV2EmbeddingConfig().model_dump(),
+                "search": CoreV2SearchConfig().model_dump(),
+                "ranking": CoreV2RankingConfig().model_dump(),
+                "rerank": CoreV2RerankConfig().model_dump(),
             },
-            "mcp": mcp_defaults,
-            "performance": performance_defaults,
-            "logging": logging_defaults,
-            # Sources don't have defaults - they're user-configured
-            "sources": {},
-        }
-    except ImportError:
-        # Fallback if core models aren't available
-        return {
-            "core": {
-                "v1": {
-                    "indexing": {
-                        "chunk_size": 512,
-                        "chunk_overlap": 50,
-                        "batch_size": 32,
-                    },
-                    "embedding": {
-                        "provider": "sentence-transformers",
-                        "model_name": "all-MiniLM-L6-v2",
-                        "batch_size": 64,
-                    },
-                    "search": {
-                        "max_docs": 10,
-                        "max_chunks": 30,
-                        "include_full_text": False,
-                    },
-                }
-            },
-            "logging": {
-                "level": "WARNING",
-            },
-            "sources": {},
-        }
+        },
+        "mcp": MCPConfig().model_dump(),
+        "logging": {"level": "WARNING", "as_json": False},
+        "sources": {},
+    }
 
 
 def _merge_with_defaults(

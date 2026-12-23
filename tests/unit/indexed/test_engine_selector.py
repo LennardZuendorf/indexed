@@ -1,9 +1,4 @@
-"""Unit tests for the engine selector chain and ``[core] engine`` registration.
-
-Covers plan.md scenario 2 (selector precedence: flag > env > ``[core] engine``
-config > default "1") and the OQ-T1 probe (a scalar model registered at config
-path ``core`` coexists with ``core.v1.*``/``core.v2.*`` subtables).
-"""
+"""The v2 engine selector and legacy config compatibility."""
 
 from __future__ import annotations
 
@@ -37,14 +32,21 @@ def test_flag_accepts_v2_alias(monkeypatch) -> None:
     svc = _config_service_with_engine("1")
 
     assert resolve_engine_selector("v2", svc) == "2"
-    assert resolve_engine_selector("v1", svc) == "1"
+    from indexed.config.errors import ConfigurationError
+
+    with pytest.raises(ConfigurationError, match="v1 is retired"):
+        resolve_engine_selector("v1", svc)
 
 
-def test_env_wins_over_config(monkeypatch) -> None:
+def test_env_wins_over_config(monkeypatch, tmp_path: Path) -> None:
     from indexed.cli.composition import resolve_engine_selector
+    from indexed.config.service import ConfigService
 
+    root = tmp_path / ".indexed"
+    root.mkdir()
+    (root / "config.toml").write_text('[core]\nengine = "bogus"\n')
     monkeypatch.setenv(ENV_VAR, "2")
-    svc = _config_service_with_engine("1")
+    svc = ConfigService(workspace=tmp_path, mode_override="local")
 
     assert resolve_engine_selector(None, svc) == "2"
 
@@ -58,7 +60,7 @@ def test_config_wins_over_default(monkeypatch) -> None:
     assert resolve_engine_selector(None, svc) == "2"
 
 
-def test_default_is_one(monkeypatch) -> None:
+def test_default_is_two(monkeypatch) -> None:
     from indexed.cli.composition import resolve_engine_selector
 
     monkeypatch.delenv(ENV_VAR, raising=False)
@@ -66,7 +68,7 @@ def test_default_is_one(monkeypatch) -> None:
     svc = MagicMock()
     svc.get.return_value = None
 
-    assert resolve_engine_selector(None, svc) == "1"
+    assert resolve_engine_selector(None, svc) == "2"
 
 
 def test_core_engine_config_rejects_bad_value() -> None:
@@ -86,7 +88,7 @@ def test_core_engine_config_rejects_bad_value() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "raw,expected",
-    [("1", "1"), ("2", "2"), ("v1", "1"), ("v2", "2"), ("V2", "2")],
+    [("1", "2"), ("2", "2"), ("v1", "2"), ("v2", "2"), ("V2", "2")],
 )
 def test_engine_selector_normalizes(raw: str, expected: str) -> None:
     from indexed.core.facade_config import CoreEngineConfig
@@ -98,7 +100,7 @@ def test_engine_selector_normalizes(raw: str, expected: str) -> None:
 def test_engine_selector_rejects_garbage() -> None:
     from indexed.core.facade_config import CoreEngineConfig
 
-    with pytest.raises(ValueError, match="v1"):
+    with pytest.raises(ValueError, match="Invalid engine"):
         CoreEngineConfig(engine="v3")
 
 
@@ -145,14 +147,14 @@ def test_bad_core_engine_in_config_matches_flag_env_message(
     with pytest.raises(ConfigurationError) as exc_info:
         resolve_engine_selector(None, svc)
 
-    assert str(exc_info.value) == "Invalid engine 'v3'; expected one of: 1, 2, v1, v2"
+    assert str(exc_info.value) == "Invalid engine 'v3'. Expected 2 or v2."
 
 
 def test_config_toml_no_core_section_falls_back_to_default(
     monkeypatch, tmp_path: Path
 ) -> None:
     """R6: an absent ``[core]`` section (or unset ``engine`` key) still falls
-    back to the built-in default ``"1"``, unchanged from today — the raw
+    back to the built-in default ``"2"`` — the raw
     ``ConfigService.get`` read must not treat "absent" as an error."""
     from indexed.config.service import ConfigService
     from indexed.cli.composition import register_app_config, resolve_engine_selector
@@ -166,7 +168,7 @@ def test_config_toml_no_core_section_falls_back_to_default(
     svc = ConfigService(workspace=tmp_path, mode_override="local")
     register_app_config(svc)
 
-    assert resolve_engine_selector(None, svc) == "1"
+    assert resolve_engine_selector(None, svc) == "2"
 
 
 # --- OQ-T1 probe: real ConfigService with core + core.v1.* + core.v2.* --------
@@ -177,25 +179,19 @@ def test_core_engine_config_lives_in_facade_config_not_v1() -> None:
     not v1 engine internals — it must not live inside the frozen v1 package."""
     from indexed.core.facade_config import CoreEngineConfig
 
-    assert CoreEngineConfig().engine == "1"
+    assert CoreEngineConfig().engine == "2"
 
 
 def test_facade_config_lazy_reexports_resolve_each_symbol() -> None:
-    """Every declared re-export resolves via __getattr__ to the real v1
-    object (straight pass-through, nothing renamed/wrapped in transit)."""
+    """Shared model setup helpers stay accessible from the facade."""
     from indexed.core import facade_config
-    from indexed.core.v1.config_models import CoreV1SearchConfig, MCPConfig
-    from indexed.core.v1.constants import DEFAULT_INDEXER
-    from indexed.core.v1.engine.indexes.embeddings.model_manager import (
+    from indexed.core.model_cache import (
         DEFAULT_MODEL,
         ensure_model,
         get_cache_info,
         is_model_cached,
     )
 
-    assert facade_config.CoreV1SearchConfig is CoreV1SearchConfig
-    assert facade_config.MCPConfig is MCPConfig
-    assert facade_config.DEFAULT_INDEXER == DEFAULT_INDEXER
     assert facade_config.DEFAULT_MODEL == DEFAULT_MODEL
     assert facade_config.ensure_model is ensure_model
     assert facade_config.get_cache_info is get_cache_info
@@ -258,3 +254,12 @@ def test_core_engine_registration_coexists_with_v1_v2(tmp_path: Path) -> None:
 
     assert provider.get(CoreEngineConfig).engine == "2"
     assert provider.get(_FakeCoreV2Embedding).model_name == "some-model"
+
+
+def test_stale_v1_selector_warns_without_activating_v1(monkeypatch) -> None:
+    from indexed.cli.composition import resolve_engine_selector
+
+    warning = MagicMock()
+    monkeypatch.setattr("indexed.core.facade_config.logger.warning", warning)
+    assert resolve_engine_selector(None, _config_service_with_engine("v1")) == "2"
+    assert "indexed index migrate" in warning.call_args.args[0]

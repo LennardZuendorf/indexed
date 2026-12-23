@@ -1,13 +1,13 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: "src/indexed/core/**"
 ---
 
 # Search-Time Git Awareness (v2, issues #60/#144/#146)
 
 Four opt-in options on `core.v2.retrieval.search` — query-time only: no new persisted
-state, no re-index, and the v1 engine ignores all of them (its behaviour is unchanged).
+state and no re-index.
 
 | Option | Effect |
 |--------|--------|

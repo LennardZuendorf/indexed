@@ -35,22 +35,12 @@ from indexed.config.workspace_selection import (
 )
 from indexed.protocols import BaseConnector, ConnectorRun, Manifest, SourceConfig
 
-from indexed.core.v1.engine.persisters.disk_persister import DiskPersister
-
-
 # --- config registration ------------------------------------------------------
 
 
 def register_app_config(config_service: ConfigService) -> None:
     """Register all config specs — idempotent, raises on failure."""
-    from indexed.core.facade_config import CoreEngineConfig
-    from indexed.core.v1.config_models import (
-        CoreV1EmbeddingConfig,
-        CoreV1IndexingConfig,
-        CoreV1SearchConfig,
-        CoreV1StorageConfig,
-        MCPConfig,
-    )
+    from indexed.core.facade_config import CoreEngineConfig, MCPConfig
     from indexed.core.v2.config_models import (
         CoreV2EmbeddingConfig,
         CoreV2RankingConfig,
@@ -67,12 +57,15 @@ def register_app_config(config_service: ConfigService) -> None:
     # ``[core] engine`` — default engine for NEW collections (R3). Registered at
     # path ``core``; the model ignores the ``core.v1.*``/``core.v2.*`` extras.
     config_service.register(CoreEngineConfig, path="core")
-    config_service.register(CoreV1IndexingConfig, path="core.v1.indexing")
-    config_service.register(CoreV1SearchConfig, path="core.v1.search")
-    config_service.register(CoreV1StorageConfig, path="core.v1.storage")
-    config_service.register(CoreV1EmbeddingConfig, path="core.v1.embedding")
     config_service.register(CoreV2EmbeddingConfig, path="core.v2.embedding")
     config_service.register(CoreV2SearchConfig, path="core.v2.search")
+    config_service.register_aliases(
+        {
+            f"core.v2.search.{field}": f"core.v1.search.{field}"
+            for field in CoreV2SearchConfig.model_fields
+            if field != "score_threshold"
+        }
+    )
     config_service.register(CoreV2RerankConfig, path="core.v2.rerank")
     config_service.register(CoreV2RankingConfig, path="core.v2.ranking")
     config_service.register(MCPConfig, path="mcp")
@@ -87,58 +80,24 @@ def register_app_config(config_service: ConfigService) -> None:
 
 # --- engine selection (R3) ----------------------------------------------------
 
-_DEFAULT_ENGINE = "1"
-_ENGINE_ALIASES = {"1": "1", "v1": "1", "2": "2", "v2": "2"}
-
 
 def normalize_engine_selector(value: str) -> str:
-    """Map a user/config engine selector (``1``/``2``/``v1``/``v2``) to ``"1"``/``"2"``."""
-    normalized = _ENGINE_ALIASES.get(str(value).strip().lower())
-    if normalized is None:
-        raise ConfigurationError(
-            f"Invalid engine {value!r}; expected one of: 1, 2, v1, v2"
-        )
-    return normalized
+    """Validate an explicit flag or config write."""
+    from indexed.core.facade_config import normalize_engine_selector as normalize
+
+    return normalize(value)
 
 
 def resolve_engine_selector(flag: str | None, config_service: ConfigService) -> str:
-    """Resolve the engine for NEW collections (R3).
+    """Read the effective engine, warning when a persisted v1 selector survives."""
+    from indexed.core.facade_config import DEFAULT_ENGINE, normalize_engine_selector
 
-    Precedence: ``--engine`` flag > ``INDEXED__CORE__ENGINE`` env >
-    ``[core] engine`` in config.toml > built-in default ``"1"``. Env is read
-    explicitly (not only via the config merge) so the precedence is
-    deterministic.
-
-    A malformed ``[core] engine`` value fails loud (``normalize_engine_selector``
-    raises ``ConfigurationError``) so it is NOT silently downgraded to the
-    default — consistent with the env path, which validates the same way. The
-    default fallback is reserved for the genuinely-absent / unregistered case.
-
-    This reads the raw merged value via ``ConfigService.get`` (no pydantic
-    binding) so a bad value produces the exact same clean single-line message
-    as the flag/env paths — never a raw multi-line ``ConfigValidationError``
-    dump (R6).
-    """
     if flag is not None:
         return normalize_engine_selector(flag)
-
-    import os
-
-    env_value = os.environ.get("INDEXED__CORE__ENGINE")
-    if env_value:
-        return normalize_engine_selector(env_value)
-
-    try:
-        raw_value = config_service.get("core.engine")
-    except Exception:
-        # A malformed/unreadable config.toml must not crash resolution — same
-        # tolerance ``mcp/server.py``'s ``_get_config`` already gives every
-        # other config read (R2). This is infra-level ("can't read the file"),
-        # not a bad value, so it degrades to the default rather than raising.
-        return _DEFAULT_ENGINE
-    if raw_value is None:
-        return _DEFAULT_ENGINE
-    return normalize_engine_selector(raw_value)
+    value = config_service.get("core.engine")
+    if value is None:
+        return DEFAULT_ENGINE
+    return normalize_engine_selector(value, persisted=True)
 
 
 # --- connector construction ---------------------------------------------------
@@ -326,15 +285,6 @@ def make_connector_factory(ctx: CliContext) -> Callable[[SourceConfig], BaseConn
     return lambda cfg: build_connector(cfg, ctx.config_service, ctx.connector_registry)
 
 
-def make_cache_decorator_factory() -> Callable[[Any, DiskPersister], Any]:
-    from indexed.connectors.document_cache_reader_decorator import CacheReaderDecorator
-
-    def factory(reader: Any, persister: DiskPersister) -> Any:
-        return CacheReaderDecorator(reader=reader, persister=persister)
-
-    return factory
-
-
 def make_manifest_factory(ctx: CliContext) -> Callable[[Manifest, str], ConnectorRun]:
     """Update-time seam: dispatch a manifest to its connector's ``from_manifest``.
     One path for every source — no per-type branches."""
@@ -351,10 +301,7 @@ def make_manifest_factory(ctx: CliContext) -> Callable[[Manifest, str], Connecto
 
 
 def wiring_kwargs_for_create(ctx: CliContext) -> dict[str, Any]:
-    return {
-        "connector_factory": make_connector_factory(ctx),
-        "cache_decorator_factory": make_cache_decorator_factory(),
-    }
+    return {"connector_factory": make_connector_factory(ctx)}
 
 
 def wiring_kwargs_for_update(ctx: CliContext) -> dict[str, Any]:

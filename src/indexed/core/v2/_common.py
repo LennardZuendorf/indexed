@@ -8,27 +8,23 @@ LlamaIndex — so it stays import-cheap and obeys the core/v2 import rule.
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
+from loguru import logger
+
+from indexed.config.collection_names import internal_collection_name
 from indexed.config.errors import ConfigValidationError
+from indexed.config.path_utils import get_by_path
 
 if TYPE_CHECKING:
+    from indexed.config import ConfigService
     from indexed.core.v2.config_models import (
         CoreV2EmbeddingConfig,
         CoreV2RankingConfig,
         CoreV2RerankConfig,
         CoreV2SearchConfig,
     )
-
-# Non-collection dirs excluded from discovery: transient build-aside/rollback
-# dirs the durable-create path leaves on disk (``.tmp-``/``.trash-``, exactly as
-# v1's services do — v1-surface-map §7) AND a migration's retained
-# ``<name>.v1-backup`` (a complete v1 collection kept until ``--purge-backup``).
-# Kept byte-identical to ``core.engine._INTERNAL_COLLECTION_DIR_RE`` so both
-# discovery sites agree on every case.
-_INTERNAL_COLLECTION_DIR_RE = re.compile(r"\.(?:tmp|trash)-\d+|\.v1-backup$")
 
 
 def collections_base(collections_path: Optional[str]) -> Path:
@@ -69,14 +65,23 @@ def resolve_embedding_config() -> "CoreV2EmbeddingConfig":
         return CoreV2EmbeddingConfig()
 
 
-def resolve_search_config() -> "CoreV2SearchConfig":
+def resolve_search_config(
+    config_service: "ConfigService | None" = None,
+) -> "CoreV2SearchConfig":
     """The bound ``[core.v2.search]`` config, or its defaults."""
     from indexed.core.v2.config_models import CoreV2SearchConfig
 
     try:
         from indexed.config import get_config
 
-        return get_config().bind().get(CoreV2SearchConfig)
+        config = config_service if config_service is not None else get_config()
+        provider = config.bind()
+        if get_by_path(provider.raw, "core.v1.search.score_threshold") is not None:
+            logger.warning(
+                "core.v1.search.score_threshold is retired. "
+                "Set core.v2.search.score_threshold to a minimum cosine similarity."
+            )
+        return provider.get(CoreV2SearchConfig)
     except ConfigValidationError as exc:
         if exc.path == "core.v2.search":
             raise
@@ -148,9 +153,11 @@ def discover_v2_collections(base: Path) -> list[str]:
     recover_stranded(base)
     names: list[str] = []
     for child in sorted(base.iterdir()):
-        if not child.is_dir():
-            continue
-        if _INTERNAL_COLLECTION_DIR_RE.search(child.name):
+        if (
+            child.is_symlink()
+            or not child.is_dir()
+            or internal_collection_name(child.name)
+        ):
             continue
         if is_v2_collection(child):
             names.append(child.name)

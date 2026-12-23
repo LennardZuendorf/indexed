@@ -40,7 +40,7 @@ def _snapshot() -> str:
     per session. Either way, "no model here" is a skip with the reason, never
     an assertion failure about the wrong thing.
     """
-    from indexed.core.v1.engine.indexes.embeddings.model_manager import (
+    from indexed.core.model_cache import (
         _select_cached_snapshot,
     )
 

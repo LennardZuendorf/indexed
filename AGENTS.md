@@ -9,7 +9,7 @@ session start.
 ## Context
 
 Four layers, top calls down only: **CLI/MCP** (`indexed.cli` / `indexed.mcp`) →
-**Services + core facade** (`indexed.core`) → **Engine** (FAISS, embeddings,
+**Services + core facade** (`indexed.core`) → **Engine** (LlamaIndex, embeddings,
 persistence) → **Infra** (config, connectors, parsing, utils, protocols).
 
 ```
@@ -29,7 +29,7 @@ docs/spec/            design source of truth (root specs + features/<name>/)
 Config priority (low→high): defaults → `~/.indexed/config.toml` →
 `./.indexed/config.toml` → `INDEXED__*` env → CLI args. Secrets in `.env`, never TOML.
 Collections persist under `~/.indexed/data/collections/<name>/`
-(`manifest.json`/`documents.json`/`chunks.json`/`index.faiss`).
+(`manifest.json`/`state.json`/`storage/`).
 
 ```bash
 uv sync --all-groups
@@ -67,7 +67,7 @@ imports keep startup <1s; ty must be fully clean tree-wide (0 diagnostics, no ba
 coverage is measured on installed packages (`--cov=src`); `ConfigService` is a singleton
 (respect the priority chain); connectors are Protocol-based with `from_manifest`; core is
 consumed only through the `indexed.core.engine` facade, with `composition.py` the single wiring
-site; FAISS Flat is correct for <100k docs; spec drift is the main failure mode — fix the
+site; exact vector search is correct for <100k docs; spec drift is the main failure mode — fix the
 spec in the same cycle; a comment is one line of *why*, never an essay; Rich silently drops
 a bracketed `[dotted.key]` from any `typer.Option(help=...)` string (parsed as a markup
 tag, not printed) — write config keys unbracketed in help text.

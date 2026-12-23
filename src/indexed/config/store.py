@@ -17,7 +17,7 @@ else:
 import tomlkit
 from dotenv import load_dotenv
 
-from .path_utils import deep_merge, get_by_path
+from .path_utils import apply_aliases, deep_merge, get_by_path
 from .storage import (
     StorageMode,
     get_global_root,
@@ -136,7 +136,9 @@ class TomlStore:
         with open(path, "rb") as f:
             return tomllib.load(f)
 
-    def read_for_mode(self, mode: StorageMode) -> Dict[str, Any]:
+    def read_for_mode(
+        self, mode: StorageMode, *, aliases: Mapping[str, str] | None = None
+    ) -> Dict[str, Any]:
         """Read config for a specific resolved storage mode (no merging).
 
         Reads ONE config.toml based on the resolved mode,
@@ -161,7 +163,7 @@ class TomlStore:
         # Load CWD/.env (fills gaps only, never overrides)
         self._load_cwd_dotenv()
 
-        return self._apply_env_and_finalize(data)
+        return self._apply_env_and_finalize(data, aliases)
 
     def read_disk_only_for_mode(self, mode: StorageMode) -> Dict[str, Any]:
         """Read config.toml for a resolved storage mode, with NO env overlay.
@@ -183,9 +185,14 @@ class TomlStore:
         data["_schema_version"] = schema_version
         return data
 
-    def _apply_env_and_finalize(self, data: Dict[str, Any]) -> Dict[str, Any]:
+    def _apply_env_and_finalize(
+        self, data: Dict[str, Any], aliases: Mapping[str, str] | None = None
+    ) -> Dict[str, Any]:
         """Apply INDEXED__* env overrides and extract schema version."""
         env_data = self._env_to_mapping()
+        if aliases:
+            data = apply_aliases(data, aliases)
+            env_data = apply_aliases(env_data, aliases)
         data = deep_merge(data, env_data)
 
         schema_version = data.pop("_meta", {}).get("schema_version", "1")
