@@ -620,7 +620,7 @@ honoured is named, never silently ignored.** A `changed_since` a collection cann
 serve (`no-git-repository`, `not-a-files-collection`, `unknown-ref`) or a
 `git_rerank` that could not run adds that collection to `collection_errors`
 with its reason. The rows stay unfiltered or unranked. A legacy v1 collection
-in scope reports an upgrade-required error and contributes no documents.
+in scope reports that it must be built again and contributes no documents.
 
 Scope note: the two tools search and report. Neither call watches files — a search answers
 from whatever the server had already indexed, and cannot itself refresh a collection. The

@@ -24,7 +24,7 @@ mode = "hybrid"   # default; "dense" restores the pre-#205 cosine order
   harness pins a variant. There is no new CLI flag: the product switch is the
   config key, and `indexed-eval` records the mode it measured in its report.
 - A v1 collection has no order at all: it must be
-  [upgraded](../app/app-engine-selection.md) before it can be searched.
+  [built again](../app/app-engine-selection.md) before it can be searched.
 
 ## One path, six signals
 

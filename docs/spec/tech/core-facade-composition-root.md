@@ -15,11 +15,10 @@ manifest's `version` marker; a manifest without one is a v1 collection
 - `create` / `update` refuse a v1 collection or an unknown version and leave it untouched.
 - `search` reports it as a per-collection `{"error": <message>}` entry and answers from the
   other collections.
-- `inspect` lists a v1 collection from its metadata, so the user can find and upgrade it.
+- `inspect` lists a v1 collection from its metadata, so the user can find it and build it again.
 
 Configuration writes to `core.engine` validate before dry-run; v2 resolvers
-propagate validation errors only for their own namespaces. Migration reports
-`backup_purged` only after verifying removal. CLI and MCP share relevance
+propagate validation errors only for their own namespaces. CLI and MCP share relevance
 conversion while retaining each result's true score kind; reranking redirects
 third-party stdout diagnostics to stderr. These are the shipped issue #186
 contracts, not instructions to reapply its retired implementation plan.

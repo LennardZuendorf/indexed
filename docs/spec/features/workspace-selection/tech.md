@@ -24,7 +24,7 @@ use = ["indexed-docs", "8b1d2f5e6a7c4b9d0e3f2a1c8d7b6e5f"]
 
 - `version` (int, required) — format version, `1` or `2`. Anything else is a loud
   error; a missing `version` is a loud error rather than an assumed default, because an
-  unversioned definition cannot be migrated later.
+  unversioned file in a later format would be read as this one.
 - `[collections].use` (array of strings, required) — ordered references. An
   entry of exactly 32 lowercase hex characters is a **stable id**; anything else
   is a **collection name**. Ids win over names. Write names: nothing creates ids since

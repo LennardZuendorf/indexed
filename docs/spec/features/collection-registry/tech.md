@@ -26,14 +26,16 @@ Earlier releases wrote both files. This release only reads them.
 
 ```
 ~/.indexed/data/registry.json                 # registry (stable ids)
-{"version": "1", "collections": [{"id": "<32 hex>", "name": "docs", ...}]}
+{"version": "1", "collections": [{"id": "<32 hex>", "name": "docs", "path": "collections/docs", ...}]}
 
 <project>/.indexed/collections.json            # pointer
 {"version": "1", "collections_root": "/abs/.indexed/data/collections", ...}
 ```
 
-Only `id` and `name` of a registry entry and `collections_root` of a pointer are used.
-Other fields (`engine`, `path`, `workspace`, `fingerprint`, ...) are ignored.
+Of a registry entry, `id`, `name` and `path` are used; of a pointer, `collections_root`.
+The last part of `path` is the collection name, because older releases kept the old `name`
+in the record of a renamed collection. `name` counts only without a `path`. Other fields
+(`engine`, `workspace`, `fingerprint`, ...) are ignored.
 
 ## Why this shape
 
@@ -58,7 +60,7 @@ Other fields (`engine`, `path`, `workspace`, `fingerprint`, ...) are ignored.
 |---|---|
 | `registry-migration-<sha8>.json` under `data/` | not read; safe to delete |
 | `<name>.tmp-0-relocation` beside collections | an incomplete copy; never listed, changed or deleted |
-| a migration that stopped halfway | each collection is in the project's store or in the shared one, and is used from there. Compare the two before you delete a copy |
+| a storage move that stopped halfway | a collection still in `<project>/.indexed/data/collections/` is not used once `indexed.toml` exists. Move its directory to `~/.indexed/data/collections/` and add its name to `use`. If that name is already there, compare the two first |
 
 ## Evidence
 
