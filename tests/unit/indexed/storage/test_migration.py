@@ -504,6 +504,7 @@ def test_cli_help_and_validation_state_the_verify_default() -> None:
     assert "--verify" in flat
     assert "structural (default" in flat
     assert "does NOT compare content" in flat
+    assert "No effect with --rollback" in flat
 
     refused = runner.invoke(app, ["storage", "migrate", "--verify", "md5"])
     assert refused.exit_code == 1
@@ -1213,3 +1214,166 @@ def test_a_copy_across_devices_is_never_seen_half_written(tmp_path: Path) -> Non
 
     assert _files(target) == _files(source)
     assert [item.name for item in target.parent.iterdir()] == ["docs"]
+
+
+def _adopted_without_a_shared_copy(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    _fake_collection(_local(workspace), "docs")
+    shared = _fake_collection(_shared(registry), "docs")
+    _migration.migrate(workspace, registry=registry, on_collision="adopt")
+    _migration.shutil.rmtree(shared)
+
+
+def test_a_new_local_collection_stands_in_for_a_removed_shared_one(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    _adopted_without_a_shared_copy(workspace, registry)
+    local = _fake_collection(_local(workspace), "docs", body="made since")
+
+    _migration.rollback(workspace, registry=registry)
+
+    assert _body(local) == "made since"
+    assert registry.records() == []
+    assert not (workspace / "indexed.toml").exists()
+
+
+@pytest.mark.parametrize("leftover", ["none", "partial", "no manifest"])
+def test_without_a_complete_copy_rollback_names_a_remedy_that_works(
+    workspace: Path, registry: CollectionRegistry, leftover: str
+) -> None:
+    _adopted_without_a_shared_copy(workspace, registry)
+    local = _local(workspace) / "docs"
+    if leftover == "partial":
+        _fake_collection(_local(workspace), "docs.tmp-0-relocation")
+    elif leftover == "no manifest":
+        _fake_collection(_local(workspace), "docs")
+        (local / "manifest.json").unlink()
+
+    with pytest.raises(_migration.MigrationError) as refused:
+        _migration.rollback(workspace, registry=registry)
+
+    target = _shared(registry) / "docs"
+    assert f"Put a complete copy at '{target}'" in str(refused.value)
+    _fake_collection(target.parent, "docs")
+    _migration.rollback(workspace, registry=registry)
+    assert _body(local) == "payload"
+
+
+def test_a_partial_copy_beside_a_complete_one_is_named(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    _adopted_without_a_shared_copy(workspace, registry)
+    _fake_collection(_local(workspace), "docs", body="made since")
+    partial = _fake_collection(_local(workspace), "docs.tmp-0-relocation")
+
+    with pytest.raises(_migration.MigrationError) as refused:
+        _migration.rollback(workspace, registry=registry)
+
+    assert f"delete '{partial}'" in str(refused.value)
+    _migration.shutil.rmtree(partial)
+    _migration.rollback(workspace, registry=registry)
+    assert _body(_local(workspace) / "docs") == "made since"
+
+
+def test_rollback_does_not_take_a_shared_collection_it_never_moved(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    local = _fake_collection(_local(workspace), "docs")
+    _killed_at_planned(workspace, registry)
+    kept = local.rename(workspace / "kept")
+    theirs = _fake_collection(_shared(registry), "docs", body="another project's")
+
+    with pytest.raises(_migration.MigrationError) as refused:
+        _migration.rollback(workspace, registry=registry)
+
+    assert "leave it in place" in str(refused.value)
+    assert f"Put your copy at '{local}'" in str(refused.value)
+    assert _body(theirs) == "another project's"
+    assert not local.exists()
+
+    kept.rename(local)
+    _migration.rollback(workspace, registry=registry)
+    assert _body(local) == "payload"
+    assert _body(theirs) == "another project's"
+
+
+def test_rollback_takes_back_data_moved_right_before_a_kill(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    local = _fake_collection(_local(workspace), "docs")
+    _killed_at_planned(workspace, registry)
+    _shared(registry).mkdir(parents=True, exist_ok=True)
+    local.rename(_shared(registry) / "docs")
+
+    _migration.rollback(workspace, registry=registry)
+
+    assert _body(local) == "payload"
+    assert not (_shared(registry) / "docs").exists()
+
+
+def test_a_rollback_that_must_refuse_changes_no_collection(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    _fake_collection(_local(workspace), "aaa")
+    _fake_collection(_local(workspace), "zzz")
+    _migration.migrate(workspace, registry=registry)
+    _fake_collection(_local(workspace), "aaa", body="made since")
+    before = _files(workspace), _files(_shared(registry)), registry.records()
+
+    with pytest.raises(_migration.MigrationError, match="'aaa'.*they differ"):
+        _migration.rollback(workspace, registry=registry)
+
+    assert (
+        _files(workspace),
+        _files(_shared(registry)),
+        registry.records(),
+    ) == before
+
+
+def test_migrate_over_a_new_local_collection_names_a_way_out(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    _fake_collection(_local(workspace), "docs")
+    _migration.migrate(workspace, registry=registry)
+    local = _fake_collection(_local(workspace), "docs", body="made since")
+
+    with pytest.raises(_migration.MigrationError) as refused:
+        _migration.migrate(workspace, registry=registry)
+
+    message = str(refused.value)
+    assert "rollback was interrupted, resume it with --rollback" in message
+    assert "new collection, move it away" in message
+    # The steps the message names.
+    aside = local.rename(workspace / "aside")
+    _migration.rollback(workspace, registry=registry)
+    _migration.shutil.rmtree(local)
+    aside.rename(local)
+    _migration.migrate(workspace, registry=registry)
+    assert _body(_shared(registry) / "docs") == "made since"
+
+
+def test_migrate_calls_a_partial_copy_incomplete(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    _fake_collection(_local(workspace), "docs")
+    _migration.migrate(workspace, registry=registry)
+    partial = _fake_collection(_local(workspace), "docs.tmp-0-relocation")
+
+    with pytest.raises(_migration.MigrationError) as refused:
+        _migration.migrate(workspace, registry=registry)
+
+    assert f"'{partial}' is incomplete" in str(refused.value)
+    assert "resume it with --rollback" in str(refused.value)
+
+
+def test_a_rollback_report_names_no_verify_mode(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    _fake_collection(_local(workspace), "docs")
+    moved = _migration.migrate(workspace, registry=registry, verify="hash")
+
+    restored = _migration.rollback(workspace, registry=registry)
+
+    assert moved.to_dict()["verify"] == "hash"
+    assert restored.to_dict()["verify"] is None

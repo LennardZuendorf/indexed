@@ -51,7 +51,7 @@ def migrate(
         "manifest + file names and sizes, fast, does NOT compare content) or hash "
         "(streamed SHA-256 of every file; reads the whole index, refuses on any "
         "mismatch). With --on-collision adopt, hash never deletes a local copy "
-        "unless its content matches",
+        "unless its content matches. No effect with --rollback",
     ),
     verbose: bool = typer.Option(
         False, "--verbose", "-v", help="Enable verbose (INFO) logging"
@@ -89,7 +89,7 @@ def migrate(
 
     try:
         if rollback:
-            report = service.rollback(workspace, verify=verify)
+            report = service.rollback(workspace)
         else:
             report = service.migrate(
                 workspace, dry_run=dry_run, on_collision=on_collision, verify=verify

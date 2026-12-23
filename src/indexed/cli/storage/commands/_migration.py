@@ -108,7 +108,7 @@ class MigrationReport:
     collisions: int = 0
     affected_bytes: int = 0
     messages: tuple[str, ...] = field(default_factory=tuple)
-    verify: str = "structural"
+    verify: Optional[str] = "structural"  # None: a rollback has no mode
 
     def to_dict(self) -> dict:
         """JSON-ready payload shared by the JSON renderer and the tests."""
@@ -793,12 +793,18 @@ def _refuse_unfinished_rollback(journal: dict) -> None:
                 "A rollback is in progress. Resume it with --rollback."
             )
         source = Path(step["source"])
-        if step["state"] == "linked" and (
-            source.is_dir() or _partial_copy(source).is_dir()
-        ):
+        partial = _partial_copy(source)
+        if step["state"] == "linked" and partial.is_dir():
             raise MigrationError(
-                f"'{step['name']}' was migrated, but '{source}' exists again. "
-                "If a rollback was interrupted, resume it with --rollback."
+                f"A rollback of '{step['name']}' was interrupted: '{partial}' is "
+                "incomplete. Finish it: resume it with --rollback."
+            )
+        if step["state"] == "linked" and source.is_dir():
+            raise MigrationError(
+                f"'{step['name']}' was migrated, but '{source}' exists. If a rollback "
+                "was interrupted, resume it with --rollback. If this is a new "
+                "collection, move it away, run --rollback, put it back in place of the "
+                "restored copy, then run migrate."
             )
 
 
@@ -993,59 +999,85 @@ def _run_steps(
 # --- rollback ----------------------------------------------------------------
 
 
-def _restore_local(step: dict, keep_shared: bool, verify: str) -> bool:
-    """Make the local copy complete; ``True`` when it was copied from the shared one.
+def _plan_restore(step: dict, keep_shared: bool, verify: str) -> str:
+    """How to make the local copy complete, without changing anything yet.
 
-    Raises before it changes anything if a copy would be lost. Without
-    ``keep_shared`` the shared directory is gone afterwards.
+    ``keep``: it is complete. ``drop``: it is, and the shared one goes. ``copy``
+    or ``move``: it comes from the shared one. Raises if a copy would be lost.
     """
     source, target = Path(step["source"]), Path(step["target"])
+    partial = _partial_copy(source)
+    refusal = f"Rollback cannot restore '{step['name']}': "
 
     def unchanged() -> bool:
         return fingerprint_collection(source, verify) == step["fingerprint"]
 
-    if not target.is_dir():
-        if source.is_dir() and (step["action"] == "move" or unchanged()):
-            return False
+    # A run killed at `planned` may not have moved anything: is this its data?
+    foreign = (
+        target.is_dir()
+        and step["state"] == "planned"
+        and fingerprint_collection(target, verify) != step["fingerprint"]
+    )
+    if foreign or not target.is_dir():
+        # Only an unfinished adoption can leave a half-removed local copy.
+        if (source / "manifest.json").is_file() and (
+            step["action"] == "move" or step["state"] == "linked" or unchanged()
+        ):
+            if not partial.is_dir():
+                return "keep"
+            raise MigrationError(
+                f"{refusal}'{partial}' is an incomplete copy and '{target}' is gone. "
+                f"If '{source}' is complete, delete '{partial}', then re-run."
+            )
+        if foreign:
+            raise MigrationError(
+                f"{refusal}there is no complete copy at '{source}', and '{target}' is "
+                "not the collection this migration was moving. It may belong to "
+                f"another project, so leave it in place. Put your copy at '{source}', "
+                "then re-run."
+            )
         raise MigrationError(
-            f"Rollback cannot restore '{step['name']}': there is no complete copy at "
-            f"'{source}' or '{target}'."
+            f"{refusal}there is no complete copy at '{source}' or '{target}'. Put a "
+            f"complete copy at '{target}', then re-run."
         )
     if source.is_dir():
         if keep_shared and unchanged():
-            return False
+            return "keep"
         local, shared = _scan(source, "hash").items(), _scan(target, "hash").items()
         if shared <= local:
-            if not keep_shared:
-                shutil.rmtree(target)
-            return False
+            return "keep" if keep_shared else "drop"
         # What an interrupted copy or removal left behind is part of the shared copy.
         if not local <= shared:
             raise MigrationError(
-                f"Rollback cannot restore '{step['name']}': both '{source}' "
-                f"and '{target}' exist and they differ. Move the local one away, "
-                "then re-run."
+                f"{refusal}both '{source}' and '{target}' exist and they differ. Move "
+                "the local one away, then re-run."
             )
-    if keep_shared:
+    return "copy" if keep_shared else "move"
+
+
+def _restore_local(step: dict, how: str) -> None:
+    source, target = Path(step["source"]), Path(step["target"])
+    if how == "drop":
+        shutil.rmtree(target)
+    elif how == "copy":
         _copy_dir(target, source)
-        return True
-    if source.is_dir():
-        shutil.rmtree(source)
-    _move_dir(target, source)
-    return False
+    elif how == "move":
+        if source.is_dir():
+            shutil.rmtree(source)
+        _move_dir(target, source)
 
 
 def rollback(
     workspace: Path,
     *,
     registry: Optional[CollectionRegistry] = None,
-    verify: Optional[str] = None,
 ) -> MigrationReport:
     """Undo this workspace's migration, restoring its local collections.
 
     A shared directory or record is deleted only if this migration put it there and
-    no other workspace uses it. ``verify`` is accepted for symmetry with ``migrate``;
-    two existing copies are always compared by content.
+    no other workspace uses it. A local copy that exists beside the shared one is
+    replaced only after a comparison by content. A copy that cannot be restored
+    stops the rollback before the first collection is changed.
     """
     workspace = Path(workspace)
     registry = registry or CollectionRegistry()
@@ -1058,7 +1090,8 @@ def rollback(
             "No migration to roll back for this workspace "
             f"(looked for a journal at '{journal_path}')."
         )
-    verify = _check_verify(verify or journal.get("verify", "structural"))
+    # The journaled fingerprints are comparable to this mode only.
+    verify = _check_verify(journal.get("verify", "structural"))
 
     local_collections = get_collections_path(get_local_root(workspace))
     global_collections = get_collections_path(registry.global_root)
@@ -1076,13 +1109,13 @@ def rollback(
     with _relocation_guard(pending):
         if _load_journal(journal_path) != journal:
             raise MigrationError("The relocation journal changed. Retry the command.")
+        restores = []
         for step in pending:
             source = Path(step["source"])
             target = Path(step["target"])
             if step["id"] is None:
                 _claim_id(step, registry, definition_root, workspace_key)
-            collection_id = step["id"]
-            record = _record_at(registry, target, collection_id)
+            record = _record_at(registry, target, step["id"])
             used_elsewhere = _used_elsewhere(
                 registry, journal_path, workspace_key, target
             )
@@ -1092,9 +1125,15 @@ def rollback(
             keep_shared = (
                 used_elsewhere
                 or not put_there
-                or (record is not None and record.id != collection_id)
+                or (record is not None and record.id != step["id"])
             )
-            if _restore_local(step, keep_shared, journal.get("verify", "structural")):
+            how = _plan_restore(step, keep_shared, verify)
+            restores.append((step, record, used_elsewhere, how))
+
+        for step, record, used_elsewhere, how in restores:
+            collection_id = step["id"]
+            _restore_local(step, how)
+            if how == "copy":
                 messages.append(
                     f"{step['name']}: restored from the shared copy, which stays."
                 )
@@ -1129,7 +1168,7 @@ def rollback(
                     engine=step["engine"],
                     source=step["source"],
                     target=step["target"],
-                    size_bytes=_tree_size(source),
+                    size_bytes=_tree_size(Path(step["source"])),
                     fingerprint=step["fingerprint"],
                     action=step["action"],
                 )
@@ -1145,7 +1184,7 @@ def rollback(
         collections=tuple(plans),
         affected_bytes=sum(item.size_bytes for item in plans),
         messages=tuple(messages),
-        verify=verify,
+        verify=None,
     )
 
 

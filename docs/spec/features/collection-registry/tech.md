@@ -67,15 +67,19 @@ updated: 2026-12-23
 - **What rollback may delete.** Rollback deletes a shared directory, a registry record or a
   definition entry only if this migration put it there and no other workspace uses it.
   "Uses" means a link in the registry, or an unfinished journal of another workspace whose
-  only complete copy is the shared one. A step whose id turns out to be registered by
-  another workspace becomes an `adopt`. Journals from older releases do not say who created
+  only complete copy is the shared one. A clone that only reads the committed id is not
+  recorded anywhere, so it does not count, and its id stops resolving. A step whose
+  id turns out to be registered by another workspace becomes an `adopt`. Journals from older releases do not say who created
   a record: it counts as created here only if the record names this workspace and the
   journaled fingerprint. If that is unknown, the record and the entry stay and a message
   names the id.
 - **A local copy is complete or absent.** A copy goes to `<name>.tmp-0-relocation` beside
   its destination and is renamed into place; discovery skips that name, and the next run
   removes a leftover. Rollback replaces an incomplete local copy only if every file in it
-  is also in the shared one, byte for byte, and refuses otherwise. `migrate` refuses while a
+  is also in the shared one, byte for byte, and refuses otherwise. Every
+  refusal comes before the first collection is changed. If the run stopped at `planned`, the
+  shared directory counts as the migrated data only if it has the journaled fingerprint. If
+  the shared copy is gone, a complete local one is accepted. `migrate` refuses while a
   rollback is unfinished. If a move between two devices is killed after its copy was
   published, rollback keeps that shared copy: it cannot tell it from another workspace's.
 - **Adopt deletes; it never duplicates.** `--on-collision adopt` is only
@@ -111,7 +115,9 @@ updated: 2026-12-23
   re-point an id at different bytes. The same path returns its existing record (the one with
   the requested id, if there are two), with the name corrected.
 - `indexed.toml` is replaced in one step (`.indexed.toml.tmp`, then rename), with its mode
-  and a symlink to it kept, so an interrupted run never leaves half a file.
+  and a symlink to it kept, so an interrupted run never leaves half a file. If the directory
+  is not writable or the file is a bind mount, it is rewritten in place; a read-only file is
+  refused.
 - `_describe_local` goes through `engine_descriptors`, so an unclassifiable
   collection (corrupt/unknown manifest) stops the migration instead of being
   left behind while the workspace is re-pointed.
