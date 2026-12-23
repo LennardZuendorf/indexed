@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: [.github/workflows/python-benchmark.yml, scripts/benchmark_ab.py, "tests/benchmarks/**"]
 ---
 
@@ -11,7 +11,7 @@ merge result back to back. Each has a separate detached worktree and venv
 installed from that revision's lock with `uv sync --locked`. Logs and summary
 name the actual measured commits as base and merge result, never as a Git merge
 base or an unmerged head. The gate requires all three selected rows:
-`test_searcher_first_search`, `test_parse_markdown_docs`, and
+`test_e2e_v2_search`, `test_parse_markdown_docs`, and
 `test_parse_large_markdown`. Repeatable `--expected-benchmark` arguments pin
 that selected set even if pytest omits a test on both sides. Only the common
 `tests/` prefix is normalized to match pytest-benchmark fullnames.

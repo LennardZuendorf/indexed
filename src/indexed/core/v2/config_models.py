@@ -37,6 +37,80 @@ class CoreV2SearchConfig(BaseModel):
         le=1.0,
         description="Minimum cosine similarity to keep a result; 0 disables",
     )
+    max_chunks: int | None = Field(
+        default=30, ge=1, description="Maximum chunks to return"
+    )
+    include_full_text: bool = Field(
+        default=False, description="Include full document text in results"
+    )
+    include_all_chunks: bool = Field(
+        default=False, description="Include all document chunks"
+    )
+    include_matched_chunks: bool = Field(
+        default=True,
+        description="Include matched chunk content (required for LLM usage)",
+    )
+    min_relevance: float = Field(
+        default=0.45,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Minimum unified relevance (0-1) for a hit to be kept; 0 disables. "
+            "Applies to CLI and MCP; the default is measured on a "
+            "real corpus, not the M2 golden set's frozen abstention floor"
+        ),
+    )
+    git_provenance: bool = Field(
+        default=False,
+        description=(
+            "Attach the last-touching commit/author to results (files collections only)"
+        ),
+    )
+    git_line_blame: bool = Field(
+        default=False,
+        description=(
+            "Attribute each matched chunk to the commit that last touched its "
+            "lines (files collections only; code files record line spans)"
+        ),
+    )
+    git_rerank: bool = Field(
+        default=False,
+        description=(
+            "Re-rank results by git signals: recency, churn and optional author "
+            "ownership (files collections only; query-time, nothing persisted)"
+        ),
+    )
+    git_rerank_recency_weight: float = Field(
+        default=0.10,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Score bonus for a recently touched chunk: full weight when touched "
+            "now, half after the decay half-life"
+        ),
+    )
+    git_rerank_churn_weight: float = Field(
+        default=0.05,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Score bonus for a chunk in a frequently committed file (hotspot), "
+            "scaled to the churn window's commit count"
+        ),
+    )
+    git_rerank_author: str | None = Field(
+        default=None,
+        description=(
+            "Prefer chunks last touched by this author (name or email substring); "
+            "unset disables ownership weighting"
+        ),
+    )
+    git_rerank_author_weight: float = Field(
+        default=0.05,
+        ge=0.0,
+        le=1.0,
+        description="Score bonus when the chunk's newest touch matches git_rerank_author",
+    )
 
 
 class CoreV2RankingConfig(BaseModel):

@@ -152,8 +152,8 @@ def execute_create_command(
         progress_message: Optional custom progress message (defaults to "Creating {collection}")
         verbose_pre_creation_log: Optional callback to log connector-specific info before creation (in verbose mode)
         local: If True, save the collection to .indexed/data/ in the current directory instead of ~/.indexed/data/
-        engine: Explicit engine selector for this subcommand invocation
-            (e.g. "v1"/"v2"/"1"/"2"). Overrides the root ``--engine`` context
+        engine: Explicit v2 selector for this subcommand invocation.
+            Overrides the root ``--engine`` context
             value, mirroring ``local``. Normalized the same way the root
             callback normalizes it, so the raw-flag-only path below (used for
             an existing collection) always sees "1"/"2".
@@ -196,13 +196,11 @@ def execute_create_command(
     if not show_files_context:
         report_selection_notices(cli_ctx)
 
-    # Determine once whether `collection` already has a collection on disk —
-    # both the engine resolution below and the overwrite prompt further down
-    # need this, and it's a pure filesystem read (no side effects), so a
-    # single check is safe to reuse for both (avoids a second disk probe and
-    # keeps the two decisions from ever disagreeing).
-    from indexed.core.engine import collection_exists
+    # Refuse legacy or ambiguous owners before prompting or writing credentials.
+    from indexed.core.engine import collection_exists, preflight_create
 
+    preflight_create(collection, collections_path=collections_path)
+    resolved_engine = resolve_engine_selector(engine_flag, config)
     collection_already_exists = collection_exists(
         collection, collections_path=collections_path
     )
@@ -218,21 +216,6 @@ def execute_create_command(
         if not typer.confirm("Overwrite?", default=False):
             console.print("Cancelled")
             raise typer.Exit(0)
-
-    # Resolve the engine to pass to svc_create (#185).
-    # - Existing collection name (a `create` replay): only the raw --engine
-    #   flag counts. Falling through to the env var/config selector chain
-    #   here would turn "no --engine passed" into an explicit, possibly
-    #   conflicting request and make the facade's EngineMismatchError fire on
-    #   every unflagged replay. Passing the raw flag (None when unset) lets
-    #   the facade's `_resolve_existing_engine` defer to the manifest, same
-    #   as `update`/`search`/`remove` already do.
-    # - Genuinely new collection name: keep the full selector chain (R3) —
-    #   --engine flag > INDEXED__CORE__ENGINE > [core] engine > default "1".
-    if collection_already_exists:
-        resolved_engine = engine_flag
-    else:
-        resolved_engine = resolve_engine_selector(engine_flag, config)
 
     # Review Finding 1 (foundation/6b): snapshot config.toml's exact bytes
     # before ANY prompt/write in this run. The Jira/Confluence credential

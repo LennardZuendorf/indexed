@@ -10,8 +10,8 @@ is the truth. Cross-feature order is a whole-feature gate, never a unit edge.
 
 | # | Feature | Gate | Status | Live surface |
 |---|---------|------|--------|--------------|
-| 1 | Core indexing pipeline | read→convert→chunk→embed→index→persist works E2E | ✅ DONE | `src/indexed/core/v1/` |
-| 2 | FAISS semantic search | L2 search + score mapping | ✅ DONE | `src/indexed/core/v1/engine/indexes/indexers/faiss_indexer.py` |
+| 1 | Core indexing pipeline | read→convert→chunk→embed→index→persist works E2E | ✅ DONE | `src/indexed/core/v2/ingestion.py` (v1 pipeline removed in #466) |
+| 2 | Semantic search | Vector search + score mapping | ✅ DONE | `src/indexed/core/v2/retrieval.py` (FAISS removed in #466) |
 | 3 | Jira connectors (Cloud + Server/DC) | JQL-filtered indexing | ✅ DONE | `src/indexed/connectors/jira/` |
 | 4 | Confluence connectors (Cloud + Server/DC) | CQL-filtered indexing | ✅ DONE | `.../connectors/confluence/` |
 | 5 | File system connector | local files + parsing module | ✅ DONE | `.../connectors/files/`, `src/indexed/parsing/` |

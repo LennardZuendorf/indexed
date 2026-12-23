@@ -116,7 +116,7 @@ def test_mcp_search_tool_returns_seeded_hit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from indexed.connectors.files.connector import FileSystemConnector
-    from indexed.core.v1.config_models import CoreV1SearchConfig
+    from indexed.core.v2.config_models import CoreV2SearchConfig
 
     # The store a definition selects from is the GLOBAL one under this test's
     # HOME, not the local ``./.indexed`` the workspace fixture materializes.
@@ -139,7 +139,7 @@ def test_mcp_search_tool_returns_seeded_hit(
     # A lifespan-shaped context passed straight to the tool fn (mirrors how
     # FastMCP injects it): its roots are the request's scope, its lifespan state
     # carries the search config.
-    tool_ctx = _ScopedContext([repo], lifespan={"search_config": CoreV1SearchConfig()})
+    tool_ctx = _ScopedContext([repo], lifespan={"search_config": CoreV2SearchConfig()})
 
     # Fetch the tool BEFORE any context is active (get_tool must not await a mock).
     search_tool = _get_tool("search")

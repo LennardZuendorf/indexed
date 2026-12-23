@@ -37,9 +37,6 @@ pytestmark = [
         not model_available(),
         reason="Embedding model not cached (requires all-MiniLM-L6-v2)",
     ),
-    # #397 follow-up: no abstention-floor exemption here any more — v1 embeds
-    # chunk content, so a literal match clears the shipped floor at any
-    # directory depth (tests/system/test_path_independent_relevance.py).
 ]
 
 runner = CliRunner()
@@ -90,8 +87,6 @@ def _create(collection: str, corpus: Path) -> None:
         [
             "--log-level",
             "ERROR",
-            "--engine",
-            "1",
             "create",
             "files",
             "--collection",

@@ -92,7 +92,7 @@ jobs:
         setup-command: python -m pip install uv && python -m uv sync
         pre-benchmark-command: |
           uv run python -c "
-          from indexed.core.v1.engine.indexes.embeddings.model_manager import ensure_model
+          from indexed.core.model_cache import ensure_model
           ensure_model('all-MiniLM-L6-v2')
           print('Model ready')
           "
@@ -151,7 +151,7 @@ jobs:
         AB_TESTS=(
           "tests/benchmarks/test_parsing_performance.py::test_parse_markdown_docs"
           "tests/benchmarks/test_parsing_performance.py::test_parse_large_markdown"
-          "tests/system/test_search_performance.py::test_searcher_first_search"
+          "tests/benchmarks/test_e2e_performance.py::test_e2e_v2_search"
         )
         EXPECTED_ARGS=()
         for node in "${AB_TESTS[@]}"; do
@@ -210,6 +210,15 @@ jobs:
             cd "$directory"
             export UV_PROJECT_ENVIRONMENT="$directory/.venv"
             python -m uv sync --locked
+            python -m uv run --no-sync python - <<'PY'
+        from importlib.util import find_spec
+
+        if find_spec("indexed.core.model_cache") is None:
+            from indexed.core.v1.engine.indexes.embeddings.model_manager import ensure_model
+        else:
+            from indexed.core.model_cache import ensure_model
+        ensure_model("all-MiniLM-L6-v2")
+        PY
             python -m uv run --no-sync pytest "${AB_TESTS[@]}" \
               --benchmark-only --benchmark-json "$output"
           )
@@ -319,7 +328,7 @@ jobs:
         setup-command: python -m pip install uv && python -m uv sync
         pre-benchmark-command: |
           uv run python -c "
-          from indexed.core.v1.engine.indexes.embeddings.model_manager import ensure_model
+          from indexed.core.model_cache import ensure_model
           ensure_model('all-MiniLM-L6-v2')
           print('Model ready')
           "

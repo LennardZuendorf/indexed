@@ -230,6 +230,29 @@ def test_score_threshold_filters_below_cutoff(tmp_path: Path) -> None:
     assert drop["c1"]["results"] == []
 
 
+def test_zero_score_threshold_retains_negative_cosine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from llama_index.core.embeddings import MockEmbedding
+
+    cols = tmp_path / "cols"
+    _build(cols, "c1", [make_doc("d1", ["penguin"])])
+    monkeypatch.setattr(
+        MockEmbedding, "_get_query_embedding", lambda self, query: [-1.0] * 8
+    )
+
+    with mock_embedding(embed_dim=8):
+        results = retrieval.search(
+            "penguin",
+            configs=[_cfg("c1")],
+            collections_path=str(cols),
+            score_threshold=0.0,
+            ranking="dense",
+        )
+
+    assert [doc["id"] for doc in results["c1"]["results"]] == ["d1"]
+
+
 def test_search_discovers_all_v2_collections_when_configs_none(tmp_path: Path) -> None:
     cols = tmp_path / "cols"
     _build(cols, "c1", [make_doc("d1", ["penguin"])])

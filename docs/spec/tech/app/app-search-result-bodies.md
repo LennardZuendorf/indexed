@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: ["src/indexed/mcp/**", "src/indexed/cli/**"]
 ---
 
@@ -27,9 +27,9 @@ non-JSON. For exit-zero JSON and MCP results, read `schema` first:
 | CLI `search --json` (all) — collections exist, none searchable | `{"error": "No searchable collections available"}` | `0` |
 | MCP `search` — empty store | *success* payload, `collections: []`, `documents: []`, `counts` zeroed | n/a (tool result) |
 | CLI `search --json` / MCP `search` — one collection fails, others answer | success payload with that collection in `collection_errors`, absent from `collections` | CLI `0`; MCP n/a |
-| CLI `search --json` (all collections) — a requested Git option cannot apply to one of them (v1 engine, no Git repository behind it) | success payload with that collection in **both** `collections` and `collection_errors`, its rows returned unfiltered/unranked | `0` |
+| CLI `search --json` (all collections) — a requested Git option cannot apply to one of them (no Git repository behind it, or no files reader) | success payload with that collection in **both** `collections` and `collection_errors`, its rows returned unfiltered/unranked | `0` |
 | MCP `search` / `search_collection` — same, plus a `changed_since` ref that does not resolve (MCP has no ref pre-check) | success payload with the collection in **both** `collections` and `collection_errors`, its rows returned unfiltered/unranked | n/a (tool result) |
-| CLI `search --json -c <name>` — `--changed-since <ref>` requested on a named collection that cannot carry the filter (v1 engine, not inside a Git repository, no files reader) | `{"error": "--changed-since '<ref>' cannot be applied: collection '<name>' uses the v1 engine (git filtering is v2-only)"}` — the clause after the colon names the actual cause | `1` |
+| CLI `search --json -c <name>` — `--changed-since <ref>` requested on a named collection that cannot carry the filter (not inside a Git repository, no files reader) | `{"error": "--changed-since '<ref>' cannot be applied: <reason>"}` — the clause after the colon names the actual cause | `1` |
 | CLI `search --json` (`-c` named, or every collection) — `--changed-since <ref>` where the ref does not resolve in the collection's repository | `{"error": "--changed-since '<ref>' is not a valid git ref in <repo>"}` | `1` |
 | MCP `search` / `search_collection` — caught `IndexedError` | `{"error": "…", "type": "<concrete class name>"}` (for example, `StorageError`) | n/a |
 | MCP `search` / `search_collection` — unexpected search/status exception | `{"error": "Internal error: …", "type": "MCPError"}` | n/a |

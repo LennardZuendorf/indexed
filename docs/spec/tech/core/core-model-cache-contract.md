@@ -1,12 +1,12 @@
 ---
 type: tech
-updated: 2026-12-03
+updated: 2026-12-23
 applies: "src/indexed/core/**, src/indexed/utils/onnx_embedding.py"
 ---
 
 # Model cache contract
 
-**Files:** `src/indexed/core/v1/engine/indexes/embeddings/model_manager.py`,
+**Files:** `src/indexed/core/model_cache.py`,
 `src/indexed/core/v2/embedding/local.py`, `src/indexed/core/v2/embedding/onnx.py`,
 `src/indexed/utils/onnx_embedding.py`, `src/indexed/core/model_acquisition.py`
 
@@ -18,12 +18,11 @@ symlinks a snapshot file only once its blob completes, so an interrupted downloa
 leaves config/tokenizer files WITHOUT weights, and a weights-blind "any file"
 check would pin the load offline (`local_files_only=True`) and then fail on the
 missing weights — one interrupted download bricks every embedding op until a
-manual re-download. v1 (`is_model_cached`) and core.v2 (`_is_model_cached`)
-carry identical semantics (a parity test keeps them in lockstep).
+manual re-download. `core/model_cache.py`
+holds the one check (`is_model_cached`) and the v2 embedder imports it.
 
-**Predicate and loader are one selection.** v1's `_select_cached_snapshot` is the
-single source for both `is_model_cached` and `_resolve_snapshot_path`, and
-`load_model` loads THAT snapshot path (not the repo id) with
+**Predicate and loader are one selection.** `_select_cached_snapshot` decides
+both what counts as cached and which snapshot the embedder loads, with
 `local_files_only=True` — so "cached" always means "loadable offline" and a
 config-only residue can never be reported as a false cached success. refs/main
 names the active revision; with none, the first weights-bearing snapshot wins.
@@ -46,14 +45,12 @@ cold, out of a 2.8–16 s first search, while `onnxruntime` + `tokenizers` impor
 in 63 ms. `utils/onnx_embedding.OnnxEmbeddingModel` runs the same graph and
 reproduces the torch vectors to 1.8e-7 max abs difference (identical ranking on
 the parity fixture), so swapping it changes no stored or query vector in any way
-that matters. Both engines prefer it — v1's `load_model` and core.v2's
-`build_embed_model` load `<snapshot>/onnx/model.onnx` through onnxruntime, and
-fall back to `SentenceTransformer` / `HuggingFaceEmbedding` only when the
+that matters. `build_embed_model` loads `<snapshot>/onnx/model.onnx` through onnxruntime, and
+falls back to `HuggingFaceEmbedding` only when the
 snapshot has no export or the export will not load (WARNING, carrying the
 top-up's outcome and the `indexed init` remedy). A fallback is never silent,
 because a silently-failing optimisation is worse than none.
-The runtime lives in `utils/` because `core.v1` and `core.v2` may not import each
-other.
+The runtime lives in `utils/` because it is a leaf with no engine imports.
 
 **The export is the Transformer; the pipeline behind it is the repository's.**
 `modules.json` names what runs after the graph, and the runtime applies those
@@ -75,7 +72,7 @@ order, or shapes that disagree with their config. `pipeline_check` answers
 shapes — so the check stays cheap on the load path.
 
 **The runtime copies the caller's defaults, not just the maths.** ST's
-`encode(normalize_embeddings=False)` is its default, and v1 relies on it: a model
+`encode(normalize_embeddings=False)` is its default, and the runtime keeps it: a model
 that ships `Normalize` is normalised by its own pipeline, while distiluse (no
 `Normalize` module) must not be normalised behind the caller's back. core.v2
 configures `HuggingFaceEmbedding(normalize=True)`, so its ONNX wrapper asks for
@@ -94,8 +91,8 @@ cached. `--force` is now only for repairing a broken download.
 
 **The export self-heals on the path that pays for it, one file at a time.** The
 miss that costs the user is the *search*, and a user who never re-runs `init`
-would never reach the repair — so the backend-selection path does it too: v1's
-`_load_onnx_backend` and core.v2's `_build_onnx_embed_model` (which also covers a
+would never reach the repair — so the backend-selection path does it too:
+`_build_onnx_embed_model` (which also covers a
 cache a torch-only download left behind — core.v2's first `create` goes through
 transformers, not through the allow-list, and v2 runs the same top-up after it,
 so the next search is export-ready). The fetch is ONE `snapshot_download`

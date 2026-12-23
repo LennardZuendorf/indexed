@@ -181,7 +181,7 @@ re-rank and freshness are all off by default, so none of them appears in it.
 | `collection_errors` | object[] | Always present, `[]` when every request was carried out as asked. Each entry is `{"collection": "<name>", "error": "<message>"}` and means **something was not done as asked** — which is not the same as "this collection failed". Read `collections` to tell the two states apart: a collection that **failed** is absent from `collections` and contributes no documents; a collection whose requested Git option was **skipped** is in `collections` with its documents present, just unfiltered/unranked (see [Requests that were not carried out](#requests-that-were-not-carried-out)). Entries are per request-not-applied, so one collection can have more than one. CLI collections with readable status but no indexers also appear here when other collections are searched. The CLI resolves `collections` through status, so a collection with an unreadable manifest is omitted from both arrays. MCP `search` enumerates every collection directory, so a collection it cannot search is reported here; `search_collection` checks status first and returns a top-level error for a present but unusable named collection (see Failures). |
 | `sources` | object[] | One entry per collection the request meant to search — the `indexed.toml` selection's scope, or the single name given to `--collection` — in that order. It is always present and always a superset of `collections`. Each entry is `{collection, source_type?, status, documents?, hits?, error?}` — `hits` only on `ok`, `error` on every non-`ok` entry, naming the source and the remedy and mirrored into `collection_errors`. `status` is `ok`, `empty`, `missing`, `unusable` or `failed`, and the verdict does not depend on a workspace selection: an undeclared collection whose opened index holds no vectors is `empty` too. This is how "three sources were meant to answer, one did not" becomes visible; before it, a dead source was indistinguishable from a corpus that never had it. See [`sources[]`](#sources-did-every-source-answer). |
 | `documents` | object[] | Matched documents, best first. A document's position reflects its **best** hit; full-precision ties keep discovery order. Ranking happens before output scores are rounded. |
-| `min_relevance` | number, optional | The relevance floor this search applied, in unified relevance (`relevance`, 0–1). Present **only when a floor was configured**; omitted when it is disabled (`0`), which restores the pre-#397 shape. Default `0.45` from `[core.v1.search] min_relevance` — measured on a real corpus, not on the synthetic M2 golden set (see [Abstention](#abstention--nothing-cleared-the-floor)). `--min-relevance` (CLI) and the `min_relevance` kwarg (MCP, see [MCP parameters](#mcp-parameters)) override it for one call; `0` disables it. The value is always the **effective** floor — the one applied — so a consumer cannot tell which surface set it, and does not need to. |
+| `min_relevance` | number, optional | The relevance floor this search applied, in unified relevance (`relevance`, 0–1). Present **only when a floor was configured**; omitted when it is disabled (`0`), which restores the pre-#397 shape. Default `0.45` from `[core.v2.search] min_relevance` — measured on a real corpus, not on the synthetic M2 golden set (see [Abstention](#abstention--nothing-cleared-the-floor)). `--min-relevance` (CLI) and the `min_relevance` kwarg (MCP, see [MCP parameters](#mcp-parameters)) override it for one call; `0` disables it. The value is always the **effective** floor — the one applied — so a consumer cannot tell which surface set it, and does not need to. |
 | `abstained` | bool, optional | Present exactly with `min_relevance`. `true` means candidates were retrieved but none cleared the floor — a healthy "nothing here answers this". `false` with `documents: []` means nothing matched at all, and a source that failed is still a `failed` source in `collection_errors`. |
 | `suppressed_hits` | int, optional | Present exactly with `min_relevance`. How many hits this search's candidates lost to the floor. `0` means the floor removed nothing. Read together with `abstained`: it is the difference between a refusal that hid nothing and one that hid an answer. |
 | `suppressed_documents` | int, optional | Present exactly with `min_relevance`. How many documents lost **every** hit and therefore vanished from `documents`. `suppressed_hits` can be larger; this is the count of whole documents lost. |
@@ -333,12 +333,11 @@ results" over an issue, a test and a wiki page that all answer the question.
 
 `min_relevance` is compared against each hit's `relevance` (unified relevance,
 0–1 — see [What `score_kind` changes about `relevance`](#what-score_kind-changes-about-relevance)),
-so one configured number means one thing across v1 (squared-L2) and v2
-(cosine/hybrid) collections. It defaults to `0.45` from
-`[core.v1.search] min_relevance`; `--min-relevance` (CLI) and the
-`min_relevance` kwarg (MCP `search`/`search_collection`) override it for one
-call, and `0` disables **this** filter — the engine-level `score_threshold` (v1
-squared-L2 / v2 cosine) still applies if it is configured, so disabling the
+so one configured number applies across v2 collections. It defaults to `0.45`
+from `[core.v2.search] min_relevance`. `--min-relevance` (CLI) and the
+`min_relevance` kwarg (MCP `search`/`search_collection`) override it for one call.
+Setting it to `0` disables the relevance floor. The engine's minimum cosine
+`score_threshold` still applies if configured, so disabling the relevance
 floor does not resurrect candidates that filter already removed. With no
 engine-level floor either, `0` restores the pre-abstention shape: no
 `min_relevance`, no `abstained`, no `suppressed_*`, and the nearest documents
@@ -367,7 +366,7 @@ for why one constant cannot serve both corpora.
 | `url` | string, optional | Where a human or agent opens the whole document. A **relative** document url — including a root-relative reference such as `/browse/ABC-1` — is resolved against the collection reader's base URL when that reader records a valid http(s) one (`baseUrl`, else `graphqlUrl`, else `host` — the same reader projection `index inspect` shows); otherwise it is emitted exactly as the source stated it, so a consumer can tell it is relative instead of receiving a fabricated absolute link. A malformed base is treated as no base, never as a parse failure. Omitted when unknown, and dropped when it only restates `path` as `file://<path>`. |
 | `document_label` | string, optional | A human name for the document (#109): the best hit's deepest heading, else the first non-empty line of the document text (Markdown heading/emphasis markers stripped), else the `path`/`url` basename, else `id`. Always present unless the document has no name *and* no id. Additive: `id` stays the store identity. |
 | `label_source` | string, optional | Which input produced `document_label`: `title`, `heading`, `text`, `path` or `id`. Present exactly when `document_label` is, so the name is auditable rather than a guess. |
-| `score_kind` | string | What `score` means for this document: `l2_squared` (v1 collections), `cosine` (v2 collections with `[core.v2.ranking] mode=dense`), `hybrid` (v2 with `mode=hybrid`, the default), `rerank` (v2 with `[core.v2.rerank]` enabled) or `git-rerank` (v2 files collection whose git-signal re-rank actually scored candidates). `git-rerank` is reported **on top of** the base kind: it says the raw score is a blended one, not a different engine. `rerank` wins when both apply — the git pass then only decides which candidates reach the cross-encoder. See [What `score_kind` changes about `relevance`](#what-score_kind-changes-about-relevance). |
+| `score_kind` | string | What `score` means for this document: `cosine` (v2 collections with `[core.v2.ranking] mode=dense`), `hybrid` (v2 with `mode=hybrid`, the default), `rerank` (v2 with `[core.v2.rerank]` enabled) or `git-rerank` (v2 files collection whose git-signal re-rank actually scored candidates). `git-rerank` is reported **on top of** the base kind: it says the raw score is a blended one, not a different engine. `rerank` wins when both apply — the git pass then only decides which candidates reach the cross-encoder. See [What `score_kind` changes about `relevance`](#what-score_kind-changes-about-relevance). |
 | `git` | object, optional | Last commit touching this file, present only when `git_provenance` was requested and git answered for the indexed snapshot. See [Document `git` block](#document-git-block). |
 | `hits` | object[] | The matched chunks of this document, best relevance first. |
 
@@ -395,7 +394,7 @@ treated the same way.
 
 Opt-in: `git` appears only when provenance was asked for (`git_provenance` on the
 MCP tool, `--git-provenance` on the CLI) or enabled by
-`[core.v1.search] git_provenance`.
+`[core.v2.search] git_provenance`.
 
 ## Hit object
 
@@ -454,7 +453,7 @@ onto it deliberately:
 
 | `score_kind` | `relevance` | Note |
 |---|---|---|
-| `l2_squared` | `1 - score/2` | v1 collections: squared-L2 distance over unit vectors, so the formula recovers cosine. Can go negative above distance 2. |
+| `l2_squared` | `1 - score/2` | Historical v1 payloads: squared-L2 distance over unit vectors, so the formula recovers cosine. Can go negative above distance 2. |
 | `cosine` | `score` unchanged | v2 with `[core.v2.ranking] mode=dense`: already a bounded similarity. |
 | `hybrid` | `score` unchanged | v2 default: the fused relevance — cosine plus a bounded lexical re-order term, plus evidence that the document carries what you named (a quoted token, a version, an identifier such as `OPS-152`, or its own id), plus a small signed term for how many of your rare words the text uses. A query that is only an identifier starts matching documents at 0.45 and lowers every hit by 0.15 when nothing in scope carries it. Stays on the cosine scale and comparable with the other kinds, but can fall below the cosine, even below 0, and may exceed 1.0. |
 | `rerank` | `1 / (1 + e^-score)` | v2 cross-encoder: the raw score is an unbounded logit, squashed into (0, 1). |
@@ -508,7 +507,7 @@ span — untracked file, binary file, non-repository. It is never borrowed from 
 document's block.
 
 Opt-in: `git_line_blame` on the MCP tool, `--git-line-blame` on the CLI, or
-`[core.v1.search] git_line_blame`.
+`[core.v2.search] git_line_blame`.
 
 ## Locator kinds
 
@@ -556,7 +555,7 @@ because it has no results here.
 
 ### Reason codes
 
-The nine codes, verbatim. Each belongs to exactly one verdict.
+Each reason code belongs to one verdict.
 
 | `reason` | Verdict | When |
 |---|---|---|
@@ -569,6 +568,7 @@ The nine codes, verbatim. Each belongs to exactly one verdict.
 | `history-missing` | `unknown` | the indexed commit is missing from this repository's history (shallow clone or pruned history) |
 | `history-rewritten` | `unknown` | the indexed commit is no longer an ancestor of HEAD (history was rewritten) |
 | `git-unavailable` | `unknown` | git could not answer |
+| `unverified-source-scope` | `unknown` | the migrated collection is searchable, but its recorded source scope could not be verified for live freshness checks |
 
 `unknown` plus `history-missing` means **git cannot tell** — a shallow clone, a
 pruned or fetched-away baseline commit — not that indexing failed. Read the pair
@@ -589,11 +589,11 @@ none changes its shape.
 
 | kwarg | Type | Effect | Omitted means |
 |---|---|---|---|
-| `min_relevance` | `number` | Relevance floor for this call, in unified relevance (0–1). Overrides `[core.v1.search] min_relevance`; `0` disables it and returns every nearest neighbour. | The configured default, `[core.v1.search] min_relevance` (shipped as `0.45`). |
+| `min_relevance` | `number` | Relevance floor for this call, in unified relevance (0–1). Overrides `[core.v2.search] min_relevance`; `0` disables it and returns every nearest neighbour. | The configured default, `[core.v2.search] min_relevance` (shipped as `0.45`). |
 | `changed_since` | `string` | Keep only files changed since this git ref, tag or commit, including uncommitted and untracked changes. | **No filter** — the whole collection is searched. |
-| `git_provenance` | `bool` | Adds the document [`git` block](#document-git-block). | The configured default, `[core.v1.search] git_provenance`. |
-| `git_line_blame` | `bool` | Adds the hit [`git` block](#hit-git-block). | The configured default, `[core.v1.search] git_line_blame`. |
-| `git_rerank` | `bool` | Re-ranks by git recency, churn and author signals; documents then report `score_kind: "git-rerank"`. | The configured default, `[core.v1.search] git_rerank`. |
+| `git_provenance` | `bool` | Adds the document [`git` block](#document-git-block). | The configured default, `[core.v2.search] git_provenance`. |
+| `git_line_blame` | `bool` | Adds the hit [`git` block](#hit-git-block). | The configured default, `[core.v2.search] git_line_blame`. |
+| `git_rerank` | `bool` | Re-ranks by git recency, churn and author signals; documents then report `score_kind: "git-rerank"`. | The configured default, `[core.v2.search] git_rerank`. |
 | `include_freshness` | `bool` | Adds the [`freshness[]`](#freshness) array. | No `freshness` array — this kwarg has no configured default. |
 
 **Omitting a kwarg means "use the configured default", not `false`.** The three
@@ -617,13 +617,10 @@ indistinguishable, and neither yields a `freshness` array.
 
 One more rule, because a requested option can degrade: **an option that cannot be
 honoured is named, never silently ignored.** A `changed_since` a collection cannot
-serve (`no-git-repository`, `not-a-files-collection`, `unknown-ref`,
-`v1-engine`) or a `git_rerank` that could not run (`no-git-repository`,
-`not-a-files-collection`, `v1-engine`) adds that collection to
-`collection_errors` with a one-line reason while its rows stay unfiltered or
-unranked. `v1-engine` is the common case: v1 is the default engine, so a default
-store answering a git option reports it. Unfiltered rows never read as filtered,
-unranked rows never read as re-ranked.
+serve (`no-git-repository`, `not-a-files-collection`, `unknown-ref`) or a
+`git_rerank` that could not run adds that collection to `collection_errors`
+with its reason. The rows stay unfiltered or unranked. A legacy v1 collection
+in scope reports an upgrade-required error and contributes no documents.
 
 Scope note: the two tools search and report. Neither call watches files — a search answers
 from whatever the server had already indexed, and cannot itself refresh a collection. The
@@ -661,7 +658,7 @@ label and the url are projected by the same shared module
   collections — each hit is a passage with a locator and an excerpt, so the cap is
   on the page, not on a source — and its heading says `N of M hits` whenever the
   cap bit, which is what stops the shorter page from reading as a shorter answer.
-  The default for every surface is `core.v1.search.max_docs`.
+  The default for every surface is `core.v2.search.max_docs`.
 - **A filled quota is named, in both shapes.** Because the fetch is capped, the
   size of what came back is not the number of documents that matched: on the
   dogfood scope one query printed `9`, `22`, `62` and `68 documents` at
@@ -783,53 +780,7 @@ engine unvalidated, so the same request there returns a success payload with the
 collection in both arrays and its rows unfiltered. A skipped filter therefore never
 means "the ref was fine".
 
-Captured from a real run: a v1 collection `v1demo` and a v2 collection `demo` over
-the same clean git checkout, so nothing had changed since `HEAD`. The counts depend
-on how the fixture chunks; the `collections` and `collection_errors` arrays are the
-contract.
-
-```console
-$ indexed index search "retry" --json --changed-since HEAD
-{
-  "schema": "indexed.search/1",
-  "query": "retry",
-  "counts": {
-    "documents": 4,
-    "hits": 15
-  },
-  "collections": [
-    "v1demo",
-    "demo"
-  ],
-  "collection_errors": [
-    {
-      "collection": "v1demo",
-      "error": "changed_since 'HEAD' was not applied: git filtering applies to v2 collections only; results are unfiltered"
-    }
-  ],
-  "documents": [ … ]
-}
-$ echo $?
-0
-```
-
-`documents` is elided here: it held all four `v1demo` documents
-(`README.md`, `docs/retry.md`, `src/cache.py`, `src/retry.py`), because `v1demo`
-could not be filtered, while `demo` was filtered and matched nothing.
-
-So: a collection named in `collection_errors` **and** listed in `collections` was
-searched, and its rows are a superset of what you asked for — keep them, and
-narrow client-side if the request was strict. Only a collection named in
-`collection_errors` and **absent** from `collections` failed outright.
-
-Naming such a collection explicitly is the other case: the request is refused
-before searching, not partially answered.
-
-```console
-$ indexed index search "retry" -c v1demo --json --changed-since HEAD
-{
-  "error": "--changed-since 'HEAD' cannot be applied: collection 'v1demo' uses the v1 engine (git filtering is v2-only)"
-}
-$ echo $?
-1
-```
+A selected legacy collection appears with its migration remedy in `sources`
+and `collection_errors`. It is absent from `collections`. Eligible v2
+collections still return results within the requested scope. Use
+`indexed index migrate NAME --dry-run` to preview an upgrade in the same store.

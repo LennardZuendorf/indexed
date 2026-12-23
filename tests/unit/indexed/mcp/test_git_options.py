@@ -13,7 +13,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import indexed.mcp.tools as tools_module
-from indexed.core.v1.config_models import CoreV1SearchConfig
+from indexed.core.facade_config import CoreV2SearchConfig
 from indexed.mcp.server import mcp
 
 
@@ -28,8 +28,8 @@ def run_async(coro_or_result):
     return coro_or_result
 
 
-def _cfg(**overrides) -> CoreV1SearchConfig:
-    return CoreV1SearchConfig(**overrides)
+def _cfg(**overrides) -> CoreV2SearchConfig:
+    return CoreV2SearchConfig(**overrides)
 
 
 class TestSearchToolGitOptions:

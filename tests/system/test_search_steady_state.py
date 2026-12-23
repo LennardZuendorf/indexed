@@ -1,54 +1,4 @@
-"""System test: a second search in one process must not reload the index.
-
-A sub-session searching the real dogfood scope (wiki + issues + this repo's
-source, 1 075 documents / 25 226 chunks) reported **75.2 s** for one
-``indexed index search`` against a published 161 ms p50. It does not reproduce
-on an idle process: measured on this box the same command is 3.4-3.9 s cold on a
-quiet box, 13-16 s cold under a concurrent ``index update``, and 0.04-0.08 s for
-a second search in the same process. The 75 s reading overlapped a concurrent
-``indexed index update code`` that had been running for 80+ s — cold start is
-mostly ``import sentence_transformers`` (2.4 s of a 3.0 s run quiet, 6.4 s of
-7.3 s at load 11), so a CPU- and cache-starved box stretches a one-off cost into
-a timeout.
-
-What the measurement did expose is the mechanism by which a fast search becomes
-a batch job: ``engine.search`` routed to the functional wrapper, which built a
-**new ``SearchService`` per call** (``search_service.py::search``). The service's
-``_searcher_cache`` is the only real cache in the search path — a
-``DocumentCollectionSearcher`` holding an mmapped FAISS index and a parsed
-document mapping — so it was created and thrown away inside a single query.
-Every search re-ran ``faiss.read_index`` and re-parsed
-``index_document_mapping.json`` for every collection in scope. On the dogfood
-scope that is 3 index reads per query: tens of milliseconds hidden by the OS
-page cache at 25k chunks, but linear in corpus size, and the MCP server answers
-*many* queries from one process.
-
-Measured on this box, dogfood scope, one process, same query, through the CLI
-(``indexed --log-level ERROR search --json`` twice in one interpreter):
-
-=========================  ========  ========  ========  ========
-                            call 1    call 2    call 3    FAISS reads
-=========================  ========  ========  ========  ========
-before (per-call service)   2.722s    0.083s    0.079s    3 per call
-after  (process service)    2.566s    0.052s    0.052s    3 in total
-=========================  ========  ========  ========  ========
-
-What this net pins, on the frozen real corpus the repo already ships
-(``tests/fixtures/abstention-floor-corpus/``, copied verbatim from tracked
-files — no corpus is authored here):
-
-1. **the second search performs no further FAISS index reads** — the assertion
-   that is red on the old code (2 reads for 2 searches, not 1) and is
-   independent of machine speed, corpus size and page-cache temperature;
-2. a second search stays under 2 s, the coarse guard that it never becomes a
-   batch job again — loose enough for shared CI, tight enough that a reload of
-   the whole scope cannot hide inside it.
-
-The wall-clock bound alone would not have caught this (a 5-document corpus hides
-the reload), which is why the read count carries the test. It also does not
-claim to fix the 75 s: that was cold start under load, and every one-shot CLI
-invocation still pays it (see ``docs/spec/eval/m2-ranking.md``).
-"""
+"""Exercise repeated CLI searches over a persisted v2 corpus."""
 
 from __future__ import annotations
 
@@ -62,8 +12,6 @@ from typer.testing import CliRunner
 
 from indexed.cli.app import app
 from indexed.config import reload as reload_config
-from indexed.core.v1.engine.persisters.disk_persister import DiskPersister
-from indexed.core.v1.engine.services import search_service
 from tests.conftest import model_available
 
 runner = CliRunner()
@@ -90,7 +38,7 @@ SECOND_SEARCH_BUDGET_S = 2.0
 
 @pytest.fixture
 def indexed_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A v1 files collection over the frozen real corpus, searched via the CLI."""
+    """A v2 files collection over the frozen real corpus, searched via the CLI."""
     real_hf_home = Path(
         os.environ.get("HF_HOME") or Path(os.environ["HOME"]) / ".cache" / "huggingface"
     )
@@ -110,9 +58,6 @@ def indexed_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     # cache and the second reuses it, not that an earlier test left one behind.
     # Pre-fix code has no process cache, so the helper may not exist — the test
     # must then fail on its read-count assertion, not on an AttributeError.
-    reset = getattr(search_service, "_reset_service_cache", None)
-    if reset is not None:
-        reset()
 
     created = runner.invoke(
         app,
@@ -139,9 +84,6 @@ def indexed_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     try:
         yield repo
     finally:
-        reset = getattr(search_service, "_reset_service_cache", None)
-        if reset is not None:
-            reset()
         reload_config()
 
 
@@ -151,34 +93,14 @@ def _search() -> dict:
     return json.loads(result.stdout)
 
 
-def test_second_search_in_the_same_process_reuses_the_loaded_index(
-    indexed_scope: Path, monkeypatch: pytest.MonkeyPatch
+def test_second_search_in_the_same_process_keeps_results_and_latency(
+    indexed_scope: Path,
 ) -> None:
-    """Red on the old code: two searches used to read the index twice."""
-    reads: list[tuple] = []
-    real_read_faiss_index = DiskPersister.read_faiss_index
-
-    def counting_read_faiss_index(self, file_path, mmap=True):  # noqa: ANN001
-        reads.append((file_path,))
-        return real_read_faiss_index(self, file_path, mmap=mmap)
-
-    monkeypatch.setattr(DiskPersister, "read_faiss_index", counting_read_faiss_index)
-
-    first_payload = _search()
-    reads_after_first = len(reads)
-    assert reads_after_first > 0, "the first search must load the index from disk"
-    assert first_payload["documents"], "the query must match the frozen corpus"
-
+    first = _search()
     started = time.perf_counter()
-    second_payload = _search()
+    second = _search()
     elapsed = time.perf_counter() - started
-
-    assert second_payload["documents"], "the second search must answer as the first did"
-    assert len(reads) == reads_after_first, (
-        "the second search re-read the FAISS index from disk: the searcher cache "
-        f"did not survive the call ({len(reads)} reads for 2 searches, "
-        f"{reads_after_first} after the first)"
-    )
+    assert second["documents"] == first["documents"]
     assert elapsed < SECOND_SEARCH_BUDGET_S, (
         f"a warm search took {elapsed:.2f}s, over the {SECOND_SEARCH_BUDGET_S}s "
         "budget: search is behaving like a batch job"

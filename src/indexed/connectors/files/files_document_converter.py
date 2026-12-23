@@ -1,7 +1,7 @@
 """File-system document converter.
 
 With the parsing upgrade the reader already yields pre-chunked content via
-indexed-parsing.  The converter's job is simplified: it takes the v1 reader
+indexed-parsing.  The converter's job is simplified: it takes the files reader
 dict and maps each content part as-is (no more RecursiveCharacterTextSplitter).
 """
 
@@ -11,7 +11,7 @@ from typing import Any
 
 
 class FilesDocumentConverter:
-    """Convert v1 reader dicts to v1 indexed-document dicts."""
+    """Convert parsed file records to indexed documents."""
 
     def convert(self, document: dict[str, Any]) -> list[dict[str, Any]]:
         return [

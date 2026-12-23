@@ -13,15 +13,16 @@ tickets together, across repositories.
 
 Order:
 
-1. **[Project Setup](https://github.com/LennardZuendorf/indexed/milestone/17).** Declare sources once and build them with `indexed init`
+1. **[One Engine](https://github.com/LennardZuendorf/indexed/milestone/18), first half.** Done: v2 is the only engine
+   ([#466](https://github.com/LennardZuendorf/indexed/pull/466)).
+2. **[Project Setup](https://github.com/LennardZuendorf/indexed/milestone/17).** Next. Declare sources once and build them with `indexed init`
    ([project-init](../../features/project-init/product.md), [#476](https://github.com/LennardZuendorf/indexed/issues/476)).
-2. **[One Engine](https://github.com/LennardZuendorf/indexed/milestone/18).** Make v2 the default and only engine
-   ([#466](https://github.com/LennardZuendorf/indexed/pull/466)). #482 made it fast and better
-   at exact names, but new collections still start on v1. Remaining names: [#477](https://github.com/LennardZuendorf/indexed/issues/477).
-3. **[Fresh and Connected Sources](https://github.com/LennardZuendorf/indexed/milestone/19), first half.** Remote sources refresh while the server runs ([#481](https://github.com/LennardZuendorf/indexed/issues/481)).
-4. **[Linked Evidence](https://github.com/LennardZuendorf/indexed/milestone/20).** Ticket, PR, commit and file
+3. **[One Engine](https://github.com/LennardZuendorf/indexed/milestone/18), second half.** The names and tickets search still misses
+   ([#477](https://github.com/LennardZuendorf/indexed/issues/477)).
+4. **[Fresh and Connected Sources](https://github.com/LennardZuendorf/indexed/milestone/19), first half.** Remote sources refresh while the server runs ([#481](https://github.com/LennardZuendorf/indexed/issues/481)).
+5. **[Linked Evidence](https://github.com/LennardZuendorf/indexed/milestone/20).** Ticket, PR, commit and file
    ([knowledge graph](../knowledge-graph.md), [#148](https://github.com/LennardZuendorf/indexed/issues/148), [#355](https://github.com/LennardZuendorf/indexed/issues/355)).
-5. **[Fresh and Connected Sources](https://github.com/LennardZuendorf/indexed/milestone/19), second half.** Notion ([#91](https://github.com/LennardZuendorf/indexed/issues/91)), then Slack ([#479](https://github.com/LennardZuendorf/indexed/issues/479)).
+6. **[Fresh and Connected Sources](https://github.com/LennardZuendorf/indexed/milestone/19), second half.** Notion ([#91](https://github.com/LennardZuendorf/indexed/issues/91)), then Slack ([#479](https://github.com/LennardZuendorf/indexed/issues/479)).
 
 Still open from before: installers for Droid, Hermes Agent and OpenClaw ([#351](https://github.com/LennardZuendorf/indexed/issues/351),
 [#352](https://github.com/LennardZuendorf/indexed/issues/352), [#354](https://github.com/LennardZuendorf/indexed/issues/354)), and the macOS MCP catch-up timeout ([#358](https://github.com/LennardZuendorf/indexed/issues/358)), which

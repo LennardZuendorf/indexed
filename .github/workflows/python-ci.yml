@@ -95,7 +95,7 @@ jobs:
         uv run python -c "
         import os
         from pathlib import Path
-        from indexed.core.v1.engine.indexes.embeddings.model_manager import _get_hf_cache_dir
+        from indexed.core.model_cache import _get_hf_cache_dir
         cache = _get_hf_cache_dir().expanduser().resolve()
         with Path(os.environ['GITHUB_ENV']).open('a') as env:
             env.write(f'HF_HUB_CACHE={cache}\n')
@@ -105,7 +105,7 @@ jobs:
     - name: Ensure the embedding model is cached
       run: |
         uv run python -c "
-        from indexed.core.v1.engine.indexes.embeddings.model_manager import ensure_model
+        from indexed.core.model_cache import ensure_model
         ensure_model('all-MiniLM-L6-v2')
         print('Model ready')
         "

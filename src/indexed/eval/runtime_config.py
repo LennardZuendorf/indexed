@@ -76,28 +76,23 @@ def evaluation_config(config: RunConfig) -> Generator[dict[str, Any], None, None
 
     service = get_config()
     register_app_config(service)
-    version = config.engine
     overrides = {
         "sources": None,
         "mcp": None,
-        f"core.v{'1' if version == '2' else '2'}": None,
-        "core.engine": version,
-        f"core.v{version}.embedding.model_name": config.embedding_model,
-        f"core.v{version}.embedding.batch_size": config.embedding_batch_size,
-        f"core.v{version}.search.max_docs": config.max_docs,
-        f"core.v{version}.search.score_threshold": (
-            None
-            if version == "1" and config.score_threshold == 0
-            else config.score_threshold
-        ),
+        "core.v1": None,
+        "core.engine": "2",
+        "core.v2.embedding.model_name": config.embedding_model,
+        "core.v2.embedding.batch_size": config.embedding_batch_size,
+        "core.v2.search.max_docs": config.max_docs,
+        "core.v2.search.score_threshold": config.score_threshold,
         "core.v2.rerank.enabled": config.rerank,
         "core.v2.rerank.model": config.reranker_model,
         "core.v2.rerank.top_n": config.reranker_top_n,
     }
     with service.temporary_overlay(overrides):
         provider = service.bind()
-        embedding = provider.get_by_path(f"core.v{version}.embedding").model_dump()
-        search = provider.get_by_path(f"core.v{version}.search").model_dump()
+        embedding = provider.get_by_path("core.v2.embedding").model_dump()
+        search = provider.get_by_path("core.v2.search").model_dump()
         rerank = provider.get_by_path("core.v2.rerank").model_dump()
         yield {
             **config.as_dict(),

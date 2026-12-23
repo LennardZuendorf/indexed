@@ -135,8 +135,7 @@ def update(
         mode_override=mode_override, strict_selection=False
     )
     update_wiring = wiring_kwargs_for_update(cli_ctx)
-    # Pass an explicit --engine through the facade so updating a wrong-engine
-    # collection raises EngineMismatchError (R2); omit when unset (v1 unchanged).
+    # Keep supporting explicit v2 assertions in existing scripts.
     engine_flag = ctx.obj.get("engine") if ctx.obj else None
     if engine_flag is not None:
         update_wiring["engine"] = engine_flag
@@ -170,7 +169,6 @@ def update(
         collection=collection,
         collections_path=collections_path,
         simple=simple,
-        engine=engine_flag,
     )
     if collections_to_update is None:
         return

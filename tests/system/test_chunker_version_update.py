@@ -26,6 +26,7 @@ from typer.testing import CliRunner
 from indexed.cli.app import app
 from indexed.parsing import ParsedChunk
 from indexed.parsing.version import CHUNKER_VERSION
+from tests.system._v2_storage import stored_chunks
 
 runner = CliRunner()
 
@@ -50,8 +51,8 @@ def _corpus(root: Path) -> Path:
 
 
 def _chunk_texts(collections_dir: Path) -> list[str]:
-    document = collections_dir / COLLECTION / "documents" / f"{SOURCE}.json"
-    return [c["indexedData"] for c in json.loads(document.read_text())["chunks"]]
+    _, chunks = stored_chunks(collections_dir / COLLECTION)
+    return chunks[SOURCE]
 
 
 def _state(collections_dir: Path) -> dict:
@@ -74,7 +75,7 @@ def _create(corpus: Path):
 
 
 def test_update_rechunks_a_collection_built_by_an_older_chunker(
-    tmp_path, local_workspace, stub_sentence_embedder, monkeypatch
+    tmp_path, local_workspace, stub_v2_embedding, monkeypatch
 ):
     corpus = _corpus(tmp_path / "corpus")
 
@@ -114,7 +115,7 @@ def test_update_rechunks_a_collection_built_by_an_older_chunker(
 
 
 def test_a_healed_collection_goes_back_to_incremental(
-    tmp_path, local_workspace, stub_sentence_embedder, monkeypatch
+    tmp_path, local_workspace, stub_v2_embedding, monkeypatch
 ):
     """The heal must not turn every later update into a full re-embed."""
     corpus = _corpus(tmp_path / "corpus")

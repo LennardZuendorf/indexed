@@ -95,7 +95,7 @@ _SECONDS_PER_DAY = 86_400.0
 
 @dataclass(frozen=True)
 class GitRerankOptions:
-    """Weights for the opt-in git-signal re-rank (#144), from ``[core.v1.search]``.
+    """Weights for the opt-in git-signal re-rank (#144), from ``[core.v2.search]``.
 
     Query-time only: every input is derived from git on each search, so nothing
     is persisted and a re-index is never required. The score blend is
@@ -467,6 +467,7 @@ class _Prepared:
     git_ctx: Optional[_GitContext]
     git_filter: Optional[Dict[str, Any]]
     git_rerank_status: Optional[Dict[str, Any]]
+    index_size: int | None = None
 
 
 @dataclass(frozen=True)
@@ -504,16 +505,20 @@ def _prepare(
 
     from indexed.core.v2.loaded import load_collection
 
-    loaded = load_collection(base / name)
+    collection_dir = base / name
+    loaded = load_collection(collection_dir)
     manifest = loaded.manifest
-    query_vector = query_vectors.of(manifest.engine.embedding.model)
-    fetch_k = max(max_chunks, min(len(loaded.docs), _OVERFETCH_CEILING), 1)
-    nodes_with_scores: List["NodeWithScore"] = [
-        NodeWithScore(node=loaded.docs[node_id], score=score)
-        for node_id, score in loaded.nearest(query_vector, fetch_k)
-    ]
+    index_size = len(loaded.node_ids)
+    nodes_with_scores: List["NodeWithScore"] = []
+    if index_size:
+        query_vector = query_vectors.of(manifest.engine.embedding.model)
+        fetch_k = max(max_chunks, min(len(loaded.docs), _OVERFETCH_CEILING), 1)
+        nodes_with_scores = [
+            NodeWithScore(node=loaded.docs[node_id], score=score)
+            for node_id, score in loaded.nearest(query_vector, fetch_k)
+        ]
 
-    if score_threshold is not None:
+    if score_threshold is not None and score_threshold != 0.0:
         # Threshold is a COSINE cutoff (the retriever's score kind), so it is
         # applied to the vector-similarity scores BEFORE any rerank replaces
         # them with cross-encoder scores.
@@ -527,16 +532,22 @@ def _prepare(
     # four options, and a git problem skips the feature rather than emptying
     # results — but the skip is REPORTED in ``gitFilter``/``gitRerank``, never a
     # silent unfiltered or unranked set.
-    git_ctx = (
-        _git_context(manifest)
-        if (
-            changed_since is not None
-            or git_provenance
-            or git_line_blame
-            or git_rerank is not None
-        )
-        else None
-    )
+    git_ctx = None
+    if (
+        changed_since is not None
+        or git_provenance
+        or git_line_blame
+        or git_rerank is not None
+    ):
+        from indexed.core.collection_guard import MIGRATION_FIELD, assert_live_scope
+        from indexed.core.errors import CoreV2Error
+
+        try:
+            if MIGRATION_FIELD in (manifest.model_extra or {}):
+                assert_live_scope(collection_dir)
+            git_ctx = _git_context(manifest)
+        except CoreV2Error as exc:
+            logger.debug(str(exc))
 
     git_filter: Optional[Dict[str, Any]] = None
     if changed_since is not None:
@@ -584,6 +595,7 @@ def _prepare(
         git_ctx=git_ctx,
         git_filter=git_filter,
         git_rerank_status=git_rerank_status,
+        index_size=index_size,
     )
 
 
@@ -658,6 +670,8 @@ def _finish(
         **({"sourceUrl": source} if (source := _reader_source_url(manifest)) else {}),
         "results": results,
     }
+    if prepared.index_size == 0:
+        out["indexSize"] = 0
     if prepared.git_filter is not None:
         # Present only when ``changed_since`` was requested: the caller can then
         # tell a filtered result set from a skipped filter instead of guessing.
@@ -759,7 +773,9 @@ def _fuse_candidates(
         reciprocal_rank_fusion,
     )
 
-    collections = {entry.name: entry.collection for entry in prepared}
+    collections = {
+        entry.name: entry.collection for entry in prepared if entry.index_size != 0
+    }
     bm25 = Bm25Index.over({name: item.lexical for name, item in collections.items()})
     depth = _fusion_depth(len(bm25))
     lexical_ranked = [key for key, _ in bm25.top(query, depth)]

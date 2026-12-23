@@ -244,7 +244,6 @@ def resolve_collections_to_update(
     collection: str | None,
     collections_path: str,
     simple: bool,
-    engine: str | None = None,
 ) -> list[str] | None:
     """Resolve which collections to update.
 
@@ -253,13 +252,8 @@ def resolve_collections_to_update(
     return cleanly). Raises ``typer.Exit(1)`` when a *named* collection does not
     exist.
 
-    An explicit ``engine`` (bulk path only, i.e. ``collection is None``)
-    filters the candidate list down to that engine's collections BEFORE the
-    update loop runs, so a mismatched collection is silently out of scope
-    instead of hard-aborting the whole batch (issue #186). A named single
-    ``collection`` keeps today's behavior — an explicit mismatch still raises
-    ``EngineMismatchError`` from inside the loop, which is the more
-    informative outcome for a single targeted request.
+    Legacy collections stay visible so bulk and named updates can report
+    the upgrade requirement.
     """
     if collection is None:
         all_statuses = cmd.svc_status(collections_path=collections_path)
@@ -274,25 +268,6 @@ def resolve_collections_to_update(
             return None
 
         collections = [s.name for s in all_statuses]
-
-        if engine is not None:
-            from indexed.core.engine import engine_descriptors
-
-            versions = {
-                d.name: d.engine_version
-                for d in engine_descriptors(
-                    collections, collections_path=collections_path
-                )
-            }
-            collections = [n for n in collections if versions.get(n) == engine]
-            if not collections:
-                if simple:
-                    print_json({"error": f"No engine {engine!r} collections found"})
-                    return None
-                cmd.console.print(
-                    f"\n[{get_dim_style()}]No engine {engine!r} collections to update[/{get_dim_style()}]"
-                )
-                return None
 
         if not simple and len(collections) > 1:
             # Collection names are user-controlled — escape the assembled
@@ -366,6 +341,8 @@ def run_update_loop(
     """
     outcome = UpdateOutcome()
 
+    from indexed.core.engine import require_live_source
+
     for coll_name in collections:
         # Start each collection with a clean in-memory overlay (R3): the shared
         # manifest_factory applies this collection's stored settings via
@@ -381,6 +358,16 @@ def run_update_loop(
             outcome.failed_collections.append(coll_name)
             continue
         coll_status = coll_statuses[0]
+
+        try:
+            require_live_source(coll_name, collections_path=collections_path)
+        except CoreError as exc:
+            if simple:
+                typer.echo(str(exc), err=True)
+            else:
+                cmd.print_error(str(exc))
+            outcome.failed_collections.append(coll_name)
+            continue
 
         # Ensure credentials are available for this source type
         source_type = getattr(coll_status, "source_type", None) or "localFiles"

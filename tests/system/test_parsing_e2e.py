@@ -13,7 +13,8 @@ from pathlib import Path
 import pytest
 
 from indexed.connectors.files.connector import FileSystemConnector
-from indexed.connectors.files.v1_adapter import V1FormatAdapter
+from indexed.connectors.files._parsed_file import parsed_file_record
+from indexed.connectors.files.files_document_converter import FilesDocumentConverter
 from indexed.parsing import ParsingModule
 from indexed.parsing.schema import ParsedDocument
 
@@ -201,7 +202,7 @@ class TestFileSystemConnectorE2E:
         assert "binary.exe" in file_names
 
     def test_connector_with_v1_adapter_roundtrip(self, spec_dir: Path):
-        """Verify V1FormatAdapter produces valid v1 dicts from ParsedDocuments."""
+        """Verify files reader and converter produces valid v1 dicts from ParsedDocuments."""
         connector = FileSystemConnector(
             path=str(spec_dir),
             include_patterns=[r".*\.md$"],
@@ -209,12 +210,12 @@ class TestFileSystemConnectorE2E:
 
         for parsed in connector.reader.read_all_parsed():
             # Test reader output format
-            reader_out = V1FormatAdapter.reader_output(parsed, str(spec_dir))
+            reader_out = parsed_file_record(parsed, str(spec_dir))
             assert "fileRelativePath" in reader_out
             assert not os.path.isabs(reader_out["fileRelativePath"])
 
             # Test converter output format
-            conv_out = V1FormatAdapter.converter_output(parsed, str(spec_dir))
+            conv_out = FilesDocumentConverter().convert(reader_out)
             assert len(conv_out) == 1
             entry = conv_out[0]
             assert entry["id"] == reader_out["fileRelativePath"]

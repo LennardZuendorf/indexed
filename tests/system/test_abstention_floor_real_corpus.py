@@ -22,8 +22,8 @@ the corpus size.
 
 Two things are pinned:
 
-1. an answerable query returns its document at the **shipped default** — this is
-   red on the frozen 0.60 floor and green on the measured one;
+1. an answerable query returns its document at the **shipped default**, and the
+   same query is refused by a floor above its best evidence;
 2. an unanswerable query still abstains at the shipped default, and the payload
    says how much the floor removed, so a refusal stays distinguishable from an
    absence.
@@ -40,7 +40,7 @@ from typer.testing import CliRunner
 
 from indexed.cli.app import app
 from indexed.config import reload as reload_config
-from indexed.core.v1.config_models import CoreV1SearchConfig
+from indexed.core.v2.config_models import CoreV2SearchConfig
 from tests.conftest import model_available
 
 runner = CliRunner()
@@ -59,11 +59,8 @@ COLLECTION = "real-corpus-floor"
 
 #: The answer is the "Abstention — nothing cleared the floor" section of the
 #: search-output reference. Measured best relevance on this frozen corpus:
-#: 0.5707 — below the old 0.60 floor, above the shipped one.
+#: 0.5707 on v1, 0.6247 on v2 hybrid; both clear the shipped floor.
 ANSWERABLE = "how do I tell an abstention from a search that matched nothing"
-#: The frozen M2 floor, kept here as the value the product used to ship: the
-#: "red" half of this net is that the same query abstains at it.
-FROZEN_M2_FLOOR = 0.6
 UNANSWERABLE = (
     "how do I bake sourdough bread at home",
     "what is the capital of Mongolia",
@@ -72,7 +69,7 @@ UNANSWERABLE = (
 
 @pytest.fixture
 def real_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A v1 files collection over the frozen real corpus, at default config."""
+    """A v2 files collection over the frozen real corpus, at default config."""
     real_hf_home = Path(
         os.environ.get("HF_HOME") or Path(os.environ["HOME"]) / ".cache" / "huggingface"
     )
@@ -91,6 +88,7 @@ def real_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     # is about; the default is the subject, so clear the environment's claim on
     # it before the config is reloaded.
     monkeypatch.delenv("INDEXED__CORE__V1__SEARCH__MIN_RELEVANCE", raising=False)
+    monkeypatch.delenv("INDEXED__CORE__V2__SEARCH__MIN_RELEVANCE", raising=False)
     monkeypatch.setattr(Path, "home", lambda: home)
     reload_config()
 
@@ -110,16 +108,12 @@ def real_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     assert created.exit_code == 0, created.stdout + created.stderr
 
-    # The engine is v1 (the default, and what every collection in the dogfood
-    # scope uses): the frozen floor was measured on M2's hybrid v2, so a v1 net
-    # is the stricter check that the product default is not engine-specific.
-    # Only a v2 manifest records `version`/`engine`; a v1 one does not.
     manifest = json.loads(
         (
             home / ".indexed" / "data" / "collections" / COLLECTION / "manifest.json"
         ).read_text()
     )
-    assert "engine" not in manifest
+    assert manifest["version"] == "2"
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -144,35 +138,38 @@ def _search(query: str, *extra: str) -> dict:
 def test_an_answerable_query_returns_its_document_at_the_default_floor(
     real_scope: Path,
 ) -> None:
-    """Red on the frozen 0.60 floor: the answer exists and the product said no."""
+    """The answer exists, so the shipped floor must not refuse it."""
     payload = _search(ANSWERABLE)
 
     assert payload["abstained"] is False, (
-        "the corpus contains the answer at ~0.57; the shipped floor must not "
+        "the corpus contains the answer at ~0.62; the shipped floor must not "
         f"refuse it (floor {payload.get('min_relevance')})"
     )
-    assert payload["min_relevance"] == CoreV1SearchConfig().min_relevance
+    assert payload["min_relevance"] == CoreV2SearchConfig().min_relevance
     assert payload["documents"], "the answerable query must return its evidence"
+    assert payload["documents"][0]["score_kind"] == "hybrid"
     assert payload["documents"][0]["path"].endswith("search-output.md")
     assert payload["documents"][0]["hits"][0]["relevance"] > payload["min_relevance"]
 
 
-def test_the_same_query_would_have_abstained_on_the_frozen_m2_floor(
+def test_a_floor_above_the_best_evidence_refuses_the_same_query(
     real_scope: Path,
 ) -> None:
-    """The regression, stated as a measurement rather than a memory.
+    """Only the floor differs, so the refusal is the floor's and says so.
 
-    Same corpus, same query, only the floor differs: the value the product used
-    to ship refuses it. This is what "the constant did not transfer" means, and
-    it is why the product default and the M2 harness floor are now allowed to
-    differ.
+    The floor is derived from the measured score: a frozen constant stopped
+    describing the product when exact-word evidence moved v2 relevance (#482).
     """
-    payload = _search(ANSWERABLE, "--min-relevance", str(FROZEN_M2_FLOOR))
+    best = _search(ANSWERABLE)["documents"][0]["hits"][0]["relevance"]
+    floor = round(best + 0.01, 4)
+    assert floor < 1.0
+
+    payload = _search(ANSWERABLE, "--min-relevance", str(floor))
 
     assert payload["abstained"] is True
     assert payload["documents"] == []
     assert payload["suppressed_hits"] > 0
-    assert payload["top_suppressed_relevance"] == pytest.approx(0.5707, abs=0.01)
+    assert payload["top_suppressed_relevance"] == pytest.approx(best, abs=1e-3)
 
 
 def test_an_unanswerable_query_still_abstains_and_reports_the_cost(
@@ -186,7 +183,7 @@ def test_an_unanswerable_query_still_abstains_and_reports_the_cost(
         assert payload["counts"] == {"documents": 0, "hits": 0}, query
         # A refusal is not an absence: the evidence existed and the floor is
         # what removed it, by name and by count.
-        assert payload["min_relevance"] == CoreV1SearchConfig().min_relevance, query
+        assert payload["min_relevance"] == CoreV2SearchConfig().min_relevance, query
         assert payload["suppressed_hits"] > 0, query
         assert payload["suppressed_documents"] > 0, query
         assert payload["top_suppressed_relevance"] < payload["min_relevance"], query

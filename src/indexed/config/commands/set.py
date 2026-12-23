@@ -27,7 +27,7 @@ from ._helpers import (
 
 
 def set_config(
-    key: str = typer.Argument(..., help="Dot path (e.g., core.v1.indexing.chunk_size)"),
+    key: str = typer.Argument(..., help="Dot path (e.g., core.v2.ranking.mode)"),
     value: str = typer.Argument(..., help="Value (auto-coerced)"),
     dry_run: bool = typer.Option(
         False, "--dry-run", help="Preview change without saving"

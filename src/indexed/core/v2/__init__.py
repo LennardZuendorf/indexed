@@ -1,12 +1,4 @@
-"""Core v2 engine package — lazy facade (core-v2/2a).
-
-Mirrors ``core.v1.engine``'s lazy ``__getattr__`` pattern (surface map §1) so
-importing ``indexed.core.v2`` stays cheap and the adapter's own LlamaIndex
-import stays function-local inside ``to_nodes``. Later core-v2 sub-tasks
-(2b/2c) extend ``_EXPORTS``/``_MODULE_FOR`` with engine-facing names
-(ingestion, retrieval, services) — this module is the seam; no wiring into
-the version-dispatching facade (``indexed.core.engine``) happens here.
-"""
+"""V2 engine internals with lazy imports for storage and embedding."""
 
 from typing import TYPE_CHECKING, Any
 

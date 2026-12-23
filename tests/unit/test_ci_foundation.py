@@ -85,7 +85,7 @@ def test_model_cache_step_survives_isolated_home(tmp_path, selection):
     (snapshot / "model.safetensors").write_bytes(b"weights")
     env[name] = value
     env["HOME"] = str(tmp_path / "isolated")
-    probe = "from indexed.core.v1.engine.indexes.embeddings.model_manager import _get_hf_cache_dir, is_model_cached; import sys; assert str(_get_hf_cache_dir()) == sys.argv[1]; assert is_model_cached('all-MiniLM-L6-v2')"
+    probe = "from indexed.core.model_cache import _get_hf_cache_dir, is_model_cached; import sys; assert str(_get_hf_cache_dir()) == sys.argv[1]; assert is_model_cached('all-MiniLM-L6-v2')"
     subprocess.run([sys.executable, "-c", probe, value], cwd=ROOT, env=env, check=True)
 
 
@@ -124,7 +124,7 @@ def test_retrieval_preflight_loads_tokenizer_before_chunker(
     import docling_core.transforms.chunker as chunker_module
     import docling_core.transforms.chunker.tokenizer.huggingface as hf_tokenizer_module
     import transformers
-    from indexed.core.v1.engine.indexes.embeddings import model_manager
+    from indexed.core import model_cache as model_manager
     from indexed.eval import runner
     from indexed.parsing import _model_window
 
@@ -239,7 +239,7 @@ def test_retrieval_cache_pin_survives_home_isolation(tmp_path):
     assert Path(pinned["HF_HUB_CACHE"]) == Path(pinned["HF_HOME"]) / "hub"
     env.update(pinned)
     env["HOME"] = str(tmp_path / "other-home")
-    probe = "from indexed.core.v1.engine.indexes.embeddings.model_manager import _get_hf_cache_dir; import sys; assert str(_get_hf_cache_dir()) == sys.argv[1]"
+    probe = "from indexed.core.model_cache import _get_hf_cache_dir; import sys; assert str(_get_hf_cache_dir()) == sys.argv[1]"
     subprocess.run(
         [sys.executable, "-c", probe, pinned["HF_HUB_CACHE"]],
         cwd=ROOT,
