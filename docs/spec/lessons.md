@@ -8,6 +8,13 @@ updated: 2026-12-23
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Verify the MCP session API during a major upgrade (2026-12-23)
+
+FastMCP 4 exposes `roots/list` through the MCP session. Keep the capability check
+and timeout on that session so MCP 2 can still serve clients that send roots and
+the server can fall back when a client sends none. Exercise both cases over
+stdio as well as in mocked scope tests.
+
 ## Keep model acquisition enabled for mocked tests (2026-12-23)
 
 Run the unit coverage gate without `HF_HUB_OFFLINE` or `TRANSFORMERS_OFFLINE`.

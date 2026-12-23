@@ -90,7 +90,8 @@ def _define(repo: Path, *names: str) -> Path:
 
 def _roots_callback(*repos: Path):
     """Advertise ``repos`` as the client's MCP roots (declares the capability)."""
-    from mcp.types import FileUrl, ListRootsResult, Root
+    from mcp.types import ListRootsResult, Root
+    from pydantic import FileUrl
 
     async def callback(_context):
         return ListRootsResult(

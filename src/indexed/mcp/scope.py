@@ -278,18 +278,12 @@ def _scope_from_definition(definition: Path, roots: tuple[Path, ...]) -> Request
     )
 
 
-def _client_advertises_roots(ctx: Any) -> bool:
+def _client_advertises_roots(session: Any) -> bool:
     """Whether the client said, at initialize, that it can answer ``roots/list``.
 
-    Asking a client that never advertised the capability earns a protocol error
-    at best and, against real hosts, a request that is never answered. When the
-    session does not expose the check (older FastMCP, a test double), assume
-    yes: the timeout still bounds the wait.
+    Asking a client that never advertised the capability may hang. If a
+    session cannot report capabilities, the request timeout still applies.
     """
-    try:
-        session = ctx.session
-    except Exception:  # noqa: BLE001 - no session yet: ask and let the timeout decide
-        return True
     check = getattr(session, "check_client_capability", None)
     if check is None:
         return True
@@ -309,14 +303,16 @@ async def request_roots(ctx: Any) -> Optional[tuple[Path, ...]]:
     trying its configured sources. Only an answered list with at least one
     definition decides the scope in :func:`resolve_request_scope`.
     """
-    if ctx is None or not hasattr(ctx, "list_roots"):
+    try:
+        session = ctx.session
+    except (AttributeError, RuntimeError):
         return None
-    if not _client_advertises_roots(ctx):
+    if not _client_advertises_roots(session):
         logger.debug("MCP client did not advertise the roots capability")
         return None
     try:
         declared = await asyncio.wait_for(
-            ctx.list_roots(), timeout=ROOTS_TIMEOUT_SECONDS
+            session.list_roots(), timeout=ROOTS_TIMEOUT_SECONDS
         )
     except (asyncio.TimeoutError, TimeoutError):
         # Advertised but silent: the failure this fix exists for. Do not hang
@@ -330,7 +326,9 @@ async def request_roots(ctx: Any) -> Optional[tuple[Path, ...]]:
         logger.debug("MCP client did not present roots: {}", exc)
         return None
     return tuple(
-        path for path in (root_path(root.uri) for root in declared) if path is not None
+        path
+        for path in (root_path(root.uri) for root in declared.roots)
+        if path is not None
     )
 
 

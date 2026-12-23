@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Sequence
 
 import pytest
@@ -39,7 +40,8 @@ class _ScopedContext:
     is_background_task = False
 
     def __init__(self, roots: Sequence[Path] = ()) -> None:
-        from mcp.types import FileUrl, Root
+        from mcp.types import Root
+        from pydantic import FileUrl
 
         self._roots = [
             Root(uri=FileUrl(Path(root).resolve().as_uri()), name=Path(root).name)
@@ -47,8 +49,12 @@ class _ScopedContext:
         ]
         self._request_state: dict[str, Any] = {}
 
-    async def list_roots(self) -> list[Any]:
-        return list(self._roots)
+    @property
+    def session(self) -> "_ScopedContext":
+        return self
+
+    async def list_roots(self) -> SimpleNamespace:
+        return SimpleNamespace(roots=self._roots)
 
 
 def _define(repo: Path, *names: str) -> Path:
@@ -88,10 +94,7 @@ def mcp_resource_context(
     # for the request, and a real one cannot reach a client's roots without a
     # session. Install the client's capability on that class so the request sees
     # the same roots as the context below.
-    async def _list_roots(_self: Context) -> list[Any]:
-        return await ctx.list_roots()
-
-    monkeypatch.setattr(Context, "list_roots", _list_roots)
+    monkeypatch.setattr(Context, "session", property(lambda _self: ctx.session))
 
     token = _current_context.set(ctx)
     yield ctx
@@ -144,10 +147,7 @@ def test_mcp_resources_without_roots_report_no_request_scope(
     write_manifest(home.joinpath(*GLOBAL_STORE), COLLECTION_NAME)
     _define(tmp_path / "repo", COLLECTION_NAME)
 
-    async def _no_roots(_self: Context) -> list[Any]:
-        return []
-
-    monkeypatch.setattr(Context, "list_roots", _no_roots)
+    monkeypatch.setattr(Context, "session", property(lambda _self: _ScopedContext()))
 
     for uri in RESOURCE_URIS:
         payload = _read_resource_json(uri)

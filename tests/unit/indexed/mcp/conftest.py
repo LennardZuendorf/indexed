@@ -20,7 +20,8 @@ from typing import Any, Optional, Sequence
 
 import pytest
 from fastmcp.server.context import Context
-from mcp.types import FileUrl, Root
+from mcp.types import Root
+from pydantic import FileUrl
 
 STORE_PARTS = (".indexed", "data", "collections")
 
@@ -39,8 +40,12 @@ class ScopeContext:
         self.is_background_task = False
         self._request_state: dict[str, Any] = {}
 
-    async def list_roots(self) -> list[Root]:
-        return list(self._roots)
+    @property
+    def session(self) -> "ScopeContext":
+        return self
+
+    async def list_roots(self) -> SimpleNamespace:
+        return SimpleNamespace(roots=self._roots)
 
 
 def _store(home: Path, *names: str) -> Path:
@@ -88,11 +93,9 @@ def scoped(tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
         repo = tmp_path / "repos" / "alpha"
         _define(repo, *names)
 
-        async def _list_roots(_self: Context) -> list[Root]:
-            return [Root(uri=FileUrl(repo.resolve().as_uri()))]
-
-        monkeypatch.setattr(Context, "list_roots", _list_roots)
-        return ScopeContext([repo], lifespan=lifespan)
+        ctx = ScopeContext([repo], lifespan=lifespan)
+        monkeypatch.setattr(Context, "session", property(lambda _self: ctx.session))
+        return ctx
 
     return build
 

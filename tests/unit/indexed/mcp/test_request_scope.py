@@ -12,10 +12,11 @@ from __future__ import annotations
 import asyncio
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Sequence
 
 import pytest
-from mcp.shared.exceptions import McpError
+from mcp.shared.exceptions import MCPError
 from mcp.types import ErrorData
 
 from indexed.mcp import scope as scope_module
@@ -47,18 +48,26 @@ class _FakeContext:
         self._roots = list(roots)
         self._unsupported = unsupported
 
-    async def list_roots(self) -> list[_Root]:
+    @property
+    def session(self) -> "_FakeContext":
+        return self
+
+    async def list_roots(self) -> SimpleNamespace:
         if self._unsupported:
-            raise McpError(ErrorData(code=0, message="List roots not supported"))
-        return self._roots
+            raise MCPError(ErrorData(code=0, message="List roots not supported"))
+        return SimpleNamespace(roots=self._roots)
 
 
 class _SilentContext:
     """Advertises (or at least does not refuse) roots, then never answers."""
 
-    async def list_roots(self) -> list[_Root]:
+    @property
+    def session(self) -> "_SilentContext":
+        return self
+
+    async def list_roots(self) -> SimpleNamespace:
         await asyncio.sleep(30)
-        return []  # pragma: no cover - the timeout wins
+        return SimpleNamespace(roots=[])  # pragma: no cover - the timeout wins
 
 
 def _root(path: Path) -> _Root:

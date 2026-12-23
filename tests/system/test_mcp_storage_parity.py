@@ -198,7 +198,8 @@ async def _resource(session, uri: str) -> dict:
 
 def _roots_callback(*repos: Path):
     """A client that advertises ``repos`` as its MCP roots (declares the capability)."""
-    from mcp.types import FileUrl, ListRootsResult, Root
+    from mcp.types import ListRootsResult, Root
+    from pydantic import FileUrl
 
     async def callback(_context):
         return ListRootsResult(

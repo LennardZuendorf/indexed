@@ -3,7 +3,7 @@ type: feature-tech
 feature: mcp-request-scope
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-07
+updated: 2026-12-23
 ---
 
 # Feature: MCP Request Scope — Tech
@@ -41,7 +41,7 @@ whose parent is used.
 
 ### The roots call is bounded
 
-`ctx.list_roots()` is wrapped in `asyncio.wait_for(...)` with
+`ctx.session.list_roots()` is wrapped in `asyncio.wait_for(...)` with
 `ROOTS_TIMEOUT_SECONDS` (0.75 s), and is skipped entirely when the client did
 not advertise the roots capability at initialize. In 0.3.0 a client that
 advertised roots and never replied left the tool call pending forever: the
@@ -122,7 +122,7 @@ arrives in about a second, never as a pending call.
 | `resource://collections/status` | the selection's statuses, definition order, plus `sources` |
 | `resource://collection/{name}` | out of scope → `CollectionOutsideScopeError`; inside → unchanged |
 
-Tools and resources become `async def` because `ctx.list_roots()` is a coroutine;
+Tools and resources are async because the MCP session requests roots asynchronously.
 FastMCP runs async tools on the server loop, and the scope lookup is the only
 awaited call before the existing synchronous engine work. Search execution stays
 sync — it is CPU/IO-bound engine work, not I/O the loop can overlap.

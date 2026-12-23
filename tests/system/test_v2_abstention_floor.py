@@ -132,7 +132,8 @@ def _cli_search(query: str, *extra: str) -> dict:
 
 
 def _roots_callback(repo: Path):
-    from mcp.types import FileUrl, ListRootsResult, Root
+    from mcp.types import ListRootsResult, Root
+    from pydantic import FileUrl
 
     async def callback(_context):
         return ListRootsResult(

@@ -185,7 +185,8 @@ async def _read(client: Any, uri: str) -> dict:
 
 
 def _roots(*repos: Path) -> list[Any]:
-    from mcp.types import FileUrl, Root
+    from mcp.types import Root
+    from pydantic import FileUrl
 
     return [
         Root(uri=FileUrl(repo.resolve().as_uri()), name=repo.name) for repo in repos
