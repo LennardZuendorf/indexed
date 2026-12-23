@@ -1,14 +1,16 @@
 ---
 type: feature-product
 feature: project-init
+sibling: tech.md
 parent: ../../product.md
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Feature: Project Init — Product
 
-**Status:** DRAFT. Requirements are proposed and the open decisions below need an
-answer before `tech.md` and `plan.md` are written.
+**Tech:** [tech.md](tech.md) · **Plan:** [plan.md](plan.md)
+
+**Status:** SPECIFIED, not started.
 
 **Issue:** [#476](https://github.com/LennardZuendorf/indexed/issues/476) ·
 builds on [workspace-selection](../workspace-selection/product.md) and
@@ -36,21 +38,25 @@ the sources afterwards, as it does today. There is no third command.
 ```toml
 version = 2
 
-[sources.code]
+[sources.acme-api]
 type = "files"
 path = "."
 
-[sources.issues]
+[sources.acme-issues]
 type = "github"
 repos = ["acme/api", "acme/web"]
 
-[sources.wiki]
+[sources.acme-wiki]
 type = "confluence"
 url = "https://acme.atlassian.net/wiki"
 query = "space = ENG"
+
+[collections]
+use = ["acme-web"]   # built by the acme/web repository
 ```
 
-The shape is illustrative; `tech.md` settles the keys.
+The table name is the collection name. Names are shared by every project on the machine, so
+they should say which project they belong to: `acme-api`, not `code`.
 
 ## Requirements
 
@@ -58,8 +64,9 @@ The shape is illustrative; `tech.md` settles the keys.
   valid credentials, `indexed init` prepares the model and builds every declared source.
   The next MCP search in that repository answers from them.
 - **R2 — Declaring is selecting.** A declared source is in scope for CLI, MCP and LSP
-  without being listed a second time. `[collections] use` still selects collections
-  the repository does not build itself.
+  without being listed a second time. `[collections] use` selects collections
+  another repository builds. If one is missing, `init` names it, says to run `indexed init`
+  in the repository that declares it, and carries on.
 - **R3 — `init` builds, `update` refreshes.** Running `init` again builds only what is
   missing and leaves existing collections alone, so it stays safe to repeat. It names
   `indexed index update` as the way to refresh them. A source whose declaration changed is
@@ -76,8 +83,7 @@ The shape is illustrative; `tech.md` settles the keys.
 - **R7 — Old files keep working.** A `version = 1` file resolves exactly as today. A
   release that predates `version = 2` rejects it by naming the version.
 - **R8 — A missing collection is work, not an error.** `init` builds a declared source the
-  store lacks. An entry under `[collections] use` that it cannot build is reported with its
-  remedy, and the rest continues. *(Amends workspace-selection R6, which makes `init` fail
+  store lacks. *(Amends workspace-selection R6, which makes `init` fail
   there.)*
 - **R9 — A first file without hand-writing it.** In a repository without a definition,
   the command offers to create one with the local files as its first source. It never
@@ -95,21 +101,27 @@ The shape is illustrative; `tech.md` settles the keys.
 - Links between sources ([knowledge graph](../../concepts/knowledge-graph.md)).
 - Per-repository search or engine settings.
 
-## Open decisions
+## Decisions (2026-12-23)
 
-1. **Where sources are declared.** Proposed: in `indexed.toml`, as `version = 2`, so
-   there is one file to review. This amends workspace-selection R2, which allows
-   collection references only.
-2. **How a sibling repository is declared.** A relative path such as `../web` is simple
-   but assumes a checkout layout. A Git remote is portable but waits for
-   [#92](https://github.com/LennardZuendorf/indexed/issues/92). Proposed: relative paths
-   first, reported as missing when absent.
-3. **Removing a declaration.** Proposed: it leaves scope and the collection stays in
-   the store, because another project may use it.
+1. **Sources are declared in `indexed.toml`**, as `version = 2`. One file to review. This
+   amends workspace-selection R2, which allowed collection references only.
+2. **Other repositories are referenced by collection name.** Each repository declares only
+   its own sources, and another one lists the name under `[collections] use`. No folder
+   layout is assumed and each source is indexed once. Declaring a Git URL can follow with
+   [#92](https://github.com/LennardZuendorf/indexed/issues/92).
+3. **Removing a declaration keeps the collection.** It leaves scope; the data stays in the
+   store because another project may use it. `indexed index remove` deletes it.
+
+## Open
+
+- **What a bare `indexed index update` covers inside a repository.** Today it refreshes
+  every collection in the store, other projects included. Proposed: the repository's scope,
+  with a flag for everything.
 
 ## Acceptance
 
-Two repositories share one GitHub source, and each declares its own code and a wiki.
+Two repositories each declare their own code. One also declares a GitHub source and a wiki,
+and the other uses both by name.
 Starting from an empty store, run `init` in both and ask one question per repository
 through MCP that needs code, a page and an issue. Run `init` again and show that nothing is
 rebuilt. Change a file and show that `index update` picks it up. Repeat from an empty store

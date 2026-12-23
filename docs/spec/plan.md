@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Plan
@@ -12,6 +12,11 @@ Root roadmap: whole-feature gates only, no unit-level backlog, no long-horizon w
 - [Current status](concepts/current-status.md): Alpha v0.3.2, breaking changes allowed.
 - [Current focus](concepts/current-focus/README.md): recently delivered work, by feature.
 - [Versioning strategy](concepts/versioning-strategy.md): MAJOR.MINOR.PATCH and what alpha means.
+
+## Next
+
+[Project init](features/project-init/plan.md), then one engine, freshness, linked evidence and more
+sources. Reasons and issues are in [current focus](concepts/current-focus/current-focus-readiness.md).
 
 ## Sequence
 
@@ -29,7 +34,7 @@ Root roadmap: whole-feature gates only, no unit-level backlog, no long-horizon w
 | lsp-tier0 | [product](features/lsp-tier0/product.md), [plan](features/lsp-tier0/plan.md) |
 | lsp-tier1 | [product](features/lsp-tier1/product.md) |
 | mcp-request-scope | [product](features/mcp-request-scope/product.md), [plan](features/mcp-request-scope/plan.md) |
-| project-init | [product](features/project-init/product.md) (draft) |
+| project-init | [product](features/project-init/product.md), [plan](features/project-init/plan.md) |
 | project-search | [product](features/project-search/product.md), [plan](features/project-search/plan.md) |
 | retrieval-eval | [product](features/retrieval-eval/product.md), [plan](features/retrieval-eval/plan.md) |
 | workspace-selection | [product](features/workspace-selection/product.md), [plan](features/workspace-selection/plan.md) |

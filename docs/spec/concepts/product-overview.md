@@ -1,12 +1,12 @@
 ---
 type: concept
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Product overview
 
-Indexed gives developers and agents searchable project context across code,
-documentation, issues and other development evidence. Indexing and ranking run
+Indexed answers questions whose evidence is spread over code, documentation and tickets,
+often in more than one repository. Searching code alone is not the point. Indexing and ranking run
 locally. Connectors fetch configured sources, and model preparation downloads the
 files needed for local inference.
 
@@ -15,9 +15,14 @@ it, and follow the result to the relevant symbol or change. Developers and
 agents in the same project search the same repository-selected collections.
 Multiple projects can use the same index data.
 
-**Shipped today:** local files, Jira, Confluence, Outline and GitHub through CLI
-and MCP, with Git provenance, local watching, editor navigation and a Claude Code
-installer.
+**Shipped today:** local files, Jira, Confluence, Outline and GitHub (issues, pull
+requests, Projects) through CLI and MCP, one ranked result list across them, Git
+provenance, local watching, editor navigation and installers for nine agent hosts.
+
+**Next:** set a project up with one command
+([project-init](../features/project-init/product.md)), give every new project the v2 engine,
+keep remote sources current, follow recorded links between tickets, pull requests, commits
+and files ([knowledge graph](knowledge-graph.md)), then add Notion and Slack.
 
 **Readiness target:** shared global collections with a repo definition, measured
 merged search over GitHub issues, a local Markdown wiki and code, searchable Git

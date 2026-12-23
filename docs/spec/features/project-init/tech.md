@@ -1,0 +1,98 @@
+---
+type: feature-tech
+feature: project-init
+sibling: product.md
+parent: ../../tech.md
+updated: 2026-12-23
+---
+
+# Feature: Project Init — Tech
+
+**Product:** [product.md](product.md) · **Plan:** [plan.md](plan.md) ·
+issue [#476](https://github.com/LennardZuendorf/indexed/issues/476)
+
+## The file
+
+`config/workspace_selection.py` reads both versions.
+
+- `version = 1`: unchanged. `[collections] use` is required.
+- `version = 2`: `[sources.<name>]` tables, `[collections] use`, or both. At least one entry
+  in total. A name in both places is an error.
+
+| Key | Applies to | Meaning |
+|---|---|---|
+| `type` | all, required | `files`, `github`, `jira`, `confluence`, `outline` |
+| `path` | `files` | Relative to the directory holding `indexed.toml`. Absolute paths and paths leaving the repository are errors |
+| `include`, `exclude`, `respect_gitignore` | `files` | As in `index create files` |
+| `repos` | `github` | `owner/name` list |
+| `url`, `query` | remote | As in the matching `index create` command |
+
+Keys map to the fields of the existing connector config schemas; the `SourceSpec` for each
+type in `_create_schema.py` stays the one place that knows them. Cloud or Server is detected
+from the URL, as `create` does. An unknown key in a `version = 2` source is an error naming
+the file and the key: a misspelt `exclude` must not silently index too much. A credential
+key is refused with the variable to set instead.
+
+The config layer returns declarations as data and does not import connectors.
+
+## Scope
+
+`load_selection` puts declared names first, in file order, then `use`. Everything
+downstream (CLI, MCP request scope, LSP) keeps reading `WorkspaceSelection`, so nothing
+else learns about sources. A declared collection that is not built yet is an
+`UnresolvedEntry` whose remedy is `indexed init`.
+
+Writers of the file (`add_collection`, `remove_collection`, used by `storage migrate`)
+re-render it today and would drop `[sources]`. They must edit `use` in place, or refuse a
+`version = 2` file with a clear message.
+
+## `indexed init`
+
+A new service module next to `cli/init.py` holds the logic; the command stays thin.
+
+1. Prepare directories and the model, as today.
+2. Find the definition. None: inside a Git repository on a terminal, offer to write one
+   with a `files` source named after the repository. Otherwise finish as today.
+3. Compare each declared source with the store and give it one state:
+
+| State | Condition | Action |
+|---|---|---|
+| missing | no collection of that name | build |
+| ready | collection exists, same source | leave alone |
+| changed | same type and location, other options | report; rebuild on confirmation or flag |
+| conflict | same name, different source | error for this source, touch nothing |
+
+4. Print the list, then build one source at a time through the `create` path.
+5. Print a result per source. Exit 1 if any failed or conflicted.
+
+**Same source** is decided from the collection manifest's `reader` block, which already
+stores type, location and options. Location is the resolved path for `files`, host and
+repositories for GitHub, base URL for the others.
+
+Two clones or worktrees of one repository are the same source, not a conflict. If the paths
+differ, compare the Git remote and the path inside the repository; a match is *ready*, and
+`init` names the checkout the index was built from. If that checkout is gone, offer to
+rebuild from this one. Without a remote on both sides it stays a conflict.
+
+**Building** reuses `execute_create_command`. It currently calls `typer.Exit` on failure and
+prompts for missing fields, so the body needs an inner function that returns a result and
+never overwrites. One source's failure must not stop the loop or leave its overlay or
+prompted values for the next one; the existing overlay reset and config snapshot cover this
+per run and have to run per source.
+
+**Not on a terminal** nothing prompts: no file is written, a missing credential fails that
+source, a changed source is only reported. `--simple-output` emits one JSON object with the
+state of every source.
+
+**Flags:** `--skip-sources` prepares only model and directories. `--rebuild-changed`
+replaces the confirmation. Existing flags are unchanged.
+
+## Constraints
+
+- `indexed init --help` and startup stay under one second: import connectors and engine
+  inside the build step.
+- Building writes aside and swaps, as `create` does, so a failed rebuild keeps the old index.
+- Two `init` runs at once: the store has no cross-process lock for `create` today. The
+  second run re-checks a source right before building it. Full locking is
+  [open question 3](../../questions/open-technical-questions.md).
+- `index create` still never edits `indexed.toml`.

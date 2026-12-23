@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Current Focus: Readiness
@@ -11,12 +11,13 @@ Shared Project Workspace and Merged Project Search closed on 2026-12-03, and v0.
 on 2026-12-09. The focus is now everyday use: one question answered from code, docs and
 tickets together, across repositories.
 
-Proposed order:
+Order:
 
 1. **Setup.** Declare sources once and build them with `indexed init`
    ([project-init](../../features/project-init/product.md), [#476](https://github.com/LennardZuendorf/indexed/issues/476)).
-2. **Trustworthy search.** One engine ([#466](https://github.com/LennardZuendorf/indexed/pull/466)),
-   fast on real collections ([#480](https://github.com/LennardZuendorf/indexed/issues/480)), exact names found ([#477](https://github.com/LennardZuendorf/indexed/issues/477)).
+2. **One engine.** Make v2 the default and only engine
+   ([#466](https://github.com/LennardZuendorf/indexed/pull/466)). #482 made it fast and better
+   at exact names, but new collections still start on v1. Remaining names: [#477](https://github.com/LennardZuendorf/indexed/issues/477).
 3. **Freshness.** Remote sources refresh while the server runs ([#481](https://github.com/LennardZuendorf/indexed/issues/481)).
 4. **Linked evidence.** Ticket, PR, commit and file
    ([knowledge graph](../knowledge-graph.md), [#148](https://github.com/LennardZuendorf/indexed/issues/148), [#355](https://github.com/LennardZuendorf/indexed/issues/355)).

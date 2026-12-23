@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Readiness
@@ -20,7 +20,7 @@ Use this workflow across the milestones. Add separate cases for exact symbol nam
 | # | Milestone | Deliverable | Acceptance | Status | Starts when |
 | ---: | --- | --- | --- | --- | --- |
 | 1 | [Shared Project Workspace](m1-shared-project-workspace.md) | Global collections and versioned project selection | Two clones, per-request scope, migration and rollback | CLOSED 2026-12-03 ([#229](https://github.com/LennardZuendorf/indexed/issues/229)); setup still needs hand-written scope, see [project-init](../../features/project-init/product.md) | — |
-| 2 | [Merged Project Search](m2-merged-project-search.md) | Ranked issues, wiki and code evidence | Held-out mixed-source evaluation and CLI/MCP workflow | CLOSED 2026-12-03 ([#340](https://github.com/LennardZuendorf/indexed/issues/340)); follow-ups [#477](https://github.com/LennardZuendorf/indexed/issues/477), [#480](https://github.com/LennardZuendorf/indexed/issues/480) | Shared Project Workspace DONE |
+| 2 | [Merged Project Search](m2-merged-project-search.md) | Ranked issues, wiki and code evidence | Held-out mixed-source evaluation and CLI/MCP workflow | CLOSED 2026-12-03 ([#340](https://github.com/LennardZuendorf/indexed/issues/340)); follow-up [#477](https://github.com/LennardZuendorf/indexed/issues/477) | Shared Project Workspace DONE |
 | 3 | [Git and Development Sources](m3-git-and-development-sources.md) | Searchable history and ref-scoped evidence | History, rename, ref and source-failure workflows | NOT STARTED | Shared Project Workspace DONE |
 | 4 | [Code Graph and Language Server](m4-code-graph-and-language-server.md) | Bounded traversal and verified editor capabilities | Search-to-graph workflow and editor/language capability tests | NOT STARTED | Merged Project Search and Git and Development Sources DONE |
 | 5 | [Agent Plugin Installation](m5-agent-plugin-installation.md) | Tested integrations for six clients | Per-client install lifecycle and scoped search | PARTIAL — three of six installers shipped; per-client acceptance not yet demonstrated | Merged Project Search DONE; began early on the shipped `indexed.search/1` payload |

@@ -1,11 +1,11 @@
 ---
 type: hub
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Product
 
-**indexed** builds a local, privacy-first knowledge base per project: code, docs, issues and wikis become searchable collections, exposed to AI agents over MCP. All processing stays local. Status: [Alpha v0.3.2](https://github.com/LennardZuendorf/indexed/releases/tag/v0.3.2).
+**indexed** builds a local, privacy-first knowledge base per project: code, docs, issues and wikis become searchable collections, across repositories, exposed to AI agents over MCP. All processing stays local. Status: [Alpha v0.3.2](https://github.com/LennardZuendorf/indexed/releases/tag/v0.3.2).
 
 Architecture is in [tech.md](tech.md), sequencing in [plan.md](plan.md), the interface language in [design.md](design.md).
 
