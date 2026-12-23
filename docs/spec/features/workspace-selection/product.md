@@ -47,6 +47,8 @@ repository search the same collections without any per-clone setup.
   [project-search](../project-search/product.md) R4: for `index search` a
   reference that no longer resolves is reported per source in the payload —
   named, with its remedy — while the other sources still answer.)*
+  *(Amended 2026-12-23: `version = 1` ignores unknown keys, `version = 2` refuses
+  them.)*
   *(Amended 2026-12-02: the file itself stays fatal everywhere; a reference the
   store does not serve is fatal only for the language server. See R6.)*
 - **R4 — Absence means no scope.** A directory with no definition behaves
@@ -86,7 +88,9 @@ repository search the same collections without any per-clone setup.
   is [#345](https://github.com/LennardZuendorf/indexed/issues/345), shipped as
   [mcp-request-scope](../mcp-request-scope/product.md), which reads the
   `CliContext.selection` this feature puts in place.
-- **A command editing the definition.** `index create` never rewrites
+- **A command editing the definition.** Only `storage migrate` writes it: it adds the
+  id of a collection the file does not list yet, by name or id, and `--rollback` removes
+  only what it added. `index create` never rewrites
   `indexed.toml`: a committed file is the repository's, not a command's. The
   collection lands in the global store and the command warns that it is outside
   the repository's scope until the definition lists it.

@@ -3,7 +3,7 @@ type: feature-tech
 feature: collection-registry
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-11-22
+updated: 2026-12-23
 ---
 
 # Feature: Shared Collection Registry — Tech
@@ -33,7 +33,7 @@ updated: 2026-11-22
 ~/.indexed/data/registry-migration-<sha8>.json  # journal, one per workspace
 {"version": "1", "workspace": "/abs/project", "verify": "structural"|"hash", "started_at": ..., "completed_at": ...,
  "steps": [{"name", "engine", "source", "target", "action": "move"|"adopt",
-            "fingerprint", "id", "state": "planned|moved|registered|linked|rolled_back"}]}
+            "fingerprint", "id", "added": true|false, "state": "planned|moved|registered|linked|rolled_back"}]}
 
 <project>/.indexed/collections.json            # pointer
 {"version": "1", "collections_root": "/abs/.indexed/data/collections",
@@ -75,6 +75,11 @@ updated: 2026-11-22
   step re-materialises the local copy from
   the shared one, which is byte-identical by construction, and leaves the shared
   collection (and its other workspace links) untouched.
+- **A renamed collection is a new collection.** `--on-collision rename` moves the data to
+  `<name>-<fingerprint8>` and registers it under that directory name, so its id opens the
+  moved data and not the shared collection that has the old name. The report shows the new
+  name. Older releases registered the old name; running `storage migrate` again corrects
+  that record and keeps its id.
 - **Dry run is read-only by construction.** `plan()` never writes; the CLI's
   dry-run path returns before the journal is created.
 
@@ -84,8 +89,9 @@ updated: 2026-11-22
   or a missing identity key → `CollectionRegistryError` (a `StorageError`),
   never an empty registry: silently forgetting ids is how a second copy gets
   created.
-- Same name at a different path in `add()` → refused, so a resumed run cannot
-  re-point an id at different bytes.
+- Same name or id at a different path in `add()` → refused, so a resumed run cannot
+  re-point an id at different bytes. The same path returns its existing record, with the
+  name corrected.
 - `_describe_local` goes through `engine_descriptors`, so an unclassifiable
   collection (corrupt/unknown manifest) stops the migration instead of being
   left behind while the workspace is re-pointed.

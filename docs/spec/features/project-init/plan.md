@@ -30,11 +30,6 @@ next; slice 5 needs only slice 1.
 - Use the resolved `path` of a `files` source when building. The stored option is the text
   from the file, and `normpath` is not a substitute: it ignores symlinks.
 
-## Carried into slice 3
-
-- The port and host inside a source `url` are not validated yet. Validate them where the
-  source is connected.
-
 ## Before slice 2
 
 - Done: v2 is the only engine ([#466](https://github.com/LennardZuendorf/indexed/pull/466)), so new

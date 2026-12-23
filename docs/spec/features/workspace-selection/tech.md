@@ -188,9 +188,12 @@ Two consequences worth naming:
 
 `indexed storage migrate` journals the definition root (`journal["definition"]`)
 beside its steps, so a resumed run selects the collection in the same file the
-first attempt created, and a step is idempotent: re-adding an id already listed
-returns the file unchanged. A `version = 2` file is edited in place instead
-([project-init](../project-init/tech.md#scope)). `--rollback` reverses the definition entry and, for
+first attempt created, and a step is idempotent: a file that already lists the
+collection's name or id stays unchanged, and the report says so. Otherwise a
+`version = 1` file is rewritten whole and a `version = 2` file is edited in place
+([project-init](../project-init/tech.md#scope)). Each step journals whether the
+migration added the id (`added`). `--rollback` removes only an id it added (always, for
+a journal without the field) and, for
 a workspace migrated under #346, deletes the legacy pointer — leaving it would
 keep routing that workspace at a store that no longer holds the collection.
 

@@ -541,6 +541,7 @@ indexed config set core.v2.ranking.mode dense    # opt in to cosine-only ranking
 indexed storage migrate --dry-run         # report collisions and affected data
 indexed storage migrate                   # move this project's collections to the shared store
 indexed storage migrate --on-collision adopt  # reuse an identical copy instead of keeping a second
+indexed storage migrate --on-collision rename # keep both when the content differs
 indexed storage migrate --verify hash     # compare file content, not just names and sizes
 indexed storage migrate --rollback        # put this project's collections back
 
@@ -592,6 +593,11 @@ fast but does **not** compare content — so a same-size, different-bytes copy
 passes. Use `--verify hash` for a streamed SHA-256 of every file: it refuses on
 any mismatch (naming the files), checks the moved bytes before registering them,
 and `--on-collision adopt` then never deletes a local copy whose content differs.
+If the store already holds a different collection with that name,
+`--on-collision rename` moves yours under a new name, which the report shows.
+
+An id is added only if the file does not already list the collection by name or id, and
+`--rollback` removes only an id that the migration added.
 
 Commit that file — it is the repository's scope, and it is the only thing that
 travels between clones:
@@ -681,10 +687,12 @@ The file is refused when it has:
 - an unknown key anywhere;
 - a credential such as `token` or `password` (the error names the variable to set, or says
   to remove the key when none applies to that `type`);
-- a `url` that is not `http(s)://host[/path]`, or that contains `@`, `?` or `#`;
+- a `url` that is not `http(s)://host[:port][/path]` with a valid host and port, or that
+  contains `@`, `?` or `#`;
 - a `path` that is absolute, starts with `~`, uses a backslash, or leaves the repository;
 - a name under both `[sources]` and `use`;
-- a `use` entry that is not a collection name or stable id (a path or URL).
+- a `use` entry that is not a collection name or stable id (a path or URL), or that has
+  the form `user:password@host`.
 
 Releases without `version = 2` support refuse the whole file and name the version.
 

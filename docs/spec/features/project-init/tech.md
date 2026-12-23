@@ -20,7 +20,9 @@ issue [#476](https://github.com/LennardZuendorf/indexed/issues/476)
 - `version = 2` (the integer, not `2.0`): `[sources.<name>]` tables, `[collections] use`, or
   both. At least one entry in total. A name in both places is an error. An unknown key
   anywhere in the file is an error: `[source.x]` would otherwise narrow the scope silently.
-  A `use` entry must be a valid collection name or a stable id.
+  A `use` entry must be a valid collection name or a stable id, and must not have the
+  form `text:text@text`, which can hold a password. `index create` still accepts such a
+  name; list that collection by id.
 
 | `type` | Required | Optional |
 |---|---|---|
@@ -33,7 +35,8 @@ issue [#476](https://github.com/LennardZuendorf/indexed/issues/476)
 - `path` is relative to the directory holding `indexed.toml`, written with `/`. It must
   resolve inside the Git root (without Git, that directory), symlinks included. Absolute
   paths, `~` and backslashes are refused. It need not exist.
-- `url` is `http(s)://host[/path]`. `@`, `?` and `#` are refused.
+- `url` is `http(s)://host[:port][/path]`. `@`, `?` and `#` are refused. The host is a DNS
+  name, an IPv4 address or an IPv6 address in brackets; the port is 1 to 65535.
 - A credential key is checked first and refused with the variables to set instead.
 - A `use` entry with control characters is refused, and so is a file with a lone carriage
   return.
@@ -57,13 +60,17 @@ else learns about sources. A declared collection that is not built yet is an
 - In a `version = 2` file only `[collections].use` is edited, with `tomlkit`. Sources,
   comments, data and line endings survive; a trailing comma may change.
 - If the file already declares the name, or lists the name or id, nothing is added and the
-  report says so. Rollback removes only what the migration added. Removing the only `use`
-  entry of a file without sources deletes the file.
+  report says so. Rollback removes only what the migration added. Both hold for
+  `version = 1` too. Removing the only `use` entry of a file without sources deletes the
+  file.
+- With `--on-collision rename` the name is the new one, so the id is added even if the
+  file lists or declares the old name
+  ([collection-registry](../collection-registry/tech.md)).
 - The file is validated before the journal is written, dry run included, and before a
   rollback starts.
 - An edit that would not parse to the intended data is not written; the error says what to
   change by hand.
-- `version = 1` files are rewritten whole, as before.
+- An edited `version = 1` file is rewritten whole, as before.
 
 ## `indexed init`
 
