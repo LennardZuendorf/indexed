@@ -252,12 +252,14 @@ class CollectionRegistry:
                     f"'{record.path}' (id {record.id}); refusing to retarget it "
                     f"to '{path}'."
                 )
-        for index, record in enumerate(records):
-            if record.path == path:
-                if record.name != name:
-                    record = records[index] = replace(record, name=name)
-                    self._save(records)
-                return record
+        same_path = [record for record in records if record.path == path]
+        for record in sorted(same_path, key=lambda item: item.id != record_id):
+            if record.name != name:
+                renamed = replace(record, name=name)
+                records[records.index(record)] = renamed
+                self._save(records)
+                return renamed
+            return record
         record = CollectionRecord(
             id=record_id or new_collection_id(),
             name=name,

@@ -77,6 +77,31 @@ def test_adding_a_registered_path_corrects_its_name(global_root: Path) -> None:
     assert stored.linked_workspaces == ("/a",)
 
 
+def test_two_records_of_one_path_resolve_to_the_requested_id(
+    global_root: Path,
+) -> None:
+    registry = CollectionRegistry(global_root)
+    first = registry.add(
+        name="docs", engine="1", path="collections/docs", workspace="/a"
+    )
+    data = json.loads(registry.path.read_text())
+    data["collections"].append(
+        {**data["collections"][0], "id": "b" * 32, "name": "older"}
+    )
+    registry.path.write_text(json.dumps(data))
+
+    record = registry.add(
+        name="docs",
+        engine="1",
+        path="collections/docs",
+        workspace="/a",
+        record_id="b" * 32,
+    )
+
+    assert (record.id, record.name) == ("b" * 32, "docs")
+    assert registry.records()[0] == first
+
+
 def test_an_id_registered_at_another_path_is_refused(global_root: Path) -> None:
     registry = CollectionRegistry(global_root)
     record = registry.add(
