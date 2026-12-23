@@ -23,6 +23,7 @@ from indexed.config.workspace_selection import (
     add_collection,
     find_definition,
     find_git_root,
+    load_definition,
     load_selection,
     read_definition,
     remove_collection,
@@ -409,3 +410,163 @@ def test_remove_collection_drops_the_entry_then_the_file(tmp_path: Path):
     assert remove_collection(tmp_path, "bbb") is True
     assert not (tmp_path / SELECTION_FILENAME).exists()
     assert remove_collection(tmp_path, "bbb") is False
+
+
+# --- writing a version 2 file (#476) -----------------------------------------
+
+ID = "a" * 32
+OTHER = "b" * 32
+
+SOURCES = """\
+# keep me
+version = 2
+
+[sources.docs]
+type = "files" # and me
+path = "."
+"""
+
+
+def put(root: Path, body: str) -> Path:
+    path = root / SELECTION_FILENAME
+    path.write_bytes(body.encode("utf-8"))
+    return path
+
+
+@pytest.mark.parametrize(
+    "use",
+    [
+        '["other"]',
+        '["other",]',
+        '[ "other" ]',
+        '[\n  "other",\n]',
+        '[\n  "other"\n]',
+        '[\n  "other" # why "quoted"\n]',
+        '[\n  "other", # why\n  # and ]\n]',
+        "[\"other\", 'two'] # end",
+        "[]",
+        "[\n]",
+        "[ ]",
+        "[\n  ]",
+    ],
+)
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_add_then_remove_keeps_every_byte(tmp_path: Path, use: str, newline: str):
+    body = f"{SOURCES}\n[collections]\nuse = {use}\n".replace("\n", newline)
+    path = put(tmp_path, body)
+    before = load_definition(path)
+
+    add_collection(tmp_path, ID, name="migrated")
+
+    added = load_definition(path)
+    assert added.use == (*before.use, ID)
+    assert added.sources == before.sources
+    edited = path.read_bytes().decode()
+    assert edited.count(newline) == body.count(newline)
+    assert "# keep me" in edited and "# and me" in edited
+
+    assert remove_collection(tmp_path, ID) is True
+    assert path.read_bytes() == body.encode()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        f"{SOURCES}\n[collections]\n",
+        f"collections = {{}}\n{SOURCES}",
+        f'collections.use = ["other"]\n{SOURCES}',
+    ],
+)
+def test_add_collection_extends_any_spelling_of_the_table(tmp_path: Path, body: str):
+    path = put(tmp_path, body)
+    before = load_definition(path).use
+
+    add_collection(tmp_path, ID)
+
+    assert load_definition(path).use == (*before, ID)
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_remove_deletes_the_table_that_add_created(tmp_path: Path, newline: str):
+    body = SOURCES.replace("\n", newline)
+    path = put(tmp_path, body)
+
+    add_collection(tmp_path, ID)
+    add_collection(tmp_path, OTHER)
+
+    assert load_definition(path).use == (ID, OTHER)
+    edited = path.read_bytes().decode()
+    assert edited.startswith(body)
+    assert edited.count("\n") == edited.count(newline)
+
+    assert remove_collection(tmp_path, OTHER) is True
+    assert remove_collection(tmp_path, ID) is True
+    assert path.read_bytes() == body.encode()
+
+
+def test_add_collection_to_a_file_without_a_final_newline(tmp_path: Path):
+    path = put(tmp_path, SOURCES.rstrip("\n"))
+
+    add_collection(tmp_path, ID)
+
+    assert load_definition(path).use == (ID,)
+    assert remove_collection(tmp_path, ID) is True
+    assert path.read_bytes() == SOURCES.encode()
+
+
+@pytest.mark.parametrize(
+    ("use", "name"),
+    [("[]", "docs"), ('["mine"]', "mine"), (f'["{ID}"]', "mine")],
+)
+def test_add_collection_leaves_a_listed_collection_alone(
+    tmp_path: Path, use: str, name: str
+):
+    body = f"{SOURCES}\n[collections]\nuse = {use}\n"
+    path = put(tmp_path, body)
+
+    add_collection(tmp_path, ID, name=name)
+
+    assert path.read_bytes() == body.encode()
+    load_definition(path)
+
+
+def test_removing_an_id_never_added_changes_nothing(tmp_path: Path):
+    path = put(tmp_path, SOURCES)
+
+    assert remove_collection(tmp_path, ID) is False
+    assert path.read_bytes() == SOURCES.encode()
+
+
+def test_removing_the_last_entry_keeps_a_file_with_sources(tmp_path: Path):
+    path = put(tmp_path, f'{SOURCES}\n[collections]\n# why\nuse = ["{ID}"]\n')
+
+    assert remove_collection(tmp_path, ID) is True
+
+    assert load_definition(path).entries == ("docs",)
+    assert "# why" in path.read_text()
+
+
+@pytest.mark.parametrize(
+    "use",
+    [
+        f'["{ID}", "other"]',
+        f'["other", "{ID}",]',
+        f'[\n  "{ID}",\n  "other",\n]',
+        f'[\n  "other", # why\n  "{ID}"\n]',
+        f'["{ID}", "other", \'{ID}\']',
+    ],
+)
+def test_remove_collection_handles_hand_written_arrays(tmp_path: Path, use: str):
+    path = put(tmp_path, f"version = 2\n[collections]\nuse = {use}\n")
+
+    assert remove_collection(tmp_path, ID) is True
+
+    assert load_definition(path).use == ("other",)
+
+
+def test_removing_the_last_entry_deletes_a_file_without_sources(tmp_path: Path):
+    path = put(tmp_path, f'version = 2\n[collections]\nuse = ["{ID}"]\n')
+
+    assert remove_collection(tmp_path, ID) is True
+
+    assert not path.exists()

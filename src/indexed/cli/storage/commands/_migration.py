@@ -47,8 +47,11 @@ from indexed.config.collections_registry import (
 from indexed.config.errors import StorageError
 from indexed.config.storage import get_collections_path, get_local_root
 from indexed.config.workspace_selection import (
+    SELECTION_FILENAME,
+    SOURCES_VERSION,
     add_collection,
     find_git_root,
+    load_definition,
     remove_collection,
 )
 
@@ -500,6 +503,36 @@ def _definition_root(workspace: Path) -> Path:
     return root
 
 
+def _check_definition(root: Path) -> None:
+    """Refuse an unreadable ``indexed.toml`` before any data moves."""
+    path = root / SELECTION_FILENAME
+    if path.is_file():
+        load_definition(path)
+
+
+def _not_added_message(root: Path, step: dict) -> Optional[str]:
+    """Why a version 2 definition will not receive this collection's id."""
+    path = root / SELECTION_FILENAME
+    if not path.is_file():
+        return None
+    definition = load_definition(path)
+    name = step["name"]
+    if (
+        definition.version != SOURCES_VERSION
+        or name not in definition.entries
+        or step["id"] in definition.use
+    ):
+        return None
+    message = f"'{name}': id not added, '{path}' already lists that name."
+    renamed = Path(step["target"]).name
+    if renamed != name:
+        message += (
+            " The name there still refers to the existing collection, not the "
+            f"renamed '{renamed}'."
+        )
+    return message
+
+
 def migrate(
     workspace: Path,
     *,
@@ -522,6 +555,7 @@ def migrate(
     workspace = Path(workspace)
     registry = registry or CollectionRegistry()
     definition_root = _definition_root(workspace)
+    _check_definition(definition_root)
     pointers = WorkspacePointers(workspace)
     workspace_key = pointers.workspace_key()
 
@@ -722,6 +756,7 @@ def _run_steps(
     pending = [step for step in steps if step["state"] != "linked"]
     if not pending and journal.get("completed_at"):
         return replace(report, action="migrate", dry_run=False, resumed=resumed)
+    messages = list(report.messages)
     with _relocation_guard(pending or steps):
         if _load_journal(journal_path) != (journal if resumed else None):
             raise MigrationError("The relocation journal changed. Retry the command.")
@@ -758,14 +793,23 @@ def _run_steps(
             step["state"] = "registered"
             _save_journal(journal_path, journal)
 
-            add_collection(definition_root, record.id)
+            message = _not_added_message(definition_root, step)
+            if message:
+                messages.append(message)
+            add_collection(definition_root, record.id, name=step["name"])
             registry.link_workspace(record.id, workspace_key)
             step["state"] = "linked"
             _save_journal(journal_path, journal)
 
         journal["completed_at"] = utc_now()
         _save_journal(journal_path, journal)
-    return replace(report, action="migrate", dry_run=False, resumed=resumed)
+    return replace(
+        report,
+        action="migrate",
+        dry_run=False,
+        resumed=resumed,
+        messages=tuple(messages),
+    )
 
 
 # --- rollback ----------------------------------------------------------------
@@ -798,6 +842,8 @@ def rollback(
     local_collections = get_collections_path(get_local_root(workspace))
     global_collections = get_collections_path(registry.global_root)
     definition_root = find_git_root(workspace)
+    if definition_root is not None:
+        _check_definition(definition_root)
     messages: list[str] = []
     plans: list[CollectionPlan] = []
 

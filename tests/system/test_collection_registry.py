@@ -34,7 +34,11 @@ from indexed.config.storage import (
     get_local_root,
     ensure_storage_dirs,
 )
-from indexed.config.workspace_selection import read_definition
+from indexed.config.workspace_selection import (
+    WorkspaceSelectionError,
+    load_definition,
+    read_definition,
+)
 from tests.conftest import model_available
 
 runner = CliRunner()
@@ -314,3 +318,128 @@ def test_rollback_restores_local_collection_and_engine_reads_correct_engine(
     ]
     results = search(NEEDLE_QUERY, collections_path=str(local), max_docs=1)
     assert results[COLLECTION]["results"][0]["id"] == "needle.txt"
+
+
+def _declaring(name: str) -> bytes:
+    """A hand-written v2 definition, CRLF so a rewrite would show."""
+    return (
+        f'# ours\r\nversion = 2\r\n\r\n[sources.{name}]\r\ntype = "files"\r\n'
+        'path = "." # keep\r\n'
+    ).encode()
+
+
+def test_migrate_and_rollback_keep_a_v2_definition(
+    tmp_path: Path, files_corpus: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _workspace(tmp_path / "proj")
+    _create(monkeypatch, project, files_corpus)
+    definition = project / "indexed.toml"
+    definition.write_bytes(_declaring("elsewhere"))
+
+    migrated = _json_run(
+        monkeypatch, project, ["--log-level", "ERROR", "storage", "migrate"]
+    )
+
+    record = CollectionRegistry().find(COLLECTION)
+    assert record is not None
+    assert load_definition(definition).entries == ("elsewhere", record.id)
+    assert definition.read_bytes().startswith(_declaring("elsewhere"))
+    assert migrated["messages"] == []
+
+    _json_run(
+        monkeypatch,
+        project,
+        ["--log-level", "ERROR", "storage", "migrate", "--rollback"],
+    )
+    assert definition.read_bytes() == _declaring("elsewhere")
+
+
+def test_an_invalid_definition_stops_before_anything_moves(
+    tmp_path: Path, files_corpus: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _workspace(tmp_path / "proj")
+    _create(monkeypatch, project, files_corpus)
+    local = get_collections_path(get_local_root(project))
+    journal = CollectionRegistry().journal_path_for(str(project.resolve()))
+    definition = project / "indexed.toml"
+    typo = 'version = 2\n[source.docs]\ntype = "files"\npath = "."\n'
+    definition.write_text(typo)
+
+    for dry_run in (True, False):
+        with pytest.raises(WorkspaceSelectionError, match="'source'"):
+            _migration.migrate(project, dry_run=dry_run)
+    assert not journal.exists()
+    assert (local / COLLECTION / "manifest.json").is_file()
+    assert not _global_collection_dirs()
+
+    definition.unlink()
+    _migration.migrate(project)
+    definition.write_text(typo)
+    before = journal.read_bytes()
+
+    with pytest.raises(WorkspaceSelectionError, match="'source'"):
+        _migration.rollback(project)
+    assert journal.read_bytes() == before
+    assert [path.name for path in _global_collection_dirs()] == [COLLECTION]
+    assert not (local / COLLECTION).exists()
+
+
+@pytest.mark.parametrize("listed", ["name", "id"])
+def test_a_run_interrupted_after_registering_resumes(
+    tmp_path: Path,
+    files_corpus: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    listed: str,
+) -> None:
+    project = _workspace(tmp_path / "proj")
+    _create(monkeypatch, project, files_corpus)
+    definition = project / "indexed.toml"
+    definition.write_bytes(_declaring(COLLECTION if listed == "name" else "elsewhere"))
+    real_add = _migration.add_collection
+
+    def crash(root: Path, collection_id: str, *, name: str | None = None) -> None:
+        if listed == "id":
+            real_add(root, collection_id, name=name)
+        raise RuntimeError("simulated crash")
+
+    with pytest.MonkeyPatch.context() as fault:
+        fault.setattr(_migration, "add_collection", crash)
+        with pytest.raises(RuntimeError):
+            _migration.migrate(project)
+    registry = CollectionRegistry()
+    journal = registry.journal_path_for(str(project.resolve()))
+    assert _migration.describe_journal(journal)["steps"][0]["state"] == "registered"
+    interrupted = definition.read_bytes()
+
+    report = _migration.migrate(project)
+
+    assert report.resumed is True
+    assert definition.read_bytes() == interrupted
+    assert load_definition(definition).entries
+    assert len(report.messages) == (1 if listed == "name" else 0)
+    assert all(COLLECTION in message for message in report.messages)
+
+
+@pytest.mark.parametrize("policy", ["adopt", "rename"])
+def test_migrating_an_already_declared_name_says_so(
+    tmp_path: Path,
+    files_corpus: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    policy: str,
+) -> None:
+    project = _workspace(tmp_path / "proj")
+    _create(monkeypatch, project, files_corpus)
+    local = get_collections_path(get_local_root(project))
+    shared = get_collections_path(get_global_root()) / COLLECTION
+    shutil.copytree(local / COLLECTION, shared)
+    if policy == "rename":
+        (shared / "extra").write_text("different")
+    definition = project / "indexed.toml"
+    definition.write_bytes(_declaring(COLLECTION))
+
+    report = _migration.migrate(project, on_collision=policy)
+
+    assert definition.read_bytes() == _declaring(COLLECTION)
+    (message,) = report.messages
+    assert f"'{COLLECTION}'" in message
+    assert ("existing collection, not the renamed" in message) is (policy == "rename")
