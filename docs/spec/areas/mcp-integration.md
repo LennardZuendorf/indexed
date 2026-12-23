@@ -1,6 +1,6 @@
 ---
 type: area
-updated: 2026-11-23
+updated: 2026-12-23
 code: [src/indexed/mcp]
 ---
 
@@ -14,5 +14,7 @@ code: [src/indexed/mcp]
 | **HTTP Transport** | ✅ Shipped | Network-accessible server |
 | **SSE Transport** | ✅ Shipped | Server-Sent Events streaming |
 | **Error Handling** | ✅ Shipped | Rich error messages with context |
+| **Request scope** | ✅ Shipped | Every request resolves its repository's `indexed.toml` ([mcp-request-scope](../features/mcp-request-scope/product.md)) |
+| Remote refresh | 📋 Planned | Keep remote sources current while the server runs ([#481](https://github.com/LennardZuendorf/indexed/issues/481)) |
 | Streaming Results | 📋 Planned | Progressive result delivery |
 | Subscriptions | 📋 Planned | Real-time collection updates |

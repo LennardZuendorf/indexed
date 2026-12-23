@@ -1,6 +1,6 @@
 ---
 type: question
-updated: 2026-11-22
+updated: 2026-12-22
 ---
 
 # Open Questions
@@ -9,8 +9,8 @@ updated: 2026-11-22
 
 2. **Embedding model updates** — What's the migration path when updating models? Automatic re-index? Versioning strategy?
 
-3. **Real-time updates** — Should collections auto-update when source data changes? Webhook integration? Polling?
+3. **Real-time updates** — Direction set 2026-12-22: opt-in polling per source ([#481](https://github.com/LennardZuendorf/indexed/issues/481)), no webhooks. Open: default interval.
 
 4. **Cloud offering** — Is there demand for optional hosted service? Conflicts with privacy-first positioning but may serve different market.
 
-5. **Licensing** — What license best serves community adoption while enabling sustainable development?
+5. **Licensing** — Decided 2026-12-22: keep the Sustainable Use License.

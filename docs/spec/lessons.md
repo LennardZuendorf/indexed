@@ -1,12 +1,22 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## Extend the command people already run before adding one (2026-12-23)
+
+**Pattern:** a spec proposed `indexed sync` to build and refresh a repository's sources.
+`index update` already refreshed them and `init` was the natural place to build them, so
+the new command only added a third thing to learn.
+
+- **List what each existing command already covers before naming a new one.**
+- **Fetch `main` again before writing measured gaps down.** #482 had fixed two of them.
+**Tags:** spec, cli, planning
 
 ## A shape that ordinary words share cannot prove absence (2026-12-22)
 
