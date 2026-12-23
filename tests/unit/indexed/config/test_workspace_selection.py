@@ -8,16 +8,11 @@ scope.
 
 from __future__ import annotations
 
-import errno
 import json
-import os
-import re
 import shutil
-import tomllib
 from pathlib import Path
 
 import pytest
-import tomlkit
 
 from indexed.config.collections_registry import CollectionRegistry
 from indexed.config.workspace_selection import (
@@ -25,15 +20,13 @@ from indexed.config.workspace_selection import (
     SelectedCollection,
     WorkspaceSelection,
     WorkspaceSelectionError,
-    add_collection,
     find_definition,
     find_git_root,
     load_definition,
     load_selection,
     read_definition,
-    remove_collection,
-    render_definition,
 )
+from tests.conftest import write_registry
 
 
 @pytest.fixture
@@ -53,10 +46,8 @@ def store(global_root: Path) -> Path:
 
 @pytest.fixture
 def registry(global_root: Path, store: Path) -> CollectionRegistry:
-    reg = CollectionRegistry(global_root=global_root)
-    for name in ("indexed-docs", "indexed-code"):
-        reg.add(name=name, engine="v2", path=name, workspace=str(store))
-    return reg
+    write_registry(global_root, "indexed-docs", "indexed-code")
+    return CollectionRegistry(global_root=global_root)
 
 
 def write_definition(root: Path, body: str) -> Path:
@@ -431,373 +422,10 @@ def test_definition_writes_nothing_into_the_workspace(
     assert sorted(p.name for p in repo.iterdir()) == [SELECTION_FILENAME]
 
 
-# --- writing (migration + rollback) -----------------------------------------
-
-
-def test_render_definition_round_trips(tmp_path: Path):
-    body = render_definition(["abc"])
-
-    path = write_definition(tmp_path, body)
-    assert read_definition(path) == ("abc",)
-    assert "indexed.toml" in body
-
-
-def test_add_collection_creates_then_appends(tmp_path: Path):
-    path = add_collection(tmp_path, "aaa")
-    assert read_definition(path) == ("aaa",)
-
-    add_collection(tmp_path, "bbb")
-    assert read_definition(path) == ("aaa", "bbb")
-
-    add_collection(tmp_path, "bbb")  # idempotent
-    assert read_definition(path) == ("aaa", "bbb")
-
-
-def test_add_collection_leaves_a_listed_name_alone_in_version_1(tmp_path: Path):
-    body = '# ours\nversion = 1\n[collections]\nuse = ["docs"]\n'
-    path = write_definition(tmp_path, body)
-
-    add_collection(tmp_path, "aaa", name="docs")
-
-    assert path.read_text() == body
-
-
-def test_remove_collection_drops_the_entry_then_the_file(tmp_path: Path):
-    add_collection(tmp_path, "aaa")
-    add_collection(tmp_path, "bbb")
-
-    assert remove_collection(tmp_path, "aaa") is True
-    assert read_definition(tmp_path / SELECTION_FILENAME) == ("bbb",)
-
-    assert remove_collection(tmp_path, "bbb") is True
-    assert not (tmp_path / SELECTION_FILENAME).exists()
-    assert remove_collection(tmp_path, "bbb") is False
-
-
-# --- writing a version 2 file (#476) -----------------------------------------
-
-ID = "a" * 32
-OTHER = "b" * 32
-
-SOURCES = """\
-# keep me
-version = 2
-
-[sources.docs]
-type = "files" # and me
-path = "."
-"""
-
-
-def put(root: Path, body: str) -> Path:
-    path = root / SELECTION_FILENAME
-    path.write_bytes(body.encode("utf-8"))
-    return path
-
-
-def survives(path: Path, original: str) -> None:
-    """Every line outside `use` and the line endings are still there."""
-    edited = path.read_bytes().decode()
-    head = original.split("[collections]")[0]
-    assert edited.startswith(head)
-    assert re.findall(r"#[^\r\n]*", edited) == re.findall(r"#[^\r\n]*", original)
-    if "\r\n" in original:
-        assert edited.count("\r\n") == edited.count("\n")
-    else:
-        assert "\r" not in edited
-
-
-@pytest.mark.parametrize(
-    "table",
-    [
-        '[collections]\nuse = ["other"]\n',
-        '[collections]\nuse = ["other",]\n',
-        '[collections]\nuse = [\n  "other",\n]\n',
-        '[collections]\nuse = [\n  "other"\n]\n',
-        '[collections]\nuse = [\n  "other" # why\n]\n',
-        '[collections]\nuse = [\n  "other", # why\n  # and\n]\n',
-        "[collections]\nuse = [\"other\", 'two'] # end\n",
-        "[collections]\nuse = []\n",
-        "[collections]\nuse = [ # why\n]\n",
-        "[collections] # why\n",
-        '[collections]\nuse = [\n  "other"\n  # why\n]\n',
-        '[collections]\nuse = ["other", "two", # why\n]\n',
-    ],
-)
-@pytest.mark.parametrize("newline", ["\n", "\r\n"])
-def test_add_then_remove_keeps_the_rest_of_the_file(
-    tmp_path: Path, table: str, newline: str
-):
-    body = f"{SOURCES}\n{table}".replace("\n", newline)
-    path = put(tmp_path, body)
-    before = load_definition(path)
-
-    add_collection(tmp_path, ID, name="migrated")
-
-    added = load_definition(path)
-    assert added.use == (*before.use, ID)
-    assert added.sources == before.sources
-    survives(path, body)
-
-    assert remove_collection(tmp_path, ID) is True
-    assert load_definition(path) == before
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        f"{SOURCES}\n[collections]\n",
-        f"collections = {{}}\n{SOURCES}",
-        f'collections.use = ["other"]\n{SOURCES}',
-    ],
-)
-def test_add_collection_extends_any_spelling_of_the_table(tmp_path: Path, body: str):
-    path = put(tmp_path, body)
-    before = load_definition(path).use
-
-    add_collection(tmp_path, ID)
-
-    assert load_definition(path).use == (*before, ID)
-    assert remove_collection(tmp_path, ID) is True
-    assert load_definition(path).use == before
-
-
-@pytest.mark.parametrize("newline", ["\n", "\r\n"])
-@pytest.mark.parametrize("body", [SOURCES, SOURCES.rstrip("\n")])
-def test_remove_deletes_the_table_that_add_created(
-    tmp_path: Path, body: str, newline: str
-):
-    body = body.replace("\n", newline)
-    path = put(tmp_path, body)
-    before = tomllib.loads(body)
-
-    add_collection(tmp_path, ID)
-    add_collection(tmp_path, OTHER)
-
-    assert load_definition(path).use == (ID, OTHER)
-    survives(path, body)
-
-    assert remove_collection(tmp_path, OTHER) is True
-    assert remove_collection(tmp_path, ID) is True
-    assert tomllib.loads(path.read_text()) == before
-    survives(path, body)
-
-
-@pytest.mark.parametrize(
-    ("use", "name"),
-    [("[]", "docs"), ('["mine"]', "mine"), (f'["{ID}"]', "mine")],
-)
-def test_add_collection_leaves_a_listed_collection_alone(
-    tmp_path: Path, use: str, name: str
-):
-    body = f"{SOURCES}\n[collections]\nuse = {use}\n"
-    path = put(tmp_path, body)
-
-    add_collection(tmp_path, ID, name=name)
-
-    assert path.read_bytes() == body.encode()
-    load_definition(path)
-
-
-def test_removing_an_id_never_added_changes_nothing(tmp_path: Path):
-    path = put(tmp_path, SOURCES)
-
-    assert remove_collection(tmp_path, ID) is False
-    assert path.read_bytes() == SOURCES.encode()
-
-
-def test_removing_the_last_entry_keeps_a_file_with_sources(tmp_path: Path):
-    path = put(tmp_path, f'{SOURCES}\n[collections]\nuse = ["{ID}"]\n')
-
-    assert remove_collection(tmp_path, ID) is True
-
-    assert load_definition(path).entries == ("docs",)
-    assert "[collections]" not in path.read_text()
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        f'version = 2\n[collections]\nuse = ["{ID}"]\n\n# about docs\n'
-        '[sources.docs]\ntype = "files"\npath = "."\n',
-        f'{SOURCES}\n[collections] # why\nuse = ["{ID}"]\n',
-        f'{SOURCES}\n[collections]\n# why\nuse = ["{ID}"]\n',
-        f'collections = {{ use = ["{ID}"] }} # why\n{SOURCES}',
-        f'{SOURCES}\n[collections]\nuse = [\n  "{ID}", # why\n]\n',
-        f'{SOURCES}\n[collections]\nuse = [\n  # why\n  "{ID}"\n]\n',
-    ],
-)
-@pytest.mark.parametrize("newline", ["\n", "\r\n"])
-def test_a_table_holding_a_comment_is_kept(tmp_path: Path, body: str, newline: str):
-    body = body.replace("\n", newline)
-    path = put(tmp_path, body)
-
-    assert remove_collection(tmp_path, ID) is True
-
-    assert load_definition(path).entries == ("docs",)
-    assert tomllib.loads(path.read_text())["collections"] == {"use": []}
-    edited = path.read_bytes().decode()
-    assert re.findall(r"#[^\r\n]*", edited) == re.findall(r"#[^\r\n]*", body)
-
-
-@pytest.mark.parametrize(
-    "use",
-    [
-        f'[\n  "other",\n  "{ID}", # why\n]',
-        f'[\n  "{ID}", # why\n  "other",\n]',
-        f'[\n  "other",\n  "{ID}" # why\n]',
-    ],
-)
-def test_a_comment_beside_a_removed_entry_survives(tmp_path: Path, use: str):
-    path = put(tmp_path, f"version = 2\n[collections]\nuse = {use}\n")
-
-    assert remove_collection(tmp_path, ID) is True
-
-    assert load_definition(path).use == ("other",)
-    assert "# why" in path.read_text()
-
-
-def test_a_lone_carriage_return_is_refused_in_version_2(tmp_path: Path):
-    path = put(tmp_path, SOURCES.replace("\n", "\r"))
-
-    with pytest.raises(WorkspaceSelectionError, match="carriage return") as excinfo:
-        load_definition(path)
-
-    assert str(path) in str(excinfo.value)
-
-
-def test_version_1_still_reads_lone_carriage_returns(tmp_path: Path):
-    path = put(tmp_path, VALID.replace("\n", "\r"))
-
-    assert read_definition(path) == ("indexed-docs",)
-
-
-@pytest.mark.parametrize(
-    "use",
-    [
-        f'["{ID}", "other"]',
-        f'["other", "{ID}",]',
-        f'[\n  "{ID}",\n  "other",\n]',
-        f'[\n  "other", # why\n  "{ID}"\n]',
-        f'["{ID}", "other", \'{ID}\']',
-    ],
-)
-def test_remove_collection_handles_hand_written_arrays(tmp_path: Path, use: str):
-    path = put(tmp_path, f"version = 2\n[collections]\nuse = {use}\n")
-
-    assert remove_collection(tmp_path, ID) is True
-
-    assert load_definition(path).use == ("other",)
-
-
-def test_removing_the_last_entry_deletes_a_file_without_sources(tmp_path: Path):
-    path = put(tmp_path, f'version = 2\n[collections]\nuse = ["{ID}"]\n')
-
-    assert remove_collection(tmp_path, ID) is True
-
-    assert not path.exists()
-
-
-def test_an_edit_that_would_change_more_writes_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    body = f'{SOURCES}\n[collections]\nuse = ["mine"]\n'
-    path = put(tmp_path, body)
-    monkeypatch.setattr(tomlkit, "dumps", lambda _document: "version = 2\n")
-
-    with pytest.raises(WorkspaceSelectionError, match=f"add '{ID}' .*by hand"):
-        add_collection(tmp_path, ID)
-    assert path.read_bytes() == body.encode()
-
-    put(
-        tmp_path,
-        f'version = 2\n[collections]\nuse = ["{ID}"]\n[sources.d]\n'
-        'type = "files"\npath = "."\n',
-    )
-    with pytest.raises(WorkspaceSelectionError, match=f"remove '{ID}' .*by hand"):
-        remove_collection(tmp_path, ID)
-
-
-@pytest.mark.parametrize("action", ["add", "remove"])
 @pytest.mark.parametrize("version", [1, 2])
-def test_a_definition_write_that_dies_leaves_the_old_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, action: str, version: int
-) -> None:
+def test_any_line_ending_reads_the_same(tmp_path: Path, version: int):
+    body = VALID.replace("version = 1", f"version = {version}")
     path = tmp_path / SELECTION_FILENAME
-    before = f'version = {version}\n[collections]\nuse = ["{"a" * 32}", "docs"]\n'
-    path.write_text(before)
-
-    def die(source: object, target: object) -> None:
-        raise OSError("disk full")
-
-    monkeypatch.setattr(os, "replace", die)
-
-    with pytest.raises(OSError, match="disk full"):
-        if action == "add":
-            add_collection(tmp_path, "b" * 32)
-        else:
-            remove_collection(tmp_path, "a" * 32)
-
-    assert path.read_text() == before
-    assert [item.name for item in tmp_path.iterdir()] == [SELECTION_FILENAME]
-
-
-@pytest.mark.skipif(os.name != "posix", reason="modes and symlinks")
-@pytest.mark.parametrize("version", [1, 2])
-def test_a_definition_write_keeps_the_mode_and_the_symlink(
-    tmp_path: Path, version: int
-) -> None:
-    shared = tmp_path / "dotfiles" / "indexed.toml"
-    shared.parent.mkdir()
-    shared.write_text(f'version = {version}\n[collections]\nuse = ["docs"]\n')
-    shared.chmod(0o640)
-    root = tmp_path / "repo"
-    root.mkdir()
-    (root / SELECTION_FILENAME).symlink_to(shared)
-
-    add_collection(root, "b" * 32)
-
-    assert (root / SELECTION_FILENAME).is_symlink()
-    assert shared.stat().st_mode & 0o777 == 0o640
-    assert load_definition(shared).use == ("docs", "b" * 32)
-
-
-@pytest.mark.parametrize("blocked", ["open", "replace"])
-def test_a_definition_that_cannot_be_replaced_is_written_in_place(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, blocked: str
-) -> None:
-    """A directory without write permission, or a bind-mounted file."""
-    path = tmp_path / SELECTION_FILENAME
-    path.write_text('version = 2\n[collections]\nuse = ["docs"]\n')
-
-    def refuse_replace(source: object, target: object) -> None:
-        raise OSError(errno.EBUSY, "Device or resource busy")
-
-    def refuse_unlink(self: Path, missing_ok: bool = False) -> None:
-        raise PermissionError(errno.EACCES, "Permission denied")
-
-    if blocked == "replace":
-        monkeypatch.setattr(os, "replace", refuse_replace)
-    else:
-        monkeypatch.setattr(Path, "unlink", refuse_unlink)
-
-    add_collection(tmp_path, "b" * 32)
-
-    assert load_definition(path).use == ("docs", "b" * 32)
-    assert [item.name for item in tmp_path.iterdir()] == [SELECTION_FILENAME]
-
-
-@pytest.mark.parametrize("version", [1, 2])
-def test_a_read_only_definition_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: int
-) -> None:
-    path = tmp_path / SELECTION_FILENAME
-    before = f'version = {version}\n[collections]\nuse = ["docs"]\n'
-    path.write_text(before)
-    # Root may write any file, so the answer is stubbed and not the mode.
-    monkeypatch.setattr(os, "access", lambda item, mode: Path(item) != path)
-
-    with pytest.raises(PermissionError, match=SELECTION_FILENAME):
-        add_collection(tmp_path, "b" * 32)
-
-    assert path.read_text() == before
+    for newline in ("\n", "\r\n", "\r"):
+        path.write_bytes(body.replace("\n", newline).encode())
+        assert read_definition(path) == ("indexed-docs",)

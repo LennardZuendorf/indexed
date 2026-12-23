@@ -98,47 +98,6 @@ def assert_files_source_root(reader: object) -> None:
     )
 
 
-def assert_relocation_inactive(collection_dir: Path) -> None:
-    """Keep a format change out of a started but incomplete storage relocation."""
-    from indexed.config.collections_registry import CollectionRegistry, JOURNAL_FILENAME
-
-    canonical = collection_dir.resolve()
-    data_dirs = {CollectionRegistry().data_dir, canonical.parent.parent}
-    stem = Path(JOURNAL_FILENAME).stem
-    for data_dir in data_dirs:
-        for path in data_dir.glob(f"{stem}*.json"):
-            try:
-                journal = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError) as exc:
-                raise CoreV2Error(
-                    f"Cannot verify pending storage relocation at '{path}'."
-                ) from exc
-            if not isinstance(journal, dict) or journal.get("completed_at"):
-                continue
-            steps = journal.get("steps")
-            if not isinstance(steps, list):
-                raise CoreV2Error(
-                    f"Cannot verify pending storage relocation at '{path}'."
-                )
-            for step in steps:
-                if not isinstance(step, dict) or not all(
-                    isinstance(step.get(field), str) for field in ("source", "target")
-                ):
-                    raise CoreV2Error(
-                        f"Cannot verify pending storage relocation at '{path}'."
-                    )
-                if step.get("state") in {"linked", "rolled_back"}:
-                    continue
-                if any(
-                    same_filesystem_entry(Path(step[field]).resolve(), canonical)
-                    for field in ("source", "target")
-                ):
-                    raise CoreV2Error(
-                        f"Collection '{collection_dir.name}' is in an unfinished "
-                        f"storage relocation at '{path}'. Resume or roll it back first."
-                    )
-
-
 def _lock_file(fd: int) -> None:
     if os.name == "nt":
         import msvcrt

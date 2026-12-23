@@ -16,7 +16,6 @@ from loguru import logger
 from indexed.core.collection_guard import (
     MIGRATION_FIELD,
     assert_files_source_root,
-    assert_relocation_inactive,
     collection_guard,
     migration_backup_path,
     migration_staging_path,
@@ -115,7 +114,6 @@ def _migrate_locked(
     ):
         raise CoreV2Error(f"Cannot migrate '{name}' through a symlink.")
 
-    assert_relocation_inactive(canonical)
     if path_exists(staging) or (not path_exists(canonical) and path_exists(backup)):
         if manifest_factory is not None:
             raise _interrupted_migration(staging, canonical, backup)

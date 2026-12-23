@@ -1,5 +1,7 @@
 """Tests for unified CLI/MCP runtime context resolution."""
 
+import json
+
 import pytest
 
 from indexed.config import (
@@ -10,18 +12,28 @@ from indexed.config import (
     get_local_root,
     reload,
 )
-from indexed.config.collections_registry import CollectionRegistry, WorkspacePointers
 from indexed.config.workspace_selection import WorkspaceSelectionError
 from indexed.cli.composition import CliContext, resolve_collections_context
+from tests.conftest import write_registry
 
 
-def _register(name: str, *, engine: str = "1"):
-    """Register one collection in the global store and give it a manifest."""
-    registry = CollectionRegistry()
+def _register(name: str) -> str:
+    """Register one collection in the global store, give it a manifest; its id."""
     collection_dir = get_collections_path(get_global_root()) / name
     collection_dir.mkdir(parents=True, exist_ok=True)
     (collection_dir / "manifest.json").write_text("{}", encoding="utf-8")
-    return registry.add(name=name, engine=engine, path=name, workspace="test-workspace")
+    return write_registry(get_global_root(), name)[name]
+
+
+def _write_pointer(workspace, collections_root) -> None:
+    path = workspace / ".indexed" / "collections.json"
+    path.parent.mkdir(exist_ok=True)
+    payload = {
+        "version": "1",
+        "collections_root": str(collections_root),
+        "collections": {"indexed-docs": "0" * 32},
+    }
+    path.write_text(json.dumps(payload), encoding="utf-8")
 
 
 def _write_definition(workspace, entries, *, version: int = 1):
@@ -107,8 +119,8 @@ def test_resolve_collections_context_restores_registered_specs(tmp_path, monkeyp
 def test_definition_selects_the_global_store_from_local_mode(tmp_path, monkeypatch):
     """R1/R2: a definition pins the global store, even under --local."""
     monkeypatch.chdir(tmp_path)
-    record = _register("indexed-docs")
-    definition = _write_definition(tmp_path, [record.id])
+    collection_id = _register("indexed-docs")
+    definition = _write_definition(tmp_path, [collection_id])
 
     ctx = resolve_collections_context(mode_override="local", workspace=tmp_path)
 
@@ -139,11 +151,11 @@ def test_definition_accepts_a_collection_name(tmp_path, monkeypatch):
 def test_definition_beats_the_legacy_pointer(tmp_path, monkeypatch):
     """Precedence 1 > 2: the definition wins and the pointer is not consulted."""
     monkeypatch.chdir(tmp_path)
-    record = _register("indexed-docs")
+    collection_id = _register("indexed-docs")
     legacy_root = tmp_path / "legacy-store"
     legacy_root.mkdir()
-    WorkspacePointers(tmp_path).link("indexed-docs", record.id, legacy_root)
-    _write_definition(tmp_path, [record.id])
+    _write_pointer(tmp_path, legacy_root)
+    _write_definition(tmp_path, [collection_id])
 
     ctx = resolve_collections_context(workspace=tmp_path)
 
@@ -152,11 +164,11 @@ def test_definition_beats_the_legacy_pointer(tmp_path, monkeypatch):
 
 
 def test_legacy_pointer_still_routes_and_warns(tmp_path, monkeypatch):
-    """Precedence 2: an already-migrated workspace keeps working, loudly."""
+    """Precedence 2: an older workspace keeps working, loudly."""
     monkeypatch.chdir(tmp_path)
-    record = _register("indexed-docs")
+    _register("indexed-docs")
     legacy_root = get_collections_path(get_global_root())
-    WorkspacePointers(tmp_path).link("indexed-docs", record.id, legacy_root)
+    _write_pointer(tmp_path, legacy_root)
 
     ctx = resolve_collections_context(workspace=tmp_path)
 
@@ -165,6 +177,8 @@ def test_legacy_pointer_still_routes_and_warns(tmp_path, monkeypatch):
     assert len(ctx.warnings) == 1
     assert "deprecated" in ctx.warnings[0]
     assert "indexed.toml" in ctx.warnings[0]
+    assert "by name" in ctx.warnings[0]
+    assert "migrate" not in ctx.warnings[0]
 
 
 def test_definition_fails_closed_on_an_unresolvable_entry(tmp_path, monkeypatch):

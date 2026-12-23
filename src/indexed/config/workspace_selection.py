@@ -17,16 +17,11 @@ This is the ``config`` layer: it may import the registry but never ``core`` or
 
 from __future__ import annotations
 
-import errno
-import os
 import re
-import shutil
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping, Optional, Sequence, cast
-
-import tomlkit
+from typing import Mapping, Optional, Sequence
 
 from .collection_names import (
     STABLE_ID,
@@ -41,8 +36,8 @@ from .source_declarations import SourceDeclaration, parse_sources
 #: The committed definition's file name, at the Git worktree root.
 SELECTION_FILENAME = "indexed.toml"
 
-#: Format version the writers emit. A definition without one cannot be migrated
-#: later, so it is required rather than defaulted.
+#: The first format version. The key is required rather than defaulted, so a file
+#: in a later format is never read as this one.
 SELECTION_VERSION = 1
 
 #: Adds ``[sources.<name>]`` declarations (#476).
@@ -52,13 +47,6 @@ _MANIFEST = "manifest.json"
 
 # Only tomllib's position is repeated; its reason text can quote the file.
 _TOML_POSITION = re.compile(r"\((at (?:line [0-9]+, column [0-9]+|end of document))\)$")
-
-_HEADER = """\
-# indexed.toml — commit this file.
-#
-# It selects collections that already live in the global store
-# (~/.indexed/data). It never contains collection data, paths or credentials.
-"""
 
 
 @dataclass(frozen=True)
@@ -94,7 +82,7 @@ class UnresolvedEntry:
     Data, not an exception. Two consumers read it, and neither may swallow it:
     a *search* degrades per source — it reports this entry as a `missing` source
     and answers from the rest (#340 R4). A *store command* (`index create`,
-    `update`, `remove`, `watch`, `migrate`, `inspect`) keeps running and
+    `update`, `remove`, `watch`, `inspect`) keeps running and
     reports the entry so a user can resolve it (#344 follow-up).
     """
 
@@ -162,8 +150,7 @@ def find_git_root(workspace: Path) -> Optional[Path]:
     """The enclosing Git worktree root, or ``None``.
 
     ``.git`` is a directory in a normal checkout and a *file* inside a linked
-    worktree; both count. This answers where a definition belongs to be written,
-    not how one is resolved.
+    worktree; both count.
     """
     current = Path(workspace).expanduser()
     if current.is_file():
@@ -250,12 +237,6 @@ def _load_sources_version(
     if type(version) is not int:
         raise WorkspaceSelectionError(
             f"Workspace definition '{path}' needs 'version' to be a whole number."
-        )
-    # The editors read bytes, where TOML allows no lone CR.
-    if re.search(rb"\r(?!\n)", path.read_bytes()):
-        raise WorkspaceSelectionError(
-            f"Workspace definition '{path}' has a lone carriage return; end lines "
-            "with LF or CRLF."
         )
     _refuse_unknown_keys(raw, {"version", "sources", "collections"}, "", path)
     sources = parse_sources(
@@ -390,8 +371,8 @@ def resolve_entries(
                     "which the shared registry does not know. An id binds one store's "
                     "record, so no command can create it: list the collection by name "
                     "instead (create it with `indexed index create <source> "
-                    "--collection <name>`, or let `indexed storage migrate` write the "
-                    "id). `indexed index inspect` shows what this store serves."
+                    "--collection <name>`). `indexed index inspect` shows what this "
+                    "store serves."
                 )
                 if strict:
                     raise WorkspaceSelectionError(reason)
@@ -476,172 +457,3 @@ def load_selection(
         collections=collections,
         unresolved=unresolved,
     )
-
-
-# --- writing (migration and rollback) ----------------------------------------
-
-
-def already_selects(
-    definition: WorkspaceDefinition, collection_id: str, *, name: Optional[str]
-) -> bool:
-    """Whether the definition declares or lists ``name``, or lists the id."""
-    return name in definition.entries or collection_id in definition.use
-
-
-def render_definition(collection_ids: Sequence[str]) -> str:
-    """Render a definition that selects ``collection_ids``.
-
-    Written by ``indexed storage migrate``; ids are the canonical entry form
-    because they survive a rename. Re-serialising drops hand-written comments —
-    the generated header says so implicitly by replacing the whole file.
-    """
-    entries = "\n".join(f'  "{collection_id}",' for collection_id in collection_ids)
-    return f"{_HEADER}\nversion = {SELECTION_VERSION}\n\n[collections]\nuse = [\n{entries}\n]\n"
-
-
-def add_collection(
-    root: Path, collection_id: str, *, name: Optional[str] = None
-) -> Path:
-    """Add ``collection_id`` to the definition at ``root``, creating it if needed.
-
-    A file that already lists ``name`` or the id is left alone. A version 2 file is
-    edited in place.
-    """
-    path = Path(root) / SELECTION_FILENAME
-    definition = load_definition(path) if path.is_file() else None
-    if definition and already_selects(definition, collection_id, name=name):
-        return path
-    if definition and definition.version == SOURCES_VERSION:
-        _add_to_v2(path, collection_id)
-        return path
-    existing = definition.use if definition else ()
-    _replace_file(path, render_definition((*existing, collection_id)))
-    return path
-
-
-def remove_collection(root: Path, collection_id: str) -> bool:
-    """Remove ``collection_id``; delete the definition when nothing else is left."""
-    path = Path(root) / SELECTION_FILENAME
-    if not path.is_file():
-        return False
-    definition = load_definition(path)
-    if collection_id not in definition.use:
-        return False
-    remaining = tuple(entry for entry in definition.use if entry != collection_id)
-    if not remaining and not definition.sources:
-        path.unlink()
-    elif definition.version == SOURCES_VERSION:
-        _remove_from_v2(path, collection_id)
-    else:
-        _replace_file(path, render_definition(remaining))
-    return True
-
-
-# Version 2 files are hand-written, so only `[collections].use` is edited.
-
-
-def _add_to_v2(path: Path, collection_id: str) -> None:
-    text = path.read_bytes().decode("utf-8")
-    data = tomllib.loads(text)
-    collections = data.get("collections")
-    use = [*(collections or {}).get("use", []), collection_id]
-    data["collections"] = {"use": use}
-    if collections is None:
-        # Appended as text: tomlkit's choice of blank lines depends on the file.
-        gap = "" if text.endswith("\n") else "\n"
-        edited = f'{text}{gap}\n[collections]\nuse = ["{collection_id}"]\n'
-    else:
-        # `append` can lose its comma, or the id, in a comment after the last entry.
-        for method in ("append", "add_line"):
-            document = tomlkit.parse(text)
-            table = cast("dict[str, Any]", document["collections"])
-            getattr(table.setdefault("use", []), method)(collection_id)
-            edited = tomlkit.dumps(document)
-            if _parses_to(edited, data):
-                break
-    _write_checked(path, text, edited, data, f"add '{collection_id}' to it")
-
-
-def _remove_from_v2(path: Path, collection_id: str) -> None:
-    text = path.read_bytes().decode("utf-8")
-    data = tomllib.loads(text)
-    use = data["collections"]["use"]
-    matches = [i for i, entry in enumerate(use) if entry.strip() == collection_id]
-    change = f"remove '{collection_id}' from it"
-    if len(matches) == len(use):
-        document = tomlkit.parse(text)
-        del document["collections"]
-        edited = tomlkit.dumps(document)
-        # The table stays when dropping it would take a comment along.
-        if edited.count("#") == text.count("#"):
-            del data["collections"]
-            _write_checked(path, text, edited, data, change)
-            return
-    document = tomlkit.parse(text)
-    array = cast("dict[str, Any]", document["collections"])["use"]
-    for index in reversed(matches):
-        del array[index]
-        del use[index]
-    edited = tomlkit.dumps(document)
-    if edited.count("#") < text.count("#"):
-        # tomlkit drops a comment that shares the removed entry's line.
-        literal = rf"""(["'])\s*{re.escape(collection_id)}\s*\1[ \t]*,?"""
-        edited = re.sub(literal, "", text)
-    _write_checked(path, text, edited, data, change)
-
-
-def _parses_to(text: str, data: dict[str, object]) -> bool:
-    try:
-        return tomllib.loads(text) == data
-    except ValueError:
-        return False
-
-
-def _write_checked(
-    path: Path, original: str, edited: str, wanted: dict[str, object], change: str
-) -> None:
-    """Write ``edited`` only if it parses to ``wanted``."""
-    # tomlkit writes some new lines as a lone LF, even into a CRLF file.
-    if original.count("\r\n") == original.count("\n") > 0:
-        edited = re.sub(r"(?<!\r)\n", "\r\n", edited)
-    if not _parses_to(edited, wanted):
-        raise WorkspaceSelectionError(
-            f"Workspace definition '{path}': cannot edit '[collections].use' in "
-            f"place; {change} by hand, then re-run."
-        )
-    _replace_file(path, edited, newline="")
-
-
-# Only these say the file cannot be swapped; a full disk must not reach the rewrite.
-_CANNOT_REPLACE = {errno.EACCES, errno.EPERM, errno.EROFS, errno.EBUSY, errno.EXDEV}
-
-
-def _replace_file(path: Path, text: str, *, newline: Optional[str] = None) -> None:
-    """Write ``path`` in one step, so an interrupted run never leaves half a file.
-
-    Where the directory is not writable or the file is a bind mount, it is
-    rewritten in place.
-    """
-    target = path.resolve()  # a symlinked definition stays a symlink
-    if target.exists() and not os.access(target, os.W_OK):
-        raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(target))
-    partial = target.with_name(f".{target.name}.tmp")
-    try:
-        partial.unlink(missing_ok=True)
-        try:
-            # "x" also refuses a symlink that a repository may hold under this name.
-            with open(partial, "x", encoding="utf-8", newline=newline) as handle:
-                handle.write(text)
-                handle.flush()
-                os.fsync(handle.fileno())
-            if target.exists():
-                shutil.copymode(target, partial)
-            os.replace(partial, target)
-        except Exception:
-            partial.unlink(missing_ok=True)
-            raise
-    except OSError as exc:
-        if exc.errno not in _CANNOT_REPLACE:
-            raise
-        with open(target, "w", encoding="utf-8", newline=newline) as handle:
-            handle.write(text)

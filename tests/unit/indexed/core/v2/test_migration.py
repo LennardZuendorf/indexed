@@ -541,31 +541,6 @@ def test_late_destination_collision_preserves_all_generations(
     assert (tmp_path / ".indexed-migrations" / "c1" / "manifest.json").is_file()
 
 
-def test_unfinished_storage_relocation_blocks_upgrade(tmp_path: Path) -> None:
-    base = tmp_path / "data" / "collections"
-    collection = _write_v1_collection(base, "c1", _corpus())
-    old_files = _dir_fingerprint(collection)
-    journal = base.parent / "registry-migration-fixture.json"
-    journal.write_text(
-        json.dumps(
-            {
-                "completed_at": None,
-                "steps": [
-                    {
-                        "state": "planned",
-                        "source": str(collection),
-                        "target": str(tmp_path / "other" / "c1"),
-                    }
-                ],
-            }
-        )
-    )
-    with pytest.raises(CoreV2Error, match="unfinished storage relocation"):
-        migration.migrate("c1", collections_path=str(base))
-    assert _dir_fingerprint(collection) == old_files
-    assert not (base / "c1.v1-backup").exists()
-
-
 def test_collection_guard_uses_one_lock_for_first_creation_case_aliases(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -237,10 +237,10 @@ def resolve_collections_context(
                 f"from the global store at '{get_global_root()}'."
             )
     else:
-        # A workspace that migrated under #346 holds a pointer file. Keep it
-        # working (its collections would otherwise become unreachable), but it
-        # is deprecated: the committed definition above replaces it, and nothing
-        # writes a pointer any more. A pointer whose root has disappeared is
+        # An older workspace may hold a pointer file (#346). Keep it working (its
+        # collections would otherwise become unreachable), but it is deprecated:
+        # the committed definition above replaces it, and nothing writes a
+        # pointer any more. A pointer whose root has disappeared is
         # ignored — the workspace falls back to its own storage rather than
         # failing every command.
         pointers = WorkspacePointers(workspace_path)
@@ -249,8 +249,8 @@ def resolve_collections_context(
             collections_path = shared_root
             warnings.append(
                 f"'{pointers.path}' is deprecated and read-only. Commit an "
-                f"'indexed.toml' at the repository root instead "
-                f"(see `indexed storage migrate`)."
+                "'indexed.toml' at the repository root that lists the "
+                "collections by name instead."
             )
         else:
             collections_path = resolver.get_collections_path(mode)

@@ -378,36 +378,6 @@ def test_a_tracker_that_cannot_account_for_files_is_dropped(
     assert migration_disk.tracker_state(tmp_path, {"alpha.txt"}) == valid.encode()
 
 
-@pytest.mark.parametrize(
-    "journal", ["{", '{"steps": null}', '{"steps": ["x"]}', '{"steps": [{}]}']
-)
-def test_an_unreadable_relocation_blocks_the_upgrade(
-    tmp_path: Path, journal: str
-) -> None:
-    base = tmp_path / "data" / "collections"
-    collection = _write_v1_collection(base, "c1", _corpus())
-    (base.parent / "registry-migration-fixture.json").write_text(journal)
-    before = _dir_fingerprint(collection)
-    with pytest.raises(CoreV2Error, match="Cannot verify pending storage relocation"):
-        migration.migrate("c1", collections_path=str(base))
-    assert _dir_fingerprint(collection) == before
-
-
-@pytest.mark.parametrize(
-    "step", [{"state": "linked"}, {"state": "planned", "source": "/x/other"}]
-)
-def test_a_settled_or_unrelated_relocation_does_not_block(
-    tmp_path: Path, step: dict
-) -> None:
-    base = tmp_path / "data" / "collections"
-    collection = _write_v1_collection(base, "c1", _corpus())
-    paths = {"source": str(collection), "target": str(tmp_path / "other")}
-    (base.parent / "registry-migration-fixture.json").write_text(
-        json.dumps({"completed_at": None, "steps": [{**paths, **step}]})
-    )
-    guard.assert_relocation_inactive(collection)
-
-
 def test_the_guard_refuses_linked_locks(tmp_path: Path) -> None:
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()

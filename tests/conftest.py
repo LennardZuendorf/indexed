@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -752,8 +753,6 @@ def seed_v2_collection(
     dimension: int = 384,
 ) -> Path:
     """Persist converted fixture documents with deterministic vectors."""
-    import json
-
     from llama_index.core import VectorStoreIndex
     from llama_index.core.embeddings import MockEmbedding
 
@@ -794,6 +793,28 @@ def seed_v2_collection(
     )
     (path / "manifest.json").write_text(json.dumps(manifest.to_disk()))
     return path
+
+
+def write_registry(global_root: Path, *names: str) -> dict[str, str]:
+    """Write a registry as an older indexed left it; return name -> stable id."""
+    ids = {name: f"{index:032x}" for index, name in enumerate(names, start=1)}
+    entries = [
+        {
+            "id": record_id,
+            "name": name,
+            "engine": "2",
+            "path": f"collections/{name}",
+            "workspace": "/work/app",
+            "registered_at": "2026-01-01T00:00:00+00:00",
+            "fingerprint": "structural:abc",
+            "linked_workspaces": ["/work/app"],
+        }
+        for name, record_id in ids.items()
+    ]
+    path = global_root / "data" / "registry.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"version": "1", "collections": entries}))
+    return ids
 
 
 @pytest.fixture(name="seed_v2_collection")
