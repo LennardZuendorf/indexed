@@ -799,13 +799,20 @@ def _refuse_unfinished_rollback(journal: dict) -> None:
                 f"A rollback of '{step['name']}' was interrupted: '{partial}' is "
                 "incomplete. Finish it: resume it with --rollback."
             )
-        if step["state"] == "linked" and source.is_dir():
+        if step["state"] != "linked" or not source.is_dir():
+            continue
+        if not Path(step["target"]).is_dir():
             raise MigrationError(
-                f"'{step['name']}' was migrated, but '{source}' exists. If a rollback "
-                "was interrupted, resume it with --rollback. If this is a new "
-                "collection, move it away, run --rollback, put it back in place of the "
-                "restored copy, then run migrate."
+                f"'{step['name']}' was migrated, but '{source}' exists and the shared "
+                "copy is gone. Run --rollback, which keeps the local collection. If a "
+                "rollback was interrupted, resume it with --rollback too."
             )
+        raise MigrationError(
+            f"'{step['name']}' was migrated, but '{source}' exists. If a rollback "
+            "was interrupted, resume it with --rollback. If this is a new "
+            "collection, move it away, run --rollback, put it back in place of the "
+            "restored copy, then run migrate."
+        )
 
 
 def _journal_report(
@@ -1019,22 +1026,34 @@ def _plan_restore(step: dict, keep_shared: bool, verify: str) -> str:
         and fingerprint_collection(target, verify) != step["fingerprint"]
     )
     if foreign or not target.is_dir():
-        # Only an unfinished adoption can leave a half-removed local copy.
+        # A killed adoption or a killed move across devices can leave the local copy
+        # half removed, so beside a foreign shared one it must prove to be complete.
         if (source / "manifest.json").is_file() and (
-            step["action"] == "move" or step["state"] == "linked" or unchanged()
+            unchanged()
+            or (foreign and _scan(source, "hash") == _scan(target, "hash"))
+            or (not foreign and (step["action"] == "move" or step["state"] == "linked"))
         ):
             if not partial.is_dir():
                 return "keep"
             raise MigrationError(
-                f"{refusal}'{partial}' is an incomplete copy and '{target}' is gone. "
-                f"If '{source}' is complete, delete '{partial}', then re-run."
+                f"{refusal}'{partial}' is an incomplete copy. If '{source}' is "
+                f"complete, delete '{partial}', then re-run."
+            )
+        if foreign and source.is_dir():
+            raise MigrationError(
+                f"{refusal}'{source}' is incomplete, or it was changed after the "
+                f"migration stopped, and '{target}' is not the recorded copy either. "
+                "The shared one may belong to another project, so leave it in place. "
+                f"Move '{source}' away, put a copy of '{target}' there, then re-run. "
+                "If the one you moved away is complete, put it back in place of that "
+                "copy afterwards."
             )
         if foreign:
             raise MigrationError(
-                f"{refusal}there is no complete copy at '{source}', and '{target}' is "
-                "not the collection this migration was moving. It may belong to "
-                f"another project, so leave it in place. Put your copy at '{source}', "
-                "then re-run."
+                f"{refusal}there is no copy at '{source}', and '{target}' is not the "
+                "recorded copy. It may belong to another project, so leave it in "
+                f"place. Put your copy at '{source}', then re-run. If '{target}' is "
+                "your own collection and was updated since, put a copy of it there."
             )
         raise MigrationError(
             f"{refusal}there is no complete copy at '{source}' or '{target}'. Put a "

@@ -1377,3 +1377,93 @@ def test_a_rollback_report_names_no_verify_mode(
 
     assert moved.to_dict()["verify"] == "hash"
     assert restored.to_dict()["verify"] is None
+
+
+def _half_removed_beside_an_updated_shared_copy(
+    workspace: Path, registry: CollectionRegistry
+) -> tuple[Path, Path]:
+    """A move across devices, killed while it deletes the local copy."""
+    local = _fake_collection(_local(workspace), "docs")
+    _killed_at_planned(workspace, registry)
+    shared = _shared(registry) / "docs"
+    _migration._copy_dir(local, shared)
+    (local / "documents.json").unlink()
+    (shared / "documents.json").write_text(json.dumps({"body": "updated since"}))
+    return local, shared
+
+
+def test_rollback_refuses_a_half_removed_local_copy(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    local, shared = _half_removed_beside_an_updated_shared_copy(workspace, registry)
+
+    with pytest.raises(_migration.MigrationError) as refused:
+        _migration.rollback(workspace, registry=registry)
+
+    message = str(refused.value)
+    assert "incomplete, or it was changed" in message
+    assert f"Move '{local}' away, put a copy of '{shared}' there" in message
+    # The steps the message names.
+    local.rename(workspace / "aside")
+    _migration.shutil.copytree(shared, local)
+    _migration.rollback(workspace, registry=registry)
+    assert _body(local) == "updated since"
+    assert _body(shared) == "updated since"
+    assert not (workspace / "indexed.toml").exists()
+
+
+def test_rollback_beside_an_edited_local_copy_names_a_way_to_keep_it(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    local = _fake_collection(_local(workspace), "docs")
+    _killed_at_planned(workspace, registry)
+    (local / "documents.json").write_text(json.dumps({"body": "edited here"}))
+    theirs = _fake_collection(_shared(registry), "docs", body="another project's")
+
+    with pytest.raises(_migration.MigrationError) as refused:
+        _migration.rollback(workspace, registry=registry)
+
+    assert "put it back in place of that copy" in str(refused.value)
+    # The steps the message names.
+    aside = local.rename(workspace / "aside")
+    _migration.shutil.copytree(theirs, local)
+    _migration.rollback(workspace, registry=registry)
+    _migration.shutil.rmtree(local)
+    aside.rename(local)
+    assert _body(local) == "edited here"
+    assert _body(theirs) == "another project's"
+    assert registry.records() == []
+
+
+def test_rollback_with_only_an_updated_shared_copy_says_how_to_use_it(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    local, shared = _half_removed_beside_an_updated_shared_copy(workspace, registry)
+    _migration.shutil.rmtree(local)
+
+    with pytest.raises(_migration.MigrationError) as refused:
+        _migration.rollback(workspace, registry=registry)
+
+    message = str(refused.value)
+    assert "your own collection and was updated since, put a copy of it" in message
+    _migration.shutil.copytree(shared, local)
+    _migration.rollback(workspace, registry=registry)
+    assert _body(local) == "updated since"
+    assert _body(shared) == "updated since"
+
+
+def test_migrate_without_the_shared_copy_points_straight_to_rollback(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    _adopted_without_a_shared_copy(workspace, registry)
+    local = _fake_collection(_local(workspace), "docs", body="made since")
+
+    with pytest.raises(_migration.MigrationError) as refused:
+        _migration.migrate(workspace, registry=registry)
+
+    assert "Run --rollback" in str(refused.value)
+    assert "move it away" not in str(refused.value)
+    _migration.rollback(workspace, registry=registry)
+    assert _body(local) == "made since"
+    _migration.migrate(workspace, registry=registry)
+    assert _body(_shared(registry) / "docs") == "made since"

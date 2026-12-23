@@ -69,8 +69,8 @@ updated: 2026-12-23
   "Uses" means a link in the registry, or an unfinished journal of another workspace whose
   only complete copy is the shared one. A clone that only reads the committed id is not
   recorded anywhere, so it does not count, and its id stops resolving. A step whose
-  id turns out to be registered by another workspace becomes an `adopt`. Journals from older releases do not say who created
-  a record: it counts as created here only if the record names this workspace and the
+  id turns out to be registered by another workspace becomes an `adopt`. Journals from
+  older releases do not say who created a record: it counts as created here only if the record names this workspace and the
   journaled fingerprint. If that is unknown, the record and the entry stay and a message
   names the id.
 - **A local copy is complete or absent.** A copy goes to `<name>.tmp-0-relocation` beside
@@ -78,8 +78,9 @@ updated: 2026-12-23
   removes a leftover. Rollback replaces an incomplete local copy only if every file in it
   is also in the shared one, byte for byte, and refuses otherwise. Every
   refusal comes before the first collection is changed. If the run stopped at `planned`, the
-  shared directory counts as the migrated data only if it has the journaled fingerprint. If
-  the shared copy is gone, a complete local one is accepted. `migrate` refuses while a
+  shared directory counts as the migrated data only if it has the journaled fingerprint.
+  Otherwise the local copy must have it, or equal the shared one, because a killed move
+  across devices can leave it half removed. If the shared copy is gone, a complete local one is accepted. `migrate` refuses while a
   rollback is unfinished. If a move between two devices is killed after its copy was
   published, rollback keeps that shared copy: it cannot tell it from another workspace's.
 - **Adopt deletes; it never duplicates.** `--on-collision adopt` is only
