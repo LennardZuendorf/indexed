@@ -150,7 +150,7 @@ def test_malformed_definition_still_fails_a_store_command(
     workspace = tmp_path / "repo"
     workspace.mkdir(parents=True)
     (workspace / ".git").mkdir()
-    (workspace / "indexed.toml").write_text("version = 2\n", encoding="utf-8")
+    (workspace / "indexed.toml").write_text("version = 3\n", encoding="utf-8")
 
     result = _invoke(monkeypatch, workspace, ["index", "inspect"])
 

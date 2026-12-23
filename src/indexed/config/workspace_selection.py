@@ -16,26 +16,25 @@ This is the ``config`` layer: it may import the registry but never ``core`` or
 
 from __future__ import annotations
 
-import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Sequence
 
-from .collection_names import internal_collection_name
+from .collection_names import STABLE_ID, internal_collection_name
 from .collections_registry import CollectionRegistry
-from .errors import StorageError
+from .errors import WorkspaceSelectionError
+from .source_declarations import SourceDeclaration, parse_sources
 
 #: The committed definition's file name, at the Git worktree root.
 SELECTION_FILENAME = "indexed.toml"
 
-#: Format version. A definition without one cannot be migrated later, so it is
-#: required rather than defaulted.
+#: Format version the writers emit. A definition without one cannot be migrated
+#: later, so it is required rather than defaulted.
 SELECTION_VERSION = 1
 
-#: A stable collection id (``uuid4().hex``). The canonical entry form; anything
-#: else in ``use`` is read as a collection name so the file stays hand-editable.
-_STABLE_ID = re.compile(r"^[0-9a-f]{32}$")
+#: Adds ``[sources.<name>]`` declarations (#476).
+SOURCES_VERSION = 2
 
 _MANIFEST = "manifest.json"
 
@@ -47,8 +46,19 @@ _HEADER = """\
 """
 
 
-class WorkspaceSelectionError(StorageError):
-    """The workspace definition is unreadable, unsupported or unresolvable."""
+@dataclass(frozen=True)
+class WorkspaceDefinition:
+    """A parsed ``indexed.toml``, before it is resolved against a store."""
+
+    path: Path
+    version: int
+    sources: tuple[SourceDeclaration, ...]
+    use: tuple[str, ...]
+
+    @property
+    def entries(self) -> tuple[str, ...]:
+        """Declared names, then ``use``."""
+        return (*(source.name for source in self.sources), *self.use)
 
 
 @dataclass(frozen=True)
@@ -156,8 +166,8 @@ def find_git_root(workspace: Path) -> Optional[Path]:
 # --- parsing -----------------------------------------------------------------
 
 
-def read_definition(path: Path) -> tuple[str, ...]:
-    """The raw ``[collections].use`` entries of a definition, in order.
+def load_definition(path: Path) -> WorkspaceDefinition:
+    """Parse and validate the definition at ``path``.
 
     Raises :class:`WorkspaceSelectionError` naming the file and, where it
     applies, the offending key — a definition that cannot be read must never
@@ -170,40 +180,109 @@ def read_definition(path: Path) -> tuple[str, ...]:
         raise WorkspaceSelectionError(
             f"Cannot read workspace definition '{path}': {exc}"
         ) from exc
+    except UnicodeDecodeError:
+        raise WorkspaceSelectionError(
+            f"Workspace definition '{path}' is not valid UTF-8."
+        ) from None
     except tomllib.TOMLDecodeError as exc:
         raise WorkspaceSelectionError(
             f"Workspace definition '{path}' is not valid TOML: {exc}"
         ) from exc
 
+    understood = f"versions {SELECTION_VERSION} and {SOURCES_VERSION}"
     version = raw.get("version")
     if version is None:
         raise WorkspaceSelectionError(
             f"Workspace definition '{path}' is missing the required 'version' key "
-            f"(this indexed understands version {SELECTION_VERSION})."
+            f"(this indexed understands {understood})."
         )
-    if version != SELECTION_VERSION:
+    if version not in (SELECTION_VERSION, SOURCES_VERSION):
         raise WorkspaceSelectionError(
             f"Workspace definition '{path}' declares unsupported version {version} "
-            f"(this indexed understands version {SELECTION_VERSION})."
+            f"(this indexed understands {understood})."
         )
 
-    collections = raw.get("collections")
-    use = collections.get("use") if isinstance(collections, dict) else None
-    if not isinstance(use, list) or not use:
+    if version == SELECTION_VERSION:
+        collections = raw.get("collections")
+        use = collections.get("use") if isinstance(collections, dict) else None
+        if not isinstance(use, list) or not use:
+            raise WorkspaceSelectionError(
+                f"Workspace definition '{path}' needs a non-empty "
+                "'[collections].use' array of collection names or ids."
+            )
+        return WorkspaceDefinition(
+            path, SELECTION_VERSION, (), _use_entries(use, path=path)
+        )
+
+    if type(version) is not int:
         raise WorkspaceSelectionError(
-            f"Workspace definition '{path}' needs a non-empty "
-            "'[collections].use' array of collection names or ids."
+            f"Workspace definition '{path}' needs 'version' to be a whole number."
         )
+    _refuse_unknown_keys(raw, {"version", "sources", "collections"}, "", path)
+    sources = parse_sources(
+        raw.get("sources", {}),
+        path=path,
+        root=find_git_root(path.parent) or path.parent,
+    )
+    collections = raw.get("collections", {})
+    if not isinstance(collections, dict):
+        raise WorkspaceSelectionError(
+            f"Workspace definition '{path}' needs 'collections' to be a table."
+        )
+    _refuse_unknown_keys(collections, {"use"}, " in [collections]", path)
+    use = collections.get("use", [])
+    if not isinstance(use, list):
+        raise WorkspaceSelectionError(
+            f"Workspace definition '{path}' needs '[collections].use' to be an "
+            "array of collection names or ids."
+        )
+    entries = _use_entries(use, path=path, echo=False)
+    declared = {source.name for source in sources}
+    for entry in entries:
+        if entry in declared:
+            raise WorkspaceSelectionError(
+                f"Workspace definition '{path}' declares '{entry}' in [sources] and "
+                "lists it in '[collections].use'; declaring is selecting, so remove "
+                "it from 'use'."
+            )
+    if not sources and not entries:
+        raise WorkspaceSelectionError(
+            f"Workspace definition '{path}' selects nothing: add a [sources.<name>] "
+            "table or a '[collections].use' entry."
+        )
+    return WorkspaceDefinition(path, SOURCES_VERSION, sources, entries)
 
+
+def _use_entries(
+    use: list[object], *, path: Path, echo: bool = True
+) -> tuple[str, ...]:
     entries: list[str] = []
     for entry in use:
         if not isinstance(entry, str) or not entry.strip():
+            # A version 2 message never prints a value from the file.
+            shown = f" {entry!r}" if echo else ""
             raise WorkspaceSelectionError(
                 f"Workspace definition '{path}' has an invalid '[collections].use' "
-                f"entry {entry!r}: expected a collection name or a stable id."
+                f"entry{shown}: expected a collection name or a stable id."
             )
         entries.append(entry.strip())
     return tuple(entries)
+
+
+def _refuse_unknown_keys(
+    table: dict[str, object], known: set[str], where: str, path: Path
+) -> None:
+    for key in table:
+        if key not in known:
+            raise WorkspaceSelectionError(
+                f"Workspace definition '{path}' has unknown key {key!r}{where}; "
+                "fix the spelling, or it may need a newer indexed."
+            )
+
+
+def read_definition(path: Path) -> tuple[str, ...]:
+    """The definition's entries: declared names, then ``[collections].use``."""
+    return load_definition(path).entries
 
 
 # --- resolution --------------------------------------------------------------
@@ -248,7 +327,7 @@ def resolve_entries(
     seen: set[str] = set()
     for position, entry in enumerate(entries):
         collection_id: Optional[str] = None
-        if _STABLE_ID.match(entry):
+        if STABLE_ID.match(entry):
             record = registry.by_id(entry)
             if record is None:
                 reason = (

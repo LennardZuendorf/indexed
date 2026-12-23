@@ -123,7 +123,7 @@ def test_read_definition_returns_entries_in_order(tmp_path: Path):
     ("body", "fragment"),
     [
         ('[collections]\nuse = ["indexed-docs"]\n', "version"),
-        ('version = 2\n\n[collections]\nuse = ["indexed-docs"]\n', "version 2"),
+        ('version = 3\n\n[collections]\nuse = ["indexed-docs"]\n', "version 3"),
         ("version = 1\n", "collections].use"),
         ("version = 1\n\n[collections]\nuse = []\n", "collections].use"),
         ('version = 1\n\n[collections]\nuse = "indexed-docs"\n', "collections].use"),

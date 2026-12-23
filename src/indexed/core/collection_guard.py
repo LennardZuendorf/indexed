@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Generator
 from unicodedata import normalize
 
-from indexed.config.collection_names import internal_collection_name
+from indexed.config.collection_names import is_valid_collection_name
 from indexed.core.errors import CoreV2Error
 
 MIGRATION_FIELD = "legacyMigration"
@@ -22,12 +22,7 @@ _held_locks: ContextVar[frozenset[_LockKey]] = ContextVar(
 
 
 def validate_collection_name(name: str) -> None:
-    if (
-        not name
-        or Path(name).name != name
-        or name in {".", ".."}
-        or ("\\" in name or "\0" in name or internal_collection_name(name))
-    ):
+    if not is_valid_collection_name(name):
         raise CoreV2Error(f"Invalid collection name {name!r}.")
 
 
