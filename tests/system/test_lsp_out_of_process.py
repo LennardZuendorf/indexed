@@ -156,11 +156,14 @@ def lsp_corpus(tmp_path: Path) -> Path:
     return corpus
 
 
-def _create_collection(corpus: Path, name: str = COLLECTION) -> None:
+def _create_collection(
+    corpus: Path, name: str = COLLECTION, *, local: bool = True
+) -> None:
+    scope = ["--local"] if local else []
     created = runner.invoke(
         app,
         [
-            "--local",
+            *scope,
             "--log-level",
             "ERROR",
             "create",
@@ -169,7 +172,7 @@ def _create_collection(corpus: Path, name: str = COLLECTION) -> None:
             name,
             "--path",
             str(corpus),
-            "--local",
+            *scope,
             "--no-cache",
         ],
     )
@@ -344,14 +347,19 @@ def test_lsp_reports_an_empty_index_without_inventing_hits(local_workspace) -> N
 
 
 def test_lsp_scopes_to_declared_and_used_collections(
-    tmp_path: Path, isolated_home: Path, lsp_corpus: Path
+    tmp_path: Path,
+    isolated_home: Path,
+    lsp_corpus: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The CLI reads the working directory's indexed.toml; start from none.
+    monkeypatch.chdir(tmp_path)
     declared, used, unrelated, ghost = "lsp-declared", "lsp-used", "lsp-other", "ghost"
     # One corpus each: the same files in two collections would be one location.
     for name in (declared, used, unrelated):
         corpus = tmp_path / "corpora" / name
         shutil.copytree(lsp_corpus, corpus)
-        _create_collection(corpus, name)
+        _create_collection(corpus, name, local=False)
     repo = tmp_path / "repo"
     repo.mkdir()
     definition = repo / "indexed.toml"
