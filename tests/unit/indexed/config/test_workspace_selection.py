@@ -356,6 +356,35 @@ def test_a_control_character_in_a_v2_use_entry_is_refused_unprinted(
     assert message.isprintable()
 
 
+@pytest.mark.parametrize("entry", ["/home/me/x", "https://u:pw@h", "../x"])
+def test_a_path_or_url_in_a_v2_use_entry_is_refused_unprinted(
+    tmp_path: Path, entry: str
+):
+    path = write_definition(
+        tmp_path, f'version = 2\n[collections]\nuse = ["{entry}"]\n'
+    )
+    with pytest.raises(WorkspaceSelectionError) as excinfo:
+        load_definition(path)
+    message = str(excinfo.value)
+    assert str(path) in message and "[collections].use" in message
+    assert entry not in message.replace(str(path), "")
+    assert "pw" not in message.replace(str(path), "")
+
+
+def test_a_v2_use_entry_may_be_a_stable_id_or_a_name(tmp_path: Path):
+    path = write_definition(
+        tmp_path, f'version = 2\n[collections]\nuse = ["{"a" * 32}", " docs "]\n'
+    )
+    assert load_definition(path).use == ("a" * 32, "docs")
+
+
+def test_version_1_use_entries_are_not_checked_as_names(tmp_path: Path):
+    entries = ("/home/me/x", "https://u:pw@h", "../x")
+    body = ", ".join(f'"{entry}"' for entry in entries)
+    path = write_definition(tmp_path, f"version = 1\n[collections]\nuse = [{body}]\n")
+    assert load_definition(path).use == entries
+
+
 def test_no_definition_returns_none(
     tmp_path: Path, registry: CollectionRegistry, store: Path
 ):

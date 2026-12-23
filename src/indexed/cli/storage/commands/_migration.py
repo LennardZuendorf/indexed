@@ -50,6 +50,7 @@ from indexed.config.workspace_selection import (
     SELECTION_FILENAME,
     SOURCES_VERSION,
     add_collection,
+    already_selects,
     find_git_root,
     load_definition,
     remove_collection,
@@ -518,7 +519,7 @@ def _adds_entry(root: Path, step: dict) -> Optional[bool]:
     definition = load_definition(path)
     if definition.version != SOURCES_VERSION:
         return None
-    return step["name"] not in definition.entries and step["id"] not in definition.use
+    return not already_selects(definition, step["id"], name=step["name"])
 
 
 def _not_added_messages(root: Path, steps: list[dict]) -> list[str]:

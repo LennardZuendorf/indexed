@@ -20,6 +20,7 @@ issue [#476](https://github.com/LennardZuendorf/indexed/issues/476)
 - `version = 2` (the integer, not `2.0`): `[sources.<name>]` tables, `[collections] use`, or
   both. At least one entry in total. A name in both places is an error. An unknown key
   anywhere in the file is an error: `[source.x]` would otherwise narrow the scope silently.
+  A `use` entry must be a valid collection name or a stable id.
 
 | `type` | Required | Optional |
 |---|---|---|

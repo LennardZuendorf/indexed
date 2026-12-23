@@ -683,7 +683,8 @@ The file is refused when it has:
   to remove the key when none applies to that `type`);
 - a `url` that is not `http(s)://host[/path]`, or that contains `@`, `?` or `#`;
 - a `path` that is absolute, starts with `~`, uses a backslash, or leaves the repository;
-- a name under both `[sources]` and `use`.
+- a name under both `[sources]` and `use`;
+- a `use` entry that is not a collection name or stable id (a path or URL).
 
 Releases without `version = 2` support refuse the whole file and name the version.
 

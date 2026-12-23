@@ -25,7 +25,11 @@ from typing import Any, Mapping, Optional, Sequence, cast
 
 import tomlkit
 
-from .collection_names import STABLE_ID, internal_collection_name
+from .collection_names import (
+    STABLE_ID,
+    internal_collection_name,
+    is_valid_collection_name,
+)
 from .collections_registry import CollectionRegistry
 from .errors import WorkspaceSelectionError
 from .source_declarations import SourceDeclaration, parse_sources
@@ -287,11 +291,16 @@ def _load_sources_version(
 def _use_entries(use: list[object], *, path: Path, v2: bool = False) -> tuple[str, ...]:
     entries: list[str] = []
     for entry in use:
-        # Version 2 entries are printed in later messages, so no control characters.
+        # Version 2 entries are printed in later messages: no controls, paths or urls.
         if (
             not isinstance(entry, str)
             or not entry.strip()
-            or (v2 and not entry.isprintable())
+            or (
+                v2
+                and not (
+                    entry.isprintable() and is_valid_collection_name(entry.strip())
+                )
+            )
         ):
             # A version 2 message never prints a value from the file.
             shown = "" if v2 else f" {entry!r}"
@@ -462,6 +471,13 @@ def load_selection(
 # --- writing (migration and rollback) ----------------------------------------
 
 
+def already_selects(
+    definition: WorkspaceDefinition, collection_id: str, *, name: Optional[str]
+) -> bool:
+    """Whether the definition declares or lists ``name``, or lists the id."""
+    return name in definition.entries or collection_id in definition.use
+
+
 def render_definition(collection_ids: Sequence[str]) -> str:
     """Render a definition that selects ``collection_ids``.
 
@@ -484,7 +500,7 @@ def add_collection(
     path = Path(root) / SELECTION_FILENAME
     definition = load_definition(path) if path.is_file() else None
     if definition is not None and definition.version == SOURCES_VERSION:
-        if name not in definition.entries and collection_id not in definition.use:
+        if not already_selects(definition, collection_id, name=name):
             _add_to_v2(path, collection_id)
         return path
     existing = definition.use if definition else ()
