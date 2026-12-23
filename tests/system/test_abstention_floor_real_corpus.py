@@ -22,8 +22,8 @@ the corpus size.
 
 Two things are pinned:
 
-1. an answerable query returns its document at the **shipped default** — this is
-   red on the frozen 0.60 floor and green on the measured one;
+1. an answerable query returns its document at the **shipped default**, and the
+   same query is refused by a floor above its best evidence;
 2. an unanswerable query still abstains at the shipped default, and the payload
    says how much the floor removed, so a refusal stays distinguishable from an
    absence.
@@ -59,11 +59,8 @@ COLLECTION = "real-corpus-floor"
 
 #: The answer is the "Abstention — nothing cleared the floor" section of the
 #: search-output reference. Measured best relevance on this frozen corpus:
-#: 0.5707 — below the old 0.60 floor, above the shipped one.
+#: 0.5707 on v1, 0.6247 on v2 hybrid; both clear the shipped floor.
 ANSWERABLE = "how do I tell an abstention from a search that matched nothing"
-#: The frozen M2 floor, kept here as the value the product used to ship: the
-#: "red" half of this net is that the same query abstains at it.
-FROZEN_M2_FLOOR = 0.6
 UNANSWERABLE = (
     "how do I bake sourdough bread at home",
     "what is the capital of Mongolia",
@@ -141,11 +138,11 @@ def _search(query: str, *extra: str) -> dict:
 def test_an_answerable_query_returns_its_document_at_the_default_floor(
     real_scope: Path,
 ) -> None:
-    """Red on the frozen 0.60 floor: the answer exists and the product said no."""
+    """The answer exists, so the shipped floor must not refuse it."""
     payload = _search(ANSWERABLE)
 
     assert payload["abstained"] is False, (
-        "the corpus contains the answer at ~0.57; the shipped floor must not "
+        "the corpus contains the answer at ~0.62; the shipped floor must not "
         f"refuse it (floor {payload.get('min_relevance')})"
     )
     assert payload["min_relevance"] == CoreV2SearchConfig().min_relevance
@@ -155,26 +152,24 @@ def test_an_answerable_query_returns_its_document_at_the_default_floor(
     assert payload["documents"][0]["hits"][0]["relevance"] > payload["min_relevance"]
 
 
-def test_the_same_query_would_have_abstained_on_the_frozen_m2_floor(
+def test_a_floor_above_the_best_evidence_refuses_the_same_query(
     real_scope: Path,
 ) -> None:
-    """The regression, stated as a measurement rather than a memory.
+    """Only the floor differs, so the refusal is the floor's and says so.
 
-    Same corpus, same query, only the floor differs: the value the product used
-    to ship refuses it. This is what "the constant did not transfer" means, and
-    it is why the product default and the M2 harness floor are now allowed to
-    differ.
+    The floor is derived from the measured score: a frozen constant stopped
+    describing the product when exact-word evidence moved v2 relevance (#482).
     """
-    payload = _search(ANSWERABLE, "--min-relevance", str(FROZEN_M2_FLOOR))
+    best = _search(ANSWERABLE)["documents"][0]["hits"][0]["relevance"]
+    floor = round(best + 0.01, 4)
+    assert floor < 1.0
+
+    payload = _search(ANSWERABLE, "--min-relevance", str(floor))
 
     assert payload["abstained"] is True
     assert payload["documents"] == []
     assert payload["suppressed_hits"] > 0
-    assert (
-        CoreV2SearchConfig().min_relevance
-        < payload["top_suppressed_relevance"]
-        < FROZEN_M2_FLOOR
-    )
+    assert payload["top_suppressed_relevance"] == pytest.approx(best, abs=1e-3)
 
 
 def test_an_unanswerable_query_still_abstains_and_reports_the_cost(

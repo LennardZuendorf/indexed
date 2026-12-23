@@ -285,13 +285,20 @@ def test_a_dead_selected_source_still_fails_non_search_commands(project: Path) -
 def test_payload_and_hit_text_stay_bounded(project: Path) -> None:
     """R5 — a 30 KB comment becomes several bounded hits, never one giant one.
 
-    The whole payload for this fixture measures ~34.7 kB, of which 32 chunked
-    hits make up the bulk; the 30 KB comment itself is never one hit.
+    The comment repeats one paragraph, so its chunks tie and the engine decides
+    which ones fill the answer. The total therefore gets the product ceiling, and
+    growth is caught where ties cannot hide it: in what a hit adds to its text.
     """
+    from indexed.mcp.formatting import MAX_PAYLOAD_BYTES
 
     payload = _search()
-    hits = _hits_by_collection(payload)[ISSUES]
+    grouped = _hits_by_collection(payload)
+    hits = grouped[ISSUES]
 
     assert len(hits) > 1, "a long comment is chunked like any other body"
     assert max(len(hit["text"]) for hit in hits) < 3000
-    assert len(json.dumps(payload)) < 40_000
+    size = len(json.dumps(payload))
+    assert size <= MAX_PAYLOAD_BYTES
+    every_hit = [hit for group in grouped.values() for hit in group]
+    text = sum(len(json.dumps(hit["text"])) for hit in every_hit)
+    assert (size - text) / len(every_hit) < 350
