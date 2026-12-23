@@ -8,6 +8,14 @@ updated: 2026-12-23
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Keep model acquisition enabled for mocked tests (2026-12-23)
+
+Run the unit coverage gate without `HF_HUB_OFFLINE` or `TRANSFORMERS_OFFLINE`.
+The acquisition code checks those flags before calling the mocked downloader,
+so setting them for the whole suite turns download assertions into skips or
+failures. If the runner cannot download real model weights, report that limit
+for the live tests and use the system-test CI job to verify those paths.
+
 ## Extend the command people already run before adding one (2026-12-23)
 
 **Pattern:** a spec proposed `indexed sync` to build and refresh a repository's sources.

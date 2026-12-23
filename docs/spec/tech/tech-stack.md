@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: pyproject.toml
 ---
 
@@ -17,6 +17,6 @@ applies: pyproject.toml
 | **FastMCP** | 3.4+, <4 | MCP server |
 | **Pydantic** | 2.13+ | Validation |
 | **Docling / tree-sitter** | latest | Document & code parsing |
-| **ruff** | 0.17.4 | Linter + formatter |
-| **ty** | 0.0.99 | Type checker |
+| **ruff** | [Locked in `uv.lock`](../../../uv.lock) | Linter + formatter |
+| **ty** | [Pinned in `pyproject.toml`](../../../pyproject.toml) | Type checker |
 | **pytest** | 9.2+ | Testing |
