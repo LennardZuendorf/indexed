@@ -32,12 +32,10 @@ from indexed.config import reload as reload_config
 from indexed.lsp.backend import KnowledgeBackend
 from tests.conftest import model_available
 
-pytestmark = [
-    pytest.mark.skipif(
-        not model_available(),
-        reason="Embedding model not cached (requires all-MiniLM-L6-v2)",
-    ),
-]
+requires_model = pytest.mark.skipif(
+    not model_available(),
+    reason="Embedding model not cached (requires all-MiniLM-L6-v2)",
+)
 
 runner = CliRunner()
 
@@ -185,7 +183,8 @@ async def _read(client: Any, uri: str) -> dict:
 
 
 def _roots(*repos: Path) -> list[Any]:
-    from mcp.types import FileUrl, Root
+    from mcp.types import Root
+    from pydantic import FileUrl
 
     return [
         Root(uri=FileUrl(repo.resolve().as_uri()), name=repo.name) for repo in repos
@@ -203,6 +202,22 @@ def _doc_ids(payload: dict) -> set[str]:
 # --- the acceptance test -----------------------------------------------------
 
 
+def test_http_client_with_legacy_roots_resolves_scope(
+    tmp_path: Path, isolated_home: Path, server: str
+) -> None:
+    from fastmcp import Client
+
+    repo = tmp_path / "repo"
+    _define(repo, ALPHA)
+
+    async def drive() -> dict:
+        async with Client(server, roots=_roots(repo), mode="legacy") as client:
+            return await _read(client, f"resource://collection/{BETA}")
+
+    assert asyncio.run(drive())["type"] == "CollectionOutsideScopeError"
+
+
+@requires_model
 def test_two_clients_see_their_own_selection(
     tmp_path: Path, isolated_home: Path, server: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -219,8 +234,8 @@ def test_two_clients_see_their_own_selection(
 
     async def drive() -> dict:
         async with (
-            Client(server, roots=_roots(alpha)) as a,
-            Client(server, roots=_roots(beta)) as b,
+            Client(server, roots=_roots(alpha), mode="legacy") as a,
+            Client(server, roots=_roots(beta), mode="legacy") as b,
         ):
             # Concurrently, against the one server.
             a_search, b_search = await asyncio.gather(
@@ -284,6 +299,7 @@ def test_two_clients_see_their_own_selection(
     assert [status.name for status in backend.statuses()] == [ALPHA]
 
 
+@requires_model
 def test_a_client_without_scope_is_told_and_sees_nothing(
     tmp_path: Path, isolated_home: Path, server: str
 ) -> None:
@@ -307,6 +323,7 @@ def test_a_client_without_scope_is_told_and_sees_nothing(
     assert "collections" not in listing
 
 
+@requires_model
 def test_a_resource_read_outside_the_scope_is_the_tool_refusal(
     tmp_path: Path, isolated_home: Path, server: str
 ) -> None:
@@ -328,7 +345,7 @@ def test_a_resource_read_outside_the_scope_is_the_tool_refusal(
     _define(beta, BETA)
 
     async def drive() -> dict[str, Any]:
-        async with Client(server, roots=_roots(alpha)) as a:
+        async with Client(server, roots=_roots(alpha), mode="legacy") as a:
             tool = _payload(
                 await a.call_tool(
                     "search_collection", {"collection": BETA, "query": BETA_NEEDLE}
@@ -358,6 +375,7 @@ def test_a_resource_read_outside_the_scope_is_the_tool_refusal(
     assert "type" not in out["read_in"], out["read_in"]
 
 
+@requires_model
 def test_a_client_presenting_two_definitions_is_told_it_is_ambiguous(
     tmp_path: Path, isolated_home: Path, server: str
 ) -> None:
@@ -371,7 +389,7 @@ def test_a_client_presenting_two_definitions_is_told_it_is_ambiguous(
     _define(beta, BETA)
 
     async def drive() -> dict:
-        async with Client(server, roots=_roots(alpha, beta)) as both:
+        async with Client(server, roots=_roots(alpha, beta), mode="legacy") as both:
             result = await both.call_tool("search", {"query": ALPHA_NEEDLE})
         return _payload(result)
 

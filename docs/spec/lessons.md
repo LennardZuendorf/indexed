@@ -8,6 +8,22 @@ updated: 2026-12-23
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Verify the MCP session API during a major upgrade (2026-12-23)
+
+FastMCP 4 exposes `roots/list` through the MCP session. Keep the capability check
+and timeout on that session so MCP 2 can still serve clients that send roots and
+the server can fall back when a client sends none. Exercise both cases over
+stdio as well as in mocked scope tests. Use FastMCP's legacy negotiation mode
+for HTTP test clients that advertise roots, and pass SDK timeouts as seconds.
+
+## Keep model acquisition enabled for mocked tests (2026-12-23)
+
+Run the unit coverage gate without `HF_HUB_OFFLINE` or `TRANSFORMERS_OFFLINE`.
+The acquisition code checks those flags before calling the mocked downloader,
+so setting them for the whole suite turns download assertions into skips or
+failures. If the runner cannot download real model weights, report that limit
+for the live tests and use the system-test CI job to verify those paths.
+
 ## Derive a test limit from the product, not from one engine's score (2026-12-23)
 
 **Pattern:** two system tests froze numbers measured on v1 (a 0.60 floor, a 40,000 character

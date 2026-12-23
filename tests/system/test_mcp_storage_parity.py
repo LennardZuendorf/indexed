@@ -35,7 +35,6 @@ import asyncio
 import json
 import os
 import sys
-from datetime import timedelta
 from pathlib import Path
 from typing import Iterator
 
@@ -198,7 +197,8 @@ async def _resource(session, uri: str) -> dict:
 
 def _roots_callback(*repos: Path):
     """A client that advertises ``repos`` as its MCP roots (declares the capability)."""
-    from mcp.types import FileUrl, ListRootsResult, Root
+    from mcp.types import ListRootsResult, Root
+    from pydantic import FileUrl
 
     async def callback(_context):
         return ListRootsResult(
@@ -238,7 +238,7 @@ async def _drive_mcp(
             read,
             write,
             list_roots_callback=_roots_callback(roots),
-            read_timeout_seconds=timedelta(seconds=180),
+            read_timeout_seconds=180.0,
         ) as session:
             await session.initialize()
             payloads = {

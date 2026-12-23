@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from typing import Any, Optional, Sequence
 
 import pytest
-from mcp.shared.exceptions import McpError
+from mcp.shared.exceptions import MCPError
 from mcp.types import ErrorData
 
 import indexed.mcp.resources as resources_module
@@ -40,10 +40,14 @@ class _FakeContext:
         self.is_background_task = False
         self._request_state = {}
 
-    async def list_roots(self):
+    @property
+    def session(self) -> "_FakeContext":
+        return self
+
+    async def list_roots(self) -> SimpleNamespace:
         if self._unsupported:
-            raise McpError(ErrorData(code=0, message="List roots not supported"))
-        return self._roots
+            raise MCPError(ErrorData(code=0, message="List roots not supported"))
+        return SimpleNamespace(roots=self._roots)
 
 
 @pytest.fixture
