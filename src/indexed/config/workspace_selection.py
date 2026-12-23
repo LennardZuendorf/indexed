@@ -17,6 +17,7 @@ This is the ``config`` layer: it may import the registry but never ``core`` or
 
 from __future__ import annotations
 
+import errno
 import os
 import re
 import shutil
@@ -611,20 +612,36 @@ def _write_checked(
     _replace_file(path, edited, newline="")
 
 
+# Only these say the file cannot be swapped; a full disk must not reach the rewrite.
+_CANNOT_REPLACE = {errno.EACCES, errno.EPERM, errno.EROFS, errno.EBUSY, errno.EXDEV}
+
+
 def _replace_file(path: Path, text: str, *, newline: Optional[str] = None) -> None:
-    """Write ``path`` in one step, so an interrupted run never leaves half a file."""
+    """Write ``path`` in one step, so an interrupted run never leaves half a file.
+
+    Where the directory is not writable or the file is a bind mount, it is
+    rewritten in place.
+    """
     target = path.resolve()  # a symlinked definition stays a symlink
+    if target.exists() and not os.access(target, os.W_OK):
+        raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(target))
     partial = target.with_name(f".{target.name}.tmp")
-    partial.unlink(missing_ok=True)
     try:
-        # "x" also refuses a symlink that a repository may hold under this name.
-        with open(partial, "x", encoding="utf-8", newline=newline) as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        if target.exists():
-            shutil.copymode(target, partial)
-        os.replace(partial, target)
-    except Exception:
         partial.unlink(missing_ok=True)
-        raise
+        try:
+            # "x" also refuses a symlink that a repository may hold under this name.
+            with open(partial, "x", encoding="utf-8", newline=newline) as handle:
+                handle.write(text)
+                handle.flush()
+                os.fsync(handle.fileno())
+            if target.exists():
+                shutil.copymode(target, partial)
+            os.replace(partial, target)
+        except Exception:
+            partial.unlink(missing_ok=True)
+            raise
+    except OSError as exc:
+        if exc.errno not in _CANNOT_REPLACE:
+            raise
+        with open(target, "w", encoding="utf-8", newline=newline) as handle:
+            handle.write(text)

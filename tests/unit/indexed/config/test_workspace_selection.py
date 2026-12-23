@@ -8,6 +8,7 @@ scope.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -759,3 +760,44 @@ def test_a_definition_write_keeps_the_mode_and_the_symlink(
     assert (root / SELECTION_FILENAME).is_symlink()
     assert shared.stat().st_mode & 0o777 == 0o640
     assert load_definition(shared).use == ("docs", "b" * 32)
+
+
+@pytest.mark.parametrize("blocked", ["open", "replace"])
+def test_a_definition_that_cannot_be_replaced_is_written_in_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, blocked: str
+) -> None:
+    """A directory without write permission, or a bind-mounted file."""
+    path = tmp_path / SELECTION_FILENAME
+    path.write_text('version = 2\n[collections]\nuse = ["docs"]\n')
+
+    def refuse_replace(source: object, target: object) -> None:
+        raise OSError(errno.EBUSY, "Device or resource busy")
+
+    def refuse_unlink(self: Path, missing_ok: bool = False) -> None:
+        raise PermissionError(errno.EACCES, "Permission denied")
+
+    if blocked == "replace":
+        monkeypatch.setattr(os, "replace", refuse_replace)
+    else:
+        monkeypatch.setattr(Path, "unlink", refuse_unlink)
+
+    add_collection(tmp_path, "b" * 32)
+
+    assert load_definition(path).use == ("docs", "b" * 32)
+    assert [item.name for item in tmp_path.iterdir()] == [SELECTION_FILENAME]
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_a_read_only_definition_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: int
+) -> None:
+    path = tmp_path / SELECTION_FILENAME
+    before = f'version = {version}\n[collections]\nuse = ["docs"]\n'
+    path.write_text(before)
+    # Root may write any file, so the answer is stubbed and not the mode.
+    monkeypatch.setattr(os, "access", lambda item, mode: Path(item) != path)
+
+    with pytest.raises(PermissionError, match=SELECTION_FILENAME):
+        add_collection(tmp_path, "b" * 32)
+
+    assert path.read_text() == before
