@@ -8,6 +8,53 @@ updated: 2026-12-22
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## A shape that ordinary words share cannot prove absence (2026-12-22)
+
+**Pattern:** `PostgreSQL` has the shape of `formatEta`, so a scope that says
+"Postgres" was judged not to contain it and every hit was lowered. `` `#356` `` was
+judged absent too, because only chunk text was checked, never document ids.
+
+- **Reward on a loose shape, penalise only on a strict one.** A wrong lift is
+  bounded by rarity; a wrong "absent" makes the whole search abstain.
+- **Before calling something absent, check every place it can live**, ids included.
+- **A shortcut must not skip a rewrite its longer forms still get.** `stem` returned
+  "key" untouched but made "keys" into "kei", so the two never matched.
+**Tags:** search, ranking, identifiers
+
+## Test a text rule with text its tokenizer cannot see (2026-12-22)
+
+**Pattern:** `#１２３` crashed every hybrid search and `почему OPS-999 не работает`
+was judged a bare identifier. In both, one regex accepted Unicode while
+`tokenize()` keeps ASCII only, and no test asked for an identifier in a question
+that was not English.
+
+- **`\d` and `\w` are Unicode in Python.** Write `[0-9]` when the next step is
+  ASCII-only, and guard any `set.intersection(*parts)` against empty parts.
+- **"Nothing left" may mean "nothing I can read".** Before concluding a question
+  has no other words, check for words the tokenizer dropped.
+**Tags:** search, regex, unicode, testing
+
+## Profile the load before tuning the ranking, and judge every source before trusting either (2026-12-22)
+
+**Pattern:** v2 search took ~610 ms over 197 chunks and 16 s over 10,000. Neither
+number came from retrieval: ~80% was LlamaIndex decoding stored vectors float by
+float, on every query. The evals stayed green because they covered files and a
+fixture reader, never the five other remote connectors, and none of them typed a
+ticket key without backticks.
+
+- **An eval covers what goes through it.** Mock the transport, not the reader, or
+  pagination, auth and conversion stay unmeasured. Tie the suite to
+  `CONNECTOR_REGISTRY` so a new connector cannot arrive unjudged.
+- **Ship the speed-up as a proven no-op first.** Diff old and new payloads on real
+  queries before touching a score, or a ranking change hides inside a refactor.
+- **Write near-miss negatives.** Off-topic probes leaked 0 of 14; on-topic
+  questions the corpus does not answer leaked 12 of 21.
+- **Only absolute signals may cross a floor.** A rank always has a winner; IDF
+  coverage with unseen words at full weight does not.
+- **Key a process cache by file identity, not only mtime and size.** An atomic
+  swap can land inside one clock tick; the inode still changes.
+**Tags:** eval, search, performance, caching
+
 ## An unpatched advisory needs a version-keyed, expiring exemption — never a package-level ignore (2026-12-12)
 
 **Outcome (2026-12-12):** Indexed removed `orjson` from its direct and
@@ -3410,3 +3457,13 @@ per-hit filter that only trims hits hides the bug, a document-level one exposes 
 
 **Tags:** cli, output-formats, counts, provenance
 **Date:** 2026-12-21
+
+### A tool's output format depends on its version (2026-12-22)
+**Pattern:** `%cI` prints a zero offset as `Z` on some git releases and `+00:00` on others
+(2.43.0 here), so passing it through broke the "one commit, one spelling" contract on
+older hosts. A second test ran `git show <old sha>`, which a shallow clone does not have.
+**Rule:** normalise an external tool's output in the product and test both spellings with a
+stubbed reply. A test must not depend on clone history: commit the historical bytes as a
+fixture and pin them by git blob id.
+**Tags:** git, contract, testing
+**Date:** 2026-12-22

@@ -23,9 +23,19 @@ import pytest
 from llama_index.core.schema import NodeWithScore, TextNode
 
 from indexed.core.v2 import retrieval
+from tests.unit.indexed.core.v2._engine_helpers import loaded_chunks
+from indexed.core.v2.evidence import (
+    COVERAGE_NEUTRAL,
+    COVERAGE_WEIGHT,
+    literal_share,
+)
 from indexed.core.v2.lexical import IDENTIFIER_BONUS, LEXICAL_TIE_BREAK
 
 pytestmark = pytest.mark.unit
+
+#: How far term coverage may move a hit around its evidence lift, either way.
+COVERAGE_DOWN = COVERAGE_WEIGHT * COVERAGE_NEUTRAL
+COVERAGE_UP = COVERAGE_WEIGHT * (1.0 - COVERAGE_NEUTRAL)
 
 #: Best-chunk cosine per document. The page that names the query's version is
 #: FOURTH — the exact shape of the defect: it is reachable, it is simply ranked
@@ -59,18 +69,6 @@ def _chunks(document: str) -> List[str]:
     ]
 
 
-class _Docstore:
-    """The one attribute of a loaded index the fusion reads."""
-
-    def __init__(self, docs: Dict[str, TextNode]) -> None:
-        self.docs = docs
-
-
-class _Index:
-    def __init__(self, docs: Dict[str, TextNode]) -> None:
-        self.docstore = _Docstore(docs)
-
-
 def _prepared() -> retrieval._Prepared:
     """One collection: a family of near-duplicate release-note pages."""
     docs: Dict[str, TextNode] = {}
@@ -91,7 +89,7 @@ def _prepared() -> retrieval._Prepared:
     return retrieval._Prepared(
         name="wiki",
         manifest=None,
-        index=_Index(docs),
+        collection=loaded_chunks(docs),
         nodes=nodes,
         git_ctx=None,
         git_filter=None,
@@ -116,6 +114,10 @@ def _first_document(nodes: List[NodeWithScore]) -> str:
     return str(nodes[0].node.metadata["source_id"])
 
 
+def _document_order(nodes: List[NodeWithScore]) -> List[str]:
+    return list(dict.fromkeys(str(n.node.metadata["source_id"]) for n in nodes))
+
+
 def test_version_literal_moves_its_release_from_fourth_to_first() -> None:
     """The named page is cosine rank 4 and final rank 1 — by evidence."""
     ranked = _ranked(QUERY)
@@ -127,7 +129,8 @@ def test_version_literal_moves_its_release_from_fourth_to_first() -> None:
         node for node in ranked if node.node.metadata["source_id"] == "release-target"
     )
     lift = float(target.score or 0.0) - COSINE["release-target"]
-    assert IDENTIFIER_BONUS <= lift <= IDENTIFIER_BONUS + LEXICAL_TIE_BREAK + 1e-9, (
+    ceiling = IDENTIFIER_BONUS + LEXICAL_TIE_BREAK + COVERAGE_UP
+    assert IDENTIFIER_BONUS <= lift <= ceiling + 1e-9, (
         "the literal must travel as evidence (the bounded IDENTIFIER_BONUS), "
         f"not as the tie-break; measured lift {lift}"
     )
@@ -155,20 +158,22 @@ def test_every_chunk_of_a_document_gets_the_same_evidence_lift() -> None:
     # itself — the evidence is about the document, not about the passage.
     for score, position in target:
         lift = score - (COSINE["release-target"] - 0.02 * position)
-        assert IDENTIFIER_BONUS <= lift <= IDENTIFIER_BONUS + LEXICAL_TIE_BREAK + 1e-9
+        assert (
+            IDENTIFIER_BONUS - COVERAGE_DOWN
+            <= lift
+            <= IDENTIFIER_BONUS + LEXICAL_TIE_BREAK + COVERAGE_UP
+        )
 
 
 def test_a_literal_the_scope_does_not_contain_is_inert() -> None:
-    """No literal in the scope -> top == 0 -> the fusion order is unchanged."""
+    """No literal in the scope -> top == 0 -> the document order is unchanged."""
     absent = _ranked("indexed v9.9.9 release notes")
     unnamed = _ranked("indexed release notes")
 
     assert _first_document(absent) == "release-a"
     assert max(_scores(absent)) < COSINE["release-a"] + LEXICAL_TIE_BREAK + 1e-9
     # The dense order the defect started from, unchanged by a literal nobody has.
-    assert [node.node.metadata["source_id"] for node in absent] == [
-        node.node.metadata["source_id"] for node in unnamed
-    ]
+    assert _document_order(absent) == _document_order(unnamed)
 
 
 def _chunk_store(docs: Dict[str, str]) -> Dict[str, TextNode]:
@@ -186,7 +191,7 @@ def test_a_neighbouring_version_is_not_evidence() -> None:
         "release-neighbour": "indexed v0.3.20 release notes",
         "release-far": "indexed release notes",
     }
-    share = retrieval._literal_share({"wiki": _chunk_store(docs)}, ("0.3.2",))
+    share = literal_share({"wiki": loaded_chunks(_chunk_store(docs))}, ("0.3.2",))
 
     assert share.get(("wiki", "release-target")) == 1.0
     assert ("wiki", "release-neighbour") not in share, (

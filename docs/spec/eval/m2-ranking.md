@@ -1,6 +1,6 @@
 ---
 type: report
-updated: 2026-12-02
+updated: 2026-12-22
 ---
 
 # M2 four-variant cross-source ranking benchmark
@@ -30,6 +30,13 @@ share ceiling.**
 > original report was 75 s under that same overlap.
 > Treat 161 ms as steady-state retrieval; use the MCP server, or a process that
 > searches more than once, when per-query latency matters.
+
+> **Re-measured 2026-12-22 after the v2 cache and evidence changes** (x86_64,
+> Python 3.13.18). Quality is identical for all four variants: hybrid 0.955 / 0.955
+> with 0 leaks. Hybrid p50 went from 436 ms to 11 ms on that box, dense from
+> 464 ms to 11 ms; the rerank variants stay dominated by the cross-encoder. The
+> tables below and `eval/m2/ranking-report.json` remain the 2026-12-02 run
+> ([connector-suite report](connector-suite-2026-12-22.md)).
 
 ## The four variants
 

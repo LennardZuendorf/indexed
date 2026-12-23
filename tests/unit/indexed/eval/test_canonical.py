@@ -95,23 +95,30 @@ def test_common_launcher_injects_legacy_runner_without_modifying_it(
     monkeypatch, tmp_path, matches_revision
 ):
     import inspect
-    from hashlib import sha256
+    from hashlib import sha1, sha256
     import subprocess
     import indexed.eval.runner as current_runner
 
     root = Path(__file__).resolve().parents[4]
     # Execute the actual captured pre-normalization runner with its existing seam.
-    source = subprocess.check_output(
+    # Vendored because a shallow clone has no history; the blob id pins its bytes.
+    captured = (root / "tests/fixtures/legacy_eval_runner.py.txt").read_bytes()
+    blob = b"blob %d\0" % len(captured) + captured
+    assert sha1(blob).hexdigest() == "d960073c524636183c62757a40ce8b6f9c6e91e6"
+    original = subprocess.run(
         [
             "git",
             "show",
             "6f98736bd1ac521598c73fe8aeaf61086a8020e6:src/indexed/eval/runner.py",
         ],
         cwd=root,
-        text=True,
+        capture_output=True,
     )
+    if original.returncode == 0:
+        assert original.stdout == captured
+    source = captured.decode()
     legacy_file = tmp_path / "legacy_runner.py"
-    legacy_file.write_text(source)
+    legacy_file.write_bytes(captured)
     import sys
 
     spec = importlib.util.spec_from_file_location("legacy_runner", legacy_file)

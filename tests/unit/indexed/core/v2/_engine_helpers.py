@@ -10,7 +10,7 @@ model download/load is needed.
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import Any, Callable, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 
 def make_doc(
@@ -28,6 +28,17 @@ def make_doc(
         "text": " ".join(chunk_texts),
         "chunks": [{"indexedData": t} for t in chunk_texts],
     }
+
+
+def loaded_chunks(docs: Dict[str, Any]) -> Any:
+    """A ``LoadedCollection`` over in-memory nodes, for fusion tests with no disk."""
+    import numpy as np
+
+    from indexed.core.v2.loaded import LoadedCollection
+
+    empty = np.empty((0, 0), dtype=np.float32)
+    manifest: Any = None
+    return LoadedCollection(manifest, docs, [], empty, np.empty(0))
 
 
 class _FakeReader:
