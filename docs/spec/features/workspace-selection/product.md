@@ -61,7 +61,7 @@ repository search the same collections without any per-clone setup.
 - **R6 — Absence is a bootstrap state, never a lock.** A committed definition
   names the collections the repository *will* search, and a second clone's store
   does not hold them yet. The commands that act on the store — `index create`,
-  `update`, `remove`, `watch`, `migrate` and `inspect` — therefore run anyway, and
+  `update`, `remove`, `watch` and `inspect` — therefore run anyway, and
   each entry the store cannot serve is reported as one line naming the remedy
   (`indexed index create <source> --collection <name>`). Nothing is silent: a
   command must never present a scope narrower than the file as if it were whole.
@@ -70,8 +70,7 @@ repository search the same collections without any per-clone setup.
   store lacks (R3), because neither can print a per-entry notice; `index create`
   is the command that makes their next run succeed. **Names bootstrap; stable ids
   do not** — an id binds one store's registry record, so a definition that must
-  travel between machines lists names (which `use` accepts by design) or is
-  written by `indexed storage migrate` on that machine. No second file, marker or
+  travel between machines lists names (which `use` accepts by design). No second file, marker or
   hidden state records "expected absent" — the store's contents *are* that
   record. A malformed file stays fatal on every path. *(To be amended by
   [project-init](../project-init/product.md) R8: `init` will build what is missing instead
@@ -88,9 +87,9 @@ repository search the same collections without any per-clone setup.
   is [#345](https://github.com/LennardZuendorf/indexed/issues/345), shipped as
   [mcp-request-scope](../mcp-request-scope/product.md), which reads the
   `CliContext.selection` this feature puts in place.
-- **A command editing the definition.** Only `storage migrate` writes it: it adds the
-  id of a collection the file does not list yet, by name or id, and `--rollback` removes
-  only what it added. `index create` never rewrites
+- **A command editing the definition.** No command does. *(Until 2026-12-23
+  `storage migrate` added ids; it was
+  [removed](../../decisions/remove-migrate-commands.md).)* `index create` never rewrites
   `indexed.toml`: a committed file is the repository's, not a command's. The
   collection lands in the global store and the command warns that it is outside
   the repository's scope until the definition lists it.

@@ -11,30 +11,33 @@ commands so existing scripts keep working; it can only confirm v2.
 
 | Where a v1 selector appears | Result |
 |---|---|
-| `--engine v1`, `config set core.engine v1` | refused, with the upgrade command |
-| `INDEXED__CORE__ENGINE` or `[core] engine` already saved | warning, then v2 is used, so the upgrade command still runs |
+| `--engine v1`, `config set core.engine v1` | refused; the message names `index create` |
+| `INDEXED__CORE__ENGINE` or `[core] engine` already saved | warning, then v2 is used |
 
 `core.facade_config.normalize_engine_selector` is the one place that decides this.
 
 ## v1 collections
 
 A manifest without a `version` key is a v1 collection. It is listed by `index inspect` but
-not searched or updated: the answer names the collection and
-`indexed index migrate --dry-run -- NAME`. A search over several collections reports it as a
-failed source and still answers from the others.
+not searched, updated or removed. The error is `LegacyCollectionError`, and its remedy is:
+move the directory out of the store, then run
+`indexed index create <source> --collection NAME` (with `--local` for a project's own
+store). `create` refuses while the v1 directory is in place, so the order matters. A search
+over several collections reports it as a failed source and still answers from the others.
+MCP sends the same text in the field `migration_required`, whose name is part of the
+contract.
 
-`indexed index migrate NAME` re-embeds the saved chunks, checks the result, and swaps it in
-under the same name. The rules it must keep:
+`indexed index migrate` converted such a collection until 2026-12-23
+([decision](../../decisions/remove-migrate-commands.md)). Its results stay on disk:
 
-- The original is kept byte for byte as `NAME.v1-backup`. Only `--purge-backup` removes it,
-  and only when the backup and the current v2 index both verify.
-- Any failure before the swap leaves the v1 collection in place.
-- An interrupted upgrade resumes only if the staged index, its tracker and the backup still
-  match the recorded hashes. Otherwise nothing is changed and the paths are named.
-- Updates and watching continue only when the recorded source path and filters are complete
-  and the path still resolves to the same directory. Otherwise the result is a searchable
-  snapshot, and the user rebuilds it under a new name.
-- `--from-source` rereads the files instead of the saved chunks, under the same source check.
+- **An upgraded collection** has `legacyMigration` in its manifest and works like any other.
+  With `liveScope: true`, update and watch run after the recorded source directory is checked
+  to be the same one. Otherwise it is a searchable snapshot, and the user rebuilds it under a
+  new name.
+- **`NAME.v1-backup` and `.indexed-migrations/NAME`** are never listed, restored or deleted.
+  A command that would conflict with one refuses, names the path and says to move it out of
+  the store. An interrupted upgrade cannot be resumed: move the staged copy, and if the v1
+  collection is still in place, build it again as above.
 
-Tests: `tests/unit/indexed/core/v2/test_migration.py` and `test_migration_safety.py`,
-`tests/system/test_v2_migration_lifecycle.py`.
+Tests: `tests/system/test_legacy_collections.py`,
+`tests/unit/indexed/core/test_collection_guard.py` and `test_engine_errors.py`.

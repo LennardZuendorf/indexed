@@ -39,8 +39,7 @@ issue [#476](https://github.com/LennardZuendorf/indexed/issues/476)
 - `url` is `http(s)://host[:port][/path]`. `@`, `?` and `#` are refused. The host is a DNS
   name, an IPv4 address or an IPv6 address in brackets; the port is 1 to 65535.
 - A credential key is checked first and refused with the variables to set instead.
-- A `use` entry with control characters is refused, and so is a file with a lone carriage
-  return.
+- A `use` entry with control characters is refused.
 - No `version = 2` message prints a value from the file, except collection names and ids, a
   whole-number `version` and unknown key names.
 
@@ -56,22 +55,8 @@ else learns about sources. A declared collection that is not built yet is an
 `UnresolvedEntry` whose remedy is, for now, `indexed index create <type> --collection
 <name>`; slice 2 restores `indexed init`.
 
-`storage migrate` writes the file (`add_collection`, `remove_collection`):
-
-- In a `version = 2` file only `[collections].use` is edited, with `tomlkit`. Sources,
-  comments, data and line endings survive; a trailing comma may change.
-- If the file already declares the name, or lists the name or id, nothing is added and the
-  report says so. Rollback removes only what the migration added. Both hold for
-  `version = 1` too. Removing the only `use` entry of a file without sources deletes the
-  file.
-- With `--on-collision rename` the name is the new one, so the id is added even if the
-  file lists or declares the old name
-  ([collection-registry](../collection-registry/tech.md)).
-- The file is validated before the journal is written, dry run included, and before a
-  rollback starts.
-- An edit that would not parse to the intended data is not written; the error says what to
-  change by hand.
-- An edited `version = 1` file is rewritten whole, as before.
+No command writes the file. `storage migrate` did until 2026-12-23
+([decision](../../decisions/remove-migrate-commands.md)); slice 4 lets `init` create it.
 
 ## `indexed init`
 

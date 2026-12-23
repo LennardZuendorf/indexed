@@ -14,4 +14,4 @@ applies: "src/indexed/core/**"
 | `core/v2/retrieval.py`, `lexical.py`, `evidence.py` | Dense and lexical candidates, fusion, exact-word evidence |
 | `core/v2/embedding/` | Embedding model, ONNX first with a torch fallback |
 | `core/v2/persist.py` | Builds aside, then swaps the directory into place |
-| `core/v2/migration.py`, `migration_disk.py`, `core/collection_guard.py` | Upgrade of v1 collections, and the locks and checks around it |
+| `core/collection_guard.py` | Locks around changes to a collection, and checks for what a v1 upgrade left on disk |

@@ -3,13 +3,17 @@ type: feature-plan
 feature: collection-registry
 sibling: tech.md
 parent: ../../plan.md
-updated: 2026-11-22
+updated: 2026-12-23
 ---
 
 # Feature: Shared Collection Registry — Plan
 
 **Parent:** issue [#346](https://github.com/LennardZuendorf/indexed/issues/346) ·
 **Product:** [product.md](product.md) · **Tech:** [tech.md](tech.md).
+
+> **2026-12-23:** slices 2 and 3 were removed again, with the writers of slice 1
+> ([decision](../../decisions/remove-migrate-commands.md)). The tables below record what
+> was delivered; their migration tests no longer exist.
 
 ## Slices
 
@@ -43,5 +47,5 @@ updated: 2026-11-22
 Run:
 
 ```bash
-uv run pytest tests/system/test_collection_registry.py tests/unit/indexed/config/test_collections_registry.py tests/unit/indexed/storage/test_migration.py -q
+uv run pytest tests/system/test_collection_registry.py tests/unit/indexed/config/test_collections_registry.py -q
 ```

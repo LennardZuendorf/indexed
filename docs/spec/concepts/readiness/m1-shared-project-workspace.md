@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-11-26
+updated: 2026-12-23
 ---
 
 # Shared Project Workspace (M1)
@@ -19,7 +19,7 @@ A developer can index a collection once, select it from several repositories and
 
 **Acceptance.** Use two clones or worktrees at different revisions, a second project with an overlapping selection, and two concurrent MCP clients. Prove reuse of the same collection data, distinct scopes, and correct behavior for missing or renamed collections. Take one v1-engine and one v2-engine local collection through `indexed storage migrate --dry-run`, `--verify hash`, a real run, `--rollback` and a re-run after completion, and prove each run leaves exactly one copy on disk, one registry record and one `indexed.toml` entry. Kill a run between the move and registration, resume it, and prove the same outcome with no duplicate and no lost collection. Record the verification mode in the evidence.
 
-`indexed storage migrate` moves local collections into the global store and keeps no copy. The separate `indexed index migrate` converts one collection from the v1 to the v2 engine, keeping the original as `<name>.v1-backup`.
+**Changed 2026-12-23.** Both migrate commands were [removed](../../decisions/remove-migrate-commands.md). The "Existing data" row and the migration part of the acceptance describe what was delivered then. Today a collection is created in the global store and listed by name; a v1 collection is built again.
 
 The feature design settles how CLI, MCP and LSP supply the workspace, how requests behave without an `indexed.toml` selection, and how to present migration and rollback.
 
