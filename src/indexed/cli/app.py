@@ -125,8 +125,8 @@ def _init_app(
     from indexed.config import get_collections_path, get_global_root
 
     ctx.ensure_object(dict)
-    # The language server owns stdout; `main` reports errors through this console.
-    console.stderr = ctx.invoked_subcommand == "lsp"
+    # A stdio server owns stdout; `main` reports errors through this console.
+    console.stderr = ctx.meta.get("indexed.protocol_stdout") is True
     if ctx.invoked_subcommand == "init":
         # Debug logging can create the root before init prepares storage.
         ctx.obj["first_init"] = not get_collections_path(get_global_root()).is_dir()

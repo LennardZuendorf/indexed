@@ -1,4 +1,4 @@
-"""``indexed lsp``: stdout belongs to the protocol, so errors go to stderr."""
+"""``lsp`` and ``mcp run``: stdout is the protocol, so errors go to stderr."""
 
 from __future__ import annotations
 
@@ -36,6 +36,12 @@ def run_main(monkeypatch: pytest.MonkeyPatch, capsys, *args: str):
         (("--simple-output", "lsp"), 3, "unsupported version 9"),
         (("lsp", "--bogus"), 2, "No such option"),
         (("--bogus", "lsp"), 2, "No such option"),
+        (("--engine", "v7", "mcp", "run"), 2, "Invalid engine"),
+        (("--engine", "v7", "mcp run"), 2, "Invalid engine"),
+        (("--engine", "v7", "mcp"), 2, "Invalid engine"),
+        (("--engine", "v7", "mcp", "-w", "inspect"), 2, "Invalid engine"),
+        (("--engine", "v7", "mcp", "-w", "x", "run"), 2, "Invalid engine"),
+        (("mcp", "run", "--transport", "x"), 2, "Invalid transport"),
     ],
 )
 def test_a_start_up_error_goes_to_stderr(
@@ -49,13 +55,22 @@ def test_a_start_up_error_goes_to_stderr(
     assert reason in " ".join(err.split())
 
 
-def test_an_error_while_serving_goes_to_stderr(monkeypatch, capsys) -> None:
-    def broken(backend: object) -> int:
+@pytest.mark.parametrize(
+    ("target", "args"),
+    [
+        ("indexed.lsp.server.serve", ("lsp",)),
+        ("indexed.mcp.server.mcp.run", ("mcp", "run")),
+    ],
+)
+def test_an_error_while_serving_goes_to_stderr(
+    monkeypatch, capsys, target, args
+) -> None:
+    def broken(*_args: object, **_kwargs: object) -> int:
         raise StorageError("store went away")
 
-    monkeypatch.setattr("indexed.lsp.server.serve", broken)
+    monkeypatch.setattr(target, broken)
 
-    code, out, err = run_main(monkeypatch, capsys, "lsp")
+    code, out, err = run_main(monkeypatch, capsys, *args)
 
     assert (code, out) == (3, "")
     assert "store went away" in err
@@ -76,8 +91,19 @@ def test_an_unexpected_exception_goes_to_stderr() -> None:
     assert b"kaboom" in result.stderr
 
 
-def test_other_commands_still_report_on_stdout(monkeypatch, capsys) -> None:
-    code, out, err = run_main(monkeypatch, capsys, "--engine", "v7", "search", "lsp")
+@pytest.mark.parametrize(
+    "command",
+    [
+        ("search", "lsp"),
+        ("mcp", "inspect"),
+        ("mcp", "-w", "run", "inspect"),
+        ("mcp inspect",),
+        ("mcp", "dev"),
+        ("mcp", "docs"),
+    ],
+)
+def test_other_commands_still_report_on_stdout(monkeypatch, capsys, command) -> None:
+    code, out, err = run_main(monkeypatch, capsys, "--engine", "v7", *command)
 
     assert code == 2
     assert "Invalid engine" in out
