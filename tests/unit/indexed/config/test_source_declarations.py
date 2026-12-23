@@ -203,6 +203,16 @@ def test_rules_are_loud(tmp_path: Path, body: str, fragment: str):
     assert fragment in refused(tmp_path, body)
 
 
+@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("entry", ["{n}", "[{n}]", "{{ a = {n} }}"])
+def test_an_integer_too_large_to_print_is_refused(
+    tmp_path: Path, version: int, entry: str
+):
+    use = entry.format(n=f"0x{'f' * 5000}")
+    body = f"version = {version}\n[collections]\nuse = [{use}]\n"
+    assert "invalid '[collections].use' entry:" in refused(tmp_path, body)
+
+
 @pytest.mark.parametrize(
     ("body", "key", "remedy"),
     [

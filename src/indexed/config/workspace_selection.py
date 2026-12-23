@@ -306,7 +306,10 @@ def _use_entries(use: list[object], *, path: Path, v2: bool = False) -> tuple[st
             )
         ):
             # A version 2 message never prints a value from the file.
-            shown = "" if v2 else f" {entry!r}"
+            try:
+                shown = "" if v2 else f" {entry!r}"
+            except ValueError:  # an integer above Python's digit limit
+                shown = ""
             raise WorkspaceSelectionError(
                 f"Workspace definition '{path}' has an invalid '[collections].use' "
                 f"entry{shown}: expected a collection name or a stable id."
