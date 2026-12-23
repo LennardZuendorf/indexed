@@ -275,6 +275,83 @@ def test_duplicate_entry_is_loud(
     assert "indexed-docs" in str(excinfo.value)
 
 
+DECLARED = """\
+version = 2
+
+[sources.indexed-docs]
+type = "files"
+path = "."
+"""
+
+
+def test_declared_names_come_before_use(
+    tmp_path: Path, registry: CollectionRegistry, store: Path
+):
+    write_definition(tmp_path, DECLARED + '[collections]\nuse = ["indexed-code"]\n')
+
+    selection = load_selection(
+        tmp_path, registry=registry, collections_path=store, home=tmp_path.parent
+    )
+
+    assert selection is not None
+    assert selection.scope == ("indexed-docs", "indexed-code")
+    assert selection.unresolved == ()
+
+
+def test_an_unbuilt_declared_source_names_the_command_that_builds_it(
+    tmp_path: Path, registry: CollectionRegistry, store: Path
+):
+    write_definition(
+        tmp_path,
+        'version = 2\n\n[sources.ghost]\ntype = "files"\npath = "."\n\n'
+        '[collections]\nuse = ["other"]\n',
+    )
+
+    selection = load_selection(
+        tmp_path,
+        registry=registry,
+        collections_path=store,
+        home=tmp_path.parent,
+        strict=False,
+    )
+
+    assert selection is not None
+    declared, used = selection.unresolved
+    assert "`indexed index create files --collection ghost`" in declared.reason
+    assert "[sources.ghost]" in declared.reason
+    # A `use` entry has no declared type to name.
+    assert "`indexed index create <source> --collection other`" in used.reason
+
+
+def test_a_declared_name_also_used_by_id_is_a_duplicate(
+    tmp_path: Path, registry: CollectionRegistry, store: Path
+):
+    collection_id = record_id(registry, "indexed-docs")
+    write_definition(tmp_path, DECLARED + f'[collections]\nuse = ["{collection_id}"]\n')
+
+    with pytest.raises(WorkspaceSelectionError, match="'indexed-docs' twice"):
+        load_selection(
+            tmp_path, registry=registry, collections_path=store, home=tmp_path.parent
+        )
+
+
+@pytest.mark.parametrize("entry", [r"bad\u001b[2J", r"indexed-code\n"])
+def test_a_control_character_in_a_v2_use_entry_is_refused_unprinted(
+    tmp_path: Path, entry: str
+):
+    path = write_definition(
+        tmp_path, f'version = 2\n[collections]\nuse = ["{entry}"]\n'
+    )
+
+    with pytest.raises(WorkspaceSelectionError) as excinfo:
+        read_definition(path)
+
+    message = str(excinfo.value)
+    assert "collections].use" in message
+    assert "bad" not in message and "indexed-code" not in message
+    assert message.isprintable()
+
+
 def test_no_definition_returns_none(
     tmp_path: Path, registry: CollectionRegistry, store: Path
 ):

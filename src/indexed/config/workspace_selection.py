@@ -20,7 +20,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Mapping, Optional, Sequence
 
 from .collection_names import STABLE_ID, internal_collection_name
 from .collections_registry import CollectionRegistry
@@ -258,7 +258,7 @@ def _load_sources_version(
             f"Workspace definition '{path}' needs '[collections].use' to be an "
             "array of collection names or ids."
         )
-    entries = _use_entries(use, path=path, echo=False)
+    entries = _use_entries(use, path=path, v2=True)
     declared = {source.name for source in sources}
     for entry in entries:
         if entry in declared:
@@ -275,14 +275,17 @@ def _load_sources_version(
     return WorkspaceDefinition(path, SOURCES_VERSION, sources, entries)
 
 
-def _use_entries(
-    use: list[object], *, path: Path, echo: bool = True
-) -> tuple[str, ...]:
+def _use_entries(use: list[object], *, path: Path, v2: bool = False) -> tuple[str, ...]:
     entries: list[str] = []
     for entry in use:
-        if not isinstance(entry, str) or not entry.strip():
+        # Version 2 entries are printed in later messages, so no control characters.
+        if (
+            not isinstance(entry, str)
+            or not entry.strip()
+            or (v2 and not entry.isprintable())
+        ):
             # A version 2 message never prints a value from the file.
-            shown = f" {entry!r}" if echo else ""
+            shown = "" if v2 else f" {entry!r}"
             raise WorkspaceSelectionError(
                 f"Workspace definition '{path}' has an invalid '[collections].use' "
                 f"entry{shown}: expected a collection name or a stable id."
@@ -332,6 +335,7 @@ def resolve_entries(
     registry: CollectionRegistry,
     collections_path: Path,
     strict: bool = True,
+    declared: Mapping[str, str] = {},
 ) -> tuple[tuple[SelectedCollection, ...], tuple[UnresolvedEntry, ...]]:
     """Turn raw entries into collections, or raise naming the offending entry.
 
@@ -342,6 +346,7 @@ def resolve_entries(
     returned as an :class:`UnresolvedEntry`, which a search names per source
     while the others answer (#340 R4) and a store command prints as one notice
     line while it runs the command that can create the collection.
+    ``declared`` maps a ``[sources]`` name to its type, to word its remedy.
     """
     available = _available_names(collections_path)
     resolved: list[SelectedCollection] = []
@@ -387,11 +392,19 @@ def resolve_entries(
         seen.add(name)
 
         if name not in available:
+            if name in declared:
+                verb, source, settings = (
+                    "declares",
+                    declared[name],
+                    f" using the settings under [sources.{name}] in that file",
+                )
+            else:
+                verb, source, settings = "selects", "<source>", ""
             reason = (
-                f"Workspace definition '{path}' selects collection '{name}', which is "
+                f"Workspace definition '{path}' {verb} collection '{name}', which is "
                 f"not in the store at '{collections_path}' yet. Create it with "
-                f"`indexed index create <source> --collection {name}`, then re-run; "
-                "`indexed index inspect` lists what this store already holds."
+                f"`indexed index create {source} --collection {name}`{settings}, then "
+                "re-run; `indexed index inspect` lists what this store already holds."
             )
             if strict:
                 raise WorkspaceSelectionError(reason)
@@ -420,12 +433,14 @@ def load_selection(
     path = find_definition(workspace, home=home)
     if path is None:
         return None
+    definition = load_definition(path)
     collections, unresolved = resolve_entries(
-        read_definition(path),
+        definition.entries,
         path=path,
         registry=registry,
         collections_path=collections_path,
         strict=strict,
+        declared={source.name: source.type for source in definition.sources},
     )
     return WorkspaceSelection(
         path=path,

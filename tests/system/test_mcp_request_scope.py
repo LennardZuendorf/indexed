@@ -28,7 +28,6 @@ from typer.testing import CliRunner
 
 from indexed.cli.app import app
 from indexed.cli.composition import resolve_collections_context
-from indexed.config import reload as reload_config
 from indexed.lsp.backend import KnowledgeBackend
 from tests.conftest import model_available
 
@@ -48,29 +47,6 @@ BETA_NEEDLE = "heron rookery census along the tidal marsh"
 
 
 # --- harness -----------------------------------------------------------------
-
-
-@pytest.fixture
-def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
-    """Point global storage (``~/.indexed``) at ``tmp_path/home`` (cf. #112)."""
-    # Honour an explicit cache setting; only fall back to the default location.
-    real_hf_home = Path(
-        os.environ.get("HF_HOME") or Path(os.environ["HOME"]) / ".cache" / "huggingface"
-    )
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("HF_HOME", str(real_hf_home))
-    monkeypatch.setenv(
-        "SENTENCE_TRANSFORMERS_HOME",
-        os.environ.get("SENTENCE_TRANSFORMERS_HOME") or str(real_hf_home / "hub"),
-    )
-    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
-    monkeypatch.setenv("TQDM_DISABLE", "1")
-    monkeypatch.setattr(Path, "home", lambda: home)
-    reload_config()
-    yield home
-    reload_config()
 
 
 def _corpus(root: Path, name: str, needle: str) -> Path:
@@ -381,3 +357,44 @@ def test_a_client_presenting_two_definitions_is_told_it_is_ambiguous(
     assert "documents" not in payload
     assert str(alpha / "indexed.toml") in payload["error"]
     assert str(beta / "indexed.toml") in payload["error"]
+
+
+def test_a_client_sees_declared_and_used_collections(
+    tmp_path: Path, isolated_home: Path, server: str
+) -> None:
+    from fastmcp import Client
+
+    declared, used, unrelated, ghost = ALPHA, BETA, "gamma-docs", "ghost-docs"
+    # One needle everywhere: only the definition can keep the third one out.
+    for name in (declared, used, unrelated):
+        _create(name, _corpus(tmp_path / "corpora", name, ALPHA_NEEDLE))
+    definition = (
+        f'version = 2\n\n[sources.{declared}]\ntype = "files"\npath = "."\n\n'
+        f'[collections]\nuse = ["{used}"]\n'
+    )
+    whole = tmp_path / "repos" / "whole"
+    gappy = tmp_path / "repos" / "gappy"
+    for repo, extra in (
+        (whole, ""),
+        (gappy, f'\n[sources.{ghost}]\ntype = "files"\npath = "."\n'),
+    ):
+        repo.mkdir(parents=True)
+        (repo / "indexed.toml").write_text(definition + extra, encoding="utf-8")
+
+    async def drive() -> list[dict]:
+        payloads = []
+        for repo in (whole, gappy):
+            async with Client(server, roots=_roots(repo)) as client:
+                result = await client.call_tool("search", {"query": ALPHA_NEEDLE})
+                payloads.append(_payload(result))
+        return payloads
+
+    complete, partial = asyncio.run(drive())
+
+    assert _doc_collections(complete) == {declared, used}
+    assert [s["collection"] for s in complete["sources"]] == [declared, used]
+    assert _doc_collections(partial) == {declared, used}
+    sources = {s["collection"]: s for s in partial["sources"]}
+    assert set(sources) == {declared, used, ghost}
+    assert sources[ghost]["status"] == "missing"
+    assert f"indexed index create files --collection {ghost}" in sources[ghost]["error"]
