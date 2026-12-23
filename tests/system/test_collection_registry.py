@@ -418,9 +418,12 @@ def test_a_run_interrupted_after_registering_resumes(
 
     assert report.resumed is True
     assert definition.read_bytes() == interrupted
-    assert load_definition(definition).entries
     assert len(report.messages) == (1 if listed == "name" else 0)
     assert all(COLLECTION in message for message in report.messages)
+
+    # The id the interrupted run wrote is still the migration's to remove.
+    _migration.rollback(project)
+    assert load_definition(definition).use == ()
 
 
 @pytest.mark.parametrize("policy", ["adopt", "rename"])
@@ -446,3 +449,78 @@ def test_migrating_an_already_declared_name_says_so(
     (message,) = report.messages
     assert f"'{COLLECTION}'" in message
     assert ("existing collection, not the renamed" in message) is (policy == "rename")
+
+
+def test_rollback_keeps_an_id_the_user_had_listed(
+    tmp_path: Path, files_corpus: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner, project = _workspace(tmp_path / "owner"), _workspace(tmp_path / "proj")
+    _create(monkeypatch, owner, files_corpus)
+    local = get_collections_path(get_local_root(project))
+    shutil.copytree(
+        get_collections_path(get_local_root(owner)) / COLLECTION, local / COLLECTION
+    )
+    _migration.migrate(owner)
+    record = CollectionRegistry().find(COLLECTION)
+    assert record is not None
+    definition = project / "indexed.toml"
+    listed = _declaring("elsewhere") + (
+        f'\r\n[collections]\r\nuse = ["{record.id}"]\r\n'.encode()
+    )
+    definition.write_bytes(listed)
+
+    report = _migration.migrate(project, on_collision="adopt")
+
+    (message,) = report.messages
+    assert f"'{COLLECTION}'" in message and "its id" in message
+    _migration.rollback(project)
+    assert definition.read_bytes() == listed
+
+
+def test_an_interrupted_run_still_reports_earlier_collections(
+    tmp_path: Path, files_corpus: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _workspace(tmp_path / "proj")
+    _create(monkeypatch, project, files_corpus)
+    local = get_collections_path(get_local_root(project))
+    second = "zz-second"
+    shutil.copytree(local / COLLECTION, local / second)
+    (project / "indexed.toml").write_bytes(
+        _declaring(COLLECTION)
+        + f'[sources.{second}]\r\ntype = "files"\r\npath = "."\r\n'.encode()
+    )
+    real_add = _migration.add_collection
+
+    def crash(root: Path, collection_id: str, *, name: str | None = None) -> None:
+        if name == second:
+            raise RuntimeError("simulated crash")
+        real_add(root, collection_id, name=name)
+
+    with pytest.MonkeyPatch.context() as fault:
+        fault.setattr(_migration, "add_collection", crash)
+        with pytest.raises(RuntimeError):
+            _migration.migrate(project)
+
+    report = _migration.migrate(project)
+
+    assert len(report.messages) == 2
+    assert f"'{COLLECTION}'" in report.messages[0]
+    assert f"'{second}'" in report.messages[1]
+
+
+def test_a_journal_without_the_field_rolls_back_as_before(
+    tmp_path: Path, files_corpus: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _workspace(tmp_path / "proj")
+    _create(monkeypatch, project, files_corpus)
+    definition = project / "indexed.toml"
+    definition.write_bytes(_declaring("elsewhere"))
+    _migration.migrate(project)
+    path = CollectionRegistry().journal_path_for(str(project.resolve()))
+    journal = json.loads(path.read_text())
+    assert journal["steps"][0].pop("added") is True
+    path.write_text(json.dumps(journal))
+
+    _migration.rollback(project)
+
+    assert load_definition(definition).use == ()

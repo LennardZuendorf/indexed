@@ -548,12 +548,69 @@ def test_removing_an_id_never_added_changes_nothing(tmp_path: Path):
 
 
 def test_removing_the_last_entry_keeps_a_file_with_sources(tmp_path: Path):
-    path = put(tmp_path, f'{SOURCES}\n[collections]\n# why\nuse = ["{ID}"]\n')
+    path = put(tmp_path, f'{SOURCES}\n[collections]\nuse = ["{ID}"]\n')
 
     assert remove_collection(tmp_path, ID) is True
 
     assert load_definition(path).entries == ("docs",)
     assert "[collections]" not in path.read_text()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        f'version = 2\n[collections]\nuse = ["{ID}"]\n\n# about docs\n'
+        '[sources.docs]\ntype = "files"\npath = "."\n',
+        f'{SOURCES}\n[collections] # why\nuse = ["{ID}"]\n',
+        f'{SOURCES}\n[collections]\n# why\nuse = ["{ID}"]\n',
+        f'collections = {{ use = ["{ID}"] }} # why\n{SOURCES}',
+        f'{SOURCES}\n[collections]\nuse = [\n  "{ID}", # why\n]\n',
+        f'{SOURCES}\n[collections]\nuse = [\n  # why\n  "{ID}"\n]\n',
+    ],
+)
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_a_table_holding_a_comment_is_kept(tmp_path: Path, body: str, newline: str):
+    body = body.replace("\n", newline)
+    path = put(tmp_path, body)
+
+    assert remove_collection(tmp_path, ID) is True
+
+    assert load_definition(path).entries == ("docs",)
+    assert tomllib.loads(path.read_text())["collections"] == {"use": []}
+    edited = path.read_bytes().decode()
+    assert re.findall(r"#[^\r\n]*", edited) == re.findall(r"#[^\r\n]*", body)
+
+
+@pytest.mark.parametrize(
+    "use",
+    [
+        f'[\n  "other",\n  "{ID}", # why\n]',
+        f'[\n  "{ID}", # why\n  "other",\n]',
+        f'[\n  "other",\n  "{ID}" # why\n]',
+    ],
+)
+def test_a_comment_beside_a_removed_entry_survives(tmp_path: Path, use: str):
+    path = put(tmp_path, f"version = 2\n[collections]\nuse = {use}\n")
+
+    assert remove_collection(tmp_path, ID) is True
+
+    assert load_definition(path).use == ("other",)
+    assert "# why" in path.read_text()
+
+
+def test_a_lone_carriage_return_is_refused_in_version_2(tmp_path: Path):
+    path = put(tmp_path, SOURCES.replace("\n", "\r"))
+
+    with pytest.raises(WorkspaceSelectionError, match="carriage return") as excinfo:
+        load_definition(path)
+
+    assert str(path) in str(excinfo.value)
+
+
+def test_version_1_still_reads_lone_carriage_returns(tmp_path: Path):
+    path = put(tmp_path, VALID.replace("\n", "\r"))
+
+    assert read_definition(path) == ("indexed-docs",)
 
 
 @pytest.mark.parametrize(
@@ -589,7 +646,14 @@ def test_an_edit_that_would_change_more_writes_nothing(
     path = put(tmp_path, body)
     monkeypatch.setattr(tomlkit, "dumps", lambda _document: "version = 2\n")
 
-    with pytest.raises(WorkspaceSelectionError, match="by hand"):
+    with pytest.raises(WorkspaceSelectionError, match=f"add '{ID}' .*by hand"):
         add_collection(tmp_path, ID)
-
     assert path.read_bytes() == body.encode()
+
+    put(
+        tmp_path,
+        f'version = 2\n[collections]\nuse = ["{ID}"]\n[sources.d]\n'
+        'type = "files"\npath = "."\n',
+    )
+    with pytest.raises(WorkspaceSelectionError, match=f"remove '{ID}' .*by hand"):
+        remove_collection(tmp_path, ID)

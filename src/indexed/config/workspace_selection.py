@@ -242,6 +242,12 @@ def _load_sources_version(
         raise WorkspaceSelectionError(
             f"Workspace definition '{path}' needs 'version' to be a whole number."
         )
+    # The editors read bytes, where TOML allows no lone CR.
+    if re.search(rb"\r(?!\n)", path.read_bytes()):
+        raise WorkspaceSelectionError(
+            f"Workspace definition '{path}' has a lone carriage return; end lines "
+            "with LF or CRLF."
+        )
     _refuse_unknown_keys(raw, {"version", "sources", "collections"}, "", path)
     sources = parse_sources(
         raw.get("sources", {}),
@@ -527,7 +533,7 @@ def _add_to_v2(path: Path, collection_id: str) -> None:
             edited = tomlkit.dumps(document)
             if _parses_to(edited, data):
                 break
-    _write_checked(path, text, edited, data)
+    _write_checked(path, text, edited, data, f"add '{collection_id}' to it")
 
 
 def _remove_from_v2(path: Path, collection_id: str) -> None:
@@ -535,16 +541,27 @@ def _remove_from_v2(path: Path, collection_id: str) -> None:
     data = tomllib.loads(text)
     use = data["collections"]["use"]
     matches = [i for i, entry in enumerate(use) if entry.strip() == collection_id]
-    document = tomlkit.parse(text)
+    change = f"remove '{collection_id}' from it"
     if len(matches) == len(use):
+        document = tomlkit.parse(text)
         del document["collections"]
-        del data["collections"]
-    else:
-        array = cast("dict[str, Any]", document["collections"])["use"]
-        for index in reversed(matches):
-            del array[index]
-            del use[index]
-    _write_checked(path, text, tomlkit.dumps(document), data)
+        edited = tomlkit.dumps(document)
+        # The table stays when dropping it would take a comment along.
+        if edited.count("#") == text.count("#"):
+            del data["collections"]
+            _write_checked(path, text, edited, data, change)
+            return
+    document = tomlkit.parse(text)
+    array = cast("dict[str, Any]", document["collections"])["use"]
+    for index in reversed(matches):
+        del array[index]
+        del use[index]
+    edited = tomlkit.dumps(document)
+    if edited.count("#") < text.count("#"):
+        # tomlkit drops a comment that shares the removed entry's line.
+        literal = rf"""(["'])\s*{re.escape(collection_id)}\s*\1[ \t]*,?"""
+        edited = re.sub(literal, "", text)
+    _write_checked(path, text, edited, data, change)
 
 
 def _parses_to(text: str, data: dict[str, object]) -> bool:
@@ -555,7 +572,7 @@ def _parses_to(text: str, data: dict[str, object]) -> bool:
 
 
 def _write_checked(
-    path: Path, original: str, edited: str, wanted: dict[str, object]
+    path: Path, original: str, edited: str, wanted: dict[str, object], change: str
 ) -> None:
     """Write ``edited`` only if it parses to ``wanted``."""
     # tomlkit writes some new lines as a lone LF, even into a CRLF file.
@@ -564,6 +581,6 @@ def _write_checked(
     if not _parses_to(edited, wanted):
         raise WorkspaceSelectionError(
             f"Workspace definition '{path}': cannot edit '[collections].use' in "
-            "place; change it by hand, then re-run."
+            f"place; {change} by hand, then re-run."
         )
     path.write_bytes(edited.encode("utf-8"))

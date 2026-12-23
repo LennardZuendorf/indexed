@@ -510,27 +510,36 @@ def _check_definition(root: Path) -> None:
         load_definition(path)
 
 
-def _not_added_message(root: Path, step: dict) -> Optional[str]:
-    """Why a version 2 definition will not receive this collection's id."""
+def _adds_entry(root: Path, step: dict) -> Optional[bool]:
+    """Whether the id will be written into a version 2 file; ``None`` otherwise."""
     path = root / SELECTION_FILENAME
     if not path.is_file():
         return None
     definition = load_definition(path)
-    name = step["name"]
-    if (
-        definition.version != SOURCES_VERSION
-        or name not in definition.entries
-        or step["id"] in definition.use
-    ):
+    if definition.version != SOURCES_VERSION:
         return None
-    message = f"'{name}': id not added, '{path}' already lists that name."
-    renamed = Path(step["target"]).name
-    if renamed != name:
-        message += (
-            " The name there still refers to the existing collection, not the "
-            f"renamed '{renamed}'."
-        )
-    return message
+    return step["name"] not in definition.entries and step["id"] not in definition.use
+
+
+def _not_added_messages(root: Path, steps: list[dict]) -> list[str]:
+    """One line per collection whose id this migration left out of the file."""
+    path = root / SELECTION_FILENAME
+    entries = load_definition(path).entries if path.is_file() else ()
+    messages = []
+    for step in steps:
+        if step.get("added", True):
+            continue
+        name = step["name"]
+        listed = "that name" if name in entries else "its id"
+        message = f"'{name}': id not added, '{path}' already lists {listed}."
+        renamed = Path(step["target"]).name
+        if name in entries and renamed != name:
+            message += (
+                " The name there still refers to the existing collection, not the "
+                f"renamed '{renamed}'."
+            )
+        messages.append(message)
+    return messages
 
 
 def migrate(
@@ -756,7 +765,6 @@ def _run_steps(
     pending = [step for step in steps if step["state"] != "linked"]
     if not pending and journal.get("completed_at"):
         return replace(report, action="migrate", dry_run=False, resumed=resumed)
-    messages = list(report.messages)
     with _relocation_guard(pending or steps):
         if _load_journal(journal_path) != (journal if resumed else None):
             raise MigrationError("The relocation journal changed. Retry the command.")
@@ -791,11 +799,12 @@ def _run_steps(
             )
             step["id"] = record.id
             step["state"] = "registered"
+            # Saved before the write, so a resumed run cannot mistake it for the user's.
+            added = _adds_entry(definition_root, step)
+            if added is not None:
+                step.setdefault("added", added)
             _save_journal(journal_path, journal)
 
-            message = _not_added_message(definition_root, step)
-            if message:
-                messages.append(message)
             add_collection(definition_root, record.id, name=step["name"])
             registry.link_workspace(record.id, workspace_key)
             step["state"] = "linked"
@@ -808,7 +817,7 @@ def _run_steps(
         action="migrate",
         dry_run=False,
         resumed=resumed,
-        messages=tuple(messages),
+        messages=(*report.messages, *_not_added_messages(definition_root, steps)),
     )
 
 
@@ -891,7 +900,8 @@ def rollback(
 
             # Keep the existing links if restoring the local copy fails.
             pointers.unlink(step["name"])
-            if collection_id and definition_root is not None:
+            added = step.get("added", True)
+            if added and collection_id and definition_root is not None:
                 remove_collection(definition_root, collection_id)
             if collection_id:
                 registry.unlink_workspace(collection_id, workspace_key)
