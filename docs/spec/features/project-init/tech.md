@@ -87,6 +87,16 @@ state of every source.
 **Flags:** `--skip-sources` prepares only model and directories. `--rebuild-changed`
 replaces the confirmation. Existing flags are unchanged.
 
+## `indexed index update`
+
+`resolve_collections_to_update` takes every collection in the store when no name is given.
+Pass it the selection from the resolved context instead, unless `--all` is set or there is
+no definition. The explicit `--engine` filter applies after that. An entry in scope that is
+not built is reported with `indexed init` as its remedy and does not fail the run. `--all`
+together with a name is an error. The MCP watcher keeps its own scope rules.
+
+This changes what an existing command does, so it goes in the release notes.
+
 ## Constraints
 
 - `indexed init --help` and startup stay under one second: import connectors and engine

@@ -28,6 +28,14 @@ Use this workflow across the milestones. Add separate cases for exact symbol nam
 
 The Status column is the GitHub milestone and issue state: how much of that milestone's own acceptance is met on `main`. `CLOSED` means the parent issue is closed; open follow-ups are named next to it. `PARTIAL` means the named parts are on `main` and the acceptance run has not been demonstrated. It is a different axis from [Feature Sequence](../feature-sequence.md), which records whether a shipped feature's live surface is complete, so the two tables are not duplicates — a feature can be `IN REVIEW` there while its milestone is `PARTIAL` here.
 
+## Delivery milestones
+
+Since 2026-12-23 work is sequenced by four GitHub milestones: [Project Setup](https://github.com/LennardZuendorf/indexed/milestone/17),
+[One Engine](https://github.com/LennardZuendorf/indexed/milestone/18), [Fresh and Connected Sources](https://github.com/LennardZuendorf/indexed/milestone/19) and [Linked Evidence](https://github.com/LennardZuendorf/indexed/milestone/20). They
+hold issues that the readiness milestones above still judge, so an issue named there may sit
+in a delivery milestone on GitHub. The order is in
+[current focus](../current-focus/current-focus-readiness.md).
+
 ## Contracts
 
 - [Technical contracts](../../tech/readiness-contracts.md): the cross-milestone contracts for resolved scope, evidence identity, source revisions and release evidence.

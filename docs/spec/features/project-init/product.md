@@ -33,7 +33,7 @@ across repositories. Setting that up is the hardest part of using it:
 A repository declares its sources once, in the committed `indexed.toml`.
 `indexed init` prepares the model and builds every declared source that is missing. CLI,
 MCP and LSP then search all of it with no further setup. `indexed index update` refreshes
-the sources afterwards, as it does today. There is no third command.
+the repository's sources afterwards. There is no third command.
 
 ```toml
 version = 2
@@ -91,6 +91,11 @@ they should say which project they belong to: `acme-api`, not `code`.
 - **R10 — Today's use of `init` still works.** Outside a repository it prepares the model
   and directories only. Building can be skipped with a flag, like `--skip-model`. Because
   indexing can take minutes, `init` lists what it will build before it starts.
+- **R11 — `update` stays in the repository.** Where an `indexed.toml` applies,
+  `indexed index update` without a name refreshes the collections in scope, declared and
+  used ones alike, and says how many others it left alone. `--all` refreshes the whole
+  store. Without a definition it refreshes everything, as today. A named collection is
+  always updated.
 
 ## Non-goals
 
@@ -111,12 +116,7 @@ they should say which project they belong to: `acme-api`, not `code`.
    [#92](https://github.com/LennardZuendorf/indexed/issues/92).
 3. **Removing a declaration keeps the collection.** It leaves scope; the data stays in the
    store because another project may use it. `indexed index remove` deletes it.
-
-## Open
-
-- **What a bare `indexed index update` covers inside a repository.** Today it refreshes
-  every collection in the store, other projects included. Proposed: the repository's scope,
-  with a flag for everything.
+4. **A bare `indexed index update` follows the repository.** See R11.
 
 ## Acceptance
 
@@ -124,5 +124,6 @@ Two repositories each declare their own code. One also declares a GitHub source 
 and the other uses both by name.
 Starting from an empty store, run `init` in both and ask one question per repository
 through MCP that needs code, a page and an issue. Run `init` again and show that nothing is
-rebuilt. Change a file and show that `index update` picks it up. Repeat from an empty store
+rebuilt. Change a file and show that `index update` picks it up and
+leaves a third project's collection alone. Repeat from an empty store
 with one expired token and one name conflict, and show R4 and R5.
