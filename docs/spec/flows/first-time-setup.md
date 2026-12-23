@@ -5,7 +5,7 @@ updated: 2026-12-24
 
 # First-Time Setup
 
-1. Install: `uv tool install indexed-sh`
+1. Install: `uv tool install --python 3.14 indexed-sh`
 2. Verify: `indexed --version`
 3. Prepare the default model: `indexed init`
 4. Create first collection: `indexed index create files --collection docs --path ./docs`

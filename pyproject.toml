@@ -19,9 +19,6 @@ classifiers = [
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Framework :: FastAPI",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
-    "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Libraries",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
@@ -30,7 +27,7 @@ classifiers = [
 ]
 # <3.15: onnxruntime has no cp315 wheel (1.32.0 tops out at cp314), so 3.15 cannot
 # resolve. Lift the cap when onnxruntime publishes one.
-requires-python = ">=3.11.5,<3.15"
+requires-python = ">=3.14,<3.15"
 # Floors track the versions the suite runs against, so a fresh resolve can't
 # drop to an untested combination. mcp >=1.28.1 is a security floor.
 dependencies = [
@@ -289,7 +286,7 @@ exclude_lines = [
 # .pre-commit ty hook rev; it has no baseline/diff mode, so the tree must stay
 # fully clean (0 diagnostics), not baseline-carried like mypy's 0-new policy.
 [tool.ty.environment]
-python-version = "3.11"
+python-version = "3.14"
 root = ["./src"]
 
 [tool.ty.src]

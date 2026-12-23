@@ -5,7 +5,7 @@
 ### Context for coding agents.
 
 [![License: Sustainable Use](https://img.shields.io/badge/License-Sustainable%20Use-blue)](#license)
-[![Python 3.11–3.14](https://img.shields.io/badge/Python-3.11%E2%80%933.14-3776AB?logo=python&logoColor=white)](#)
+[![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)](#)
 [![MCP Compatible](https://img.shields.io/badge/MCP-Compatible-5A45FF)](#mcp-integration)
 
 [![Python Full Test Suite with Coverage](https://github.com/LennardZuendorf/indexed/actions/workflows/python-cov.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/python-cov.yml) [![Python Build and System Tests](https://github.com/LennardZuendorf/indexed/actions/workflows/python-ci.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/python-ci.yml) [![Python Performance Benchmarks](https://github.com/LennardZuendorf/indexed/actions/workflows/python-benchmark.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/python-benchmark.yml) [![codecov](https://codecov.io/gh/LennardZuendorf/indexed/graph/badge.svg?token=6P99FW1Z1A)](https://codecov.io/gh/LennardZuendorf/indexed)
@@ -30,7 +30,7 @@ A local semantic index over code, docs, issues and wikis, served to coding agent
 
 ```bash
 # 1. Install indexed globally
-uv tool install indexed-sh
+uv tool install --python 3.14 indexed-sh
 
 # 2. One-time setup: fetch the embedding model
 indexed init
@@ -461,12 +461,13 @@ again to change it.
 
 ## Installation
 
-Requires **Python 3.11–3.14** and **[uv](https://docs.astral.sh/uv/)**. The upper
-bound is temporary: `onnxruntime` publishes no `cp315` wheel yet, so a 3.15
-interpreter cannot resolve the dependency set.
+Requires **Python 3.14** and **[uv](https://docs.astral.sh/uv/)**. Pass `--python 3.14`:
+without it, uv may quietly install an older release that still accepts your
+default interpreter. 3.15 is not supported yet, because `onnxruntime` publishes
+no `cp315` wheel.
 
 ```bash
-uv tool install indexed-sh
+uv tool install --python 3.14 indexed-sh
 ```
 
 This installs `indexed` as a global CLI tool from [PyPI](https://pypi.org/project/indexed-sh/).
@@ -500,7 +501,7 @@ search path over — no `--force`, no weight re-download.
 <summary>Alternative: run without installing</summary>
 
 ```bash
-uvx --from indexed-sh indexed index search "your query"
+uvx --python 3.14 --from indexed-sh indexed index search "your query"
 ```
 
 </details>

@@ -3,7 +3,7 @@
     "indexed": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["--from", "indexed-sh", "indexed", "mcp", "run"],
+      "args": ["--python", "3.14", "--from", "indexed-sh", "indexed", "mcp", "run"],
       "env": {
         "INDEXED__general__log_level": "WARNING",
         "INDEXED_WORKSPACE": "${CLAUDE_PROJECT_DIR}"
