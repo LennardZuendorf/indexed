@@ -1,4 +1,8 @@
-"""On-disk coordination for collection mutations and legacy upgrades."""
+"""On-disk coordination for collection mutations.
+
+Earlier releases upgraded v1 collections in place. Their manifest field, backups
+and staging directories are still on users' disks: read, never changed.
+"""
 
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
@@ -59,9 +63,9 @@ def assert_no_migration_artifacts(
     for path in candidates:
         if path_exists(path):
             raise CoreV2Error(
-                f"Collection '{collection_dir.name}' has migration data at '{path}'. "
-                "Keep the retained data and resolve the migration before changing "
-                "this collection."
+                f"Collection '{collection_dir.name}' has data of an earlier upgrade at "
+                f"'{path}'. Move it to a folder outside '{collection_dir.parent}', "
+                "then retry."
             )
 
 

@@ -182,12 +182,9 @@ class TestResolverValidationFailsLoud:
 
 
 def test_v1_backup_dirs_excluded_both_sites(tmp_path: Path) -> None:
-    """A migration's retained ``<name>.v1-backup`` (a complete v1 collection) is
-    NOT surfaced by either discovery site — else ``inspect``/``status``/``search``
-    (all-collections) list AND search the backup, duplicating the migrated hits
-    until ``--purge-backup`` (core-v2 pre-merge fix). Both sites exclude any
-    ``*.v1-backup`` dir BY NAME so they agree with the migration backup-name
-    constant (``core/v2/migration.py`` -> ``f"{name}.v1-backup"``).
+    """A ``<name>.v1-backup`` that an earlier release kept is NOT surfaced by
+    either discovery site, which would list and search it beside its v2 successor.
+    Both sites exclude it BY NAME.
     """
     base = tmp_path / "cols"
     _write_v2_manifest(base / "mydocs")

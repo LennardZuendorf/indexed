@@ -160,9 +160,6 @@ class IndexedRootGroup(IndexedGroup):
 
     def resolve_command(self, ctx, args):
         name, command, remaining = super().resolve_command(ctx, args)
-        ctx.meta["indexed.format_migration"] = name in {"index migrate", "migrate"} or (
-            name in {"index", "knowledge"} and remaining[:1] == ["migrate"]
-        )
         ctx.meta["indexed.protocol_stdout"] = name in {"lsp", "mcp run"} or (
             name == "mcp" and _runs_mcp_server(command, ctx, remaining)
         )

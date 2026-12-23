@@ -309,7 +309,7 @@ def display_storage_mode_for_command(
     a brief indicator to the user.
 
     ``strict_selection`` is relaxed by the commands that act *on* the store they
-    resolve — ``index create``/``update``/``remove``/``watch``/``migrate``/
+    resolve — ``index create``/``update``/``remove``/``watch``/
     ``inspect`` — and by ``index search``, whose payload reports a vanished
     selected collection per source instead of aborting (#340). A definition
     naming a collection the store does not hold yet is the state those commands

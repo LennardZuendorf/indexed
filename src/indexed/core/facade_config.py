@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 DEFAULT_ENGINE = "2"
 _RETIRED_ENGINE = (
     "Engine v1 is retired. Remove the v1 selector or use v2. "
-    "Preview a v1 collection upgrade with indexed index migrate NAME --dry-run."
+    "Build a v1 collection again with `indexed index create`."
 )
 
 
@@ -49,7 +49,7 @@ class CoreEngineConfig(BaseModel):
     @field_validator("engine", mode="before")
     @classmethod
     def _check_engine_value(cls, value: Any) -> str:
-        # Validating an old config file must not prevent use of the upgrade command.
+        # Validating an old config file must not block every command.
         if str(value).strip().lower() in {"1", "v1"}:
             return DEFAULT_ENGINE
         try:

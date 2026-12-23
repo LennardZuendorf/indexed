@@ -165,14 +165,13 @@ def _init_app(
         or os.getenv("INDEXED_LOG_JSON", "false").lower() == "true"
     )
     effective_level = (level or "WARNING").upper()
-    migration_command = ctx.meta.get("indexed.format_migration") is True
     bootstrap_logging(
         level=effective_level,
         debug=(effective_level == "DEBUG"),
         quiet=(effective_level == "ERROR"),
         rich_console=_log_console,
         theme_styles=THEME_STYLES,
-        log_dir=None if migration_command else Path.home() / ".indexed" / "logs",
+        log_dir=Path.home() / ".indexed" / "logs",
         json_mode=json_mode,
     )
 
@@ -194,7 +193,7 @@ def _init_app(
 
     register_app_config(get_config(mode_override=ctx.obj.get("mode_override")))
 
-    if local and not migration_command:
+    if local:
         from indexed.config import ensure_storage_dirs, get_local_root
 
         workspace = Path.cwd()

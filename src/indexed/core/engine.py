@@ -56,7 +56,8 @@ def _validate_engine(engine: str | None) -> None:
         return
     if engine in {"1", "v1"}:
         raise ConfigurationError(
-            "Engine v1 is retired. Use v2 or preview an upgrade with indexed index migrate."
+            "Engine v1 is retired. Use v2, and build a v1 collection again with "
+            "`indexed index create`."
         )
     raise ConfigurationError(f"Unknown engine {engine!r}; use v2.")
 
@@ -194,7 +195,7 @@ def _require_v2(path: Path) -> None:
     except ValueError as exc:
         raise CoreV2Error(str(exc)) from exc
     if version == "1":
-        raise LegacyCollectionError(path.name)
+        raise LegacyCollectionError(path.name, path)
 
 
 def _validate_v2_manifest(path: Path) -> None:
@@ -292,7 +293,7 @@ def _legacy_info(base: Path, name: str) -> CollectionInfo | None:
             for entry in indexers
             if isinstance(entry, dict) and isinstance(entry.get("name"), str)
         ]
-        or ["v1 (upgrade required)"],
+        or ["v1 (retired)"],
         relative_path=_relative_path(path),
         disk_size_bytes=_dir_size(path),
     )
@@ -447,40 +448,6 @@ def _v1_descriptor(name: str, collection_path: Path) -> EngineDescriptor:
         embedding_model=model,
         embedding_provider=None,
         vector_store="faiss",
-    )
-
-
-# --- migration (v1 -> v2; facade-exposed so the CLI never imports core.v2) ----
-
-
-def migrate(
-    name: str,
-    *,
-    collections_path: Optional[str] = None,
-    dry_run: bool = False,
-    from_source: bool = False,
-    purge_backup: bool = False,
-    manifest_factory: Any = None,
-) -> Any:
-    """Migrate a v1 collection to v2 (R7).
-
-    Exposed THROUGH the facade so the CLI ``migrate`` command imports only
-    ``indexed.core.engine`` (above-facade rule) — the service impl lives in
-    ``indexed.core.v2.migration`` (import-legal under ``core/v2``). Migration is
-    always a v1->v2 build operation (offline by default, or ``--from-source`` via
-    the supplied ``manifest_factory``); the service confirms the source IS a v1
-    collection and fails loud otherwise (``CoreV2Error``). Returns a
-    ``MigrationResult`` the CLI renders (counts, target model/store, backup path).
-    """
-    from indexed.core.v2 import migration
-
-    return migration.migrate(
-        name,
-        collections_path=collections_path,
-        dry_run=dry_run,
-        from_source=from_source,
-        purge_backup=purge_backup,
-        manifest_factory=manifest_factory,
     )
 
 

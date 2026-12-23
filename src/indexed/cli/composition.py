@@ -189,7 +189,7 @@ def resolve_collections_context(
     pass it, for the same reason — an absent collection must be *named*, not
     fatal: the search surfaces, where a dead source is reported in the payload
     while the others answer (#340 R4), and the commands that act on the store
-    itself (`index create`/`update`/`remove`/`watch`/`migrate`/`inspect`/`init`),
+    itself (`index create`/`update`/`remove`/`watch`/`inspect`/`init`),
     where creating the collection is precisely the fix (#344 follow-up). Those
     commands then print the entry's reason via ``report_selection_notices``.
     The fail-closed default stays for the language server, which has no channel

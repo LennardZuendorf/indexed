@@ -52,7 +52,7 @@ def _format_status(s: Any) -> Dict[str, Any]:
         out["freshness"] = verdict
     if getattr(s, "engine_version", "2") == "1":
         out["engine"] = "1"
-        out["migration_required"] = str(LegacyCollectionError(s.name))
+        out["migration_required"] = str(LegacyCollectionError(s.name, s.relative_path))
     return out
 
 

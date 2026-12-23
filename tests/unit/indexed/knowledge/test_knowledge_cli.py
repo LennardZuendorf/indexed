@@ -54,15 +54,6 @@ class TestCommandHelpShowsDocstring:
     (including its Examples: block, where present) instead of the old
     one-line ``help=`` override (core-v2-discoverability/5, R5/R7)."""
 
-    def test_migrate_help_shows_safety_explanation_and_examples(self):
-        """`migrate --help` must reassure the user before a data-changing op."""
-        result = runner.invoke(app, ["migrate", "--help"])
-
-        assert result.exit_code == 0
-        assert "v1-backup" in result.stdout
-        assert "rollback-safe" in result.stdout
-        assert "Examples:" in result.stdout
-
     def test_search_help_shows_examples(self):
         """`search --help` renders its docstring's Examples: block."""
         result = runner.invoke(app, ["search", "--help"])
@@ -94,7 +85,7 @@ class TestCommandHelpShowsDocstring:
 
     def test_index_help_listing_uses_docstring_first_lines(self):
         """`indexed index --help`'s one-line command listing derives from
-        each docstring's first line and still reads sensibly for all five."""
+        each docstring's first line and still reads sensibly for all four."""
         result = runner.invoke(app, ["--help"])
 
         assert result.exit_code == 0
@@ -105,10 +96,6 @@ class TestCommandHelpShowsDocstring:
         )
         assert "Refresh and re-index a collection or all collections." in result.stdout
         assert "Remove a collection from the index." in result.stdout
-        assert (
-            "Convert a v1 collection to the v2 engine (offline by default)."
-            in result.stdout
-        )
 
 
 class TestCreateEngineFlagHelp:

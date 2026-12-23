@@ -50,4 +50,4 @@ def test_scoped_search_reports_legacy_upgrade(scoped) -> None:
     payload = asyncio.run(search_legacy())
     assert payload["documents"] == []
     assert payload["collection_errors"][0]["collection"] == "legacy"
-    assert "migrate --dry-run" in payload["collection_errors"][0]["error"]
+    assert "indexed index create" in payload["collection_errors"][0]["error"]

@@ -57,31 +57,30 @@ class TestUpdateEngineRouting:
         assert update_cmd.svc_status is facade.status
         assert update_cmd.inspect is facade.inspect
 
-    def test_run_update_loop_propagates_engine_mismatch(self, tmp_path):
-        """An ``EngineMismatchError`` from the facade must surface with its full
-        message (names both engines + migrate remedy), NOT be collapsed into a
-        generic per-collection ``Failed to update`` failure (R2 surfacing)."""
+    def test_run_update_loop_propagates_engine_errors(self, tmp_path):
+        """An engine precondition error from the facade must surface with its
+        full message, NOT be collapsed into a generic per-collection ``Failed to update`` failure (R2 surfacing)."""
         from indexed.cli.knowledge.commands import update_service as svc
-        from indexed.core.errors import EngineMismatchError
+        from indexed.core.errors import UnknownEngineVersionError
 
         status = SimpleNamespace(
             name="col1", source_type="localFiles", indexers=["default"]
         )
 
-        def raise_mismatch(configs, **kw):
-            raise EngineMismatchError("col1", found="1", requested="2")
+        def raise_unknown(configs, **kw):
+            raise UnknownEngineVersionError(found="9", path="col1")
 
         cmd = SimpleNamespace(
             svc_status=lambda names=None, **kw: [status],
             SourceConfig=lambda **kw: SimpleNamespace(**kw),
             is_verbose_mode=lambda: False,
-            update_service=raise_mismatch,
+            update_service=raise_unknown,
             print_error=lambda *a, **kw: None,
             console=SimpleNamespace(print=lambda *a, **kw: None),
             inspect=lambda names=None, **kw: [status],
         )
 
-        with pytest.raises(EngineMismatchError) as excinfo:
+        with pytest.raises(UnknownEngineVersionError) as excinfo:
             svc.run_update_loop(
                 cmd,
                 collections=["col1"],
@@ -95,9 +94,7 @@ class TestUpdateEngineRouting:
                 ensure_credentials=lambda *a, **kw: None,
             )
 
-        message = str(excinfo.value)
-        assert "v1" in message and "v2" in message
-        assert "indexed index migrate col1" in message
+        assert "unknown engine version '9'" in str(excinfo.value)
 
     def test_run_update_loop_still_collects_generic_failures(self, tmp_path):
         """A non-engine failure (e.g. a genuine indexing error) is still
