@@ -77,6 +77,15 @@ def reset_config_service():
 
 
 @pytest.fixture(autouse=True)
+def reset_console_stream():
+    """Point the shared console back at stdout: `lsp` and `mcp run` move it."""
+    from indexed.cli.utils.console import console
+
+    yield
+    console.stderr = False
+
+
+@pytest.fixture(autouse=True)
 def reset_simple_output_state():
     """Clear the process-global ``simple_output`` flag/cache around every test.
 

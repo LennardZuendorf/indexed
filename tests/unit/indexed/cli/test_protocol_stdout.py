@@ -9,15 +9,12 @@ from pathlib import Path
 import pytest
 
 from indexed.cli.app import main
-from indexed.cli.utils.console import console
 from indexed.config.errors import StorageError
 
 
 @pytest.fixture(autouse=True)
 def _workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    # Restored afterwards: the console is shared by the whole test process.
-    monkeypatch.setattr(console, "stderr", False)
 
 
 def run_main(monkeypatch: pytest.MonkeyPatch, capsys, *args: str):
