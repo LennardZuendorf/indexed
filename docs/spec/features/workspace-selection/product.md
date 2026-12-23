@@ -3,7 +3,7 @@ type: feature-product
 feature: workspace-selection
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-12-02
+updated: 2026-12-23
 ---
 
 # Feature: Workspace Selection — Product
@@ -36,7 +36,9 @@ repository search the same collections without any per-clone setup.
   the file is path-dependent, machine-dependent or credential-bearing.
 - **R2 — It is a selection, never a store.** The file carries collection
   references only. No collection data, no absolute paths, no provider keys, no
-  per-repo cache. Removing it changes *scope* and nothing else.
+  per-repo cache. Removing it changes *scope* and nothing else. *(To be amended by
+  [project-init](../project-init/product.md): a `version = 2` file may also declare how the
+  repository's own collections are built.)*
 - **R3 — Resolution fails closed and loud.** A malformed file, an unsupported
   version, or a reference that no longer resolves is an error naming the file,
   the offending entry and the remedy. It never silently widens to the whole
@@ -68,7 +70,9 @@ repository search the same collections without any per-clone setup.
   travel between machines lists names (which `use` accepts by design) or is
   written by `indexed storage migrate` on that machine. No second file, marker or
   hidden state records "expected absent" — the store's contents *are* that
-  record. A malformed file stays fatal on every path.
+  record. A malformed file stays fatal on every path. *(To be amended by
+  [project-init](../project-init/product.md) R8: `init` will build what is missing instead
+  of failing.)*
 
 ## Non-goals
 

@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-11-22
+updated: 2026-12-23
 ---
 
 # Vision
@@ -11,8 +11,9 @@ doesn't explain why a decision was made; a Jira ticket alone doesn't show what s
 git history alone doesn't say whether it's still true today.
 
 **Shipped today:** indexed connects to files, Jira, Confluence, Outline, and GitHub, and
-indexes each as its own searchable collection ([Areas](../areas/README.md)) — parallel semantic
-indexes, queried together or one at a time.
+indexes each as its own collection ([Areas](../areas/README.md)). A repository selects the
+collections it needs, its own and those of other repositories, and one search ranks across
+all of them.
 
 **Where this is going:** one merged knowledge graph per project — repo, docs, issues, git
 history, connected codebases, and accumulated lessons/memory tied together as one
