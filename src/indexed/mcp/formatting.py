@@ -465,6 +465,16 @@ def _admit_references(
     to follow are the ones that keep their handle, and a bounded fallback that is
     already near the ceiling still returns, rather than being refused or silently
     widened.
+
+    The ceiling bounds the *payload*, so it cannot always make room for a handle:
+    a broad ``--limit`` produces an answer whose documents and excerpts alone are
+    past the budget — measured on the dogfood scope, ``--limit 50`` returned 154
+    hits, all carrying ``chunk``, none carrying ``ref``. Those hits are still valid
+    results, but nothing in the payload said the handles were gone, and "re-run the
+    search" cannot recover them. So an answer that lost handles states the loss
+    once, in ``refs``: ``admitted`` kept, ``omitted`` dropped. An answer that keeps
+    every handle carries no ``refs`` key at all, so the ordinary payload is
+    unchanged byte for byte.
     """
     if not pending:
         return
@@ -480,8 +490,19 @@ def _admit_references(
         hit["ref"] = token
         admitted.append(hit)
         size += cost
+    if len(admitted) == len(pending):
+        return
+    notice: Dict[str, int] = {
+        "admitted": len(admitted),
+        "omitted": len(pending) - len(admitted),
+    }
+    payload["refs"] = notice
+    # The notice is not optional payload either, so it is paid for out of the
+    # handles first: the result set is never trimmed to make room for bookkeeping.
     while admitted and len(json.dumps(payload)) > budget:
         admitted.pop().pop("ref", None)
+        notice["admitted"] = len(admitted)
+        notice["omitted"] = len(pending) - len(admitted)
 
 
 def _build_sources(
