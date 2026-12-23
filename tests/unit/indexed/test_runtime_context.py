@@ -73,21 +73,10 @@ def test_local_override_resets_singleton(tmp_path, monkeypatch):
 
 
 def test_resolve_collections_context_restores_registered_specs(tmp_path, monkeypatch):
-    """Regression (foundation/6d root-cause fix): resolve_collections_context
-    forces a fresh ConfigService (via ``reload()``) whenever a non-None
-    ``mode_override`` is passed — this used to silently drop every spec a
-    prior ``register_app_config`` call had registered, so a configured
-    ``core.v1.embedding.batch_size`` was invisible to
-    ``FaissIndexer._resolve_embedding_batch_size()`` on the very path
-    create/update/search/MCP all use in ``--local`` mode. The value must be
-    written to disk (not ``set_overlay``) so it survives the singleton swap
-    the way a real ``config set`` does; only the registry wipe is under test.
-    """
-    from indexed.core.v1.config_models import CoreV1EmbeddingConfig
-    from indexed.core.v1.engine.indexes.indexers.faiss_indexer import (
-        _resolve_embedding_batch_size,
-    )
+    """The local-mode singleton reset keeps registered v2 config visible."""
     from indexed.cli.composition import register_app_config
+    from indexed.core.v2._common import resolve_embedding_config
+    from indexed.core.v2.config_models import CoreV2EmbeddingConfig
 
     monkeypatch.chdir(tmp_path)
     local_root = get_local_root(tmp_path)
@@ -98,14 +87,14 @@ def test_resolve_collections_context_restores_registered_specs(tmp_path, monkeyp
         # distinctive value the way `config set` does (disk, not overlay).
         svc = get_config(workspace=tmp_path, mode_override="local")
         register_app_config(svc)
-        svc.set("core.v1.embedding.batch_size", 77)
-        assert svc.bind().get(CoreV1EmbeddingConfig).batch_size == 77
+        svc.set("core.v2.embedding.batch_size", 77)
+        assert svc.bind().get(CoreV2EmbeddingConfig).batch_size == 77
 
         # This is what create/update/search/inspect/remove/MCP all do next.
         resolve_collections_context(mode_override="local", workspace=tmp_path)
 
-        assert _resolve_embedding_batch_size() == 77, (
-            "a registered core.v1.embedding.batch_size must survive the "
+        assert resolve_embedding_config().batch_size == 77, (
+            "a registered core.v2.embedding.batch_size must survive the "
             "mode_override singleton reset in resolve_collections_context"
         )
     finally:

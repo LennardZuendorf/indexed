@@ -9,7 +9,7 @@ from .cli import app, cli_main, dev, inspect, run
 __all__ = ["mcp", "app", "run", "dev", "inspect", "cli_main"]
 
 
-# Lazy loading to avoid importing heavy dependencies (core.v1) during CLI startup
+# Lazy loading keeps server dependencies out of CLI startup.
 def __getattr__(name: str) -> object:
     if name == "mcp":
         from .server import mcp

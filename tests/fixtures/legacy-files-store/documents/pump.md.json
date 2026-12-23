@@ -1,0 +1,19 @@
+{
+  "id": "pump.md",
+  "url": "file:///legacy-corpus/pump.md",
+  "modifiedTime": "2026-12-16T19:58:27.335554+00:00",
+  "text": "pump.md\n\nHypernym\nThe frangible pin secures the pump. The namespace token is camRatchetDepth.",
+  "chunks": [
+    {
+      "indexedData": "pump.md"
+    },
+    {
+      "indexedData": "Hypernym\nThe frangible pin secures the pump. The namespace token is camRatchetDepth.",
+      "metadata": {
+        "headings": [
+          "Hypernym"
+        ]
+      }
+    }
+  ]
+}

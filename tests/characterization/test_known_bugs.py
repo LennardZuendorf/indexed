@@ -25,7 +25,6 @@ from __future__ import annotations
 # Warm the engine through the services package first: this is the import entry
 # that resolves the cold-import cycle (importing the factories / creator / a
 # searcher directly fails cold — see docs/spec/lessons.md and test_lifecycle_cloud).
-import indexed.core.v1.engine.services  # noqa: F401
 
 import json
 import os
@@ -77,51 +76,9 @@ def _create_files_collection(name: str, corpus: Path) -> None:
     assert result.exit_code == 0, result.stdout + (result.stderr or "")
 
 
-def _search_service(collections_dir: Path):
-    from indexed.core.v1.engine.services.search_service import SearchService
-
-    return SearchService(collections_path=str(collections_dir))
-
-
 # ===========================================================================
 # Group A — Search recall correctness → foundation/2
 # ===========================================================================
-
-
-@needs_model
-def test_bug_a1_chunker_respects_model_token_window(tmp_path: Path) -> None:
-    """A1: a large headingless doc must be split into chunks that each fit the
-    embedder's ``max_seq_length`` (max_tokens is ignored today → oversize chunks
-    whose tail is silently truncated at embed and thus unsearchable)."""
-    from indexed.core.v1.engine.indexes.embeddings.sentence_embeder import (
-        SentenceEmbedder,
-    )
-    from indexed.parsing import PlaintextParser
-
-    sentence = (
-        "The nightly ingestion pipeline embeds every document chunk into the "
-        "vector index and reconciles the manifest against the on-disk shards. "
-    )
-    para = sentence * 14  # each paragraph is well past the model window on its own
-    doc_text = "\n\n".join(f"{para} marker{i}." for i in range(3))
-    src = tmp_path / "headingless.txt"
-    src.write_text(doc_text)
-
-    doc = PlaintextParser(max_tokens=512).parse(src)
-
-    embedder = SentenceEmbedder()
-    max_seq_length = embedder.model.max_seq_length
-    tokenizer = embedder.model.tokenizer
-    token_counts = [
-        len(tokenizer.encode(chunk.text, add_special_tokens=False))
-        for chunk in doc.chunks
-    ]
-
-    assert len(doc.chunks) > 1, "a multi-window document must produce >1 chunk"
-    assert max(token_counts) <= max_seq_length, (
-        f"every chunk must fit the model window ({max_seq_length}); "
-        f"got a chunk of {max(token_counts)} tokens"
-    )
 
 
 def test_bug_a2_code_chunker_slices_bytes_not_decoded_str(tmp_path: Path) -> None:
@@ -174,150 +131,9 @@ def test_bug_a3_plaintext_splitter_handles_no_blank_lines(tmp_path: Path) -> Non
     )
 
 
-@needs_model
-def test_bug_a4_embedder_distinguishes_beyond_model_window() -> None:
-    """A4: two documents sharing an identical 256-token prefix but differing
-    suffixes must embed to a non-zero distance (the model truncates at 256 with
-    no chunk-time guard, so both embed identically → distance 0)."""
-    import numpy as np
-
-    from indexed.core.v1.engine.indexes.embeddings.sentence_embeder import (
-        SentenceEmbedder,
-    )
-
-    embedder = SentenceEmbedder()
-    tokenizer = embedder.model.tokenizer
-    filler = (
-        "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo "
-        "lima mike november oscar papa quebec romeo sierra tango "
-    ) * 20
-    prefix = tokenizer.decode(tokenizer.encode(filler, add_special_tokens=False)[:300])
-    doc_a = prefix + " zzz_unique_suffix_alpha the caldera volcano erupted loudly"
-    doc_b = prefix + " qqq_unique_suffix_beta the penguin migration survey ran"
-
-    vec_a = embedder.embed_batch([doc_a])[0]
-    vec_b = embedder.embed_batch([doc_b])[0]
-    distance = float(np.sum((vec_a - vec_b) ** 2))
-
-    assert distance > 1e-6, (
-        "documents differing past the model window must not collide "
-        f"(squared-L2 distance was {distance})"
-    )
-
-
-@needs_model
-def test_bug_a5_topk_starvation_returns_all_matching_docs(
-    local_workspace, tmp_path: Path
-) -> None:
-    """A5: when one large many-chunk document and three smaller documents all
-    match a query, ``max_docs>=4`` must return all four distinct documents (the
-    large doc's chunks fill the fixed neighbour pool today → other docs starve)."""
-    ws = local_workspace
-    query = "kubernetes horizontal pod autoscaler scales pods on cpu metrics"
-    corpus = ws.root / "k8s"
-    corpus.mkdir()
-    big_paras = [(query + ". ") * 18 + f"section {j}" for j in range(20)]
-    (corpus / "big.txt").write_text("\n\n".join(big_paras))
-    (corpus / "s1.txt").write_text(
-        "Our platform team manages several clusters and reviews scaling "
-        "behaviour during peak traffic windows.\n"
-    )
-    (corpus / "s2.txt").write_text(
-        "The operations runbook describes how workloads consume compute "
-        "resources across nodes over time.\n"
-    )
-    (corpus / "s3.txt").write_text(
-        "Engineers tune resource requests so services stay responsive when "
-        "demand grows quickly.\n"
-    )
-
-    _create_files_collection("a5", corpus)
-    result = _search_service(ws.collections_dir).search(
-        query, max_docs=4, include_matched_chunks=True
-    )["a5"]
-
-    assert "error" not in result, result
-    assert len(result["results"]) >= 4, (
-        "all four matching documents must be returned, not starved by the "
-        f"large document (got {len(result['results'])})"
-    )
-
-
-def test_bug_a6_score_threshold_accepts_real_l2_range() -> None:
-    """A6: ``score_threshold`` must accept the engine's real squared-L2 range
-    (``[0, 4]``); today it is capped at ``le=1.0``, so a sane 1.5 threshold (the
-    service docstring's own example) fails validation."""
-    from indexed.core.v1.config_models import CoreV1SearchConfig
-
-    cfg = CoreV1SearchConfig(score_threshold=1.5)
-    assert cfg.score_threshold == 1.5
-
-
 # ===========================================================================
 # Group B — Storage durability → foundation/3
 # ===========================================================================
-
-
-@needs_model
-def test_bug_b1_deletions_only_update_persists_faiss(
-    local_workspace,
-) -> None:
-    """B1: after a deletions-only update, a reloaded collection must search
-    cleanly with the deleted content gone (today the FAISS file is never
-    re-saved, so a query whose neighbours hit the orphan vector raises
-    ``KeyError`` → the whole collection errors permanently)."""
-    ws = local_workspace
-    corpus = ws.root / "corpus"
-    corpus.mkdir()
-    (corpus / "keep1.txt").write_text(
-        "General notes about deployment pipelines and yaml manifests.\n"
-    )
-    (corpus / "keep2.txt").write_text(
-        "Observability dashboards track latency and error budgets weekly.\n"
-    )
-    (corpus / "needle.txt").write_text(
-        "The penguin migration survey recorded record numbers along the "
-        "Antarctic coastline in austral summer.\n"
-    )
-    _create_files_collection("b1", corpus)
-
-    (corpus / "needle.txt").unlink()  # deletions-only update
-    updated = _local("update", "b1")
-    assert updated.exit_code == 0, updated.stdout
-
-    result = _search_service(ws.collections_dir).search(
-        "penguin migration survey Antarctic coastline",
-        max_docs=5,
-        include_matched_chunks=True,
-    )["b1"]
-
-    assert "error" not in result, (
-        f"reloaded collection must not error after a deletions-only update: {result}"
-    )
-    assert not any(Path(doc["id"]).name == "needle.txt" for doc in result["results"]), (
-        "deleted content must be absent from results"
-    )
-
-
-def test_bug_b2_zero_chunk_batch_does_not_crash_indexer() -> None:
-    """B2: indexing zero chunks (a source of empty-body documents) must be a
-    safe no-op, not a crash (``encode([])`` returns shape ``(0,)`` which FAISS
-    ``add_with_ids`` fails to unpack today)."""
-    import numpy as np
-
-    from indexed.core.v1.engine.indexes.indexers.faiss_indexer import FaissIndexer
-
-    class StubEmbedder:
-        def get_number_of_dimensions(self) -> int:
-            return 8
-
-        def embed_batch(self, texts, batch_size=64, progress_callback=None):
-            # mirrors SentenceTransformer.encode([]) -> shape (0,)
-            return np.asarray([], dtype="float32")
-
-    indexer = FaissIndexer("stub", StubEmbedder())
-    indexer.index_texts([], [])  # must not raise
-    assert indexer.get_size() == 0
 
 
 def test_bug_b3_config_set_null_preserves_file(local_workspace) -> None:
@@ -327,60 +143,15 @@ def test_bug_b3_config_set_null_preserves_file(local_workspace) -> None:
     ws = local_workspace
     config_toml = ws.local_root / "config.toml"
 
-    seeded = _local("config", "set", "core.v1.indexing.chunk_size", "512")
+    seeded = _local("config", "set", "core.v2.embedding.batch_size", "512")
     assert seeded.exit_code == 0, seeded.stdout
     before = config_toml.read_bytes()
     assert before, "expected a non-empty config.toml to exist before the bad write"
 
-    _local("config", "set", "core.v1.indexing.chunk_size", "null")
+    _local("config", "set", "core.v2.embedding.batch_size", "null")
 
     after = config_toml.read_bytes() if config_toml.exists() else b""
     assert after == before, "a failed set must leave config.toml byte-identical"
-
-
-def test_bug_b4_failed_create_preserves_existing_collection(tmp_path: Path) -> None:
-    """B4: a create that fails mid-build must leave the pre-existing collection
-    intact (today ``__create_collection`` deletes the collection folder up front,
-    before reading anything → a failed re-create destroys prior data)."""
-    from indexed.core.v1.engine.core.documents_collection_creator import (
-        OPERATION_TYPE,
-        DocumentCollectionCreator,
-    )
-    from indexed.core.v1.engine.persisters.disk_persister import DiskPersister
-
-    base = tmp_path / "collections"
-    keep = base / "keep"
-    keep.mkdir(parents=True)
-    (keep / "manifest.json").write_text(
-        json.dumps({"collectionName": "keep", "numberOfDocuments": 3})
-    )
-    (keep / "marker.txt").write_text("precious original data")
-
-    class RaisingReader:
-        def get_number_of_documents(self):
-            raise RuntimeError("simulated mid-build failure (bad path / network)")
-
-        def read_all_documents(self):
-            raise RuntimeError("unreachable")
-
-        def get_reader_details(self):
-            return {}
-
-    creator = DocumentCollectionCreator(
-        collection_name="keep",
-        document_reader=RaisingReader(),
-        document_converter=object(),
-        document_indexers=[object()],
-        persister=DiskPersister(base_path=str(base)),
-        operation_type=OPERATION_TYPE.CREATE,
-    )
-
-    with pytest.raises(Exception):
-        creator.run()
-
-    assert (keep / "manifest.json").exists(), (
-        "a failed re-create must not destroy the existing collection"
-    )
 
 
 # ===========================================================================
@@ -413,7 +184,7 @@ def test_bug_c2_env_secret_not_baked_into_config(local_workspace, monkeypatch) -
     ws = local_workspace
     monkeypatch.setenv("INDEXED__SOURCES__JIRA__API_TOKEN", "envsecretXYZ")
 
-    _local("config", "set", "core.v1.indexing.chunk_size", "256")
+    _local("config", "set", "core.v2.embedding.batch_size", "256")
 
     config_toml = ws.local_root / "config.toml"
     toml_text = config_toml.read_text() if config_toml.exists() else ""
@@ -818,22 +589,6 @@ def test_bug_e10_mcp_surfaces_per_collection_failure() -> None:
     )
 
 
-def test_bug_e11_missing_collection_not_reported_healthy(local_workspace) -> None:
-    """E11: a nonexistent collection must not be reported as a zero-filled healthy
-    status (the placeholder returned by ``InspectService.status`` makes MCP show a
-    missing collection as an empty-but-healthy record today)."""
-    from indexed.core.v1.engine.services.inspect_service import InspectService
-
-    statuses = InspectService(
-        collections_path=str(local_workspace.collections_dir)
-    ).status(["missing-xyz"])
-
-    assert statuses == [], (
-        "a missing collection must be omitted, not returned as a healthy zero "
-        f"record (got {statuses!r})"
-    )
-
-
 @needs_model
 def test_bug_e12_cli_search_honors_config_max_docs(local_workspace) -> None:
     """E12: the CLI ``search`` must honor ``[core.v1.search] max_docs`` so CLI and
@@ -872,81 +627,6 @@ def test_bug_e12_cli_search_honors_config_max_docs(local_workspace) -> None:
 # ===========================================================================
 
 
-@needs_model
-def test_bug_f1_index_size_is_bytes_not_vector_count(local_workspace) -> None:
-    """F1: ``inspect`` must report a real index byte size, not the vector count
-    formatted as bytes (``get_size()`` returns ``ntotal`` today → "100 B" for 100
-    vectors)."""
-    ws = local_workspace
-    corpus = ws.root / "corpus"
-    corpus.mkdir()
-    (corpus / "a.txt").write_text(
-        "Semantic search finds documents by meaning rather than keywords.\n"
-    )
-    (corpus / "b.txt").write_text(
-        "Vector indexing and embeddings power modern document retrieval.\n"
-    )
-    _create_files_collection("f1", corpus)
-
-    from indexed.core.v1.engine.services.inspect_service import InspectService
-
-    info = InspectService(collections_path=str(ws.collections_dir)).inspect(
-        ["f1"], include_index_size=True
-    )[0]
-
-    assert info.index_size_bytes > info.number_of_chunks, (
-        "the index byte size must exceed the vector count "
-        f"(got {info.index_size_bytes} bytes for {info.number_of_chunks} chunks)"
-    )
-
-
-@needs_model
-def test_bug_f2_created_time_is_populated(local_workspace) -> None:
-    """F2: a freshly created collection must report a ``createdTime`` (the
-    manifest writer never sets the key → ``created_time`` is always ``None``)."""
-    ws = local_workspace
-    corpus = ws.root / "corpus"
-    corpus.mkdir()
-    (corpus / "a.txt").write_text("Notes about deployment pipelines and manifests.\n")
-    _create_files_collection("f2", corpus)
-
-    from indexed.core.v1.engine.services.inspect_service import InspectService
-
-    info = InspectService(collections_path=str(ws.collections_dir)).inspect(["f2"])[0]
-
-    assert info.created_time is not None, (
-        "a freshly created collection must record its creation time"
-    )
-
-
-@needs_model
-def test_bug_f3_avg_doc_size_excludes_index(local_workspace) -> None:
-    """F3: ``avg_doc_size`` must be computed from document bytes only — today it is
-    ``disk_size / n_docs``, which includes the FAISS index, so ``avg * n`` equals
-    the whole on-disk size instead of being a strict fraction of it."""
-    ws = local_workspace
-    corpus = ws.root / "corpus"
-    corpus.mkdir()
-    (corpus / "a.txt").write_text(
-        "Semantic search finds documents by meaning rather than keywords.\n"
-    )
-    (corpus / "b.txt").write_text(
-        "Vector indexing and embeddings power modern document retrieval.\n"
-    )
-    _create_files_collection("f3", corpus)
-
-    from indexed.core.v1.engine.services.inspect_service import InspectService
-
-    info = InspectService(collections_path=str(ws.collections_dir)).inspect(
-        ["f3"], include_index_size=True
-    )[0]
-
-    assert info.avg_doc_size_bytes is not None and info.disk_size_bytes is not None
-    assert info.avg_doc_size_bytes * info.number_of_documents < info.disk_size_bytes, (
-        "average document size must exclude the index bytes"
-    )
-
-
 def test_bug_f4_config_set_reports_true_destination(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -964,7 +644,14 @@ def test_bug_f4_config_set_reports_true_destination(
 
     result = runner.invoke(
         app,
-        ["--log-level", "ERROR", "config", "set", "core.v1.indexing.chunk_size", "128"],
+        [
+            "--log-level",
+            "ERROR",
+            "config",
+            "set",
+            "core.v2.embedding.batch_size",
+            "128",
+        ],
     )
     assert result.exit_code == 0, result.stdout
     assert "128" in global_config.read_text(), "value must be written to global config"

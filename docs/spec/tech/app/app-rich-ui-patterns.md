@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-12
+updated: 2026-12-23
 applies: "src/indexed/cli/**"
 ---
 
@@ -44,7 +44,7 @@ removes terminal controls, preserves line breaks and produces literal Rich
 `Text`. Bracketed values such as `arr[i]` remain intact.
 
 Typer's stock Rich help parses bracketed config keys as style tags. For
-portable option help, write keys such as `core.v1.search.max_docs` without
+portable option help, write keys such as `core.v2.search.max_docs` without
 brackets and check the rendered key text.
 
 ## Narrow terminals

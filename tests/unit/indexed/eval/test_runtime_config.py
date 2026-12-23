@@ -243,58 +243,9 @@ def test_measured_source_fingerprint_tracks_code_and_lock_but_not_reports(tmp_pa
     assert source_fingerprint(tmp_path) != first
 
 
-def test_v1_cache_evidence_retains_direct_snapshot_loader_fallback(
-    tmp_path, monkeypatch
-):
-    from indexed.core.v1.engine.indexes.embeddings.model_manager import (
-        _resolve_snapshot_path,
-    )
-
-    model = "sentence-transformers/all-MiniLM-L6-v2"
-    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
-    snapshot = (
-        tmp_path
-        / "models--sentence-transformers--all-MiniLM-L6-v2"
-        / "snapshots"
-        / "orphan"
-    )
-    snapshot.mkdir(parents=True)
-    (snapshot / "model.safetensors").write_bytes(b"weights")
-    assert _resolve_snapshot_path(model) == str(snapshot)
-    evidence = _model_cache_hint(model, engine="1")
-    assert evidence["selected_snapshot"] == "orphan"
-    assert evidence["present"] is True
-
-
-def test_v1_report_records_model_instead_of_indexer_and_disabled_l2_threshold(
-    tmp_path, eval_dir, monkeypatch
-):
-    cases = _mini_cases(tmp_path / "cases.json", eval_dir / "corpus", query="q")
-    monkeypatch.setattr("indexed.eval.runner.build_collection", lambda *a, **kw: None)
-    monkeypatch.setattr(
-        "indexed.eval.runner._search_one",
-        lambda *a: {
-            "eval-corpus": {
-                "results": [],
-                "indexerName": "indexer_FAISS_IndexFlatL2__embeddings_all-MiniLM-L6-v2",
-            }
-        },
-    )
-    report = run_eval(
-        cases_path=cases,
-        corpus_dir=eval_dir / "corpus",
-        corpus_manifest=eval_dir / "corpus.json",
-        config=RunConfig(engine="1"),
-    )
-    assert (
-        report["config"]["embedding_model"] == "sentence-transformers/all-MiniLM-L6-v2"
-    )
-    assert report["config"]["score_threshold"] is None
-
-
-def test_v1_rejects_model_knob_that_its_fixed_source_indexer_cannot_apply():
-    with pytest.raises(ValueError, match="engine '1'.*embedding model"):
-        RunConfig(engine="1", embedding_model="other/model")
+def test_v1_runtime_is_retired():
+    with pytest.raises(ValueError, match="Only engine '2'"):
+        RunConfig(engine="1")
 
 
 def test_environment_records_source_and_numerical_dependency_evidence():

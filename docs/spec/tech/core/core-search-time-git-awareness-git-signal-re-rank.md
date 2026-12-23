@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: "src/indexed/core/**"
 ---
 
@@ -36,9 +36,7 @@ blended score, so the git pass only decides which candidates reach the cross-enc
 status when — and only when — `changed_since` was requested:
 `{"ref": <ref>, "applied": true}` after a run, and
 `{"ref": <ref>, "applied": false, "reason": <why>}` when it could not run
-(`unknown-ref`, `no-git-repository`, `not-a-files-collection`, or `v1-engine` — stamped
-by the `core.engine` facade, whose routing is the only place that knows a collection
-went to v1). The skip is logged at WARNING, `mcp/formatting.py` turns it into a
+(`unknown-ref`, `no-git-repository` or `not-a-files-collection`). The skip is logged at WARNING, `mcp/formatting.py` turns it into a
 `collection_errors` entry naming collection and ref, and the CLI renderers print the
 same line via `utils/git_meta.filter_skip_message` — unfiltered rows arriving under a
 "changed only" request are a defect, not a quiet degrade.

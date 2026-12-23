@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-25
+updated: 2026-12-23
 applies: "src/indexed/core/**"
 ---
 
@@ -27,7 +27,7 @@ field. The mtime equality is a heuristic, not a content hash (#279 B1).
 A requested **re-rank** that could not run follows the same rule via `gitRerank`:
 `{"applied": true, "scored": <n>}` after a run, and
 `{"applied": false, "reason": <why>}` when the collection cannot carry it
-(`not-a-files-collection`, `no-git-repository`, or `v1-engine`, stamped by the facade),
+(`not-a-files-collection` or `no-git-repository`),
 rendered by `utils/git_meta.rerank_skip_message` as an MCP `collection_errors` entry and
 a CLI warning. Rows must never look re-ranked when they are not.
 
@@ -41,13 +41,13 @@ document with no `git` block reads as "this file has no commit" rather than "thi
 cannot attribute", and the README's own usage block already says the flags are v2-only.
 
 The CLI and MCP accept independent filter, document provenance, line blame and
-rerank options. Omitted booleans use `[core.v1.search]` defaults. The grouped
+rerank options. Omitted booleans use `[core.v2.search]` defaults. The grouped
 `indexed.search/1` payload places document provenance on `documents[].git`, line
 blame on each `hits[].git`, and score semantics on `documents[].score_kind`.
 The CLI detail card shows `Last commit` and `Lines commit` when available.
 
 The CLI validates `--changed-since` up front: an unresolvable ref always exits 1, and so
-does naming (`--collection`) a collection that cannot carry the filter — no files reader,
-no git repo behind it, or the v1 engine. When searching EVERY collection, an unfilterable
+does naming (`--collection`) a collection that cannot carry the filter — no files reader
+or no git repo behind it. When searching EVERY collection, an unfilterable
 one is not fatal (a single Jira collection must not veto the search): it is announced per
 collection, exactly like the MCP `collection_errors` entry.

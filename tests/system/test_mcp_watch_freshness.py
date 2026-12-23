@@ -202,11 +202,9 @@ def _invoke(args: list[str]) -> None:
     assert result.exit_code == 0, result.stdout + result.stderr
 
 
-def _create(corpus: Path, *, collection: str, engine: str = "v2") -> None:
+def _create(corpus: Path, *, collection: str) -> None:
     _invoke(
         [
-            "--engine",
-            engine,
             "create",
             "files",
             "--collection",
@@ -308,9 +306,8 @@ async def _freshness(repo: Path, corpus: Path) -> dict:
     return {"before": before, "after": after, "elapsed_s": elapsed}
 
 
-@pytest.mark.parametrize("engine", ["v1", "v2"])
 def test_live_edit_becomes_searchable_without_a_restart(
-    tmp_path: Path, isolated_home: Path, monkeypatch: pytest.MonkeyPatch, engine: str
+    tmp_path: Path, isolated_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = _store(isolated_home)
     repo = tmp_path / "repo"
@@ -318,7 +315,7 @@ def test_live_edit_becomes_searchable_without_a_restart(
     monkeypatch.chdir(repo)
     _write_config(isolated_home, watch_enabled=True)
     corpus = _corpus(tmp_path, "corpus", NEEDLE_A)
-    _create(corpus, collection=COLLECTION, engine=engine)
+    _create(corpus, collection=COLLECTION)
     _define(repo, COLLECTION)
 
     payload = asyncio.run(_freshness(repo, corpus))
@@ -329,6 +326,44 @@ def test_live_edit_becomes_searchable_without_a_restart(
         f"{payload['after']!r}"
     )
     assert (store / COLLECTION).is_dir()
+
+
+def test_watch_reports_legacy_collection_and_preserves_its_snapshot(
+    tmp_path: Path,
+    isolated_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mcp import ClientSession
+    from mcp.client.stdio import stdio_client
+    from tests.system.test_v2_migration_lifecycle import _copy_v1, _fingerprint
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.chdir(repo)
+    corpus = _corpus(tmp_path, "legacy-source", NEEDLE_A)
+    legacy = _copy_v1(COLLECTION, _store(isolated_home), corpus)
+    before = _fingerprint(legacy)
+    _write_config(isolated_home, watch_enabled=True)
+    _define(repo, COLLECTION)
+
+    async def drive():
+        with (tmp_path / "watch.log").open("w+") as log:
+            async with stdio_client(_server_params(repo), errlog=log) as (read, write):
+                async with ClientSession(
+                    read, write, list_roots_callback=_roots_callback(repo)
+                ) as session:
+                    await session.initialize()
+                    (corpus / "changed.txt").write_text(NEEDLE_B)
+                    result = await session.call_tool("search", {"query": NEEDLE_B})
+            log.seek(0)
+            return _extract_payload(result), log.read()
+
+    payload, log = asyncio.run(drive())
+    assert payload["documents"] == []
+    assert "migrate --dry-run" in payload["collection_errors"][0]["error"]
+    assert "collection watch" in log
+    assert "retired v1 engine" in log
+    assert _fingerprint(legacy) == before
 
 
 async def _listing(session) -> list[str]:
@@ -510,7 +545,7 @@ def test_restart_serves_immediately_and_catches_up_every_edited_v2_collection(
     edited = RESTART_CORPORA[:count]
     for collection, original, _edit in edited:
         corpus = _corpus(tmp_path, collection, original)
-        _create(corpus, collection=collection, engine="v2")
+        _create(corpus, collection=collection)
     # One request scope selects every collection this restart has to catch up.
     _define(repo, *(collection for collection, _original, _edit in edited))
 

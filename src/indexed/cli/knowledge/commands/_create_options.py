@@ -57,7 +57,7 @@ EngineOpt = Annotated[
     Optional[str],
     typer.Option(
         "--engine",
-        help="Engine for this NEW collection: v1 or v2 (default: v1)",
+        help="Confirm the collection engine (v2)",
         rich_help_panel=_STORE,
     ),
 ]
@@ -69,7 +69,7 @@ GroupEngineOpt = Annotated[
     Optional[str],
     typer.Option(
         "--engine",
-        help="Engine for this NEW collection: v1 or v2 (default: v1)",
+        help="Confirm the collection engine (v2)",
     ),
 ]
 
@@ -117,7 +117,7 @@ UseCacheFilesOpt = Annotated[
     bool,
     typer.Option(
         "--use-cache/--no-cache",
-        help="Enable on-disk cache for faster reindexing of unchanged content.",
+        hidden=True,
     ),
 ]
 RespectGitignoreOpt = Annotated[
@@ -172,7 +172,7 @@ UseCacheJiraOpt = Annotated[
     bool,
     typer.Option(
         "--use-cache/--no-cache",
-        help="Enable on-disk cache for faster reindexing of unchanged issues.",
+        hidden=True,
     ),
 ]
 
@@ -213,7 +213,7 @@ UseCacheConfluenceOpt = Annotated[
     bool,
     typer.Option(
         "--use-cache/--no-cache",
-        help="Enable on-disk cache for faster reindexing of unchanged pages.",
+        hidden=True,
     ),
 ]
 
@@ -267,7 +267,7 @@ UseCacheOutlineOpt = Annotated[
     bool,
     typer.Option(
         "--use-cache/--no-cache",
-        help="Enable on-disk cache for faster reindexing of unchanged documents.",
+        hidden=True,
     ),
 ]
 

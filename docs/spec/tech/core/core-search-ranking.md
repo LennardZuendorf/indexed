@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-22
+updated: 2026-12-23
 applies: "src/indexed/core/v2/retrieval.py, src/indexed/core/v2/lexical.py, src/indexed/core/v2/evidence.py, src/indexed/core/v2/loaded.py"
 ---
 
@@ -23,10 +23,8 @@ mode = "hybrid"   # default; "dense" restores the pre-#205 cosine order
   the same shape as the existing `rerank` override, and the only way the eval
   harness pins a variant. There is no new CLI flag: the product switch is the
   config key, and `indexed-eval` records the mode it measured in its report.
-- v1 collections have no fused order. A v1 collection answering a `hybrid`
-  request carries `ranking: {"mode": "hybrid", "applied": false, "reason":
-  "v1-engine"}` and is cosine-ordered, exactly as a skipped git filter is
-  reported rather than silently ignored.
+- A v1 collection has no order at all: it must be
+  [upgraded](../app/app-engine-selection.md) before it can be searched.
 
 ## One path, six signals
 
@@ -177,7 +175,7 @@ split is for reporting, not for choosing.
   so a shard gives the same scores as one pooled index
   ([core-performance](core-performance.md)).
 - The dense candidate fetch is `max(max_chunks, min(chunks,
-  _OVERFETCH_CEILING))`, the v1 over-fetch bound (#A5): below 10k chunks per
+  _OVERFETCH_CEILING))` (#A5): below 10k chunks per
   collection it is the whole collection, so the fusion pool really is the scope.
   Above that ceiling a collection asked for more than 3333 chunks can still widen
   the dense candidate list with `--limit`; that bound is the engine's, not a

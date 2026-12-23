@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: ["src/indexed/core/**", src/indexed/cli/composition.py]
 ---
 
@@ -10,14 +10,13 @@ No code above the facade may import `core.v1.*` or `core.v2.*` directly (to mock
 facade-resolved symbol in tests, patch the facade attribute) — this is now CI-enforced by
 `scripts/check_imports.py`'s `cli/mcp/lsp ↛ core.v1, core.v2` rule, not merely a documented
 convention. `src/indexed/core/facade_config.py` is part of this facade surface: it holds
-`CoreEngineConfig` ([core] engine, the default-engine selector for NEW collections) plus 7
-lazily re-exported v1 config-model/utility symbols, so files above the facade never import
-`core.v1.*`/`core.v2.*` for those either. `config/commands/` is a separate, pre-existing
+`CoreEngineConfig` ([core] engine, kept so old config still loads), the MCP config and the lazily
+re-exported model-cache helpers, so files above the facade never import
+`core.v2.*` for those either. `config/commands/` is a separate, pre-existing
 exemption in `check_imports.py` (`_EXEMPT_DIRS`) — same composition-adjacent rationale as
 `config/cli.py` and `cli/composition.py` — so a file there (e.g. `config/commands/
-_helpers.py`) importing `core.v1.config_models` directly is expected, not a facade gap.
-(v2 ships over a **new version-marked on-disk format**, not v1's — the earlier "same
-format" swap premise was superseded by core-v2 ADR-1; v1's format stays frozen.)
+_helpers.py`) importing `core.v2.config_models` directly is expected, not a facade gap.
+`core.v1` no longer exists; the import rule stays so it cannot come back.
 
 **`src/indexed/cli/composition.py` is the single wiring site** — it folds in the
 removed `bootstrap.py` + `runtime.py` + `connector_wiring.py`. It:

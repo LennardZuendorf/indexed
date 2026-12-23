@@ -12,7 +12,7 @@ Rules (top may import down; nothing imports up into cli/mcp/lsp):
   - parsing     ↛ core, connectors, cli, mcp, lsp
   - utils       ↛ core, connectors, cli, mcp, lsp
   - protocols   ↛ core, connectors, cli, mcp, lsp
-  - core/v2     ↛ core.v1   (v2 is self-contained: protocols/config/utils + 3rd-party only)
+  - all packages ↛ core.v1  (retired runtime)
   - cli/mcp/lsp ↛ core.v1, core.v2   (app layer uses only the core facade)
 
 Run with ``--self-test`` to verify synthetic forbidden edges are caught.
@@ -139,14 +139,21 @@ def check(src: Path = SRC) -> list[str]:
         rel = path.relative_to(src)
         if len(rel.parts) < 2:  # top-level module (e.g. __init__.py)
             continue
-        if _is_exempt(rel):  # merged CLI command living inside a package dir
-            continue
         source_sub = rel.parts[0]
         try:
             display = path.relative_to(ROOT)
         except ValueError:  # src outside the repo (e.g. a tmp tree in tests)
             display = path.relative_to(src)
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+        for lineno, mod in _v2_imports_v1(tree):
+            source = "core/v2" if rel.parts[:2] == ("core", "v2") else source_sub
+            violations.append(
+                f"{display}:{lineno}: {source} must not import {mod} (retired v1 engine)"
+            )
+
+        if _is_exempt(rel):
+            continue
 
         forbidden = FORBIDDEN.get(source_sub)
         if forbidden:
@@ -155,14 +162,6 @@ def check(src: Path = SRC) -> list[str]:
                     violations.append(
                         f"{display}:{lineno}: {source_sub} must not import {target}"
                     )
-
-        # Deeper edge: core/v2 must not import core.v1 (the generic 'core'
-        # bucket rule above can't see the v1/v2 split).
-        if source_sub == "core" and rel.parts[1] == "v2":
-            for lineno, mod in _v2_imports_v1(tree):
-                violations.append(
-                    f"{display}:{lineno}: core/v2 must not import {mod} (v2 ↛ core.v1)"
-                )
 
         # Deeper edge: cli/mcp must not import core.v1/core.v2 directly —
         # only the facade (core.engine/.errors/.versioning/.facade_config).

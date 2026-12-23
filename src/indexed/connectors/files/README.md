@@ -36,16 +36,13 @@ connector = FileSystemConnector(
     fail_fast=False  # Continue on errors (default)
 )
 
-# Use with Core (Factory API)
-from core.v1.engine.factories.create_collection_factory import create_collection_creator
+```
 
-creator = create_collection_creator(
-    collection_name="my-docs",
-    indexers=["indexer_FAISS_IndexFlatL2__embeddings_all-MiniLM-L6-v2"],
-    document_reader=connector.reader,
-    document_converter=connector.converter,
-)
-creator.run()
+To create a searchable collection, run the standard v2 CLI path.
+
+```bash
+indexed index create files --collection my-docs --path ./docs
+indexed index search "query" --collection my-docs
 ```
 
 ### Config-driven Instantiation

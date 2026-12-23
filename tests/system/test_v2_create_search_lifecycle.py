@@ -13,6 +13,7 @@ duplicate coverage.
 from __future__ import annotations
 
 import json
+import os
 import socket
 from pathlib import Path
 
@@ -24,22 +25,21 @@ from tests.conftest import model_available
 
 runner = CliRunner()
 
-pytestmark = [
-    pytest.mark.skipif(
-        not model_available(),
-        reason="Embedding model not cached (requires all-MiniLM-L6-v2)",
-    ),
-]
+if not model_available():
+    reason = "Embedding model not cached (requires all-MiniLM-L6-v2)"
+    if os.environ.get("INDEXED_REQUIRE_LIVE_MODEL") == "1":
+        pytest.fail(reason, pytrace=False)
+    pytestmark = pytest.mark.skip(reason=reason)
+
 
 COLLECTION = "files-v2-net"
 
 
-def _create_v2(collection: str, path: Path):
+def _create_v2(collection: str, path: Path, *, explicit: bool = True):
     return runner.invoke(
         app,
         [
-            "--engine",
-            "v2",
+            *(["--engine", "v2"] if explicit else []),
             "--local",
             "--log-level",
             "ERROR",
@@ -76,12 +76,14 @@ def _search(query: str, collection: str, *, limit: int = 5) -> dict:
 
 
 def test_v2_files_lifecycle_create_search_inspect_remove(
-    local_workspace, files_corpus: Path
+    local_workspace, files_corpus: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ws = local_workspace
+    for key in ("INDEXED__CORE__ENGINE", "INDEXED__CORE__V2__RANKING__MODE"):
+        monkeypatch.delenv(key, raising=False)
 
-    # --- create (v2 engine, R1/R3) ----------------------------------------
-    created = _create_v2(COLLECTION, files_corpus)
+    # A fresh collection uses v2 without an engine selector.
+    created = _create_v2(COLLECTION, files_corpus, explicit=False)
     assert created.exit_code == 0, created.stdout + created.stderr
 
     manifest_path = ws.collections_dir / COLLECTION / "manifest.json"
@@ -93,13 +95,24 @@ def test_v2_files_lifecycle_create_search_inspect_remove(
     assert "MiniLM" in manifest["engine"]["embedding"]["model"]
 
     # --- search: a KNOWN document is the top hit (R4, R11 cosine) ---------
-    payload = _search(
-        "penguin migration survey along the Antarctic coastline", COLLECTION
-    )
+    query = '"penguin" migration survey along the Antarctic coastline'
+    payload = _search(query, COLLECTION)
     assert payload["documents"], "expected at least one search hit"
     top = payload["documents"][0]
     assert top["id"].endswith("needle.txt")
     assert "penguin" in top["hits"][0]["text"].lower()
+    assert top["score_kind"] == "hybrid"
+
+    from indexed.config import reload as reload_config
+
+    with monkeypatch.context() as dense_config:
+        dense_config.setenv("INDEXED__CORE__V2__RANKING__MODE", "dense")
+        reload_config()
+        dense = _search(query, COLLECTION)["documents"][0]
+    reload_config()
+    assert dense["score_kind"] == "cosine"
+    assert dense["id"] == top["id"]
+    assert dense["hits"][0]["score"] != top["hits"][0]["score"]
 
     # A different query ranks a different document first (known-hit, not just
     # "no error").
@@ -237,22 +250,11 @@ def test_v2_create_cli_replay_without_engine_flag_stays_v2(
     assert manifest_after["version"] == "2"
 
 
-def test_v2_create_cli_new_collection_env_var_still_selects_v2(
+def test_v2_create_cli_accepts_stale_v1_setting(
     local_workspace, files_corpus: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Regression guard for the #185 fix's own blast radius: a GENUINELY NEW
-    collection name with no ``--engine`` flag must still honor
-    ``INDEXED__CORE__ENGINE`` via the full selector chain
-    (``resolve_engine_selector``) in ``_create_helpers.py``.
-
-    The #185 fix makes ``create`` pass the raw ``--engine`` flag (not the
-    resolved selector) for an EXISTING collection name, so an unflagged
-    replay defers to the manifest instead of the env/config default. That
-    branch must not swallow the selector chain for a brand-new name too — if
-    it did, a user with ``INDEXED__CORE__ENGINE=v2`` set and no ``--engine``
-    flag creating a new collection would silently fall back to v1.
-    """
-    monkeypatch.setenv("INDEXED__CORE__ENGINE", "v2")
+    """A stale v1 setting leaves unflagged create on v2."""
+    monkeypatch.setenv("INDEXED__CORE__ENGINE", "v1")
     collection = "new-collection-env-engine"
 
     created = runner.invoke(
@@ -283,7 +285,6 @@ def test_v2_create_cli_new_collection_env_var_still_selects_v2(
 def _replay_create(ws, collection: str, files_corpus: Path, *, engine):
     import indexed.core.engine as facade
     from indexed.connectors.files.connector import FileSystemConnector
-    from indexed.core.v1.constants import DEFAULT_INDEXER
 
     facade.create(
         [
@@ -291,7 +292,6 @@ def _replay_create(ws, collection: str, files_corpus: Path, *, engine):
                 name=collection,
                 type="localFiles",
                 base_url_or_path=str(files_corpus),
-                indexer=DEFAULT_INDEXER,
             )
         ],
         engine=engine,
@@ -306,19 +306,8 @@ def _replay_create(ws, collection: str, files_corpus: Path, *, engine):
 def test_v2_create_replay_without_engine_flag_stays_v2(
     local_workspace, files_corpus: Path
 ) -> None:
-    """Regression test for #185 (E2E, real embeddings — complements the mocked
-    unit test ``test_create_without_engine_on_existing_v2_collection_routes_to_v2``
-    in ``test_engine_facade.py``).
+    """Refuse a retired engine before replacing an existing v2 collection."""
 
-    Before the #185 fix, ``indexed.core.engine.create`` was the one routed op
-    that never checked a target collection's EXISTING on-disk manifest
-    ``version`` before dispatching — a bare re-run with no ``--engine`` silently
-    defaulted to v1, build-aside-and-swapped the whole collection directory, and
-    destroyed the v2 index (manifest ``version`` went from ``"2"`` to absent/v1),
-    no error raised. The fix routes a no-selector replay to the collection's
-    OWN existing engine via ``_resolve_existing_engine`` (manifest-authoritative,
-    matching ``update``/``clear``) — it must NOT raise, and must NOT flip to v1.
-    """
     ws = local_workspace
     collection = "flip-test"
 
@@ -417,22 +406,14 @@ def test_v2_create_group_engine_flag(local_workspace, files_corpus: Path) -> Non
     assert removed.exit_code == 0, removed.stdout + removed.stderr
 
 
-def test_v2_create_subcommand_engine_beats_group_engine(
+def test_create_rejects_retired_leaf_engine(
     local_workspace, files_corpus: Path
 ) -> None:
-    """The new group tier must not disturb the leaf's own override: a leaf
-    `--engine v1` still wins over a group `--engine v2` (the leaf arrives as
-    an explicit kwarg, which `_create_helpers` prefers over the context
-    value the group writes)."""
-    ws = local_workspace
-    collection = "files-leaf-beats-group"
-
-    created = runner.invoke(
+    collection = "files-retired-engine"
+    result = runner.invoke(
         app,
         [
             "--local",
-            "--log-level",
-            "ERROR",
             "create",
             "--engine",
             "v2",
@@ -443,23 +424,11 @@ def test_v2_create_subcommand_engine_beats_group_engine(
             collection,
             "--path",
             str(files_corpus),
-            "--local",
-            "--no-cache",
         ],
     )
-    assert created.exit_code == 0, created.stdout + created.stderr
-
-    manifest = json.loads(
-        (ws.collections_dir / collection / "manifest.json").read_text()
-    )
-    assert manifest.get("version") != "2", (
-        "a leaf --engine v1 must still win over a group-level --engine v2"
-    )
-
-    removed = runner.invoke(
-        app, ["--local", "--log-level", "ERROR", "remove", collection, "--force"]
-    )
-    assert removed.exit_code == 0, removed.stdout + removed.stderr
+    assert result.exit_code != 0
+    assert "v1" in str(result.exception) and "retired" in str(result.exception)
+    assert not (local_workspace.collections_dir / collection).exists()
 
 
 def test_v2_create_subcommand_engine_replay_on_existing_collection(
@@ -529,19 +498,11 @@ def test_v2_root_engine_flag_only_still_works(
     assert removed.exit_code == 0, removed.stdout + removed.stderr
 
 
-def test_v2_create_replay_with_conflicting_engine_raises_mismatch(
+def test_v2_create_replay_with_v1_selector_preserves_existing_index(
     local_workspace, files_corpus: Path
 ) -> None:
-    """Regression test for #185 (E2E, real embeddings — complements the mocked
-    unit test ``test_create_engine_two_on_v1_marker_raises_mismatch`` in
-    ``test_engine_facade.py``, exercised here in the opposite direction: an
-    EXPLICIT conflicting ``--engine`` against a real, existing v2 collection).
-
-    An explicit ``engine`` that conflicts with a collection's on-disk manifest
-    must raise ``EngineMismatchError`` before any I/O — never silently replace
-    the collection with the requested engine instead of the existing one.
-    """
-    from indexed.core.errors import EngineMismatchError
+    """Refuse a retired engine before replacing an existing v2 collection."""
+    from indexed.config.errors import ConfigurationError
 
     ws = local_workspace
     collection = "flip-test-explicit"
@@ -554,13 +515,7 @@ def test_v2_create_replay_with_conflicting_engine_raises_mismatch(
     assert manifest_before["version"] == "2"
 
     # Re-run create on the SAME name with an explicit conflicting engine="1".
-    with pytest.raises(EngineMismatchError):
+    with pytest.raises(ConfigurationError, match="retired"):
         _replay_create(ws, collection, files_corpus, engine="1")
 
-    # The original v2 collection must be UNTOUCHED — no I/O before the raise.
-    manifest_after = json.loads(manifest_path.read_text())
-    assert manifest_after["version"] == "2", (
-        "create() with an explicit conflicting --engine silently replaced the "
-        f"v2 collection instead of raising EngineMismatchError before any I/O "
-        f"(manifest version is now {manifest_after.get('version')!r})"
-    )
+    assert json.loads(manifest_path.read_text()) == manifest_before

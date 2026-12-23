@@ -201,22 +201,28 @@ def test_tracker_baseline_is_what_freshness_reads(tmp_path: Path, repo: Path) ->
 
 
 def test_facade_inspect_attaches_the_verdict(tmp_path: Path, repo: Path) -> None:
+    from indexed.core.engine import inspect
+    from indexed.core.v2.manifest import V2Manifest
+    from indexed.protocols.models import ReaderDetails
+
     base = tmp_path / "collections"
     collection = base / "docs"
     collection.mkdir(parents=True)
-    collection.joinpath("manifest.json").write_text(
-        json.dumps(
-            {
-                "reader": {"type": "localFiles", "basePath": str(repo)},
-                "numberOfDocuments": 1,
-                "numberOfChunks": 1,
-            }
-        )
+    timestamp = "2026-01-01T00:00:00Z"
+    manifest = V2Manifest.new(
+        collection_name="docs",
+        reader=ReaderDetails(type="localFiles", basePath=str(repo)),
+        embedding_model="fixture-model",
+        dimension=1,
+        created_time=timestamp,
+        updated_time=timestamp,
+        last_modified_document_time=timestamp,
+        number_of_documents=1,
+        number_of_chunks=1,
     )
+    collection.joinpath("manifest.json").write_text(json.dumps(manifest.to_disk()))
     state = ChangeTracker(base_path=str(repo)).build_state([str(repo / "a.txt")])
     collection.joinpath("state.json").write_text(state.to_json())
-
-    from indexed.core.engine import inspect
 
     infos = inspect(["docs"], collections_path=str(base))
     assert infos[0].freshness is not None

@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-11-22
+updated: 2026-12-23
 ---
 
 # Tech
@@ -10,7 +10,7 @@ High-level architecture summary: cross-cutting concerns plus one spec per `src/i
 ## Components
 
 - [App](tech/app/README.md): `cli/`, `mcp/`, `lsp/`. CLI architecture, storage-mode, Rich UI, logging, MCP and LSP servers, search result contract.
-- [Core](tech/core/README.md): `core/`. Engine, embedding, FAISS, persistence, git awareness, freshness, performance.
+- [Core](tech/core/README.md): `core/`. Engine, embedding, vector search, persistence, git awareness, freshness, performance.
 - [Config](tech/config/README.md): `config/`. Config resolution, `.env` hierarchy, storage layout, schema versioning.
 - [Connectors](tech/connectors/README.md): `connectors/`. Connector protocol, implemented connectors, change tracking.
 - [Parsing](tech/parsing/README.md): `parsing/`. ParsingModule, Docling, tree-sitter, token window.

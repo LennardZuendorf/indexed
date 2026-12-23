@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: ["src/indexed/core/**", "src/indexed/connectors/**", "src/indexed/parsing/**"]
 ---
 
@@ -19,16 +19,17 @@ Source API → Reader → Converter → Chunker → Embedder → Indexer → Per
 2. **Converter** transforms to standardized `Document` objects
 3. **Chunker** splits into token-window chunks (≤ embedder `max_seq_length`, 256 for the default model — never silently truncated; see [tech/parsing](parsing/README.md))
 4. **Embedder** generates vectors (384-dim via `all-MiniLM-L6-v2`)
-5. **Indexer** builds FAISS index (`IndexFlatL2` default)
+5. **Indexer** stores one vector per chunk ([Vector search](core/core-vector-search.md))
 6. **Persister** saves to disk atomically
 
 ## Search Pipeline
 
 ```text
-Query → Embedder → FAISS Search → Result Mapper → Formatter
+Query → Embedder → Cosine + BM25 candidates → Fusion → Result Mapper → Formatter
 ```
 
 1. **Embedder** converts query text to vector (same model as indexing)
-2. **FAISS Search** finds K nearest neighbors (squared L2 distance in [0, 4]; lower = closer)
-3. **Result Mapper** looks up chunks, documents, metadata
-4. **Formatter** outputs as card/table/compact/JSON
+2. **Candidates** come from exact cosine search and BM25 over the same scope
+3. **Fusion** puts them in one order ([Cross-source ranking](core/core-search-ranking.md))
+4. **Result Mapper** looks up chunks, documents, metadata
+5. **Formatter** outputs as card/table/compact/JSON

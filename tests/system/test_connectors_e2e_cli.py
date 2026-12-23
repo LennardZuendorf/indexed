@@ -3,7 +3,7 @@ against a localhost pytest-httpserver stub.
 
 Unlike ``test_connectors_e2e.py`` (reader -> converter only, SDK monkeypatched),
 this module drives the *real* Typer CLI end to end: HTTP stub -> reader ->
-converter -> chunker -> embedder -> FAISS index -> on-disk persistence ->
+converter -> chunker -> embedder -> v2 index -> on-disk persistence ->
 search. Only the reader-level HTTP is faked (via ``tests/fixtures/connectors``);
 everything downstream is exercised for real.
 
@@ -22,8 +22,9 @@ of each of these.
 
 from __future__ import annotations
 
-import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Iterator
 
@@ -35,6 +36,7 @@ from indexed.cli.app import app
 from indexed.config.service import reload as reload_config
 
 from tests.fixtures.connectors import payloads, stub_routes
+from tests.system._v2_storage import stored_chunks
 
 pytestmark = [
     pytest.mark.connectors,
@@ -114,28 +116,29 @@ def _collection_dir(home: Path, name: str) -> Path:
 
 def _assert_pipeline_artifacts(
     coll: Path, *, expected_doc_id: str, seed_phrase: str
-) -> None:
-    """Assert manifest.json / per-document json / FAISS index were all written
-    with the expected shape, per the real on-disk layout written by
-    ``documents_collection_creator.py`` (NOT the design doc's simplified
-    ``documents.json``/``index.faiss`` names).
-    """
-    manifest_path = coll / "manifest.json"
-    assert manifest_path.exists(), f"manifest.json missing under {coll}"
-    manifest = json.loads(manifest_path.read_text())
-    assert manifest["numberOfDocuments"] == 1
-    assert manifest["numberOfChunks"] >= 1
+) -> list[str]:
+    """Reopen the persisted v2 store and check its connector content."""
+    manifest, documents = stored_chunks(coll)
+    assert manifest.version == "2"
+    assert manifest.number_of_documents == 1
+    assert manifest.number_of_chunks >= 1
+    chunks = documents[expected_doc_id]
+    assert any(seed_phrase in text for text in chunks)
+    return chunks
 
-    doc_files = list((coll / "documents").glob("*.json"))
-    assert len(doc_files) == 1, f"expected exactly one document file, got {doc_files}"
-    doc = json.loads(doc_files[0].read_text())
-    assert doc["id"] == expected_doc_id
-    assert set(doc.keys()) >= {"id", "url", "modifiedTime", "text", "chunks"}
-    assert seed_phrase in doc["text"]
-    assert len(doc["chunks"]) >= 1
 
-    faiss_files = list(coll.rglob("*.faiss"))
-    assert faiss_files, f"no .faiss index written under {coll}"
+def _assert_auth_failure(collection: Path, *args: str) -> None:
+    """Run the CLI error boundary that maps typed engine errors to statuses."""
+    result = subprocess.run(
+        [sys.executable, "-m", "indexed.cli.app", "index", "create", *args],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "401" in output and "unauthorized" in output.lower(), output
+    assert not (collection / "manifest.json").exists()
 
 
 # --------------------------------------------------------------------------- #
@@ -223,29 +226,20 @@ def test_outline_e2e_wrong_auth_fails(
 
     monkeypatch.setenv("OUTLINE_API_TOKEN", "wrong-token")
 
-    runner = CliRunner()
-    create_result = runner.invoke(
-        app,
-        [
-            "index",
-            "create",
-            "outline",
-            "--collection",
-            "ol-e2e-badauth",
-            "--url",
-            base_url,
-            "--collection-id",
-            "col1",
-            "--no-include-attachments",
-            "--no-ocr",
-            "--no-cache",
-            "--force",
-        ],
-        catch_exceptions=False,
+    _assert_auth_failure(
+        _collection_dir(isolated_home, "ol-e2e-badauth"),
+        "outline",
+        "--collection",
+        "ol-e2e-badauth",
+        "--url",
+        base_url,
+        "--collection-id",
+        "col1",
+        "--no-include-attachments",
+        "--no-ocr",
+        "--no-cache",
+        "--force",
     )
-    assert create_result.exit_code != 0, create_result.stdout
-    coll = _collection_dir(isolated_home, "ol-e2e-badauth")
-    assert not (coll / "manifest.json").exists()
 
 
 def test_outline_e2e_attachments_and_redirect(
@@ -301,14 +295,12 @@ def test_outline_e2e_attachments_and_redirect(
     assert create_result.exit_code == 0, create_result.stdout
 
     coll = _collection_dir(isolated_home, "ol-e2e-attach")
-    _assert_pipeline_artifacts(
+    chunks = _assert_pipeline_artifacts(
         coll,
         expected_doc_id=doc_info["id"],
         seed_phrase="rotate the vault token",
     )
-    doc_files = list((coll / "documents").glob("*.json"))
-    doc = json.loads(doc_files[0].read_text())
-    assert any(attachment_seed in chunk["indexedData"] for chunk in doc["chunks"]), (
+    assert any(attachment_seed in text for text in chunks), (
         "attachment bytes downloaded via attachments.redirect were never chunked"
     )
 
@@ -382,13 +374,9 @@ def test_outline_e2e_pagination_multi_page(
     assert create_result.exit_code == 0, create_result.stdout
 
     coll = _collection_dir(isolated_home, "ol-e2e-paged")
-    manifest = json.loads((coll / "manifest.json").read_text())
-    assert manifest["numberOfDocuments"] == len(docs)
-
-    doc_files = list((coll / "documents").glob("*.json"))
-    assert len(doc_files) == len(docs)
-    persisted_ids = {json.loads(f.read_text())["id"] for f in doc_files}
-    assert persisted_ids == {d["id"] for d in docs}
+    manifest, chunks = stored_chunks(coll)
+    assert manifest.number_of_documents == len(docs)
+    assert set(chunks) == {d["id"] for d in docs}
 
     search_result = runner.invoke(
         app,
@@ -484,27 +472,18 @@ def test_jira_server_e2e_wrong_auth_fails(
 
     monkeypatch.setenv("JIRA_TOKEN", "wrong-token")
 
-    runner = CliRunner()
-    create_result = runner.invoke(
-        app,
-        [
-            "index",
-            "create",
-            "jira",
-            "--collection",
-            "jira-e2e-badauth",
-            "--url",
-            base_url,
-            "--jql",
-            "project = SRV",
-            "--no-cache",
-            "--force",
-        ],
-        catch_exceptions=False,
+    _assert_auth_failure(
+        _collection_dir(isolated_home, "jira-e2e-badauth"),
+        "jira",
+        "--collection",
+        "jira-e2e-badauth",
+        "--url",
+        base_url,
+        "--jql",
+        "project = SRV",
+        "--no-cache",
+        "--force",
     )
-    assert create_result.exit_code != 0, create_result.stdout
-    coll = _collection_dir(isolated_home, "jira-e2e-badauth")
-    assert not (coll / "manifest.json").exists()
 
 
 # --------------------------------------------------------------------------- #
@@ -580,28 +559,19 @@ def test_confluence_server_e2e_wrong_auth_fails(
 
     monkeypatch.setenv("CONF_TOKEN", "wrong-token")
 
-    runner = CliRunner()
-    create_result = runner.invoke(
-        app,
-        [
-            "index",
-            "create",
-            "confluence",
-            "--collection",
-            "conf-e2e-badauth",
-            "--url",
-            base_url,
-            "--cql",
-            "type=page",
-            "--first-level-comments",
-            "--no-cache",
-            "--force",
-        ],
-        catch_exceptions=False,
+    _assert_auth_failure(
+        _collection_dir(isolated_home, "conf-e2e-badauth"),
+        "confluence",
+        "--collection",
+        "conf-e2e-badauth",
+        "--url",
+        base_url,
+        "--cql",
+        "type=page",
+        "--first-level-comments",
+        "--no-cache",
+        "--force",
     )
-    assert create_result.exit_code != 0, create_result.stdout
-    coll = _collection_dir(isolated_home, "conf-e2e-badauth")
-    assert not (coll / "manifest.json").exists()
 
 
 def test_confluence_server_e2e_default_read_all_comments(
@@ -656,14 +626,12 @@ def test_confluence_server_e2e_default_read_all_comments(
     assert create_result.exit_code == 0, create_result.stdout
 
     coll = _collection_dir(isolated_home, "conf-e2e-allcomments")
-    _assert_pipeline_artifacts(
+    chunks = _assert_pipeline_artifacts(
         coll,
         expected_doc_id=page["id"],
         seed_phrase="Install the package with pip",
     )
-    doc_files = list((coll / "documents").glob("*.json"))
-    doc = json.loads(doc_files[0].read_text())
-    assert comment_seed in doc["text"], (
+    assert any(comment_seed in text for text in chunks), (
         "comment fetched via the default read_all_comments=True endpoint "
         "was never folded into the document text"
     )

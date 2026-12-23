@@ -61,8 +61,9 @@ def _plan_targets(
     "every file was deleted" and empty the collection.
     """
     from indexed.cli.knowledge.commands import watch_service
-    from indexed.core.engine import SourceConfig
+    from indexed.core.engine import SourceConfig, require_live_source
     from indexed.core.engine import status as svc_status
+    from indexed.core.errors import CoreError
 
     try:
         statuses = svc_status(collections_path=str(collections_path))
@@ -77,6 +78,11 @@ def _plan_targets(
             continue
         source_type = getattr(coll, "source_type", None) or "localFiles"
         if source_type != "localFiles":
+            continue
+        try:
+            require_live_source(name, collections_path=str(collections_path))
+        except CoreError as exc:
+            logger.warning("collection watch: {}", exc)
             continue
         indexers = getattr(coll, "indexers", None) or ()
         if not indexers:

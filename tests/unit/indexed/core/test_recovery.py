@@ -332,7 +332,25 @@ def test_both_discovery_sites_recover_before_listing(tmp_path: Path) -> None:
     # Second incident, healed by the facade's own enumeration instead.
     make_generation(base / f"notes.trash-{pid}", payload="old")
     make_generation(base / f"notes.tmp-{pid}-abcdef12", payload="new")
-    assert _existing_collection_names(str(base)) == ["docs", "notes"]
+    assert _existing_collection_names(base) == ["docs", "notes"]
+
+
+@pytest.mark.parametrize("version", [None, "1", "99"])
+def test_recovery_keeps_canonical_non_v2_owner(
+    tmp_path: Path,
+    version: str | None,
+) -> None:
+    canonical = tmp_path / "docs"
+    make_generation(canonical, payload="original", version=version, complete=False)
+    candidate = tmp_path / f"docs.tmp-{dead_pid()}-abcdef12"
+    make_generation(candidate, payload="unpublished")
+
+    outcome = recover_stranded(tmp_path)
+
+    assert not outcome.restored
+    assert not outcome.quarantined
+    assert (canonical / "payload.txt").read_text() == "original"
+    assert (candidate / "payload.txt").read_text() == "unpublished"
 
 
 def test_explicit_open_of_unrecoverable_collection_fails_loud(tmp_path: Path) -> None:
@@ -363,7 +381,7 @@ def test_sweep_never_raises_for_a_quarantined_collection(tmp_path: Path) -> None
     make_generation(base / "healthy", payload="live")
     make_generation(base / f"docs.tmp-{dead_pid()}-abcdef12", payload="new")
 
-    assert _existing_collection_names(str(base)) == ["healthy"]
+    assert _existing_collection_names(base) == ["healthy"]
     # No raise: the unrecoverable strand is quarantined, the listing survives.
     assert isinstance(facade.status(collections_path=str(base)), list)
 
@@ -461,14 +479,14 @@ def test_unfiltered_search_explains_a_quarantined_collection(
     data sitting under ``.recovery/``.
     """
     import indexed.core.engine as facade
-    import indexed.core.v1.engine.services as v1_services
+    import indexed.core.v2.services as services
 
     base = tmp_path / "cols"
     base.mkdir()
-    make_generation(base / "healthy", payload="live", version=None, complete=False)
+    make_generation(base / "healthy", payload="live")
     make_generation(base / f"docs.tmp-{dead_pid()}-abcdef12", payload="new")
     monkeypatch.setattr(
-        v1_services, "search", lambda query, **kwargs: {"healthy": {"documents": []}}
+        services, "search", lambda query, **kwargs: {"healthy": {"documents": []}}
     )
 
     first = facade.search("q", collections_path=str(base))

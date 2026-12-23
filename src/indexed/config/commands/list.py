@@ -55,9 +55,17 @@ def list_config(
     config = get_config()
     raw = config.load_raw()
 
+    from indexed.config.path_utils import deep_merge, get_by_path
+    from indexed.core.facade_config import DEFAULT_ENGINE, normalize_engine_selector
     from indexed.cli.utils.simple_output import is_simple_output, print_json
 
+    engine = get_by_path(raw, "core.engine")
+    if engine is not None:
+        value = normalize_engine_selector(engine, persisted=True)
+        raw = deep_merge(raw, {"core": {"engine": value}})
     if is_simple_output():
+        if engine is None:
+            raw = deep_merge(raw, {"core": {"engine": DEFAULT_ENGINE}})
         # Mask secrets so a value reaching merged config is never dumped (C1).
         print_json(_mask_sensitive_raw(raw))
         return
