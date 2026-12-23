@@ -13,7 +13,10 @@ from pathlib import Path
 import pytest
 
 from indexed.cli.storage.commands import _migration
-from indexed.config.collections_registry import CollectionRegistry
+from indexed.config.collections_registry import (
+    CollectionRegistry,
+    CollectionRegistryError,
+)
 from indexed.config.workspace_selection import load_definition, resolve_entries
 
 
@@ -646,25 +649,6 @@ def test_version_1_rollback_keeps_an_id_the_user_had_listed(
     assert registry.by_id(record.id) is not None
 
 
-def test_rollback_keeps_the_record_of_an_id_listed_before(
-    workspace: Path, registry: CollectionRegistry
-) -> None:
-    """`index remove` leaves the record, so a file can list an id without data."""
-    record = registry.add(
-        name="docs", engine="1", path="collections/docs", workspace="/other"
-    )
-    _fake_collection(_local(workspace), "docs")
-    definition = workspace / "indexed.toml"
-    definition.write_text(_v1(record.id))
-
-    _migration.migrate(workspace, registry=registry)
-    assert _resolved(workspace, registry) == ["docs"]
-    _migration.rollback(workspace, registry=registry)
-
-    assert definition.read_text() == _v1(record.id)
-    assert registry.records() == [record]
-
-
 @pytest.mark.parametrize("before", [None, _v1("other")])
 @pytest.mark.parametrize("written", [False, True])
 def test_a_resumed_version_1_run_rolls_back_its_own_id(
@@ -694,7 +678,8 @@ def test_a_resumed_journal_without_the_field_still_removes_its_id(
     _fake_collection(_local(workspace), "docs")
     path = _crash_in_add(workspace, registry, written=True)
     journal = json.loads(path.read_text())
-    journal["steps"][0].pop("added", None)
+    for field in ("added", "new_id"):
+        journal["steps"][0].pop(field, None)
     path.write_text(json.dumps(journal))
 
     _migration.migrate(workspace, registry=registry)
@@ -800,6 +785,7 @@ def test_an_older_rename_journal_corrects_its_record(
     journal = json.loads(path.read_text())
     (step,) = journal["steps"]
     del step["added"]
+    step.pop("new_id", None)
     step["state"] = "linked" if state == "completed" else state
     if state != "completed":
         journal["completed_at"] = None
@@ -832,6 +818,7 @@ def test_an_older_rename_that_failed_to_register_resumes(
     registry.remove(step["id"])
     step.update(id=None, state="moved")
     del step["added"]
+    step.pop("new_id", None)
     path.write_text(json.dumps(journal))
 
     _migration.migrate(workspace, registry=registry)
@@ -840,3 +827,106 @@ def test_an_older_rename_that_failed_to_register_resumes(
     _migration.rollback(workspace, registry=registry)
     assert [item.name for item in registry.records()] == ["docs"]
     assert not (workspace / "indexed.toml").exists()
+
+
+# --- killed between the registry and the journal ------------------------------
+
+
+def _crash_after_registering(
+    workspace: Path, registry: CollectionRegistry, monkeypatch: pytest.MonkeyPatch
+) -> str:
+    """Stop right after the registry write; returns the id it wrote."""
+    real_add = registry.add
+    ids: list[str] = []
+
+    def crash(**kwargs):
+        ids.append(real_add(**kwargs).id)
+        raise RuntimeError("simulated kill")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(registry, "add", crash)
+        with pytest.raises(RuntimeError):
+            _migration.migrate(workspace, registry=registry, on_collision="rename")
+    return ids[0]
+
+
+@pytest.mark.parametrize("renames", [False, True])
+def test_rollback_after_a_kill_leaves_no_orphan_record(
+    workspace: Path,
+    registry: CollectionRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+    renames: bool,
+) -> None:
+    if renames:
+        _collision(workspace, registry, registered=True)
+    else:
+        _fake_collection(_local(workspace), "docs", body="local")
+    records = registry.records()
+    record_id = _crash_after_registering(workspace, registry, monkeypatch)
+    assert registry.by_id(record_id) is not None
+
+    _migration.rollback(workspace, registry=registry)
+
+    assert registry.records() == records
+    assert _body(_local(workspace) / "docs") == "local"
+    assert not (workspace / "indexed.toml").exists()
+
+
+def test_a_run_resumed_after_a_kill_keeps_its_id(
+    workspace: Path, registry: CollectionRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_collection(_local(workspace), "docs")
+    record_id = _crash_after_registering(workspace, registry, monkeypatch)
+
+    _migration.migrate(workspace, registry=registry)
+
+    assert [item.id for item in registry.records()] == [record_id]
+    assert load_definition(workspace / "indexed.toml").use == (record_id,)
+    _migration.rollback(workspace, registry=registry)
+    assert registry.records() == []
+
+
+@pytest.mark.parametrize("listed", [False, True])
+@pytest.mark.parametrize("resume", [False, True])
+@pytest.mark.parametrize("stop", ["registry", "definition"])
+def test_rollback_keeps_a_record_from_before_the_migration(
+    workspace: Path,
+    registry: CollectionRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+    listed: bool,
+    resume: bool,
+    stop: str,
+) -> None:
+    """`index remove` leaves the record behind, so it can predate the data."""
+    record = registry.add(
+        name="docs", engine="1", path="collections/docs", workspace="/other"
+    )
+    _fake_collection(_local(workspace), "docs")
+    before = _v1(record.id) if listed else _v1("other")
+    definition = workspace / "indexed.toml"
+    definition.write_text(before)
+
+    if stop == "registry":
+        _crash_after_registering(workspace, registry, monkeypatch)
+    else:
+        _crash_in_add(workspace, registry, written=True)
+    if resume:
+        _migration.migrate(workspace, registry=registry)
+    _migration.rollback(workspace, registry=registry)
+
+    assert registry.records() == [record]
+    assert load_definition(definition).use == ((record.id,) if listed else ("other",))
+
+
+def test_an_unreadable_registry_stops_before_anything_moves(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    source = _fake_collection(_local(workspace), "docs")
+    registry.path.parent.mkdir(parents=True, exist_ok=True)
+    registry.path.write_text("{not json")
+
+    with pytest.raises(CollectionRegistryError):
+        _migration.migrate(workspace, registry=registry)
+
+    assert source.is_dir()
+    assert not registry.journal_path_for(str(workspace.resolve())).exists()

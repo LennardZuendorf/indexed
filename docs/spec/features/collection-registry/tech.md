@@ -33,7 +33,8 @@ updated: 2026-12-23
 ~/.indexed/data/registry-migration-<sha8>.json  # journal, one per workspace
 {"version": "1", "workspace": "/abs/project", "verify": "structural"|"hash", "started_at": ..., "completed_at": ...,
  "steps": [{"name", "engine", "source", "target", "action": "move"|"adopt",
-            "fingerprint", "id", "added": true|false, "state": "planned|moved|registered|linked|rolled_back"}]}
+            "fingerprint", "id", "new_id": true|false,
+            "added": true|false, "state": "planned|moved|registered|linked|rolled_back"}]}
 
 <project>/.indexed/collections.json            # pointer
 {"version": "1", "collections_root": "/abs/.indexed/data/collections",
@@ -61,6 +62,10 @@ updated: 2026-12-23
   recorded fingerprint instead of trusting the state, and a partial cross-device
   copy (target without `manifest.json`) is discarded and retried from the intact
   source.
+- **Ids are journaled before any write.** Each step records its id and whether the
+  migration created it (`new_id`), so a run killed at any point resumes with the same id.
+  Rollback removes the registry record of a new id and keeps one that existed before.
+  Journals from older releases have no `new_id`; their record is removed.
 - **Adopt deletes; it never duplicates.** `--on-collision adopt` is only
   offered when the fingerprints match. `--verify structural` (the default) is
   manifest bytes + sorted file list with sizes — cheap on a multi-GB index, but

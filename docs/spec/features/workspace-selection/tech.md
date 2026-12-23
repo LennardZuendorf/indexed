@@ -193,8 +193,7 @@ collection's name or id stays unchanged, and the report says so. Otherwise a
 `version = 1` file is rewritten whole and a `version = 2` file is edited in place
 ([project-init](../project-init/tech.md#scope)). Each step journals whether the
 migration added the id (`added`). `--rollback` removes only an id it added (always, for
-a journal without the field). An id the file listed before stays, with its registry
-record. For a workspace migrated under #346, rollback also deletes the legacy pointer —
+an older journal without the field). An id the file listed before stays. For a workspace migrated under #346, rollback also deletes the legacy pointer —
 leaving it would keep routing that workspace at a store that no longer holds the
 collection.
 

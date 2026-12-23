@@ -42,6 +42,7 @@ from indexed.config.collections_registry import (
     CollectionRecord,
     CollectionRegistry,
     WorkspacePointers,
+    new_collection_id,
     utc_now,
     write_json_atomic,
 )
@@ -524,11 +525,6 @@ def _adds_entry(root: Path, step: dict) -> bool:
     )
 
 
-def _lists_id(root: Path, collection_id: str) -> bool:
-    path = root / SELECTION_FILENAME
-    return path.is_file() and collection_id in load_definition(path).use
-
-
 def _not_added_messages(root: Path, steps: list[dict]) -> list[str]:
     """One line per collection whose id this migration left out of the file."""
     path = root / SELECTION_FILENAME
@@ -627,6 +623,15 @@ def migrate(
             + ". Re-run with --on-collision adopt (identical copy) or rename."
         )
 
+    # Ids are journaled before anything is written, so a rollback knows them all.
+    global_collections = Path(report.global_collections)
+    known = {record.path: record.id for record in registry.records()}
+    ids = {
+        item.name: known.get(
+            _relative_collection_path(global_collections, Path(item.target))
+        )
+        for item in report.collections
+    }
     journal = {
         "version": REGISTRY_VERSION,
         "workspace": workspace_key,
@@ -642,7 +647,8 @@ def migrate(
                 "target": item.target,
                 "action": item.action,
                 "fingerprint": item.fingerprint,
-                "id": None,
+                "id": ids[item.name] or new_collection_id(),
+                "new_id": ids[item.name] is None,
                 "state": "planned",
             }
             for item in report.collections
@@ -653,7 +659,7 @@ def migrate(
         journal_path=journal_path,
         registry=registry,
         workspace_key=workspace_key,
-        global_collections=Path(report.global_collections),
+        global_collections=global_collections,
         report=report,
         definition_root=definition_root,
     )
@@ -819,7 +825,7 @@ def _run_steps(
 
             record = register(step)
             # An older journal has an id but no `added`; that id may be its own work.
-            unknown = bool(step.get("id")) and "added" not in step
+            unknown = bool(step["id"]) and not step.keys() & {"added", "new_id"}
             step["id"] = record.id
             step["state"] = "registered"
             # Saved before the write and never unset: a resumed run finds its own id listed.
@@ -923,15 +929,13 @@ def rollback(
 
             # Keep the existing links if restoring the local copy fails.
             pointers.unlink(step["name"])
-            added = step.get("added", True)
+            # A step with `new_id` but no `added` stopped before the file was touched.
+            added = step.get("added", "new_id" not in step)
             if added and collection_id and definition_root is not None:
                 remove_collection(definition_root, collection_id)
             if collection_id:
                 registry.unlink_workspace(collection_id, workspace_key)
-                # An id the file listed before the migration had its record before it too.
-                if step["action"] != "adopt" and not (
-                    definition_root and _lists_id(definition_root, collection_id)
-                ):
+                if step["action"] != "adopt" and step.get("new_id", True):
                     registry.remove(collection_id)
 
             step["state"] = "rolled_back"
