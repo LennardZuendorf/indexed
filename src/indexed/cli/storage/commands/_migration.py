@@ -48,7 +48,6 @@ from indexed.config.errors import StorageError
 from indexed.config.storage import get_collections_path, get_local_root
 from indexed.config.workspace_selection import (
     SELECTION_FILENAME,
-    SOURCES_VERSION,
     add_collection,
     already_selects,
     find_git_root,
@@ -511,15 +510,12 @@ def _check_definition(root: Path) -> None:
         load_definition(path)
 
 
-def _adds_entry(root: Path, step: dict) -> Optional[bool]:
-    """Whether the id will be written into a version 2 file; ``None`` otherwise."""
+def _adds_entry(root: Path, step: dict) -> bool:
+    """Whether the id will be written into the definition."""
     path = root / SELECTION_FILENAME
-    if not path.is_file():
-        return None
-    definition = load_definition(path)
-    if definition.version != SOURCES_VERSION:
-        return None
-    return not already_selects(definition, step["id"], name=step["name"])
+    return not path.is_file() or not already_selects(
+        load_definition(path), step["id"], name=step["name"]
+    )
 
 
 def _not_added_messages(root: Path, steps: list[dict]) -> list[str]:
@@ -798,11 +794,13 @@ def _run_steps(
                 fingerprint=step["fingerprint"],
                 record_id=step.get("id"),
             )
+            # An older journal has an id but no `added`; that id may be its own work.
+            unknown = bool(step.get("id")) and "added" not in step
             step["id"] = record.id
             step["state"] = "registered"
             # Saved before the write and never unset: a resumed run finds its own id listed.
             added = _adds_entry(definition_root, step)
-            if added is not None:
+            if added or not unknown:
                 step["added"] = added or step.get("added", False)
             _save_journal(journal_path, journal)
 

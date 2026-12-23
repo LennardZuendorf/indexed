@@ -14,6 +14,7 @@ import pytest
 
 from indexed.cli.storage.commands import _migration
 from indexed.config.collections_registry import CollectionRegistry
+from indexed.config.workspace_selection import load_definition, resolve_entries
 
 
 def _fake_collection(root: Path, name: str, *, body: str = "payload") -> Path:
@@ -563,3 +564,121 @@ def test_rollback_removes_its_entry_then_deletes_the_definition(
 
     # The entry was the only one, so the file goes with it.
     assert not definition.exists()
+
+
+def _local(workspace: Path) -> Path:
+    return workspace / ".indexed" / "data" / "collections"
+
+
+def _shared(registry: CollectionRegistry) -> Path:
+    return registry.global_root / "data" / "collections"
+
+
+def _v1(*entries: str) -> str:
+    return f"# ours\nversion = 1\n[collections]\nuse = {json.dumps(entries)}\n"
+
+
+def _resolved(workspace: Path, registry: CollectionRegistry) -> list[str]:
+    """The directories the committed definition selects, in order."""
+    path = workspace / "indexed.toml"
+    resolved, _ = resolve_entries(
+        load_definition(path).entries,
+        path=path,
+        registry=registry,
+        collections_path=_shared(registry),
+    )
+    return [item.name for item in resolved]
+
+
+def _crash_in_add(
+    workspace: Path, registry: CollectionRegistry, *, written: bool, **options: str
+) -> Path:
+    """Stop a migration right before or after it writes the definition."""
+    real_add = _migration.add_collection
+
+    def crash(*args, **kwargs) -> None:
+        if written:
+            real_add(*args, **kwargs)
+        raise RuntimeError("simulated crash")
+
+    with pytest.MonkeyPatch.context() as fault:
+        fault.setattr(_migration, "add_collection", crash)
+        with pytest.raises(RuntimeError):
+            _migration.migrate(workspace, registry=registry, **options)
+    return registry.journal_path_for(str(workspace.resolve()))
+
+
+def test_a_version_1_file_listing_the_name_is_left_alone(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    _fake_collection(_local(workspace), "docs")
+    definition = workspace / "indexed.toml"
+    definition.write_text(_v1("docs"))
+
+    report = _migration.migrate(workspace, registry=registry)
+
+    assert definition.read_text() == _v1("docs")
+    assert _resolved(workspace, registry) == ["docs"]
+    (message,) = report.messages
+    assert "'docs'" in message and "already lists that name" in message
+
+    _migration.rollback(workspace, registry=registry)
+    assert definition.read_text() == _v1("docs")
+
+
+def test_version_1_rollback_keeps_an_id_the_user_had_listed(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    _fake_collection(_local(workspace), "docs")
+    _fake_collection(_shared(registry), "docs")
+    record = registry.add(
+        name="docs", engine="1", path="collections/docs", workspace="/other"
+    )
+    definition = workspace / "indexed.toml"
+    definition.write_text(_v1(record.id))
+
+    report = _migration.migrate(workspace, registry=registry, on_collision="adopt")
+    (message,) = report.messages
+    assert "already lists its id" in message
+    _migration.rollback(workspace, registry=registry)
+
+    assert definition.read_text() == _v1(record.id)
+    assert registry.by_id(record.id) is not None
+
+
+@pytest.mark.parametrize("before", [None, _v1("other")])
+@pytest.mark.parametrize("written", [False, True])
+def test_a_resumed_version_1_run_rolls_back_its_own_id(
+    workspace: Path, registry: CollectionRegistry, before: str | None, written: bool
+) -> None:
+    _fake_collection(_local(workspace), "docs")
+    definition = workspace / "indexed.toml"
+    if before is not None:
+        definition.write_text(before)
+    journal = _crash_in_add(workspace, registry, written=written)
+    assert json.loads(journal.read_text())["steps"][0]["added"] is True
+
+    report = _migration.migrate(workspace, registry=registry)
+
+    assert report.resumed and report.messages == ()
+    _migration.rollback(workspace, registry=registry)
+    if before is None:
+        assert not definition.exists()
+    else:
+        assert load_definition(definition).use == ("other",)
+
+
+def test_a_resumed_journal_without_the_field_still_removes_its_id(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    """An older release may have written the id and stopped before `linked`."""
+    _fake_collection(_local(workspace), "docs")
+    path = _crash_in_add(workspace, registry, written=True)
+    journal = json.loads(path.read_text())
+    journal["steps"][0].pop("added", None)
+    path.write_text(json.dumps(journal))
+
+    _migration.migrate(workspace, registry=registry)
+    _migration.rollback(workspace, registry=registry)
+
+    assert not (workspace / "indexed.toml").exists()
