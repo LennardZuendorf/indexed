@@ -10,6 +10,7 @@ from rich.console import Console
 from rich.padding import Padding
 from rich.table import Table
 from rich.text import Text
+from typer._click.exceptions import UsageError
 from typer.core import TyperGroup
 
 from .usage_errors import UsageContext
@@ -140,6 +141,15 @@ class IndexedGroup(TyperGroup):
                 children.extend(child.commands.values())
 
 
+def _runs_mcp_server(group: Any, ctx: Any, args: list[str]) -> bool:
+    """Whether ``indexed mcp ARGS`` means ``run``, which is also the default."""
+    try:
+        _, rest, _ = group.make_parser(ctx).parse_args(list(args))
+    except UsageError:  # reported later, by the command itself
+        return False
+    return rest[:1] in ([], ["run"])
+
+
 class IndexedRootGroup(IndexedGroup):
     """The main CLI shows its wordmark on interactive root help."""
 
@@ -150,7 +160,7 @@ class IndexedRootGroup(IndexedGroup):
 
     def resolve_command(self, ctx, args):
         name, command, remaining = super().resolve_command(ctx, args)
-        ctx.meta["indexed.format_migration"] = name in {"index migrate", "migrate"} or (
-            name in {"index", "knowledge"} and remaining[:1] == ["migrate"]
+        ctx.meta["indexed.protocol_stdout"] = name in {"lsp", "mcp run"} or (
+            name == "mcp" and _runs_mcp_server(command, ctx, remaining)
         )
         return name, command, remaining

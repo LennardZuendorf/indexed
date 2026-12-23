@@ -1,6 +1,6 @@
 """Knowledge management commands."""
 
-from . import create, search, inspect, update, remove, migrate, watch, expand
+from . import create, search, inspect, update, remove, watch, expand
 
 __all__ = [
     "create",
@@ -8,7 +8,6 @@ __all__ = [
     "inspect",
     "update",
     "remove",
-    "migrate",
     "watch",
     "expand",
 ]

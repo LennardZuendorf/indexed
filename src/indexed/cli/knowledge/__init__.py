@@ -13,7 +13,6 @@ __all__ = [
     "inspect",
     "update",
     "remove",
-    "migrate",
     "watch",
     "expand",
 ]
@@ -41,10 +40,6 @@ def __getattr__(name: str):
         from .commands import remove
 
         return remove
-    elif name == "migrate":
-        from .commands import migrate
-
-        return migrate
     elif name == "watch":
         from .commands import watch
 

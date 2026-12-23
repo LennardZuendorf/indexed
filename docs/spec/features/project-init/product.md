@@ -10,7 +10,8 @@ updated: 2026-12-23
 
 **Tech:** [tech.md](tech.md) · **Plan:** [plan.md](plan.md)
 
-**Status:** SPECIFIED, not started.
+**Status:** IN PROGRESS. Slice 1 of 6 is done: `version = 2` is read and declared names are
+in scope. `init` does not build sources yet ([plan.md](plan.md)).
 
 **Issue:** [#476](https://github.com/LennardZuendorf/indexed/issues/476) ·
 builds on [workspace-selection](../workspace-selection/product.md) and

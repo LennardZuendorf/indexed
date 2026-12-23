@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: ["src/indexed/mcp/**", "src/indexed/cli/**"]
 ---
 
@@ -29,7 +29,8 @@ applies: ["src/indexed/mcp/**", "src/indexed/cli/**"]
 **Errors that escape the command** (`ConfigurationError`, `StorageError`, … raised
 before a payload exists) go to the CLI's top-level handler. It prints a Rich error
 panel to **stdout** and exits with the mapped code (`1`, `2` for config, `3` for
-storage). This exceptional stdout is not JSON. Check the exit code before parsing
+storage); for `lsp` and `mcp run` it prints to stderr. This exceptional stdout is
+not JSON. Check the exit code before parsing
 stdout; a non-zero exit is a failed request. An `error` body reports a failure or
 an empty store, while empty `collections` means no collection was searched.
 `collection_errors` lists requests that were not carried out as asked: failed

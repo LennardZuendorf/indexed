@@ -33,7 +33,7 @@ def test_legacy_inventory_search_and_mutation_refusal(tmp_path, version):
     assert engine.inspect(collections_path=base)[0].engine_version == "1"
     assert engine.collection_exists("legacy", base)
     result = engine.search("query", collections_path=base)
-    assert "migrate --dry-run" in result["legacy"]["error"]
+    assert "indexed index create" in result["legacy"]["error"]
     with pytest.raises(LegacyCollectionError, match="retired v1"):
         engine.create(
             [_source("legacy")],
@@ -63,7 +63,7 @@ def test_mixed_scope_searches_only_v2(tmp_path, seed_v2_collection, stub_v2_embe
     result = engine.search("query", configs, collections_path=str(tmp_path))
     assert set(result) == {"active", "legacy", "future"}
     assert result["active"]["scoreKind"] == "hybrid"
-    assert "migrate --dry-run" in result["legacy"]["error"]
+    assert "indexed index create" in result["legacy"]["error"]
     assert "unknown engine version" in result["future"]["error"]
     dense = engine.search(
         "query", configs, collections_path=str(tmp_path), ranking="dense"

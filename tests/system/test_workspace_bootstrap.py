@@ -19,6 +19,7 @@ What must hold instead:
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -143,6 +144,57 @@ def test_create_bootstraps_the_collection_the_definition_names(
     assert selection.names == (GHOST,)
 
 
+def test_declared_and_used_collections_are_in_cli_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stub_v2_embedding
+):
+    """A version 2 file scopes search; an unbuilt source is named, not dropped."""
+    declared, used, unrelated = (
+        "bootstrap-declared",
+        "bootstrap-used",
+        "bootstrap-other",
+    )
+    for name in (declared, used, unrelated):
+        seed_v2_collection(
+            get_collections_path(get_global_root()),
+            name,
+            documents=[{"id": f"{name}.md", "text": "penguin migration survey"}],
+        )
+    workspace = _workspace(tmp_path, [])
+    definition = (
+        f'version = 2\n\n[sources.{declared}]\ntype = "files"\npath = "."\n\n'
+        f'[collections]\nuse = ["{used}"]\n'
+    )
+    (workspace / "indexed.toml").write_text(definition, encoding="utf-8")
+    search = ["--simple-output", "search", "penguin migration survey"]
+
+    result = _invoke(monkeypatch, workspace, search)
+
+    assert result.exit_code == 0, _output(result)
+    payload = json.loads(result.stdout)
+    assert {doc["collection"] for doc in payload["documents"]} == {declared, used}
+    assert [s["collection"] for s in payload["sources"]] == [declared, used]
+
+    (workspace / "indexed.toml").write_text(
+        definition + f'\n[sources.{GHOST}]\ntype = "files"\npath = "."\n',
+        encoding="utf-8",
+    )
+    remedy = f"indexed index create files --collection {GHOST}"
+
+    result = _invoke(monkeypatch, workspace, search)
+
+    assert result.exit_code == 0, _output(result)
+    payload = json.loads(result.stdout)
+    assert {doc["collection"] for doc in payload["documents"]} == {declared, used}
+    sources = {s["collection"]: s for s in payload["sources"]}
+    assert sources[GHOST]["status"] == "missing"
+    assert remedy in sources[GHOST]["error"]
+
+    result = _invoke(monkeypatch, workspace, ["init", "--skip-model"])
+
+    assert result.exit_code != 0
+    assert remedy in str(result.exception)
+
+
 def test_malformed_definition_still_fails_a_store_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
@@ -150,7 +202,7 @@ def test_malformed_definition_still_fails_a_store_command(
     workspace = tmp_path / "repo"
     workspace.mkdir(parents=True)
     (workspace / ".git").mkdir()
-    (workspace / "indexed.toml").write_text("version = 2\n", encoding="utf-8")
+    (workspace / "indexed.toml").write_text("version = 3\n", encoding="utf-8")
 
     result = _invoke(monkeypatch, workspace, ["index", "inspect"])
 

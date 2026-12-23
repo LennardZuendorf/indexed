@@ -20,14 +20,13 @@ from indexed.config.workspace_selection import (
     SelectedCollection,
     WorkspaceSelection,
     WorkspaceSelectionError,
-    add_collection,
     find_definition,
     find_git_root,
+    load_definition,
     load_selection,
     read_definition,
-    remove_collection,
-    render_definition,
 )
+from tests.conftest import write_registry
 
 
 @pytest.fixture
@@ -47,10 +46,8 @@ def store(global_root: Path) -> Path:
 
 @pytest.fixture
 def registry(global_root: Path, store: Path) -> CollectionRegistry:
-    reg = CollectionRegistry(global_root=global_root)
-    for name in ("indexed-docs", "indexed-code"):
-        reg.add(name=name, engine="v2", path=name, workspace=str(store))
-    return reg
+    write_registry(global_root, "indexed-docs", "indexed-code")
+    return CollectionRegistry(global_root=global_root)
 
 
 def write_definition(root: Path, body: str) -> Path:
@@ -123,7 +120,7 @@ def test_read_definition_returns_entries_in_order(tmp_path: Path):
     ("body", "fragment"),
     [
         ('[collections]\nuse = ["indexed-docs"]\n', "version"),
-        ('version = 2\n\n[collections]\nuse = ["indexed-docs"]\n', "version 2"),
+        ('version = 3\n\n[collections]\nuse = ["indexed-docs"]\n', "version 3"),
         ("version = 1\n", "collections].use"),
         ("version = 1\n\n[collections]\nuse = []\n", "collections].use"),
         ('version = 1\n\n[collections]\nuse = "indexed-docs"\n', "collections].use"),
@@ -275,6 +272,131 @@ def test_duplicate_entry_is_loud(
     assert "indexed-docs" in str(excinfo.value)
 
 
+DECLARED = """\
+version = 2
+
+[sources.indexed-docs]
+type = "files"
+path = "."
+"""
+
+
+def test_declared_names_come_before_use(
+    tmp_path: Path, registry: CollectionRegistry, store: Path
+):
+    write_definition(tmp_path, DECLARED + '[collections]\nuse = ["indexed-code"]\n')
+
+    selection = load_selection(
+        tmp_path, registry=registry, collections_path=store, home=tmp_path.parent
+    )
+
+    assert selection is not None
+    assert selection.scope == ("indexed-docs", "indexed-code")
+    assert selection.unresolved == ()
+
+
+def test_an_unbuilt_declared_source_names_the_command_that_builds_it(
+    tmp_path: Path, registry: CollectionRegistry, store: Path
+):
+    write_definition(
+        tmp_path,
+        'version = 2\n\n[sources.ghost]\ntype = "files"\npath = "."\n\n'
+        '[collections]\nuse = ["other"]\n',
+    )
+
+    selection = load_selection(
+        tmp_path,
+        registry=registry,
+        collections_path=store,
+        home=tmp_path.parent,
+        strict=False,
+    )
+
+    assert selection is not None
+    declared, used = selection.unresolved
+    assert "`indexed index create files --collection ghost`" in declared.reason
+    assert "[sources.ghost]" in declared.reason
+    # A `use` entry has no declared type to name.
+    assert "`indexed index create <source> --collection other`" in used.reason
+
+
+def test_a_declared_name_also_used_by_id_is_a_duplicate(
+    tmp_path: Path, registry: CollectionRegistry, store: Path
+):
+    collection_id = record_id(registry, "indexed-docs")
+    write_definition(tmp_path, DECLARED + f'[collections]\nuse = ["{collection_id}"]\n')
+
+    with pytest.raises(WorkspaceSelectionError, match="'indexed-docs' twice"):
+        load_selection(
+            tmp_path, registry=registry, collections_path=store, home=tmp_path.parent
+        )
+
+
+@pytest.mark.parametrize("entry", [r"bad\u001b[2J", r"indexed-code\n"])
+def test_a_control_character_in_a_v2_use_entry_is_refused_unprinted(
+    tmp_path: Path, entry: str
+):
+    path = write_definition(
+        tmp_path, f'version = 2\n[collections]\nuse = ["{entry}"]\n'
+    )
+
+    with pytest.raises(WorkspaceSelectionError) as excinfo:
+        read_definition(path)
+
+    message = str(excinfo.value)
+    assert "collections].use" in message
+    assert "bad" not in message and "indexed-code" not in message
+    assert message.isprintable()
+
+
+@pytest.mark.parametrize("entry", ["/home/me/x", "https://u:pw@h", "../x"])
+def test_a_path_or_url_in_a_v2_use_entry_is_refused_unprinted(
+    tmp_path: Path, entry: str
+):
+    path = write_definition(
+        tmp_path, f'version = 2\n[collections]\nuse = ["{entry}"]\n'
+    )
+    with pytest.raises(WorkspaceSelectionError) as excinfo:
+        load_definition(path)
+    message = str(excinfo.value)
+    assert str(path) in message and "[collections].use" in message
+    assert entry not in message.replace(str(path), "")
+    assert "pw" not in message.replace(str(path), "")
+
+
+def test_a_v2_use_entry_with_credentials_is_refused_unprinted(tmp_path: Path):
+    path = write_definition(
+        tmp_path, 'version = 2\n[collections]\nuse = ["user:hunter2@host"]\n'
+    )
+    with pytest.raises(WorkspaceSelectionError) as excinfo:
+        load_definition(path)
+    message = str(excinfo.value)
+    assert "invalid '[collections].use' entry:" in message
+    assert "hunter2" not in message
+
+
+@pytest.mark.parametrize("entry", ["docs@v2", "team:docs", "docs@v2:latest"])
+def test_a_v2_use_entry_may_hold_a_colon_or_an_at_sign(tmp_path: Path, entry: str):
+    path = write_definition(
+        tmp_path, f'version = 2\n[collections]\nuse = ["{entry}"]\n'
+    )
+    assert load_definition(path).use == (entry,)
+
+
+def test_a_v2_use_entry_may_be_a_stable_id_or_a_name(tmp_path: Path):
+    path = write_definition(
+        tmp_path, f'version = 2\n[collections]\nuse = ["{"a" * 32}", " docs "]\n'
+    )
+    assert load_definition(path).use == ("a" * 32, "docs")
+
+
+def test_version_1_use_entries_are_not_checked_as_names(tmp_path: Path):
+    entries = ("/home/me/x", "https://u:pw@h", "../x", "u:pw@h")
+    body = ", ".join(f'"{entry}"' for entry in entries)
+    path = write_definition(tmp_path, f"version = 1\n[collections]\nuse = [{body}]\n")
+    assert load_definition(path).use == entries
+
+
 def test_no_definition_returns_none(
     tmp_path: Path, registry: CollectionRegistry, store: Path
 ):
@@ -300,35 +422,10 @@ def test_definition_writes_nothing_into_the_workspace(
     assert sorted(p.name for p in repo.iterdir()) == [SELECTION_FILENAME]
 
 
-# --- writing (migration + rollback) -----------------------------------------
-
-
-def test_render_definition_round_trips(tmp_path: Path):
-    body = render_definition(["abc"])
-
-    path = write_definition(tmp_path, body)
-    assert read_definition(path) == ("abc",)
-    assert "indexed.toml" in body
-
-
-def test_add_collection_creates_then_appends(tmp_path: Path):
-    path = add_collection(tmp_path, "aaa")
-    assert read_definition(path) == ("aaa",)
-
-    add_collection(tmp_path, "bbb")
-    assert read_definition(path) == ("aaa", "bbb")
-
-    add_collection(tmp_path, "bbb")  # idempotent
-    assert read_definition(path) == ("aaa", "bbb")
-
-
-def test_remove_collection_drops_the_entry_then_the_file(tmp_path: Path):
-    add_collection(tmp_path, "aaa")
-    add_collection(tmp_path, "bbb")
-
-    assert remove_collection(tmp_path, "aaa") is True
-    assert read_definition(tmp_path / SELECTION_FILENAME) == ("bbb",)
-
-    assert remove_collection(tmp_path, "bbb") is True
-    assert not (tmp_path / SELECTION_FILENAME).exists()
-    assert remove_collection(tmp_path, "bbb") is False
+@pytest.mark.parametrize("version", [1, 2])
+def test_any_line_ending_reads_the_same(tmp_path: Path, version: int):
+    body = VALID.replace("version = 1", f"version = {version}")
+    path = tmp_path / SELECTION_FILENAME
+    for newline in ("\n", "\r\n", "\r"):
+        path.write_bytes(body.replace("\n", newline).encode())
+        assert read_definition(path) == ("indexed-docs",)

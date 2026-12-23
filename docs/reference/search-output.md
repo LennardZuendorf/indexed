@@ -620,7 +620,7 @@ honoured is named, never silently ignored.** A `changed_since` a collection cann
 serve (`no-git-repository`, `not-a-files-collection`, `unknown-ref`) or a
 `git_rerank` that could not run adds that collection to `collection_errors`
 with its reason. The rows stay unfiltered or unranked. A legacy v1 collection
-in scope reports an upgrade-required error and contributes no documents.
+in scope reports that it must be built again and contributes no documents.
 
 Scope note: the two tools search and report. Neither call watches files — a search answers
 from whatever the server had already indexed, and cannot itself refresh a collection. The
@@ -780,7 +780,6 @@ engine unvalidated, so the same request there returns a success payload with the
 collection in both arrays and its rows unfiltered. A skipped filter therefore never
 means "the ref was fine".
 
-A selected legacy collection appears with its migration remedy in `sources`
-and `collection_errors`. It is absent from `collections`. Eligible v2
-collections still return results within the requested scope. Use
-`indexed index migrate NAME --dry-run` to preview an upgrade in the same store.
+A selected legacy collection appears in `sources` and `collection_errors` with its
+remedy: build it again. It is absent from `collections`. Eligible v2
+collections still return results within the requested scope.

@@ -116,7 +116,7 @@ def test_force_create_cannot_replace_legacy_collection(tmp_path, monkeypatch):
     )
     assert result.exit_code == 1
     assert isinstance(result.exception, LegacyCollectionError)
-    assert "migrate --dry-run" in str(result.exception)
+    assert "indexed --local index create" in str(result.exception)
     assert (collection / "manifest.json").read_bytes() == original
 
 

@@ -14,7 +14,6 @@ import typer
 
 KNOWLEDGE_PANEL = "Collections"
 CONFIG_PANEL = "Configuration and storage"
-STORAGE_PANEL = CONFIG_PANEL
 MCP_PANEL = "Agent interfaces"
 LSP_PANEL = MCP_PANEL
 RESOURCES_PANEL = "Resources"
@@ -24,7 +23,6 @@ def register_commands(app: typer.Typer) -> None:
     """Register every subcommand and sub-Typer onto ``app`` (idempotent-ish;
     call exactly once at ``app.py`` import time)."""
     from . import info, knowledge
-    from . import storage as storage_cmd
     from . import install as install_cmd
     from . import install_codex as install_codex_cmd
     from . import install_opencode as install_opencode_cmd
@@ -122,11 +120,6 @@ def register_commands(app: typer.Typer) -> None:
         rich_help_panel=KNOWLEDGE_PANEL,
         help="Remove one or more Collections",
     )(knowledge.remove.remove)
-    app.command(
-        "index migrate",
-        rich_help_panel=KNOWLEDGE_PANEL,
-        help="Migrate a v1 Collection to the v2 Engine",
-    )(knowledge.migrate.migrate)
 
     # Short aliases (hidden — not shown in help)
     app.add_typer(knowledge.create.app, name="create", hidden=True)
@@ -136,7 +129,6 @@ def register_commands(app: typer.Typer) -> None:
     app.command("update", hidden=True)(knowledge.update.update)
     app.command("watch", hidden=True)(knowledge.watch.watch)
     app.command("remove", hidden=True)(knowledge.remove.remove)
-    app.command("migrate", hidden=True)(knowledge.migrate.migrate)
 
     app.add_typer(
         config.app,
@@ -157,19 +149,6 @@ def register_commands(app: typer.Typer) -> None:
     app.command(
         "config validate", rich_help_panel=CONFIG_PANEL, help="Validate Configuration"
     )(config.validate)
-
-    app.add_typer(
-        storage_cmd.app,
-        name="storage",
-        help="Manage The Shared Collection Store",
-        rich_help_panel=STORAGE_PANEL,
-        hidden=True,
-    )
-    app.command(
-        "storage migrate",
-        rich_help_panel=STORAGE_PANEL,
-        help="Move Local Collections Into The Shared Store (Or Roll Back)",
-    )(storage_cmd.migrate)
 
     app.add_typer(
         mcp.app,

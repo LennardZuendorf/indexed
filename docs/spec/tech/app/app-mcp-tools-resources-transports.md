@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-26
+updated: 2026-12-23
 applies: "src/indexed/mcp/**"
 ---
 
@@ -35,4 +35,5 @@ request, so `search` and status answer for the same repository. Scope errors
 | **http** | network access | HTTP server on port 8000 |
 | **sse** | Server-Sent Events | SSE streaming |
 
-`src/indexed/mcp/cli.py` handles transport selection.
+`src/indexed/mcp/cli.py` handles transport selection. For `mcp run` (also bare
+`indexed mcp`) errors go to stderr, because stdout is the stdio protocol.

@@ -208,9 +208,9 @@ def _create_one(
     except Exception:
         # Discard only the aside dir — the prior collection is untouched (a
         # replace_dir swap failure already rolled the original back), so the
-        # staging dir never leaks on a graceful failure (matches
-        # migration._swap). A hard kill (BaseException) skips this and leaves a
-        # .tmp- dir, which discovery excludes.
+        # staging dir never leaks on a graceful failure. A hard kill
+        # (BaseException) skips this and leaves a .tmp- dir, which discovery
+        # excludes.
         import shutil
 
         shutil.rmtree(staging, ignore_errors=True)
@@ -373,9 +373,8 @@ def _update_one(
     except Exception:
         # Discard only the aside dir — the live collection is untouched (a
         # replace_dir swap failure already rolled it back), so the staging dir
-        # never leaks on a graceful failure (matches migration._swap). A hard
-        # kill (BaseException) skips this and leaves a .tmp- dir, which
-        # discovery excludes.
+        # never leaks on a graceful failure. A hard kill (BaseException) skips
+        # this and leaves a .tmp- dir, which discovery excludes.
         import shutil
 
         shutil.rmtree(staging, ignore_errors=True)

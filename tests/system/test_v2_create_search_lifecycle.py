@@ -204,7 +204,7 @@ def test_v2_create_cli_replay_without_engine_flag_stays_v2(
     reaches the facade as ``engine=None`` — it reaches it as ``engine="1"``,
     which the fixed facade correctly (but unhelpfully) treats as an EXPLICIT
     conflicting request against an existing v2 collection and rejects with
-    ``EngineMismatchError``, whose own message says "Re-run without --engine"
+    an engine mismatch error, whose own message says "Re-run without --engine"
     — exactly what the user just did. The silent data loss from #185 is gone
     (confirmed: the collection's manifest ``version`` stays ``"2"``), but the
     fix's own intent (a no-flag replay should succeed and stay v2, matching

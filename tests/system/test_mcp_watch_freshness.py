@@ -335,14 +335,14 @@ def test_watch_reports_legacy_collection_and_preserves_its_snapshot(
 ) -> None:
     from mcp import ClientSession
     from mcp.client.stdio import stdio_client
-    from tests.system.test_v2_migration_lifecycle import _copy_v1, _fingerprint
+    from tests.system._v1_store import copy_v1, fingerprint
 
     repo = tmp_path / "repo"
     repo.mkdir()
     monkeypatch.chdir(repo)
     corpus = _corpus(tmp_path, "legacy-source", NEEDLE_A)
-    legacy = _copy_v1(COLLECTION, _store(isolated_home), corpus)
-    before = _fingerprint(legacy)
+    legacy = copy_v1(COLLECTION, _store(isolated_home), corpus)
+    before = fingerprint(legacy)
     _write_config(isolated_home, watch_enabled=True)
     _define(repo, COLLECTION)
 
@@ -360,10 +360,10 @@ def test_watch_reports_legacy_collection_and_preserves_its_snapshot(
 
     payload, log = asyncio.run(drive())
     assert payload["documents"] == []
-    assert "migrate --dry-run" in payload["collection_errors"][0]["error"]
+    assert "indexed index create" in payload["collection_errors"][0]["error"]
     assert "collection watch" in log
     assert "retired v1 engine" in log
-    assert _fingerprint(legacy) == before
+    assert fingerprint(legacy) == before
 
 
 async def _listing(session) -> list[str]:

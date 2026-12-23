@@ -65,7 +65,8 @@ def _build_collection_rows(
     if indicator:
         rows.append(("Engine", indicator))
     if getattr(coll, "engine_version", "2") == "1":
-        rows.append(("Upgrade", str(LegacyCollectionError(coll.name))))
+        error = LegacyCollectionError(coll.name, str(coll.relative_path))
+        rows.append(("Rebuild", str(error)))
     rows.append(("Type", coll.source_type or "Unknown"))
     if coll.relative_path:
         rows.append(("Storage", abspath(coll.relative_path)))
@@ -128,7 +129,7 @@ def _show_brief_list(collections: List["CollectionInfo"]) -> None:
             str(coll.number_of_chunks),
             format_time(coll.updated_time),
             (
-                "Upgrade required"
+                "Rebuild required"
                 if getattr(coll, "engine_version", "2") == "1"
                 else str(verdict.get("status") or "not recorded")
             ),
@@ -229,7 +230,9 @@ def _source_json_fields(coll: "CollectionInfo") -> Dict[str, Optional[str]]:
         "source_query": coll.source_query,
     }
     if getattr(coll, "engine_version", "2") == "1":
-        fields["migration_required"] = str(LegacyCollectionError(coll.name))
+        fields["migration_required"] = str(
+            LegacyCollectionError(coll.name, str(coll.relative_path))
+        )
     return fields
 
 

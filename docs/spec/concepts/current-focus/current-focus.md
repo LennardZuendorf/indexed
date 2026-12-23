@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-11-22
+updated: 2026-12-23
 ---
 
 # Current Focus
@@ -20,7 +20,7 @@ fixes, 2026-07-19): a LlamaIndex-based engine coexisting with the frozen v1
 engine behind the version-dispatching `indexed.core.engine` facade, with
 manifest-authoritative per-collection routing, explicit engine selection for new
 collections, optional reranking, unified cross-engine relevance, and safe v1→v2
-migration (dry-run, automatic backup, rollback, purge). Live surface:
+migration (removed 2026-12-23). Live surface:
 `src/indexed/core/v2/`, `core/engine.py`, `core/versioning.py`; tests
 `tests/unit/indexed/core/v2/`. Feature 15 (Review Remediation, merged in PR #155)
 and Feature 16 both had their feature-spec folders promoted + deleted on

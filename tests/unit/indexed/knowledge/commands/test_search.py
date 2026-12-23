@@ -2229,7 +2229,7 @@ class TestGitFlags:
         payload = json.loads(result.stdout)
         assert payload["documents"] == []
         assert payload["collection_errors"][0]["collection"] == "legacy"
-        assert "migrate --dry-run" in payload["collection_errors"][0]["error"]
+        assert "indexed index create" in payload["collection_errors"][0]["error"]
 
     def test_search_all_collections_warns_instead_of_vetoing(
         self, monkeypatch, tmp_path

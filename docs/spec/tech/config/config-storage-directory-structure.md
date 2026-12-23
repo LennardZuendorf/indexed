@@ -27,9 +27,11 @@ Storage dirs owned by `src/indexed/config/` (`storage.py`). Persistence semantic
 └── data/collections/...
 ```
 
-A collection with `documents/` and `indexes/` is a v1 collection waiting for
-[its upgrade](../app/app-engine-selection.md). `{name}.v1-backup/`, `.indexed-migrations/`
-and `.indexed-locks/` belong to that upgrade.
+A collection with `documents/` and `indexes/` is a v1 collection, which must be
+[built again](../app/app-engine-selection.md). `.indexed-locks/` holds the lock files for
+changes to collections. Earlier releases can also have left `{name}.v1-backup/`,
+`.indexed-migrations/` and `{name}.tmp-0-relocation/`. They are never listed as
+collections and never changed or deleted.
 
 **`.gitignore` auto-creation:** `ensure_storage_dirs(is_local=True)` creates a
 `.gitignore` containing `.env` (appends `.env` if the file exists but lacks it).

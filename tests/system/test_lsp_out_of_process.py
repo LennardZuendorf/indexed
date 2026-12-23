@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import select
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -155,20 +156,23 @@ def lsp_corpus(tmp_path: Path) -> Path:
     return corpus
 
 
-def _create_collection(corpus: Path) -> None:
+def _create_collection(
+    corpus: Path, name: str = COLLECTION, *, local: bool = True
+) -> None:
+    scope = ["--local"] if local else []
     created = runner.invoke(
         app,
         [
-            "--local",
+            *scope,
             "--log-level",
             "ERROR",
             "create",
             "files",
             "--collection",
-            COLLECTION,
+            name,
             "--path",
             str(corpus),
-            "--local",
+            *scope,
             "--no-cache",
         ],
     )
@@ -340,6 +344,57 @@ def test_lsp_reports_an_empty_index_without_inventing_hits(local_workspace) -> N
     finally:
         if session.process.poll() is None:
             session.process.kill()
+
+
+def test_lsp_scopes_to_declared_and_used_collections(
+    tmp_path: Path,
+    isolated_home: Path,
+    lsp_corpus: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The CLI reads the working directory's indexed.toml; start from none.
+    monkeypatch.chdir(tmp_path)
+    declared, used, unrelated, ghost = "lsp-declared", "lsp-used", "lsp-other", "ghost"
+    # One corpus each: the same files in two collections would be one location.
+    for name in (declared, used, unrelated):
+        corpus = tmp_path / "corpora" / name
+        shutil.copytree(lsp_corpus, corpus)
+        _create_collection(corpus, name, local=False)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    definition = repo / "indexed.toml"
+    definition.write_text(
+        f'version = 2\n\n[sources.{declared}]\ntype = "files"\npath = "."\n\n'
+        f'[collections]\nuse = ["{used}"]\n',
+        encoding="utf-8",
+    )
+
+    session = LspSession(repo)
+    try:
+        session.request(1, "initialize", {"capabilities": {}})
+        session.notify("initialized", {})
+        symbols = session.request(2, "workspace/symbol", {"query": "alpha"})["result"]
+        _close_session(session, 3)
+    finally:
+        if session.process.poll() is None:
+            session.process.kill()
+
+    assert {symbol["containerName"] for symbol in symbols} == {declared, used}
+
+    # The language server has no per-source notice, so it does not start.
+    with definition.open("a", encoding="utf-8") as handle:
+        handle.write(f'\n[sources.{ghost}]\ntype = "files"\npath = "."\n')
+    session = LspSession(repo)
+    try:
+        stdout, stderr = session.process.communicate(timeout=180)
+    finally:
+        if session.process.poll() is None:
+            session.process.kill()
+
+    assert session.process.returncode != 0
+    remedy = f"indexed index create files --collection {ghost}"
+    assert remedy in " ".join(stderr.decode("utf-8").split())
+    assert stdout == b""
 
 
 # ---------------------------------------------------------------------------

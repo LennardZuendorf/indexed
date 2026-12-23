@@ -7,10 +7,13 @@ envelopes keep working unchanged.
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
 from shlex import join
 from typing import Iterable, Sequence
 
 from indexed.config.errors import IndexedError
+from indexed.config.storage import get_global_root
 
 
 class CoreError(IndexedError):
@@ -18,14 +21,22 @@ class CoreError(IndexedError):
 
 
 class LegacyCollectionError(CoreError):
-    """A legacy collection requires an explicit upgrade."""
+    """A v1 collection must be built again."""
 
-    def __init__(self, collection: str) -> None:
+    def __init__(self, collection: str, path: str | Path) -> None:
         self.collection = collection
-        command = join(["indexed", "index", "migrate", "--dry-run", "--", collection])
+        directory = Path(os.path.abspath(path))
+        store = directory.parent
+        # Without the flag, `create` builds in the global store.
+        local = store.parent.parent != get_global_root() and (
+            store.parent.parent.name == ".indexed"
+        )
+        program = ["indexed", *(["--local"] if local else []), "index", "create"]
+        command = f"{join(program)} <source> {join(['--collection', collection])}"
         super().__init__(
             f"Collection {collection!r} uses the retired v1 engine. "
-            f"Preview its upgrade with `{command}`."
+            f"Move '{directory}' to a folder outside '{store}', then build it again "
+            f"with `{command}`."
         )
 
 
@@ -45,25 +56,6 @@ class EmptyQueryError(CoreError):
             "Search query is empty: pass at least one non-whitespace character. "
             "A blank query has nothing to match against, so it is an error rather "
             "than an empty result."
-        )
-
-
-class EngineMismatchError(CoreError):
-    """An explicit engine selector conflicts with a collection's detected engine.
-
-    Raised before any I/O so a mismatched ``--engine`` can never touch a
-    collection built by a different engine.
-    """
-
-    def __init__(self, collection: str, *, found: str, requested: str) -> None:
-        self.collection = collection
-        self.found = found
-        self.requested = requested
-        super().__init__(
-            f"Collection '{collection}' is a v{found} collection "
-            f"but engine v{requested} was requested. "
-            f"Re-run without --engine, use --engine v{found}, or migrate it: "
-            f"indexed index migrate {collection}"
         )
 
 
@@ -286,7 +278,6 @@ __all__ = [
     "CoreError",
     "CoreV2Error",
     "EmptyQueryError",
-    "EngineMismatchError",
     "InvalidReferenceError",
     "ModelAcquisitionError",
     "StaleReferenceError",
