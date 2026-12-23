@@ -17,6 +17,7 @@ import pytest
 from llama_index.core.schema import NodeWithScore, TextNode
 
 from indexed.core.v2 import retrieval
+from tests.unit.indexed.core.v2._engine_helpers import loaded_chunks
 
 pytestmark = pytest.mark.unit
 
@@ -26,18 +27,6 @@ FLOOR = 0.60
 #: A target cosine placed so the two pool depths straddle that floor: with the
 #: lexical term it scores 0.6056 (above), without it 0.598 (below).
 TARGET_COSINE = 0.588
-
-
-class _Docstore:
-    """The one attribute of a loaded index the fusion reads."""
-
-    def __init__(self, docs: Dict[str, TextNode]) -> None:
-        self.docs = docs
-
-
-class _Index:
-    def __init__(self, docs: Dict[str, TextNode]) -> None:
-        self.docstore = _Docstore(docs)
 
 
 def _prepared(*, chunks: int = 40) -> retrieval._Prepared:
@@ -62,7 +51,7 @@ def _prepared(*, chunks: int = 40) -> retrieval._Prepared:
     return retrieval._Prepared(
         name="docs",
         manifest=None,
-        index=_Index(docs),
+        collection=loaded_chunks(docs),
         nodes=nodes,
         git_ctx=None,
         git_filter=None,

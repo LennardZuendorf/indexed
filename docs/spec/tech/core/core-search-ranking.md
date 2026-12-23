@@ -1,7 +1,7 @@
 ---
 type: tech
-updated: 2026-12-17
-applies: "src/indexed/core/v2/retrieval.py, src/indexed/core/v2/lexical.py"
+updated: 2026-12-22
+applies: "src/indexed/core/v2/retrieval.py, src/indexed/core/v2/lexical.py, src/indexed/core/v2/evidence.py, src/indexed/core/v2/loaded.py"
 ---
 
 # Cross-source search ranking (#205)
@@ -28,22 +28,24 @@ mode = "hybrid"   # default; "dense" restores the pre-#205 cosine order
   "v1-engine"}` and is cosine-ordered, exactly as a skipped git filter is
   reported rather than silently ignored.
 
-## One path, four signals
+## One path, six signals
 
 `_prepare()` gathers each collection's dense candidates (retrieval, threshold,
 git filter, git re-rank) without grouping them. `_fuse_candidates()`
-(`core/v2/retrieval.py`, arithmetic in `core/v2/lexical.py`) then fuses the whole
-scope:
+(`core/v2/retrieval.py`, arithmetic in `core/v2/lexical.py`, question parsing
+and evidence in `core/v2/evidence.py`) then fuses the whole scope:
 
 | Signal | What it contributes | Why |
 |---|---|---|
 | cosine | the base relevance, in absolute units | the only signal a fixed floor can judge; bounded by the model, not by the query |
 | `LEXICAL_TIE_BREAK · rrf_share` | bounded re-order from a pooled BM25 list | rewards agreement between two independent retrievers without letting a rank score impersonate a similarity |
-| `IDENTIFIER_BONUS` (verbatim quoted identifier) | lifts a chunk that contains a token the user quoted | the one lexical signal that is evidence about the *question*, not a statistical side effect |
+| `IDENTIFIER_BONUS` (verbatim quoted identifier) | lifts a chunk that contains a token the user quoted, as a whole word (`` `id` `` is not in "video"; `` `--flag` `` and `` `foo()` `` are bounded only where they end in a word character); if the token is the id of a document in scope (`` `#356` ``), that document earns the full share, even if its text lacks the id, and a mention earns half | the one lexical signal that is evidence about the *question*, not a statistical side effect |
 | `IDENTIFIER_BONUS · literal_share` (a literal the query names) | lifts *every chunk of a document* by how strongly that document carries a dotted-numeric literal | a version is an identity, not a meaning: the densest semantic cluster in any corpus is a release history, and the only term that separates it is the one no vector can hold |
+| `IDENTIFIER_BONUS · identifier_share` (an unquoted `OPS-152`, `#356`, `MAX_OVERBOOKING`, `UN3480`, `formatEta`) | the document the identifier *names* earns the full share; one that mentions it earns its share of the mentions × rarity, halved when the named document is in scope | people type ticket keys without backticks, and the embedder ranks them by their prefix |
+| `COVERAGE_WEIGHT · (coverage − COVERAGE_NEUTRAL)` | −0.04 to +0.06 by the IDF-weighted share of the question's words the chunk uses (English stop words removed, light stemming) | absolute, unlike a rank: a word the scope never uses has the highest IDF, so a question about something absent stays low everywhere |
 
-The last two are the same signal at different granularity — "the text contains
-the thing that was asked about" — which is why they share one bounded constant
+The three evidence rows are the same signal at different granularity — "the text
+contains the thing that was asked about" — which is why they share one bounded constant
 rather than getting one each. `literal_share` is `count / top` over the scope: a
 document that names the literal in every chunk earns the full bonus and one that
 names it nowhere earns nothing, so evidence can never exceed the constant the
@@ -55,6 +57,30 @@ document still ranks by its best chunk and no row displays a score that
 contradicts its place (#451). Measured in
 [the version-literal report](../../eval/version-literal-2026-12-16.md).
 
+**A question that is only an identifier** (`OPS-152`, `issue #356`, `` `pg_dump` ``,
+`v0.3.2`) gives the embedder nothing to compare; its cosine there is noise around
+0.1–0.4. Only shapes no ordinary word takes count: `#N`, `KEY-N`, snake_case, letters
+followed by digits, a quoted token, a dotted version. Mixed case alone does not:
+`PostgreSQL` and `GitHub` are words the embedder knows, so they (and `formatEta`)
+earn `identifier_share` but are otherwise scored like any other word.
+Such a *bare* question starts every document that carries the
+identifier, or that it names by id, at `BARE_IDENTIFIER_COSINE = 0.45`, skips coverage (it would count the
+same words twice), and, when nothing in the scope carries it or has it as its id, lowers every hit by
+one `IDENTIFIER_BONUS` so the search abstains instead of offering `OPS-171` for
+`OPS-999`.
+
+Before a bare identifier counts as absent, `spelling_share` looks for another
+spelling: the same letter and digit parts in order, with a space, hyphen, underscore
+or nothing between them (two numbers need a separator, so `P1-23` is not `P12-3`).
+`ISO-27001` finds "ISO 27001" and `SHA256` finds "SHA-256". A mention in such a
+spelling earns half a share × rarity, and with it the 0.45 base; a document whose id
+is one earns the full share. Lifting the penalty alone was not enough: the embedder
+puts `SHA-256` at 0.28 from a page about "SHA256", still under the floor. If the scope
+has the exact spelling anywhere, other spellings earn nothing. The parts are looked up
+in the postings, so only chunks that can match are read.
+
+Rarity exists because product names have identifier shapes too: a
+`GitHub` half the scope mentions is worth almost nothing.
 
 No step looks at a source type. The BM25 index is built over **every chunk of
 every collection in the scope**, so the two ranked lists are global and the
@@ -119,10 +145,11 @@ value with a margin wider than that probe's. Changing either without re-running
 `scripts/measure_m2_ranking.py` moves the default on vibes, which is the failure
 mode the report exists to prevent.
 
-`IDENTIFIER_BONUS` now funds two forms of evidence — a quoted identifier and a
-literal the query names — but as a **share of the one constant, never as a
+`IDENTIFIER_BONUS` funds three forms of evidence — a quoted identifier, a dotted
+literal and an unquoted identifier's share — but as a **share of the one constant, never as a
 second bonus**, so the maximum lift a chunk can receive from evidence is
-unchanged and the bound above still holds. Adding the literal signal re-ran the
+unchanged and the bound above still holds. The same constant is subtracted from
+every hit when a bare identifier question names nothing in the scope. Adding the literal signal re-ran the
 M2 matrix, which no M2 query exercises (none contains a dotted numeric), and it
 is inert there by construction — see
 [the version-literal report](../../eval/version-literal-2026-12-16.md).
@@ -136,10 +163,19 @@ evidence), but on an M2-shaped corpus the lower product floor admits negative
 probes that the harness floor rejects. That trade is deliberate and is why the
 published M2 numbers are labelled harness-only.
 
+`COVERAGE_WEIGHT = 0.10`, `COVERAGE_NEUTRAL = 0.40` and `BARE_IDENTIFIER_COSINE`
+were chosen on the connector suite's dev split together with M2, the version
+suite and `eval/cases.json`
+([connector-suite report](../../eval/connector-suite-2026-12-22.md)). Re-run
+`scripts/measure_connectors.py` as well before changing any of them; its holdout
+split is for reporting, not for choosing.
+
 ## Costs and limits
 
-- BM25 is rebuilt per process from the scope's chunk texts (cheap at hundreds of
-  chunks; the first thing to persist when a collection grows large).
+- Each collection's term statistics (`LexicalShard`) live with its cached vectors;
+  IDF and average length are computed per search over exactly the scope asked for,
+  so a shard gives the same scores as one pooled index
+  ([core-performance](core-performance.md)).
 - The dense candidate fetch is `max(max_chunks, min(chunks,
   _OVERFETCH_CEILING))`, the v1 over-fetch bound (#A5): below 10k chunks per
   collection it is the whole collection, so the fusion pool really is the scope.
