@@ -500,18 +500,17 @@ def add_collection(
 ) -> Path:
     """Add ``collection_id`` to the definition at ``root``, creating it if needed.
 
-    A version 2 file is edited in place, and left alone when it already lists
-    ``name`` or the id.
+    A file that already lists ``name`` or the id is left alone. A version 2 file is
+    edited in place.
     """
     path = Path(root) / SELECTION_FILENAME
     definition = load_definition(path) if path.is_file() else None
-    if definition is not None and definition.version == SOURCES_VERSION:
-        if not already_selects(definition, collection_id, name=name):
-            _add_to_v2(path, collection_id)
+    if definition and already_selects(definition, collection_id, name=name):
+        return path
+    if definition and definition.version == SOURCES_VERSION:
+        _add_to_v2(path, collection_id)
         return path
     existing = definition.use if definition else ()
-    if collection_id in existing:
-        return path
     path.write_text(render_definition((*existing, collection_id)), encoding="utf-8")
     return path
 

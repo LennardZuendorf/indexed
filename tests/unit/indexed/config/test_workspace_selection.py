@@ -451,6 +451,15 @@ def test_add_collection_creates_then_appends(tmp_path: Path):
     assert read_definition(path) == ("aaa", "bbb")
 
 
+def test_add_collection_leaves_a_listed_name_alone_in_version_1(tmp_path: Path):
+    body = '# ours\nversion = 1\n[collections]\nuse = ["docs"]\n'
+    path = write_definition(tmp_path, body)
+
+    add_collection(tmp_path, "aaa", name="docs")
+
+    assert path.read_text() == body
+
+
 def test_remove_collection_drops_the_entry_then_the_file(tmp_path: Path):
     add_collection(tmp_path, "aaa")
     add_collection(tmp_path, "bbb")
