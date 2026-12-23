@@ -25,5 +25,5 @@ next; slice 5 needs only slice 1.
 
 ## Before slice 2
 
-- [#466](https://github.com/LennardZuendorf/indexed/pull/466) should land first, so new
-  projects are not built on v1 and migrated later. It is not a hard dependency.
+- Done: v2 is the only engine ([#466](https://github.com/LennardZuendorf/indexed/pull/466)), so new
+  projects are not built on v1.

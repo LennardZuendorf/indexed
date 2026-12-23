@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: ["src/indexed/protocols/**", "src/indexed/core/**"]
 ---
 
@@ -12,5 +12,5 @@ Pydantic models in the `protocols` leaf (`protocols/models.py`: `Manifest`,
 `ConvertedDocument`, `Chunk`, `CollectionSearchResult`). The engine reads and writes them
 by model, never by `dict["stringKey"]`, so a field rename is a ty error rather than a
 runtime `KeyError`. `model_dump(by_alias=True, exclude_none=True)` reproduces today's
-camelCase JSON **byte-stable** — the on-disk v1 format is the compatibility boundary for
-the v2 core swap. Full contract: [Protocols Package](../protocols-subpackage.md).
+camelCase JSON **byte-stable** — the saved v1 format must stay readable for
+the upgrade to v2. Full contract: [Protocols Package](../protocols-subpackage.md).

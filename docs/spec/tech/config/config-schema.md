@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-30
+updated: 2026-12-23
 applies: "src/indexed/config/**"
 ---
 
@@ -14,28 +14,20 @@ schema_version = "1"
 log_level = "INFO"
 storage_mode = "global"  # or "local"
 
-[core.v1.indexing]
-chunk_size = 512
-chunk_overlap = 50
+[core.v2.embedding]
+model_name = "sentence-transformers/all-MiniLM-L6-v2"
 batch_size = 32
 
-[core.v1.embedding]
-model_name = "all-MiniLM-L6-v2"
-
-[core.v1.vector_store]
-index_type = "IndexFlatL2"
-
-[core.v1.search]
+[core.v2.search]
 max_docs = 10
 max_chunks = 30
 include_matched_chunks = true
-min_score = 0.0
+score_threshold = 0.0        # minimum cosine similarity; 0 disables it
 # Relevance floor for abstention (#397): a hit below this unified relevance
-# (0-1) is dropped on every engine, so a query nothing answers returns no
-# documents instead of the nearest ones. 0 disables it. Default 0.6 is the M2
-# golden set's frozen abstention floor (eval/m2/cases.json).
-min_relevance = 0.6
-# Query-time git signals on v2 files collections (all off by default; nothing
+# (0-1) is dropped, so a query nothing answers returns no documents instead of
+# the nearest ones. 0 disables it. The default is measured on a real corpus.
+min_relevance = 0.45
+# Query-time git signals on files collections (all off by default; nothing
 # is persisted, so enabling them never requires a re-index).
 git_provenance = false        # last-touching commit per result file
 git_line_blame = false        # the commit that last touched each chunk's lines

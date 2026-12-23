@@ -8,6 +8,16 @@ updated: 2026-12-23
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Derive a test limit from the product, not from one engine's score (2026-12-23)
+
+**Pattern:** two system tests froze numbers measured on v1 (a 0.60 floor, a 40,000 character
+answer). Both broke when v2 took over, though search was working.
+
+- **Take the limit from the product constant or from the score measured in the same test.**
+- **Compare the rows before explaining a size change.** The answer had not grown per hit; a
+  tie had picked different chunks.
+**Tags:** tests, relevance, migration
+
 ## Check both benchmark revisions when retiring an engine (2026-12-23)
 
 The same-job A/B workflow selects the same pytest nodes on the base and the

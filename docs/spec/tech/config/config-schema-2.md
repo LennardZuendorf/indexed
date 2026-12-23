@@ -1,16 +1,15 @@
 ---
 type: tech
-updated: 2026-11-30
+updated: 2026-12-23
 applies: "src/indexed/config/**, src/indexed/core/v2/config_models.py"
 ---
 
 # Config Schema (2)
 
-> **Note:** `[core.v1.indexing]` (`chunk_size`/`chunk_overlap`) and most of
-> `[core.v1.embedding]` are currently **registered but unread** — effective
-> chunking uses the embedder's token window ([Chunk-size invariant](../core/core-batching-chunk-size.md)), not `chunk_size`. Only `embedding.batch_size` and
-> `[core.v1.search]` are wired today. Tracked for wiring/removal in a later
-> config pass.
+> **Note:** v2 reads `[core.v2.*]`. An old `[core.v1.search]` key still applies when the
+> matching `[core.v2.search]` key is unset, except `score_threshold`: v1 measured squared L2
+> distance, so it is ignored with a warning. Chunk size follows the embedder's token window
+> ([Chunk-size invariant](../core/core-batching-chunk-size.md)) and is not configurable.
 
 ## `[core.v2.ranking]` — cross-source rank order (#205)
 

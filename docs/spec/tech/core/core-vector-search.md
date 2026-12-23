@@ -1,43 +1,22 @@
 ---
 type: tech
-updated: 2026-11-30
+updated: 2026-12-23
 applies: "src/indexed/core/**"
 ---
 
-# FAISS Indexing
+# Vector search
 
-## Index types
+v2 is the only engine. LlamaIndex's `SimpleVectorStore` persists one unit-normalized
+vector per chunk in `storage/default__vector_store.json`. There is no approximate index.
 
-| Type | Use Case | Memory | Speed |
-|------|----------|--------|-------|
-| **IndexFlatL2** | <50K docs (default) | high | fast |
-| IndexIVFFlat | 50K–1M docs | low | medium |
-| IndexHNSW | >1M docs | medium | fast |
+- **Search is exact.** `core/v2/loaded.py` reads the vectors into one numpy matrix and
+  scores every chunk by cosine (higher is better). Cost and caching:
+  [Performance](core-performance.md).
+- **`[core.v2.search] score_threshold`** is a cosine cutoff from 0 to 1; 0 disables it. It
+  replaces the v1 squared-L2 threshold, which ran the other way and does not carry over.
+- **Order** comes from [hybrid ranking](core-search-ranking.md) by default.
+- **Abstention is separate.** `[core.v2.search] min_relevance` is applied to unified
+  relevance in `indexed.mcp.formatting.apply_relevance_floor` before the payload is built.
 
-**Current:** only `IndexFlatL2` (exact similarity).
-
-## Creation
-
-**File:** `src/indexed/core/v1/engine/indexes/indexers/faiss_indexer.py`
-
-```python
-import faiss, numpy as np
-index = faiss.IndexFlatL2(384)                       # 384 = all-MiniLM-L6-v2
-index.add(np.array(embedding_list).astype('float32'))
-distances, indices = index.search(query_vec, k=10)
-```
-
-## Similarity scoring
-
-Embeddings are unit-normalized, so `IndexFlatL2` returns **squared** L2 distance
-in **[0, 4]** — used directly as the result `score`, **lower means more similar**
-(monotonic with cosine; not normalized to 0–1). Threshold filtering
-(`min_score` / `score_threshold`) keeps chunks whose score is **≤** the threshold;
-the configurable range is **[0, 4]** (a sane cutoff is >1.0), not [0, 1].
-
-That distance is an engine-level cutoff, not the product's abstention policy.
-Search decides "nothing here answers the question" in **unified relevance**
-(`1 - score/2` here, cosine as-is on v2) against `[core.v1.search]
-min_relevance`, applied in `indexed.mcp.formatting.apply_relevance_floor` before
-the payload is built, so one floor means the same thing on both engines —
-see `docs/spec/features/project-search/tech.md` ("Abstention").
+The FAISS engine (v1) and its dependency were removed in #466. A v1 collection must be
+upgraded before it can be searched: [Engine Selection](../app/app-engine-selection.md).

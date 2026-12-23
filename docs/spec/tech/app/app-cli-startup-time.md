@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: "src/indexed/cli/**"
 ---
 
@@ -16,10 +16,10 @@ The watcher imports its polling service only when the command runs.
 def __getattr__(name: str):
     """Lazy load heavy dependencies for tests and performance."""
     if name == "svc_search":
-        from indexed.core.v1.engine import search
+        from indexed.core.engine import search
         return search
     if name == "SourceConfig":
-        from indexed.core.v1.engine import SourceConfig
+        from indexed.core.engine import SourceConfig
         return SourceConfig
     raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
 ```

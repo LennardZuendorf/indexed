@@ -1,18 +1,18 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: "src/indexed/core/**"
 ---
 
 # Persistence Strategy
 
-`DiskPersister` atomic writes: write temp file → `fsync()` → rename (atomic on POSIX).
-Prevents corruption from process/system crashes and disk-full errors.
+A collection is built in a separate directory and swapped into place by rename
+(`core/v2/persist.py`), so a crash or a full disk never leaves a half-written collection.
 
 **Durability invariants:**
-- The FAISS index is persisted on **every** mutating path — create, add,
-  remove-then-add, deletions-only, and explicit-deletions — so on-disk vectors
-  never outlive their mapping keys (no orphaned ids / `KeyError` on later search).
+- Chunks, index and vectors are persisted together on **every** mutating path — create, add,
+  remove-then-add, deletions-only, and explicit-deletions — so a vector never outlives
+  its chunk.
 - A failed `create` **builds aside and rename-swaps** into place, so an error
   mid-run never destroys the prior collection of the same name.
 - A zero-chunk batch (e.g. an empty-body document) is a **no-op**, not a crash.
