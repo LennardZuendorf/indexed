@@ -29,6 +29,14 @@ next; slice 5 needs only slice 1.
   `init` can build, the remedy names `indexed index create <type> --collection <name>`.
 - Use the resolved `path` of a `files` source when building. The stored option is the text
   from the file, and `normpath` is not a substitute: it ignores symlinks.
+- The last sentence of R2 is open: when a collection under `use` is missing, `init` names it,
+  points to `indexed init` in the repository that declares it, and carries on. Today it
+  stops with exit code 3.
+
+## Carried into slice 3
+
+- The last part of R6 is open for Jira, Confluence and Outline: without a terminal, a missing
+  credential must be an error that names the variable. Today `index create` prints "Aborted."
 
 ## Before slice 2
 
