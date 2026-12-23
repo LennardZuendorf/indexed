@@ -524,3 +524,34 @@ def test_a_journal_without_the_field_rolls_back_as_before(
     _migration.rollback(project)
 
     assert load_definition(definition).use == ()
+
+
+def test_a_resumed_run_tracks_an_id_it_adds_after_all(
+    tmp_path: Path, files_corpus: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _workspace(tmp_path / "proj")
+    _create(monkeypatch, project, files_corpus)
+    definition = project / "indexed.toml"
+    definition.write_bytes(
+        _declaring(COLLECTION)
+        + b'[sources.elsewhere]\r\ntype = "files"\r\npath = "."\r\n'
+    )
+
+    def crash(root: Path, collection_id: str, *, name: str | None = None) -> None:
+        raise RuntimeError("simulated crash")
+
+    with pytest.MonkeyPatch.context() as fault:
+        fault.setattr(_migration, "add_collection", crash)
+        with pytest.raises(RuntimeError):
+            _migration.migrate(project)
+    # The user drops the declaration before running again.
+    definition.write_bytes(_declaring("elsewhere"))
+
+    report = _migration.migrate(project)
+
+    record = CollectionRegistry().find(COLLECTION)
+    assert record is not None
+    assert load_definition(definition).use == (record.id,)
+    assert report.messages == ()
+    _migration.rollback(project)
+    assert record.id.encode() not in definition.read_bytes()

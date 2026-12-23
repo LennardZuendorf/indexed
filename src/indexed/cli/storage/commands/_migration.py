@@ -800,10 +800,10 @@ def _run_steps(
             )
             step["id"] = record.id
             step["state"] = "registered"
-            # Saved before the write, so a resumed run cannot mistake it for the user's.
+            # Saved before the write and never unset: a resumed run finds its own id listed.
             added = _adds_entry(definition_root, step)
             if added is not None:
-                step.setdefault("added", added)
+                step["added"] = added or step.get("added", False)
             _save_journal(journal_path, journal)
 
             add_collection(definition_root, record.id, name=step["name"])
