@@ -597,8 +597,10 @@ If the store already holds a different collection with that name,
 `--on-collision rename` moves yours under a new name, which the report shows.
 
 An id is added only if the file does not already list the collection by name or id.
-`--rollback` deletes only what the migration put there and no other workspace uses; if
-another project shares the collection, yours is copied back and the shared one stays.
+`--rollback` deletes only what the migration put there and no other project uses. A
+project counts here only if it ran `indexed storage migrate` itself: then yours is copied
+back and the shared one stays. Indexed cannot see a clone that only reads the committed id.
+After a rollback the id no longer resolves there, so roll back only if no clone uses it.
 
 Commit that file — it is the repository's scope, and it is the only thing that
 travels between clones:
