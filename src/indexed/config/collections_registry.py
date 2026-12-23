@@ -64,13 +64,16 @@ class CollectionRecord:
 
     @classmethod
     def from_disk(cls, raw: dict) -> "CollectionRecord":
-        """Rebuild a record; other fields in the file are ignored."""
+        """Rebuild a record from its id and the directory it opens."""
         for key in ("id", "name"):
             if key not in raw:
                 raise CollectionRegistryError(
                     f"Registry entry is missing required key {key!r}: {raw!r}"
                 )
-        return cls(id=str(raw["id"]), name=str(raw["name"]))
+        path = raw.get("path")
+        # A renamed collection kept its old name in `name`; the directory is right.
+        name = Path(path).name if isinstance(path, str) else ""
+        return cls(id=str(raw["id"]), name=name or str(raw["name"]))
 
 
 class CollectionRegistry:

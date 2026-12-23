@@ -46,6 +46,25 @@ def test_unknown_fields_are_ignored(tmp_path: Path) -> None:
     assert registry.records() == [CollectionRecord(id="a" * 32, name="docs")]
 
 
+def test_a_renamed_collection_is_named_by_its_directory(tmp_path: Path) -> None:
+    """Older releases kept the old name in the record of a renamed collection."""
+    registry = CollectionRegistry(tmp_path)
+    entries = [
+        {"id": "a" * 32, "name": "docs", "path": "collections/docs-331d79d7"},
+        {"id": "b" * 32, "name": "docs", "path": "collections/docs"},
+        {"id": "c" * 32, "name": "code"},
+    ]
+    _write(registry.path, {"version": "1", "collections": entries})
+    before = registry.path.read_bytes()
+
+    renamed, docs, code = registry.records()
+
+    assert [renamed.name, docs.name, code.name] == ["docs-331d79d7", "docs", "code"]
+    assert registry.by_id("a" * 32) == registry.find("docs-331d79d7") == renamed
+    assert registry.by_id("b" * 32) == registry.find("docs") == docs
+    assert registry.path.read_bytes() == before
+
+
 @pytest.mark.parametrize(
     ("payload", "message"),
     [
