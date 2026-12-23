@@ -29,6 +29,7 @@ from .collection_names import (
     STABLE_ID,
     internal_collection_name,
     is_valid_collection_name,
+    may_hold_password,
 )
 from .collections_registry import CollectionRegistry
 from .errors import WorkspaceSelectionError
@@ -301,7 +302,7 @@ def _use_entries(use: list[object], *, path: Path, v2: bool = False) -> tuple[st
                 and not (
                     entry.isprintable()
                     and is_valid_collection_name(entry.strip())
-                    and not re.search(":.*@", entry)
+                    and not may_hold_password(entry)
                 )
             )
         ):

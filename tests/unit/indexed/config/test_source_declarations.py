@@ -261,6 +261,21 @@ def test_url_refuses_a_malformed_host_or_port(tmp_path: Path, authority: str):
     assert "zzhost" not in message
 
 
+@pytest.mark.parametrize("options", [FILES, f'type = "files"\npassword = "{SECRET}"'])
+@pytest.mark.parametrize("name", [f"u:{SECRET}@host", f"https://u:{SECRET}@host/x"])
+def test_a_declared_name_with_credentials_is_refused_unprinted(
+    tmp_path: Path, name: str, options: str
+):
+    message = refused(tmp_path, source(options, f'"{name}"'))
+    assert "[sources.<name>]" in message
+
+
+@pytest.mark.parametrize("name", ["docs@v2", "team:docs", "docs@v2:latest"])
+def test_a_declared_name_may_hold_a_colon_or_an_at_sign(tmp_path: Path, name: str):
+    path = write(tmp_path, source(FILES, f'"{name}"'))
+    assert load_definition(path).entries == (name,)
+
+
 @pytest.mark.parametrize("version", [1, 2])
 @pytest.mark.parametrize("entry", ["{n}", "[{n}]", "{{ a = {n} }}"])
 def test_an_integer_too_large_to_print_is_refused(

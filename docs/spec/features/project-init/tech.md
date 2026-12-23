@@ -31,7 +31,8 @@ issue [#476](https://github.com/LennardZuendorf/indexed/issues/476)
 | `jira`, `confluence` | `url`, `query` | |
 | `outline` | | `url` |
 
-- A declared name is a valid collection name and does not look like a stable id.
+- A declared name is a valid collection name and does not look like a stable id. The form
+  `text:text@text` is refused as in `use`.
 - `path` is relative to the directory holding `indexed.toml`, written with `/`. It must
   resolve inside the Git root (without Git, that directory), symlinks included. Absolute
   paths, `~` and backslashes are refused. It need not exist.

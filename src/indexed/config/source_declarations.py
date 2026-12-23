@@ -13,7 +13,7 @@ from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Mapping
 
-from .collection_names import STABLE_ID, is_valid_collection_name
+from .collection_names import STABLE_ID, is_valid_collection_name, may_hold_password
 from .errors import WorkspaceSelectionError
 
 #: Type -> (required keys, optional keys), besides ``type``.
@@ -89,6 +89,12 @@ def parse_sources(
 def _parse_source(
     name: str, table: object, *, path: Path, root: Path
 ) -> SourceDeclaration:
+    # First, because every later message prints the name.
+    if may_hold_password(name):
+        raise WorkspaceSelectionError(
+            f"Workspace definition '{path}' has a [sources.<name>] name of the form "
+            "'user:password@host'; use a plain collection name."
+        )
     usable = (
         is_valid_collection_name(name)
         and name == name.strip()

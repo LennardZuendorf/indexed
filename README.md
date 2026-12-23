@@ -691,8 +691,8 @@ The file is refused when it has:
   contains `@`, `?` or `#`;
 - a `path` that is absolute, starts with `~`, uses a backslash, or leaves the repository;
 - a name under both `[sources]` and `use`;
-- a `use` entry that is not a collection name or stable id (a path or URL), or that has
-  the form `user:password@host`.
+- a `use` entry that is not a collection name or stable id (a path or URL);
+- a `use` entry or `[sources]` name of the form `user:password@host`.
 
 Releases without `version = 2` support refuse the whole file and name the version.
 

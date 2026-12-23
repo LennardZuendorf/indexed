@@ -15,6 +15,11 @@ def internal_collection_name(name: str) -> bool:
     )
 
 
+def may_hold_password(name: str) -> bool:
+    """Whether ``name`` has the form ``user:password@host``."""
+    return bool(re.search(":.*@", name, re.DOTALL))
+
+
 def is_valid_collection_name(name: str) -> bool:
     """Whether ``name`` is a single, unreserved directory name."""
     return (
