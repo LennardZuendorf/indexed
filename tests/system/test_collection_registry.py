@@ -547,6 +547,7 @@ def test_a_journal_without_the_field_rolls_back_as_before(
     path = CollectionRegistry().journal_path_for(str(project.resolve()))
     journal = json.loads(path.read_text())
     assert journal["steps"][0].pop("added") is True
+    assert journal["steps"][0].pop("new_id") is True
     path.write_text(json.dumps(journal))
 
     _migration.rollback(project)
