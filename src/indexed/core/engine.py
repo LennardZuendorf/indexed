@@ -144,6 +144,9 @@ def _recover(
             reason = preserved.get(name)
             if reason is None:
                 continue
+            if name in fresh:
+                # This refusal has its own remedy; a generic one would contradict it.
+                assert_no_migration_artifacts(base / name)
             if name in located:
                 raise CollectionRecoveryError(
                     name,

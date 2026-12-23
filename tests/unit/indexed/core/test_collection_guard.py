@@ -13,6 +13,7 @@ from indexed.core import engine
 from indexed.core.errors import CoreV2Error
 from indexed.core.recovery import recover_stranded
 from indexed.protocols.models import SourceConfig
+from tests.unit.indexed.core.test_recovery import dead_pid
 
 
 def _files(root: Path) -> dict[str, bytes]:
@@ -67,6 +68,27 @@ def test_a_refusal_names_a_leftover_that_can_be_moved_away(
     engine.clear(["docs"], str(store))
     assert not (store / "docs").exists()
     assert (tmp_path / "kept" / "manifest.json").is_file()
+
+
+def test_a_leftover_beside_a_stranded_collection_has_one_remedy(
+    tmp_path: Path, seed_v2_collection
+) -> None:
+    store = tmp_path / "store"
+    for name in (f"docs.trash-{dead_pid()}", "docs.v1-backup"):
+        seed_v2_collection(store, name, documents=[{"id": "a", "text": "a"}])
+
+    with pytest.raises(CoreV2Error) as excinfo:
+        engine.status(["docs"], collections_path=str(store))
+    assert str(excinfo.value) == (
+        f"Collection 'docs' has data of an earlier upgrade at "
+        f"'{store / 'docs.v1-backup'}'. Move it to a folder outside '{store}', "
+        "then retry."
+    )
+
+    shutil.move(store / "docs.v1-backup", tmp_path / "kept")
+
+    (row,) = engine.status(["docs"], collections_path=str(store))
+    assert row.name == "docs"
 
 
 def test_a_backup_does_not_block_updates(tmp_path: Path, seed_v2_collection) -> None:
