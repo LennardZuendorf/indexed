@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-02
+updated: 2026-12-22
 applies: "src/indexed/core/**"
 ---
 
@@ -30,6 +30,22 @@ Retention is **bounded to four collections roots, least-recently-used first out*
 fifth root evicts the oldest service, so searching an evicted root again reloads
 its indexes — the cache saves the reload for the roots a session actually works
 in, it does not promise to hold every root forever.
+
+**v2 keeps the same promise in `core/v2/loaded.py`.** A collection's chunks,
+vectors and term statistics are read once and reused while `manifest.json`,
+`docstore.json` and `default__vector_store.json` keep their inode, mtime and
+size; an update or swap changes one of them, and a load that raced a rewrite is
+not cached. Retention is bounded to 50,000 chunks across collections, least
+recently searched out first; a single larger collection is read per query, as
+before. The query embedder is kept per process and the query is embedded once per
+search. Cached objects are shared between threads and must not be mutated.
+
+Vectors are read straight from the stored JSON (`stores.load_search_data`), not
+through `StorageContext`, which decodes them float by float. Cosine is one numpy
+pass with the scores the LlamaIndex retriever gave. Seven collections went from
+~610 ms to 14–30 ms p50, one 10,000-chunk collection from 16.1 s to 0.13 s
+([connector-suite report](../../eval/connector-suite-2026-12-22.md)). The first
+query of a process still pays for reading and parsing the store.
 
 **The one-shot CLI's cost is the import, not the search.** In a fresh process on
 the real scope, `import sentence_transformers` (torch + transformers + sklearn +

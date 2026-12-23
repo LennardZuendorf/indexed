@@ -167,8 +167,11 @@ dev = [
 # version from the 2026-10 alert sweep, re-floored when a later advisory sweep
 # named a higher fix (mcp/fastmcp floors live above because they ARE direct
 # deps). filelock's 4.3.0 floor is the 2026-12 sweep: 30 advisories, one
-# package, every one fixed at 4.3.0 — the OSV audit runs inside the CI gate, so
-# a stale floor turns main red without any commit changing.
+# package, every one fixed at 4.3.0. The 2026-12-22 sweep re-floored
+# transformers to 5.25.0 (CVE-2026-145808) and added docutils 0.23.1
+# (CVE-2026-144963, CVE-2026-144966); pillow 13.0.0 stays at its floor because
+# CVE-2026-137940 has no fixed release — the OSV audit runs inside the CI gate,
+# so a stale floor turns main red without any commit changing.
 [tool.uv]
 constraint-dependencies = [
     "accelerate>=1.15.0",
@@ -183,6 +186,7 @@ constraint-dependencies = [
     "authlib>=1.9.1",
     "banks>=2.5.1",
     "dnspython>=2.9.2",
+    "docutils>=0.23.1",
     "filelock>=4.3.0",
     "fsspec>=2026.6.0",
     "httpcore2>=2.10.0",
@@ -194,7 +198,7 @@ constraint-dependencies = [
     "multidict>=6.9.1",
     "oauthlib>=4.0.1",
     "opentelemetry-api>=1.45.2",
-    "transformers>=5.10.0",
+    "transformers>=5.25.0",
     "urllib3>=2.8.0",
     "virtualenv>=21.14.9",
     "werkzeug>=3.1.9",

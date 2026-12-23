@@ -1,13 +1,12 @@
 """v2 SEARCH path — retriever-only, cosine scores (core-v2/2c).
 
-Loads each target v2 collection's ``StorageContext`` (store dispatched from its
-manifest), rebuilds the ``VectorStoreIndex``, and retrieves with an EXPLICIT
-embed model via ``index.as_retriever(...).retrieve(query)`` — NEVER
-``as_query_engine()`` and NEVER touching ``Settings``, so the retrieval path
-never resolves an LLM (proven by a Settings-guard test). Each returned
-``NodeWithScore.score`` is a cosine similarity (higher-is-better); results are
-mapped into the EXACT v1 result-dict shape so the existing CLI/MCP formatters
-work unchanged.
+Each target v2 collection comes from ``loaded.py`` (cached for the process,
+store dispatched from its manifest), and the query is embedded once per search
+with an EXPLICIT embed model — NEVER ``as_query_engine()`` and NEVER touching
+``Settings``, so the retrieval path never resolves an LLM (proven by a
+Settings-guard test). Each retrieved ``NodeWithScore.score`` is a cosine
+similarity (higher-is-better); results are mapped into the EXACT v1 result-dict
+shape so the existing CLI/MCP formatters work unchanged.
 
 Per-collection failures are captured as ``{"error": ...}`` entries (never
 raised), exactly like v1's ``SearchService``. LlamaIndex imports are
@@ -24,7 +23,6 @@ every chunk of the matched document (not only the matched ones), each in v1's
 from __future__ import annotations
 
 import contextlib
-import json
 import sys
 import time
 from dataclasses import dataclass, field
@@ -54,10 +52,10 @@ from indexed.core.v2._common import (
 from indexed.utils import git_meta
 
 if TYPE_CHECKING:
-    from llama_index.core.base.embeddings.base import BaseEmbedding
     from llama_index.core.schema import NodeWithScore
 
     from indexed.core.v2.config_models import CoreV2RerankConfig
+    from indexed.core.v2.loaded import LoadedCollection
     from indexed.core.v2.manifest import V2Manifest
     from indexed.protocols import SourceConfig
 
@@ -269,8 +267,6 @@ def search(
         # possibly-cached config instance).
         rerank_cfg = rerank_cfg.model_copy(update={"enabled": rerank})
 
-    # One embed model per distinct model name, reused across collections.
-    embed_cache: Dict[str, "BaseEmbedding"] = {}
     options = _SearchOptions(
         max_docs=max_docs,
         max_chunks=max_chunks,
@@ -278,7 +274,7 @@ def search(
         include_matched_chunks=include_matched_chunks,
         include_full_text=include_full_text,
         include_all_chunks=include_all_chunks,
-        embed_cache=embed_cache,
+        query_vectors=_QueryVectors(query),
         rerank_cfg=rerank_cfg,
         changed_since=changed_since,
         git_provenance=git_provenance,
@@ -307,17 +303,20 @@ def search(
     return results
 
 
-def _get_embed_model(
-    model_name: str, embed_cache: Dict[str, "BaseEmbedding"]
-) -> "BaseEmbedding":
-    if model_name not in embed_cache:
-        from indexed.core.v2.config_models import CoreV2EmbeddingConfig
-        from indexed.core.v2.embedding.local import build_embed_model
+class _QueryVectors:
+    """The query embedded once per model, however many collections share it."""
 
-        embed_cache[model_name] = build_embed_model(
-            CoreV2EmbeddingConfig(model_name=model_name)
-        )
-    return embed_cache[model_name]
+    def __init__(self, query: str) -> None:
+        self._query = query
+        self._vectors: Dict[str, List[float]] = {}
+
+    def of(self, model_name: str) -> List[float]:
+        if model_name not in self._vectors:
+            from indexed.core.v2.loaded import load_embed_model
+
+            embed_model = load_embed_model(model_name)
+            self._vectors[model_name] = embed_model.get_query_embedding(self._query)
+        return self._vectors[model_name]
 
 
 def _apply_rerank(
@@ -463,7 +462,7 @@ class _Prepared:
 
     name: str
     manifest: Any
-    index: Any
+    collection: "LoadedCollection"
     nodes: List["NodeWithScore"]
     git_ctx: Optional[_GitContext]
     git_filter: Optional[Dict[str, Any]]
@@ -480,7 +479,7 @@ class _SearchOptions:
     include_matched_chunks: bool
     include_full_text: bool
     include_all_chunks: bool
-    embed_cache: Dict[str, "BaseEmbedding"]
+    query_vectors: _QueryVectors
     rerank_cfg: "CoreV2RerankConfig"
     changed_since: Optional[str]
     git_provenance: Optional[bool]
@@ -495,31 +494,24 @@ def _prepare(
     *,
     max_chunks: int,
     score_threshold: Optional[float],
-    embed_cache: Dict[str, "BaseEmbedding"],
+    query_vectors: _QueryVectors,
     changed_since: Optional[str],
     git_provenance: Optional[bool],
     git_line_blame: Optional[bool],
     git_rerank: Optional[GitRerankOptions],
 ) -> _Prepared:
-    from llama_index.core import load_index_from_storage
+    from llama_index.core.schema import NodeWithScore
 
-    from indexed.core.v2.manifest import V2Manifest
-    from indexed.core.v2.stores import load_storage_context
+    from indexed.core.v2.loaded import load_collection
 
-    collection_dir = base / name
-    raw = json.loads((collection_dir / "manifest.json").read_text(encoding="utf-8"))
-    manifest = V2Manifest.from_disk(raw)
-
-    embed_model = _get_embed_model(manifest.engine.embedding.model, embed_cache)
-    storage_context = load_storage_context(collection_dir / "storage", manifest)
-    index = load_index_from_storage(storage_context, embed_model=embed_model)
-
-    node_count = len(index.docstore.docs)
-    fetch_k = max(max_chunks, min(node_count, _OVERFETCH_CEILING)) if node_count else 1
-    fetch_k = max(fetch_k, 1)
-
-    retriever = index.as_retriever(similarity_top_k=fetch_k, embed_model=embed_model)
-    nodes_with_scores: List["NodeWithScore"] = retriever.retrieve(query)
+    loaded = load_collection(base / name)
+    manifest = loaded.manifest
+    query_vector = query_vectors.of(manifest.engine.embedding.model)
+    fetch_k = max(max_chunks, min(len(loaded.docs), _OVERFETCH_CEILING), 1)
+    nodes_with_scores: List["NodeWithScore"] = [
+        NodeWithScore(node=loaded.docs[node_id], score=score)
+        for node_id, score in loaded.nearest(query_vector, fetch_k)
+    ]
 
     if score_threshold is not None:
         # Threshold is a COSINE cutoff (the retriever's score kind), so it is
@@ -587,7 +579,7 @@ def _prepare(
     return _Prepared(
         name=name,
         manifest=manifest,
-        index=index,
+        collection=loaded,
         nodes=nodes_with_scores,
         git_ctx=git_ctx,
         git_filter=git_filter,
@@ -621,7 +613,7 @@ def _finish(
     # not just the retrieved ones — grouped from the docstore by source_id
     # (only built when requested, so the common path pays nothing).
     docs_by_source = (
-        _docs_by_source(prepared.index)
+        _docs_by_source(prepared.collection.docs)
         if (include_full_text or include_all_chunks)
         else None
     )
@@ -693,7 +685,7 @@ def _search_one(
         query,
         max_chunks=options.max_chunks,
         score_threshold=options.score_threshold,
-        embed_cache=options.embed_cache,
+        query_vectors=options.query_vectors,
         changed_since=options.changed_since,
         git_provenance=options.git_provenance,
         git_line_blame=options.git_line_blame,
@@ -738,74 +730,6 @@ def _fusion_depth(scope_size: int) -> int:
     return max(scope_size, 1)
 
 
-def _document_key(node: Any) -> str:
-    """The id a chunk is grouped under — ``source_id``, else its own node id.
-
-    The same rule ``_group_by_document`` uses, so literal evidence is counted per
-    the document a caller will actually see one row for.
-    """
-    return str((node.metadata or {}).get("source_id") or node.node_id)
-
-
-def _literal_share(
-    docstores: Mapping[str, Mapping[str, Any]], literals: Sequence[str]
-) -> Dict[Tuple[str, str], float]:
-    """How strongly each DOCUMENT carries a literal the query names, in ``[0, 1]``.
-
-    A version is an identity token: ``v0.3.2`` names one release and nothing
-    else, so a page that contains it verbatim is evidence about *which* document
-    was asked for, not a statistical coincidence (lesson: 2026-12-16). The
-    signal is deliberately DOCUMENT-scoped as well as scope-normalised:
-
-    * per document, ``count`` = how many of its chunks contain the literal, and
-      ``top`` = the maximum such count over the scope, so the best-evidenced
-      document earns the full share and its rivals earn their ratio. A literal
-      the scope does not contain makes ``top == 0`` and the signal completely
-      inert.
-    * every chunk of a document gets the SAME lift, so a document still ranks by
-      its best chunk and the reported relevance stays monotone with the shown
-      order (#451: a row must never display a score that contradicts its place).
-    * several literals contribute their BEST share, not their sum: the lift is a
-      fraction of one bounded ``IDENTIFIER_BONUS``, never a multiple of it.
-    * a literal matches as a WHOLE dotted run, using the same ``tokenize`` the
-      query went through: ``v0.3.20`` contains ``0.3.2`` as a substring but not
-      as a token, and crediting it would vouch for a release the question never
-      named — the one failure mode this signal exists to prevent.
-
-    Costs one pass over the scope's chunk texts, and only when the query names a
-    literal at all.
-    """
-    if not literals:
-        return {}
-
-    from indexed.core.v2.lexical import tokenize
-
-    wanted = set(literals)
-    best: Dict[Tuple[str, str], float] = {}
-    counts_of: Dict[str, Dict[Tuple[str, str], int]] = {
-        literal: {} for literal in literals
-    }
-    for collection, nodes in docstores.items():
-        for node in nodes.values():
-            present = {token for token in tokenize(node.get_content())} & wanted
-            if not present:
-                continue
-            key = (collection, _document_key(node))
-            for literal in present:
-                counts = counts_of[literal]
-                counts[key] = counts.get(key, 0) + 1
-    for literal in literals:
-        counts = counts_of[literal]
-        top = max(counts.values(), default=0)
-        if not top:
-            continue
-        for key, count in counts.items():
-            share = count / top
-            if share > best.get(key, 0.0):
-                best[key] = share
-    return best
-
-
 def _fuse_candidates(
     prepared: Sequence[_Prepared],
     query: str,
@@ -816,12 +740,11 @@ def _fuse_candidates(
     """Fuse the dense and BM25 lists of the WHOLE scope into one order (#205).
 
     Nothing here looks at a source type: the pool is every collection's chunks,
-    the two rankings are global, and the same four signals score every hit —
-    cosine (absolute), the reciprocal-rank agreement of the two retrievers
-    (bounded re-order), verbatim quoted-identifier presence (evidence) and a
-    literal the query names (evidence, document-scoped). That is what makes the
-    result one cross-source order rather than three orders that happen to be
-    concatenated.
+    the two rankings are global, and the same signals score every hit — cosine
+    (absolute), the reciprocal-rank agreement of the two retrievers (bounded
+    re-order), what the question names verbatim, and how many of its rare words
+    the chunk uses (``evidence.py``). That is what makes the result one
+    cross-source order rather than three orders that happen to be concatenated.
 
     The pool is the whole scope whatever the caller asked to *see*: scoring
     every candidate against the same two lists is what makes a hit's relevance
@@ -829,24 +752,17 @@ def _fuse_candidates(
     """
     from llama_index.core.schema import NodeWithScore
 
+    from indexed.core.v2.evidence import Evidence, Question
     from indexed.core.v2.lexical import (
         Bm25Index,
         fused_relevance,
-        identifier_present,
-        literal_terms,
-        quoted_identifiers,
         reciprocal_rank_fusion,
     )
 
-    documents: Dict[Any, str] = {}
-    docstores: Dict[str, Dict[str, Any]] = {}
-    for entry in prepared:
-        docstores[entry.name] = entry.index.docstore.docs
-        for node_id, node in entry.index.docstore.docs.items():
-            documents[(entry.name, node_id)] = node.get_content()
-
-    depth = _fusion_depth(len(documents))
-    lexical_ranked = [key for key, _ in Bm25Index(documents).top(query, depth)]
+    collections = {entry.name: entry.collection for entry in prepared}
+    bm25 = Bm25Index.over({name: item.lexical for name, item in collections.items()})
+    depth = _fusion_depth(len(bm25))
+    lexical_ranked = [key for key, _ in bm25.top(query, depth)]
 
     dense_scored: Dict[Any, float] = {}
     by_key: Dict[Any, "NodeWithScore"] = {}
@@ -861,8 +777,7 @@ def _fuse_candidates(
     ][:depth]
 
     fused = reciprocal_rank_fusion([dense_ranked, lexical_ranked])
-    identifiers = quoted_identifiers(query)
-    literal_share = _literal_share(docstores, literal_terms(query))
+    evidence = Evidence.gather(Question.parse(query), collections)
 
     # Score every candidate in the pool, then materialise only what the output
     # cap keeps. The pool is the scope and the answer is still ``max_chunks`` per
@@ -880,27 +795,21 @@ def _fuse_candidates(
             if not allow_lexical_only:
                 continue
             collection, node_id = key
-            node = docstores.get(collection, {}).get(node_id)
-            if node is None:
-                continue
+            node = collections[collection].docs[node_id]
             cosine = 0.0
         else:
             collection = key[0]
             node = nws.node
             cosine = float(nws.score or 0.0)
-        scored[collection].append(
-            (
-                fused_relevance(
-                    cosine,
-                    fused[key],
-                    identifier=identifier_present(node.get_content(), identifiers),
-                    literal_share=literal_share.get(
-                        (collection, _document_key(node)), 0.0
-                    ),
-                ),
-                node,
-            )
+        share = evidence.share_of(key, node)
+        relevance = fused_relevance(
+            evidence.cosine(cosine, share),
+            fused[key],
+            identifier=False,
+            literal_share=share,
+            coverage=evidence.coverage_lift(key),
         )
+        scored[collection].append((relevance, node))
 
     cap = max(max_chunks, 1)
     return {
@@ -935,7 +844,7 @@ def _search_hybrid(
                     query,
                     max_chunks=options.max_chunks,
                     score_threshold=options.score_threshold,
-                    embed_cache=options.embed_cache,
+                    query_vectors=options.query_vectors,
                     changed_since=options.changed_since,
                     git_provenance=options.git_provenance,
                     git_line_blame=options.git_line_blame,
@@ -1033,14 +942,14 @@ def _rerank_not_applied(name: str, reason: str) -> Dict[str, Any]:
     return {"applied": False, "reason": reason}
 
 
-def _docs_by_source(index: Any) -> Dict[str, List[Any]]:
+def _docs_by_source(docs: Mapping[str, Any]) -> Dict[str, List[Any]]:
     """Group every docstore node by ``source_id``, ordered by ``chunk_number``.
 
     The basis for reconstructing v1's ``text``/``allChunks`` (v2 keeps no
     ``documents/<id>.json``, so the docstore nodes are the source of truth).
     """
     grouped: Dict[str, List[Any]] = {}
-    for node in index.docstore.docs.values():
+    for node in docs.values():
         meta = node.metadata or {}
         source_id = meta.get("source_id")
         if source_id is None:
