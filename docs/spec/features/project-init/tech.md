@@ -30,12 +30,14 @@ issue [#476](https://github.com/LennardZuendorf/indexed/issues/476)
 
 - A declared name is a valid collection name and does not look like a stable id.
 - `path` is relative to the directory holding `indexed.toml`, written with `/`. It must
-  resolve inside the Git root (without Git, that directory), symlinks included. It need not
-  exist.
+  resolve inside the Git root (without Git, that directory), symlinks included. Absolute
+  paths, `~` and backslashes are refused. It need not exist.
 - `url` is `http(s)://host[/path]`. `@`, `?` and `#` are refused.
 - A credential key is checked first and refused with the variables to set instead.
-- No message prints a value from the file, except a declared collection name or an unknown
-  key name.
+- A `use` entry with control characters is refused, and so is a file with a lone carriage
+  return.
+- No `version = 2` message prints a value from the file, except collection names and ids, a
+  whole-number `version` and unknown key names.
 
 The key table lives in `config`, which imports no connector; a test holds it to the
 connector config schemas. The config layer returns declarations as data, with options as
@@ -54,7 +56,8 @@ else learns about sources. A declared collection that is not built yet is an
 - In a `version = 2` file only `[collections].use` is edited, with `tomlkit`. Sources,
   comments, data and line endings survive; a trailing comma may change.
 - If the file already declares the name, or lists the name or id, nothing is added and the
-  report says so. Rollback removes only what the migration added.
+  report says so. Rollback removes only what the migration added. Removing the only `use`
+  entry of a file without sources deletes the file.
 - The file is validated before the journal is written, dry run included, and before a
   rollback starts.
 - An edit that would not parse to the intended data is not written; the error says what to

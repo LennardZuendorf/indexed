@@ -606,9 +606,9 @@ use = ["indexed-docs", "8b1d2f5e6a7c4b9d0e3f2a1c8d7b6e5f"]
 
 Entries are stable ids (what `storage migrate` writes) or collection names (what
 you type); both resolve against `~/.indexed/data/`, so nothing is copied into the
-repository. With the file in place `indexed search` searches **only** the listed
-collections, and `indexed lsp` scopes `workspace/symbol`, hover and diagnostics
-the same way; `--collection NAME` still searches outside the list, with one
+repository. With the file in place `indexed search` searches **only** the listed or
+declared collections, and `indexed lsp` scopes `workspace/symbol`, hover and diagnostics
+the same way; `--collection NAME` still searches outside them, with one
 warning line. Without the file nothing changes: every collection in the store is
 in scope.
 
@@ -661,12 +661,26 @@ use = ["acme-web"]   # built elsewhere
 
 A declared collection is in scope without being listed under `use`, and `use` is optional.
 `indexed init` does not build declared sources yet. Build each one with
-`indexed index create <type> --collection <name>`, passing the same settings as options.
+`indexed index create <type> --collection <name>` and pass the settings as options:
+
+| Key | Option |
+|---|---|
+| `path` | `--path` |
+| `include`, `exclude` | `--include`, `--exclude`, once per pattern |
+| `respect_gitignore` | `--gitignore` or `--no-gitignore` |
+| `repos` | `--repo`, once per entry |
+| `url` (`github`) | `--host`, with the host name only |
+| `url` (other types) | `--url` |
+| `query` | `--query` |
+
+`path` in the file is relative to the folder holding `indexed.toml`. `--path` is relative
+to the current directory, so run the command from that folder.
 
 The file is refused when it has:
 
 - an unknown key anywhere;
-- a credential such as `token` or `password` (the error names the variable to set);
+- a credential such as `token` or `password` (the error names the variable to set, or says
+  to remove the key when none applies to that `type`);
 - a `url` that is not `http(s)://host[/path]`, or that contains `@`, `?` or `#`;
 - a `path` that is absolute, starts with `~`, uses a backslash, or leaves the repository;
 - a name under both `[sources]` and `use`.
