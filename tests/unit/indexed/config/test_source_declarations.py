@@ -188,6 +188,15 @@ JIRA = 'type = "jira"\nurl = "https://j.example.com"\nquery = "q"\n'
         (source(FILES, '".."'), ".."),
         (source(FILES, '"x.v1-backup"'), "x.v1-backup"),
         (source(FILES, "0" * 32), "0" * 32),
+        (source(FILES, '" a"'), "' a'"),
+        (source(FILES, '"a "'), "'a '"),
+        (source(FILES, '"a\\u0007b"'), r"'a\x07b'"),
+        (source('token = "x"', '"a\\nb"'), r"'a\nb'"),
+        (source('type = "github"\nrepos = ["./b"]'), "'repos'"),
+        (source('type = "github"\nrepos = ["a/.."]'), "'repos'"),
+        ('version = "2"\n', "whole number"),
+        ("version = false\n", "whole number"),
+        (f"version = 0x{'f' * 5000}\n", "whole number"),
     ],
 )
 def test_rules_are_loud(tmp_path: Path, body: str, fragment: str):
@@ -245,6 +254,8 @@ def test_credential_keys_name_the_variable(
         (v2(f'sources = "{SECRET}"\n'), "sources"),
         (v2(f'collections = "{SECRET}"\n'), "collections"),
         (v2(f'[sources]\ns = "{SECRET}"\n'), "[sources.s]"),
+        (f'version = "{SECRET}"\n', "version"),
+        (f'version = ["{SECRET}"]\n', "version"),
     ],
 )
 def test_no_value_is_echoed(tmp_path: Path, body: str, key: str):
@@ -287,6 +298,11 @@ def test_without_git_the_files_directory_is_the_boundary(tmp_path: Path):
         "escape/x",
         "loop",
         "loop/x",
+        # before 3.13, a non-strict resolve stops following links at a loop
+        "loop/../escape",
+        "loop/../escape/x",
+        "l2/../escape",
+        "l3",
         "~",
         "~/x",
         "/etc",
@@ -300,6 +316,8 @@ def test_without_git_the_files_directory_is_the_boundary(tmp_path: Path):
 def test_path_outside_or_unportable_is_refused(repo: Path, value: str):
     (repo / "docs" / "escape").symlink_to(repo.parent / "outside")
     (repo / "docs" / "loop").symlink_to("loop")
+    (repo / "docs" / "l2").symlink_to("l3")
+    (repo / "docs" / "l3").symlink_to("l2/../escape")
 
     assert "'path'" in refused(repo / "docs", files_at(value))
 
@@ -314,6 +332,29 @@ def test_invalid_utf8_is_a_selection_error(tmp_path: Path):
 
     with pytest.raises(WorkspaceSelectionError, match="UTF-8"):
         load_definition(path)
+
+
+# --- unparseable files -------------------------------------------------------
+
+
+@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize(
+    ("line", "position"),
+    [
+        (f"x = {{ {SECRET} = 1, {SECRET} = 2 }}", " at line 2, column "),
+        (f'x = "{SECRET}', " at end of document."),
+        (f"x = {'1' * 5000}", ""),
+        (f"x = {'[' * 5000}{']' * 5000}", ""),
+    ],
+    ids=["duplicate-key", "unterminated", "huge-integer", "deep-nesting"],
+)
+def test_parser_failures_give_only_a_position(
+    tmp_path: Path, version: int, line: str, position: str
+):
+    message = refused(tmp_path, f"version = {version}\n{line}")
+
+    assert f"is not valid TOML{position}" in message
+    assert "Duplicate" not in message
 
 
 # --- drift -------------------------------------------------------------------

@@ -16,6 +16,7 @@ This is the ``config`` layer: it may import the registry but never ``core`` or
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,6 +38,9 @@ SELECTION_VERSION = 1
 SOURCES_VERSION = 2
 
 _MANIFEST = "manifest.json"
+
+# Only tomllib's position is repeated; its reason text can quote the file.
+_TOML_POSITION = re.compile(r"\((at (?:line [0-9]+, column [0-9]+|end of document))\)$")
 
 _HEADER = """\
 # indexed.toml — commit this file.
@@ -174,20 +178,7 @@ def load_definition(path: Path) -> WorkspaceDefinition:
     degrade into a wider or narrower scope.
     """
     path = Path(path)
-    try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
-    except OSError as exc:
-        raise WorkspaceSelectionError(
-            f"Cannot read workspace definition '{path}': {exc}"
-        ) from exc
-    except UnicodeDecodeError:
-        raise WorkspaceSelectionError(
-            f"Workspace definition '{path}' is not valid UTF-8."
-        ) from None
-    except tomllib.TOMLDecodeError as exc:
-        raise WorkspaceSelectionError(
-            f"Workspace definition '{path}' is not valid TOML: {exc}"
-        ) from exc
+    raw = _read_toml(path)
 
     understood = f"versions {SELECTION_VERSION} and {SOURCES_VERSION}"
     version = raw.get("version")
@@ -197,8 +188,13 @@ def load_definition(path: Path) -> WorkspaceDefinition:
             f"(this indexed understands {understood})."
         )
     if version not in (SELECTION_VERSION, SOURCES_VERSION):
+        # Anything but a TOML-sized integer may be a value not worth repeating.
+        if type(version) is int and version.bit_length() <= 64:
+            problem = f"declares unsupported version {version}"
+        else:
+            problem = "needs 'version' to be a whole number"
         raise WorkspaceSelectionError(
-            f"Workspace definition '{path}' declares unsupported version {version} "
+            f"Workspace definition '{path}' {problem} "
             f"(this indexed understands {understood})."
         )
 
@@ -214,6 +210,32 @@ def load_definition(path: Path) -> WorkspaceDefinition:
             path, SELECTION_VERSION, (), _use_entries(use, path=path)
         )
 
+    return _load_sources_version(raw, version, path=path)
+
+
+def _read_toml(path: Path) -> dict[str, object]:
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise WorkspaceSelectionError(
+            f"Cannot read workspace definition '{path}': {exc}"
+        ) from exc
+    except UnicodeDecodeError:
+        raise WorkspaceSelectionError(
+            f"Workspace definition '{path}' is not valid UTF-8."
+        ) from None
+    # ValueError covers TOMLDecodeError and oversized integers.
+    except (ValueError, RecursionError) as exc:
+        found = _TOML_POSITION.search(str(exc))
+        position = f" {found[1]}" if found else ""
+        raise WorkspaceSelectionError(
+            f"Workspace definition '{path}' is not valid TOML{position}."
+        ) from None
+
+
+def _load_sources_version(
+    raw: dict[str, object], version: object, *, path: Path
+) -> WorkspaceDefinition:
     if type(version) is not int:
         raise WorkspaceSelectionError(
             f"Workspace definition '{path}' needs 'version' to be a whole number."
@@ -241,7 +263,7 @@ def load_definition(path: Path) -> WorkspaceDefinition:
     for entry in entries:
         if entry in declared:
             raise WorkspaceSelectionError(
-                f"Workspace definition '{path}' declares '{entry}' in [sources] and "
+                f"Workspace definition '{path}' declares {entry!r} in [sources] and "
                 "lists it in '[collections].use'; declaring is selecting, so remove "
                 "it from 'use'."
             )

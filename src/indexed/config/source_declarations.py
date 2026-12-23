@@ -87,7 +87,14 @@ def parse_sources(
 def _parse_source(
     name: str, table: object, *, path: Path, root: Path
 ) -> SourceDeclaration:
-    where = f"Workspace definition '{path}': [sources.{name}]"
+    usable = (
+        is_valid_collection_name(name)
+        and name == name.strip()
+        and name.isprintable()
+        and not STABLE_ID.match(name)
+    )
+    shown = name if usable else repr(name)
+    where = f"Workspace definition '{path}': [sources.{shown}]"
     if not isinstance(table, dict):
         raise WorkspaceSelectionError(f"{where} must be a table.")
     kind = table.get("type")
@@ -100,10 +107,10 @@ def _parse_source(
                 f"{where} has credential key '{key}'; this file is committed, so "
                 f"{_credential_remedy(key, kind if known else None)}."
             )
-    if not is_valid_collection_name(name) or STABLE_ID.match(name):
+    if not usable:
         raise WorkspaceSelectionError(
             f"{where} is not a usable collection name: use a plain directory name "
-            "that is not a stable id."
+            "without control characters or surrounding spaces, not a stable id."
         )
     if not isinstance(kind, str) or not known:
         raise WorkspaceSelectionError(
@@ -146,7 +153,7 @@ def _expected(key: str, value: object, *, path: Path, root: Path) -> str | None:
         return None if ok else "a list of non-empty strings"
     if key == "repos":
         ok = isinstance(value, list) and value
-        ok = ok and all(isinstance(v, str) and _REPO.fullmatch(v) for v in value)
+        ok = ok and all(map(_repo, value))
         return None if ok else "a non-empty list of 'owner/name' strings"
     if not isinstance(value, str) or not value.strip():
         return "a non-blank string"
@@ -162,6 +169,12 @@ def _text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def _repo(value: object) -> bool:
+    if not isinstance(value, str) or not _REPO.fullmatch(value):
+        return False
+    return not {".", ".."} & set(value.split("/"))
+
+
 def _inside(value: str, *, base: Path, root: Path) -> bool:
     """Whether ``value`` is a portable path under ``root``; it need not exist."""
     if (
@@ -175,6 +188,9 @@ def _inside(value: str, *, base: Path, root: Path) -> bool:
     try:
         resolved = (base / value).resolve()
         boundary = root.resolve()
+        # Before 3.13 a loop stops link following, so a second pass moves on.
+        if resolved.resolve() != resolved:
+            return False
     except (OSError, RuntimeError):  # a symlink loop, before Python 3.13
         return False
     try:
