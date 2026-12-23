@@ -646,6 +646,25 @@ def test_version_1_rollback_keeps_an_id_the_user_had_listed(
     assert registry.by_id(record.id) is not None
 
 
+def test_rollback_keeps_the_record_of_an_id_listed_before(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    """`index remove` leaves the record, so a file can list an id without data."""
+    record = registry.add(
+        name="docs", engine="1", path="collections/docs", workspace="/other"
+    )
+    _fake_collection(_local(workspace), "docs")
+    definition = workspace / "indexed.toml"
+    definition.write_text(_v1(record.id))
+
+    _migration.migrate(workspace, registry=registry)
+    assert _resolved(workspace, registry) == ["docs"]
+    _migration.rollback(workspace, registry=registry)
+
+    assert definition.read_text() == _v1(record.id)
+    assert registry.records() == [record]
+
+
 @pytest.mark.parametrize("before", [None, _v1("other")])
 @pytest.mark.parametrize("written", [False, True])
 def test_a_resumed_version_1_run_rolls_back_its_own_id(

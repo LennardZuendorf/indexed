@@ -524,6 +524,11 @@ def _adds_entry(root: Path, step: dict) -> bool:
     )
 
 
+def _lists_id(root: Path, collection_id: str) -> bool:
+    path = root / SELECTION_FILENAME
+    return path.is_file() and collection_id in load_definition(path).use
+
+
 def _not_added_messages(root: Path, steps: list[dict]) -> list[str]:
     """One line per collection whose id this migration left out of the file."""
     path = root / SELECTION_FILENAME
@@ -923,7 +928,10 @@ def rollback(
                 remove_collection(definition_root, collection_id)
             if collection_id:
                 registry.unlink_workspace(collection_id, workspace_key)
-                if step["action"] != "adopt":
+                # An id the file listed before the migration had its record before it too.
+                if step["action"] != "adopt" and not (
+                    definition_root and _lists_id(definition_root, collection_id)
+                ):
                     registry.remove(collection_id)
 
             step["state"] = "rolled_back"
