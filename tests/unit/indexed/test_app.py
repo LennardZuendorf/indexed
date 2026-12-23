@@ -252,9 +252,9 @@ class TestMainFunction:
         self, mock_bootstrap, mock_app, capsys
     ):
         """A typed error gets a labeled diagnostic in normal scrollback."""
-        from indexed.core.errors import EngineMismatchError
+        from indexed.core.errors import UnknownEngineVersionError
 
-        mock_app.side_effect = EngineMismatchError("my-coll", found="1", requested="2")
+        mock_app.side_effect = UnknownEngineVersionError(found="9", path="my-coll")
 
         with pytest.raises(SystemExit):
             from indexed.cli.app import main

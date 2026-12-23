@@ -262,4 +262,4 @@ def test_stale_v1_selector_warns_without_activating_v1(monkeypatch) -> None:
     warning = MagicMock()
     monkeypatch.setattr("indexed.core.facade_config.logger.warning", warning)
     assert resolve_engine_selector(None, _config_service_with_engine("v1")) == "2"
-    assert "indexed index migrate" in warning.call_args.args[0]
+    assert "indexed index create" in warning.call_args.args[0]

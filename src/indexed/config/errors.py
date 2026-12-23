@@ -28,6 +28,10 @@ class StorageConflictError(StorageError):
     """Raised when local and global storage conflict."""
 
 
+class WorkspaceSelectionError(StorageError):
+    """The workspace definition is unreadable, unsupported or unresolvable."""
+
+
 def missing_wiring_error(component: str) -> ConfigurationError:
     """Error for a DI dependency the app composition root failed to inject."""
     return ConfigurationError(

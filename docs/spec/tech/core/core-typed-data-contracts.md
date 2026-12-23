@@ -12,5 +12,5 @@ Pydantic models in the `protocols` leaf (`protocols/models.py`: `Manifest`,
 `ConvertedDocument`, `Chunk`, `CollectionSearchResult`). The engine reads and writes them
 by model, never by `dict["stringKey"]`, so a field rename is a ty error rather than a
 runtime `KeyError`. `model_dump(by_alias=True, exclude_none=True)` reproduces today's
-camelCase JSON **byte-stable** — the saved v1 format must stay readable for
-the upgrade to v2. Full contract: [Protocols Package](../protocols-subpackage.md).
+camelCase JSON **byte-stable** — a v1 manifest must stay readable
+so that the collection can be listed and built again. Full contract: [Protocols Package](../protocols-subpackage.md).

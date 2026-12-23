@@ -289,7 +289,7 @@ def _is_legacy(status: Any) -> bool:
 def _report_legacy(status: Any) -> None:
     from indexed.core.errors import LegacyCollectionError
 
-    logger.warning("{}", LegacyCollectionError(status.name))
+    logger.warning("{}", LegacyCollectionError(status.name, status.relative_path))
 
 
 __all__ = ["STATUS_TTL_SECONDS", "KnowledgeBackend"]

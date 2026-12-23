@@ -3,22 +3,28 @@
 from __future__ import annotations
 
 
-def test_engine_mismatch_error_is_indexed_error() -> None:
-    from indexed.config.errors import IndexedError
-    from indexed.core.errors import CoreError, EngineMismatchError
+def test_legacy_error_names_the_directory_and_a_working_command(tmp_path) -> None:
+    from shlex import split
 
-    assert issubclass(EngineMismatchError, CoreError)
-    assert issubclass(EngineMismatchError, IndexedError)
+    from indexed.core.errors import LegacyCollectionError
+
+    message = str(LegacyCollectionError("my docs", tmp_path / "store" / "my docs"))
+
+    assert f"Move '{tmp_path / 'store' / 'my docs'}'" in message
+    assert f"outside '{tmp_path / 'store'}'" in message
+    command = split(message.split("`")[1].replace("<source>", "files"))
+    assert command == "indexed index create files --collection".split() + ["my docs"]
+    assert "migrate" not in message
 
 
-def test_engine_mismatch_message_names_engine_and_remedy() -> None:
-    from indexed.core.errors import EngineMismatchError
+def test_legacy_error_builds_again_in_the_store_that_held_it(tmp_path) -> None:
+    from indexed.config.storage import get_collections_path, get_global_root
+    from indexed.core.errors import LegacyCollectionError
 
-    err = EngineMismatchError("my-docs", found="1", requested="2")
+    project = get_collections_path(tmp_path / ".indexed") / "docs"
+    shared = get_collections_path(get_global_root()) / "docs"
 
-    message = str(err)
-    # Documented remedy pattern (tech.md §Errors), generalized for found/requested.
-    assert "my-docs" in message
-    assert "v1 collection" in message
-    assert "--engine v1" in message
-    assert "indexed index migrate my-docs" in message
+    assert "`indexed --local index create" in str(
+        LegacyCollectionError("docs", project)
+    )
+    assert "`indexed index create" in str(LegacyCollectionError("docs", shared))

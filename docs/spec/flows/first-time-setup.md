@@ -1,6 +1,6 @@
 ---
 type: flow
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # First-Time Setup
@@ -20,6 +20,8 @@ version = 1
 [collections]
 use = ["docs"]
 ```
+
+A `version = 2` file can also declare how that collection is built; step 4 is still needed.
 
 [Project init](../features/project-init/product.md) is meant to fold step 4 and the file
 above into `indexed init`.

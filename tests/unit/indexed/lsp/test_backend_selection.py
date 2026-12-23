@@ -78,6 +78,7 @@ def test_no_selection_leaves_statuses_unfiltered(tmp_path) -> None:
 def test_search_uses_the_selected_v2_names_and_keeps_empty_scope(tmp_path) -> None:
     legacy = _status("legacy")
     legacy.engine_version = "1"
+    legacy.relative_path = "legacy"
     statuses = Recorder([legacy, _status("v2"), _status("outside")])
     searched = []
     backend = KnowledgeBackend(

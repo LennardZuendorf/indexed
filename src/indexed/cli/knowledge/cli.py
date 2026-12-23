@@ -7,7 +7,7 @@ individual commands for flat registration in the main app.
 import webbrowser
 import typer
 
-from .commands import create, search, inspect, update, remove, migrate, watch, expand
+from .commands import create, search, inspect, update, remove, watch, expand
 from ..utils.console import console
 from ..utils.components.theme import get_success_style, get_secondary_style
 
@@ -20,7 +20,6 @@ app.command("inspect")(inspect.inspect_collections)
 app.command("update")(update.update)
 app.command("watch")(watch.watch)
 app.command("remove")(remove.remove)
-app.command("migrate")(migrate.migrate)
 
 
 @app.command("docs", rich_help_panel="Resources")
@@ -47,4 +46,4 @@ def docs() -> None:
         raise typer.Exit(1)
 
 
-__all__ = ["app", "create", "search", "inspect", "update", "watch", "remove", "migrate"]
+__all__ = ["app", "create", "search", "inspect", "update", "watch", "remove"]

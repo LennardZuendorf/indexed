@@ -178,7 +178,7 @@ def test_app_layer_v1_v2_matcher_requires_segment_boundary() -> None:
         ast.parse(
             "from indexed.core.v1.config_models import MCPConfig\n"
             "import indexed.core.v1\n"
-            "from indexed.core.v2.migration import migrate\n"
+            "from indexed.core.v2.ingestion import create\n"
             "import indexed.core.v2\n"
         )
     )

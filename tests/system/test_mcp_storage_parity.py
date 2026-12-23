@@ -296,10 +296,10 @@ def test_cli_and_mcp_agree_over_mixed_v1_v2_store(
     reload_config()
     collections_dir = storage_root / "data" / "collections"
 
-    from tests.system.test_v2_migration_lifecycle import _copy_v1
+    from tests.system._v1_store import copy_v1
 
     # A saved v1 collection and a fresh v2 collection share one store.
-    _copy_v1(V1, collections_dir, _corpus(tmp_path, "corpus-v1", V1_NEEDLE))
+    copy_v1(V1, collections_dir, _corpus(tmp_path, "corpus-v1", V1_NEEDLE))
     _create(V2, _corpus(tmp_path, "corpus-v2", V2_NEEDLE))
     assert detect_engine_version(collections_dir / V1) == "1"
     assert detect_engine_version(collections_dir / V2) == "2"
@@ -340,7 +340,7 @@ def test_cli_and_mcp_agree_over_mixed_v1_v2_store(
         )
 
     # Both surfaces acknowledge the v1 source and retrieve only from v2.
-    assert "migrate --dry-run" in cli_rows[V1]["migration_required"]
+    assert "indexed index create" in cli_rows[V1]["migration_required"]
     assert mcp_status[V1]["migration_required"] == cli_rows[V1]["migration_required"]
     mcp_hits = _hits(payload["search"])
     assert {collection for collection, _ in mcp_hits} == {V2}
@@ -355,7 +355,7 @@ def test_cli_and_mcp_agree_over_mixed_v1_v2_store(
         assert {doc["score_kind"] for doc in envelope["documents"]} == {"hybrid"}
         [error] = envelope["collection_errors"]
         assert error["collection"] == V1
-        assert "migrate --dry-run" in error["error"]
+        assert "indexed index create" in error["error"]
     assert payload["search"]["counts"]["hits"] == cli_search["counts"]["hits"]
     assert payload["search"]["collection_errors"] == cli_search["collection_errors"]
 

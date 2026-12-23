@@ -146,8 +146,7 @@ A request that cannot be placed fails closed and says why:
 | `AmbiguousRequestScopeError` | the presented roots resolve to more than one `indexed.toml` |
 | `CollectionOutsideScopeError` | a collection named in a call is outside that selection |
 
-The remedy is a committed definition — `indexed storage migrate` writes one at
-the repository root, or write it yourself:
+The remedy is a committed definition at the repository root:
 
 ```toml
 version = 1
@@ -525,8 +524,6 @@ indexed index inspect                    # list all collections
 indexed index inspect my-project         # inspect specific collection (+ freshness)
 indexed index update my-project          # update a collection
 indexed index remove my-project          # delete a collection
-indexed index migrate my-project --dry-run  # preview a legacy collection upgrade
-indexed index migrate my-project            # upgrade the saved snapshot and retain its backup
 
 # Keep a collection fresh while you work (opt-in, foreground)
 indexed index watch my-project           # Ctrl-C to stop
@@ -537,78 +534,57 @@ indexed config list                              # resolved configuration
 indexed config set core.v2.search.max_docs 20
 indexed config set core.v2.ranking.mode dense    # opt in to cosine-only ranking
 
-# Share one collection between projects (stable id in ~/.indexed)
-indexed storage migrate --dry-run         # report collisions and affected data
-indexed storage migrate                   # move this project's collections to the shared store
-indexed storage migrate --on-collision adopt  # reuse an identical copy instead of keeping a second
-indexed storage migrate --verify hash     # compare file content, not just names and sizes
-indexed storage migrate --rollback        # put this project's collections back
-
 # Editor integration (Language Server Protocol, stdio)
 indexed lsp                              # point your editor's LSP client here
 ```
 
-### Upgrading a v1 collection
+### Collections from the v1 engine
 
 Indexed creates and searches v2 collections with hybrid ranking by default.
 Set `core.v2.ranking.mode` to `dense` for cosine-only ranking or `hybrid` to
-restore the default. Old v1 selectors in config and environment give upgrade
+restore the default. Old v1 selectors in config and environment give
 guidance. Equivalent search settings under `core.v1.search` still resolve.
 Move those settings to `core.v2.search`. Set the v2 cosine threshold separately
 if you used the old squared-L2 threshold.
 
-Use `indexed index inspect` to identify a v1 collection. Stop older Indexed
-processes before conversion. Run `indexed index migrate NAME --dry-run` from
-the workspace that owns the collection. Use the same storage options for the
-preview and the upgrade. Run `indexed index migrate NAME` to re-embed the saved
-chunks and publish a validated v2 collection under the same name. The original
-is retained as `NAME.v1-backup` in the same store. Workspace links continue to
-use the original name and registry ID.
+A v1 collection cannot be searched, updated or converted; build it again from its
+source. `indexed index inspect NAME` prints the two steps: move the old directory
+out of the store, then run `indexed index create <source> --collection NAME`. The
+source must still be available, because the old index is not read.
 
-A migrated snapshot can be searched and expanded. Live update and watch
-require recorded source settings that Indexed can verify. When those settings
-are incomplete, review the intended source and filters, create a collection
-under a new name, then update the workspace selection explicitly.
-
-Use `--from-source` only for a files collection whose original path and filters
-are recorded and still verifiable. Offline conversion can use the saved
-snapshot even when its source is unavailable.
-
-Keep the backup for rollback with the previous Indexed release. Before a
-manual restore, stop writers and preserve the current v2 directory separately.
-`indexed index migrate NAME --purge-backup` is a separate, permanent cleanup.
-It requires a verified association between the active collection and its backup.
-Older backups without that association remain available for manual recovery.
+A collection that an earlier release upgraded keeps working. If its source could not
+be verified at the time, it is a snapshot: search and expand work, update and watch
+refuse, and you rebuild it under a new name. A `NAME.v1-backup` directory or an entry
+under `.indexed-migrations/` left by an upgrade is never listed or deleted. When a
+command refuses because of one, move it out of the store and retry.
 
 ### Sharing collections between workspaces
 
-`indexed storage migrate` gives a collection a stable id in the global store and
-records that id in a committed **`indexed.toml` at your repository root**, so a
-second clone reads the same index instead of rebuilding it. It journals every
-step, so an interrupted run resumes where it stopped, and `--rollback` restores
-the original local collection. Two collections are judged identical by
-`--verify structural` by default — manifest plus file names and sizes, which is
-fast but does **not** compare content — so a same-size, different-bytes copy
-passes. Use `--verify hash` for a streamed SHA-256 of every file: it refuses on
-any mismatch (naming the files), checks the moved bytes before registering them,
-and `--on-collision adopt` then never deletes a local copy whose content differs.
+All projects of one user share the store at `~/.indexed/data/`. To use a collection in
+several repositories, build it there once, without `--local`:
 
-Commit that file — it is the repository's scope, and it is the only thing that
-travels between clones:
+```bash
+indexed index create files --collection indexed-docs --path ./docs
+```
+
+Then list its name in a committed **`indexed.toml` at the root of each repository**. A
+second clone on the same machine reads the same index instead of rebuilding it. The file
+is the repository's scope, and it is the only thing that travels between clones:
 
 ```toml
 # indexed.toml — commit this file.
 version = 1
 
 [collections]
-use = ["indexed-docs", "8b1d2f5e6a7c4b9d0e3f2a1c8d7b6e5f"]
+use = ["indexed-docs"]
 ```
 
-Entries are stable ids (what `storage migrate` writes) or collection names (what
-you type); both resolve against `~/.indexed/data/`, so nothing is copied into the
-repository. With the file in place `indexed search` searches **only** the listed
-collections, and `indexed lsp` scopes `workspace/symbol`, hover and diagnostics
-the same way; `--collection NAME` still searches outside the list, with one
+Entries are collection names. Stable ids that an earlier release wrote still resolve on
+the machine that has them. Both resolve against `~/.indexed/data/`, so nothing is copied
+into the repository. A collection in a project's own `./.indexed` is not shared: build it
+again in the shared store. With the file in place `indexed search` searches **only** the listed or
+declared collections, and `indexed lsp` scopes `workspace/symbol`, hover and diagnostics
+the same way; `--collection NAME` still searches outside them, with one
 warning line. Without the file nothing changes: every collection in the store is
 in scope.
 
@@ -629,6 +605,66 @@ collection created in a repo with a definition warns that it is outside the scop
 until you list it — unless the definition already names it, which is exactly the
 bootstrap. Names are what travel: a stable id binds one machine's registry
 record, so a definition meant for other clones lists names (`use` accepts both).
+
+#### Declaring sources (`version = 2`)
+
+A `version = 2` file can also say how the repository's own collections are built. Each
+`[sources.<name>]` table declares one, and the table name is the collection name:
+
+```toml
+version = 2
+
+[sources.acme-api]
+type = "files"
+path = "."
+exclude = ["dist/.*"]
+
+[sources.acme-wiki]
+type = "confluence"
+url = "https://acme.atlassian.net/wiki"
+query = "space = ENG"
+
+[collections]
+use = ["acme-web"]   # built elsewhere
+```
+
+| `type` | Required | Optional |
+|---|---|---|
+| `files` | `path` | `include`, `exclude`, `respect_gitignore` |
+| `github` | `repos` (list of `owner/name`) | `url` (Enterprise host) |
+| `jira`, `confluence` | `url`, `query` | |
+| `outline` | | `url` |
+
+A declared collection is in scope without being listed under `use`, and `use` is optional.
+`indexed init` does not build declared sources yet. Build each one with
+`indexed index create <type> --collection <name>` and pass the settings as options:
+
+| Key | Option |
+|---|---|
+| `path` | `--path` |
+| `include`, `exclude` | `--include`, `--exclude`, once per pattern |
+| `respect_gitignore` | `--gitignore` or `--no-gitignore` |
+| `repos` | `--repo`, once per entry |
+| `url` (`github`) | `--host`, with the host name only |
+| `url` (other types) | `--url` |
+| `query` | `--query` |
+
+`path` in the file is relative to the folder holding `indexed.toml`. `--path` is relative
+to the current directory, so run the command from that folder.
+
+The file is refused when it has:
+
+- an unknown key anywhere;
+- a credential such as `token` or `password` (the error names the variable to set, or says
+  to remove the key when none applies to that `type`);
+- a `url` that is not `http(s)://host[:port][/path]` with a valid host and port, or that
+  contains `@`, `?` or `#`;
+- a `path` that is absolute, starts with `~`, uses a backslash, or leaves the repository;
+- a name under both `[sources]` and `use`;
+- a `use` entry that is not a collection name or stable id (a path or URL);
+- a `use` entry or `[sources]` name of the form `user:password@host`.
+
+Releases without `version = 2` support refuse the whole file and name the version.
 
 The older `./.indexed/collections.json` pointer is deprecated and read-only; it
 keeps working with one warning naming `indexed.toml`, and is removed in the next

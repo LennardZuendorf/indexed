@@ -3,7 +3,7 @@ type: feature-tech
 feature: project-search
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-02
+updated: 2026-12-23
 ---
 
 # Feature: Project Search — Tech
@@ -30,8 +30,8 @@ command:
   `version`, an empty `[collections].use` and a duplicate entry stay fatal
   (`WorkspaceSelectionError`) — those are broken files, not broken stores. With
   `strict=False` (CLI search, and the MCP context built at server start) an
-  unresolvable entry lands in `unresolved`; with `strict=True` (LSP, storage,
-  migration, every other CLI command) it raises exactly as before. MCP resolves
+  unresolvable entry lands in `unresolved`; with `strict=True` (LSP and
+  every other CLI command) it raises exactly as before. MCP resolves
   non-strictly at lifespan because a dead collection must not stop the server
   from starting — otherwise its search could never degrade per source; the
   resources read the store and ignore the selection, so they are unaffected.
@@ -156,8 +156,8 @@ reference tokens are all computed on what survives.
   presets `node.embedding` from `utils.provenance.embedding_text(...)` before the
   index sees the node; `VectorStoreIndex` embeds only nodes whose `embedding is
   None` (`indices.utils.embed_nodes`), so the pipeline keeps that vector. It runs
-  on create, on the incremental-update path (only changed/new documents are
-  embedded) and on v1→v2 migration. Stored `text`, `allChunks`, matched-chunk
+  on create and on the incremental-update path (only changed/new documents are
+  embedded). Stored `text`, `allChunks`, matched-chunk
   `indexedData` and `locator` keep the path byte for byte, and only the vector
   changes — the same bargain v1 struck. Because the M2 golden set measures
   engine 2, every published M2 number moved with it — see
@@ -232,7 +232,7 @@ Three rules keep the two views (`sources` and `collection_errors`) from drifting
   filter applies to the optional `freshness` list.
 - Only `index search` resolves `indexed.toml` non-strictly. The storage-mode
   indicator keeps the strict default, so every other command (`init`, `create`,
-  `update`, `remove`, `migrate`, LSP, storage) still fails closed on a vanished
+  `update`, `remove`, LSP) still fails closed on a vanished
   selected collection; search opts out at its own call site.
 
 ## Evidence

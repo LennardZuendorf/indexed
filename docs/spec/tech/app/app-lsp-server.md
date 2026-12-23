@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: "src/indexed/lsp/**"
 ---
 
@@ -13,7 +13,7 @@ served by `indexed lsp` over stdio. Tier 0 scope: `workspace/symbol` and
 
 - **Framing is LSP's, not MCP's**: `Content-Length: N\r\n\r\n<utf-8 json>`
   (`lsp/protocol.py`); the MCP stdio transport is newline-delimited and cannot
-  be reused. stdout belongs to the protocol — log records go to stderr.
+  be reused. stdout belongs to the protocol — log records and errors go to stderr.
 - **Capabilities are the contract**: `initialize` advertises
   `textDocumentSync: 0`, `hoverProvider`, `workspaceSymbolProvider` and nothing
   else. (Tier 1 replaces `textDocumentSync: 0` with open/close/save

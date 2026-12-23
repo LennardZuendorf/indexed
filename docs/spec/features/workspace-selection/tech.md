@@ -3,7 +3,7 @@ type: feature-tech
 feature: workspace-selection
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-02
+updated: 2026-12-23
 ---
 
 # Feature: Workspace Selection — Tech
@@ -22,19 +22,23 @@ version = 1
 use = ["indexed-docs", "8b1d2f5e6a7c4b9d0e3f2a1c8d7b6e5f"]
 ```
 
-- `version` (int, required) — format version. Anything but `1` is a loud error;
-  a missing `version` is a loud error rather than an assumed default, because an
-  unversioned definition cannot be migrated later.
+- `version` (int, required) — format version, `1` or `2`. Anything else is a loud
+  error; a missing `version` is a loud error rather than an assumed default, because an
+  unversioned file in a later format would be read as this one.
 - `[collections].use` (array of strings, required) — ordered references. An
   entry of exactly 32 lowercase hex characters is a **stable id**; anything else
-  is a **collection name**. Ids win over names, and ids are the canonical form
-  (`indexed storage migrate` writes ids). Names exist so the file is
-  hand-authorable: the user knows `indexed-docs`, not its uuid.
+  is a **collection name**. Ids win over names. Write names: nothing creates ids since
+  2026-12-23, and the ids that earlier releases wrote keep resolving.
 - Duplicate entries (same resolved collection) are an error — a selection is a
   set and a repeated entry is a typo, not intent.
 
-Nothing else is read. Unknown keys are ignored so a newer indexed's file does
-not break an older one.
+In `version = 1` nothing else is read: unknown keys are ignored so a newer
+indexed's file does not break an older one.
+
+`version = 2` adds `[sources.<name>]` tables, makes `use` optional beside them and
+refuses unknown keys. Its rules are in
+[project-init](../project-init/tech.md#the-file). The entries are then the declared
+names followed by `use`.
 
 ## Discovery
 
@@ -45,11 +49,8 @@ file found ⇒ `None` ⇒ no scope, today's behaviour (R4).
 
 `find_git_root(workspace)` walks up to the first directory containing a `.git`
 entry (a directory, or a *file* — inside a linked worktree `.git` is a file).
-It answers a different question — *where the definition belongs* — and is used by
-`indexed storage migrate` to write the file, not by resolution. A workspace
-outside Git has no portable home for a definition, so `storage migrate` refuses
-it with `MigrationError` naming the remedy rather than writing `indexed.toml`
-somewhere a second clone would never look.
+It answers a different question: how far a declared `path` may reach
+([project-init](../project-init/tech.md#the-file)).
 
 ## Resolution and precedence
 
@@ -83,9 +84,12 @@ stdout. Each command that owns an output stream decides where the line goes:
 The **file** is fatal on every path — `WorkspaceSelectionError` (a `StorageError`)
 for each of:
 
-- file unreadable, not valid TOML, or not a table;
-- `version` missing or not `1`;
-- `[collections].use` missing, empty, or not a list of non-empty strings;
+- file unreadable or not valid TOML (the message gives the position, never the
+  parser's reason, which can quote the file; both versions);
+- `version` missing or not `1` or `2`;
+- in `version = 1`, `[collections].use` missing, empty, or not a list of non-empty
+  strings; in `version = 2`, any rule in
+  [project-init](../project-init/tech.md#the-file);
 - two entries resolving to the same collection.
 
 A **resolved entry the store does not serve** (the collection is absent,
@@ -98,11 +102,12 @@ because silently dropping it would narrow the scope without saying so:
 | Consumer | How the absence surfaces |
 |---|---|
 | `index search`, `index expand`, MCP tools | per source in the payload, `sources[].status = "missing"` (#340 R4) |
-| `index create`/`update`/`remove`/`watch`/`migrate`/`inspect` | one `report_selection_notices` line naming the entry and its remedy |
+| `index create`/`update`/`remove`/`watch`/`inspect` | one `report_selection_notices` line naming the entry and its remedy |
 | `index lsp`, `index init` | the fatal `WorkspaceSelectionError` above — neither has a per-entry notice channel (#340 review: `init` must not print "Setup complete" past a broken selection) |
 
 Every message names the definition file, the offending entry, and the remedy
-(`indexed index create <source> --collection <name>` first, then
+(`indexed index create <source> --collection <name>` first, with the type filled in
+for a declared source, then
 `indexed index inspect` for the store's real names and ids — there is no
 `indexed collection list`). Errors propagate: there is no fallback to an
 unfiltered store and no fallback to an empty result. A malformed definition
@@ -134,9 +139,8 @@ Two consequences worth naming:
 - **A stable id is not bootstrappable, and that is deliberate.** `use` accepts an
   id or a name, and an id binds one store's registry record: `index create` has
   no id input, and a freshly created collection gets a fresh id, so no command can
-  make an unknown id resolve. Its notice says exactly that and names the two real
-  remedies (list the collection by name, or let `indexed storage migrate` write
-  the id here). A definition meant to travel between machines uses names today;
+  make an unknown id resolve. Its notice says exactly that and names the remedy: list
+  the collection by name. A definition meant to travel between machines uses names today;
   making ids portable across stores is a separate mechanism, not a second
   bootstrap channel bolted onto this one.
 - `index lsp` and `index init` keep `strict=True`: neither has a per-entry notice
@@ -171,31 +175,25 @@ Two consequences worth naming:
   this feature's discovery and resolver unchanged, and differs in two documented
   ways: a request with no definition fails closed (product R4 is CLI-only), and an
   explicit collection outside the selection is an error rather than R5's warning.
-- `indexed storage migrate` writes the definition at the worktree root instead
-  of the pointer, and `--rollback` removes the entry it added (deleting the file
-  when that entry was the only one).
 
-## Migration off the pointer (#346 → this feature)
+## Removed: writing the file (2026-12-23)
 
-`indexed storage migrate` journals the definition root (`journal["definition"]`)
-beside its steps, so a resumed run selects the collection in the same file the
-first attempt created, and a step is idempotent: re-adding an id already listed
-returns the file unchanged. `--rollback` reverses the definition entry and, for
-a workspace migrated under #346, deletes the legacy pointer — leaving it would
-keep routing that workspace at a store that no longer holds the collection.
+`indexed storage migrate` wrote the definition and its `--rollback` edited it. Both are
+gone with every function that writes the file
+([decision](../../decisions/remove-migrate-commands.md)).
 
 ## Legacy pointer: read-only, deprecated
 
-`.indexed/collections.json` keeps its reader and loses its writer. Reason: it
-shipped with the registry and it is the *only* thing routing an already-migrated
-workspace at the shared store; dropping the reader would make those collections
-unreachable rather than migrated. A workspace still relying on it gets one
+`.indexed/collections.json` keeps its reader and has no writer. Reason: it
+shipped with the registry and it is the *only* thing routing some older
+workspaces at the shared store; dropping the reader would make those collections
+unreachable. A workspace still relying on it gets one
 warning line naming `indexed.toml`, and the pointer is documented as removed in
 the next minor. It is never written again.
 
 ## Module boundaries
 
-`config/workspace_selection.py` is the `config` layer: it reads TOML and the
+`config/workspace_selection.py` is the `config` layer, with
+`config/source_declarations.py` for `[sources]`: it reads TOML and the
 registry, and imports neither `core` nor `cli`. It is consumed by
-`cli/composition.py` and `cli/storage/commands/_migration.py`; nothing in
-`core`/`connectors` imports it.
+`cli/composition.py`; nothing in `core`/`connectors` imports it.

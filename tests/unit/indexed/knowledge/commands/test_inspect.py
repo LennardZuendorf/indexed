@@ -143,6 +143,15 @@ class TestInspectCollectionsCommand:
         # Total summary line
         assert "total" in result.stdout.lower()
 
+    def test_list_marks_a_v1_collection_for_rebuild(self, monkeypatch):
+        legacy = _make_collection("old")
+        legacy.engine_version = "1"
+        monkeypatch.setattr(inspect_cmd, "inspect", lambda *a, **kw: [legacy])
+
+        result = runner.invoke(inspect_cmd.app, [], env={"COLUMNS": "160"})
+
+        assert "Rebuild required" in result.stdout
+
     def test_inspect_specific_collection_not_found(self, monkeypatch):
         """Inspecting a missing collection should show available ones and exit 1."""
 

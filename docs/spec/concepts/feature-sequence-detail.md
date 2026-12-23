@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-11-26
+updated: 2026-12-23
 ---
 
 # Feature Sequence: delivered-feature detail
@@ -44,7 +44,7 @@ table tracks whether its live surface is complete, these track when the bytes sh
 
 | Feature | State | Evidence |
 | --- | --- | --- |
-| Core indexing, connectors and v1/v2 coexistence | DONE | [Facade](../../../src/indexed/core/engine.py), [v2 and migration](../../../src/indexed/core/v2/), [connectors](../../../src/indexed/connectors/registry.py) |
+| Core indexing, connectors and v1/v2 coexistence | DONE | [Facade](../../../src/indexed/core/engine.py), [v2](../../../src/indexed/core/v2/), [connectors](../../../src/indexed/connectors/registry.py) |
 | github-connector | SHIPPED, SPEC WRAP-UP OPEN | [GitHub connector](../../../src/indexed/connectors/github/), [#200](https://github.com/LennardZuendorf/indexed/pull/200) |
 | retrieval-eval | SHIPPED, SPEC WRAP-UP OPEN | [Harness and evidence](../../../eval/README.md), [#297](https://github.com/LennardZuendorf/indexed/pull/297) |
 | lsp-tier0 | SHIPPED, SPEC WRAP-UP OPEN | [Editor server](../../../src/indexed/lsp/), [#303](https://github.com/LennardZuendorf/indexed/pull/303) |
@@ -56,7 +56,7 @@ table tracks whether its live surface is complete, these track when the bytes sh
 
 | Feature | State | Evidence |
 | --- | --- | --- |
-| collection-registry | MERGED, SPEC IN REVIEW | [Registry](../../../src/indexed/config/collections_registry.py), [migration service](../../../src/indexed/cli/storage/commands/_migration.py), [#363](https://github.com/LennardZuendorf/indexed/pull/363), [#373](https://github.com/LennardZuendorf/indexed/pull/373) |
+| collection-registry | MERGED, SPEC IN REVIEW | [Registry](../../../src/indexed/config/collections_registry.py), migration service (removed 2026-12-23), [#363](https://github.com/LennardZuendorf/indexed/pull/363), [#373](https://github.com/LennardZuendorf/indexed/pull/373) |
 | workspace-selection | MERGED, SPEC IN REVIEW | [Selection](../../../src/indexed/config/workspace_selection.py), [resolver](../../../src/indexed/cli/composition.py), [#372](https://github.com/LennardZuendorf/indexed/pull/372) |
 | codex-install, opencode-install | MERGED, SPEC IN REVIEW | [Codex](../../../src/indexed/cli/install_codex.py), [OpenCode](../../../src/indexed/cli/install_opencode.py), [#365](https://github.com/LennardZuendorf/indexed/pull/365), [#368](https://github.com/LennardZuendorf/indexed/pull/368) |
 | MCP resource errors and Python range | MERGED | [#374](https://github.com/LennardZuendorf/indexed/pull/374), [#371](https://github.com/LennardZuendorf/indexed/pull/371), [pyproject](../../../pyproject.toml) |

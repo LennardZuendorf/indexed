@@ -157,8 +157,7 @@ def remove(
     )
     collections_path = str(cli_ctx.collections_path)
 
-    # Pass an explicit --engine through so removing a wrong-engine collection
-    # raises EngineMismatchError (R2); omit when unset (v1 behavior unchanged).
+    # Pass an explicit --engine through so a retired selector is refused (R2).
     engine_flag = ctx.obj.get("engine") if ctx.obj else None
     engine_kwargs = {"engine": engine_flag} if engine_flag is not None else {}
 

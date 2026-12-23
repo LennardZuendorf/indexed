@@ -253,8 +253,7 @@ def test_create_swap_failure_removes_staging_dir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A graceful ``replace_dir`` swap failure (an ``Exception``) cleans up the
-    ``.tmp-`` staging dir before re-raising — no leaked staging dir (matches
-    ``migration._swap``). The prior collection is untouched (replace_dir rolled
+    ``.tmp-`` staging dir before re-raising — no leaked staging dir. The prior collection is untouched (replace_dir rolled
     it back)."""
     cols = tmp_path / "cols"
     docs = [make_doc("d1", ["penguin migration"])]

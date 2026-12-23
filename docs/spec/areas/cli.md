@@ -16,9 +16,8 @@ code: [src/indexed/cli]
 | **Config Management** | ✅ Shipped | `get`, `set`, `validate` commands |
 | **System Info** | ✅ Shipped | `indexed --version`; `indexed info docs` and `indexed info license` (hidden `info` group) |
 | **Install integrations** | ✅ Shipped | `indexed install <host>` for nine hosts (claude-code, codex, opencode, claude-desktop, hermes, openclaw, droid, omp, pi) — one descriptor-driven lifecycle each, with `--dry-run` and `--remove` |
-| **Engine Selection** | ✅ Shipped | v2 is the only engine; `--engine v2` is accepted, `v1` names the upgrade command |
-| **Migrate to v2** | ✅ Shipped | `indexed index migrate` — dry run, verified backup and safe resume for v1 collections |
-| **Shared Collections** | ✅ Shipped | `indexed storage migrate` — stable collection ids in the global store; dry-run, resume, rollback, and `--on-collision adopt` so two projects read one on-disk index |
+| **Engine Selection** | ✅ Shipped | v2 is the only engine; `--engine v2` is accepted, `v1` is refused and names `index create` |
+| **Shared Collections** | ✅ Shipped | Collections in the global store, selected per repository by a committed `indexed.toml`; stable ids written by earlier releases still resolve |
 | **Prepare** | ✅ Shipped | `indexed init` — model and directories |
 | Project setup | 📋 Planned | `indexed init` builds the sources a repository declares ([project-init](../features/project-init/product.md)) |
 | Interactive TUI | 📋 Planned | Full-screen interactive mode |

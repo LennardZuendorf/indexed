@@ -237,7 +237,7 @@ class TestInstalledHookBehaviour:
     def test_nudges_when_the_workspace_has_a_pointer(
         self, fake_home: Path, tmp_path: Path
     ):
-        """`indexed storage migrate` points a workspace at a shared root."""
+        """An older indexed pointed a workspace at a shared root."""
         runner.invoke(_get_app(), ["install", "claude-code"])
         project = tmp_path / "project"
         (project / ".indexed").mkdir(parents=True)

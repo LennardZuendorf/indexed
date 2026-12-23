@@ -19,4 +19,4 @@ vector per chunk in `storage/default__vector_store.json`. There is no approximat
   relevance in `indexed.mcp.formatting.apply_relevance_floor` before the payload is built.
 
 The FAISS engine (v1) and its dependency were removed in #466. A v1 collection must be
-upgraded before it can be searched: [Engine Selection](../app/app-engine-selection.md).
+built again before it can be searched: [Engine Selection](../app/app-engine-selection.md).
