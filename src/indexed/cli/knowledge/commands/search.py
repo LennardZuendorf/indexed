@@ -51,7 +51,7 @@ def _files_base_path(collections_path: str, name: str) -> str | None:
         return str(checkout.root / checkout.source_path)
     try:
         raw = json.loads((collection_dir / "manifest.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if not isinstance(raw, dict):
         return None

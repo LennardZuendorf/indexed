@@ -158,7 +158,7 @@ class KnowledgeBackend:
         manifest_path = Path(self.collections_path) / collection / "manifest.json"
         try:
             raw = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             raw = {}
         reader = raw.get("reader") if isinstance(raw, dict) else None
         candidate = reader.get("basePath") if isinstance(reader, dict) else None
@@ -222,7 +222,7 @@ class KnowledgeBackend:
         hashes: Optional[Dict[str, str]] = None
         try:
             raw = json.loads(state_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             raw = None
         if isinstance(raw, dict):
             candidate = raw.get("file_hashes")

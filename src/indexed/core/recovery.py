@@ -542,7 +542,7 @@ def _pid_liveness(pid: int) -> _Liveness:
         return _Liveness.THIS_PROCESS
     try:
         os.kill(pid, 0)
-    except (ProcessLookupError, OverflowError):
+    except ProcessLookupError, OverflowError:
         return _Liveness.FINISHED
     except OSError:
         return _Liveness.RUNNING  # e.g. EPERM: it exists, it just is not ours
@@ -559,7 +559,7 @@ def _read_json(path: Path) -> Optional[dict]:
     """The parsed JSON object at ``path``, or ``None`` when unreadable."""
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     return raw if isinstance(raw, dict) else None
 

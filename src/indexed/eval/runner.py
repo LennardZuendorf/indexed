@@ -223,7 +223,7 @@ def _cpu_brand() -> str:
         for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():
             if line.lower().startswith("model name"):
                 return line.split(":", 1)[1].strip()
-    except (OSError, IndexError):
+    except OSError, IndexError:
         pass
     return platform.processor() or "?"
 

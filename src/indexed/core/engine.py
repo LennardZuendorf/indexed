@@ -364,7 +364,7 @@ def _legacy_info(base: Path, name: str) -> CollectionInfo | None:
         raw = read_collection_manifest(path)
         documents = int(raw.get("numberOfDocuments") or 0)
         chunks = int(raw.get("numberOfChunks") or 0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     reader = raw.get("reader")
     reader = reader if isinstance(reader, dict) else {}
@@ -416,7 +416,7 @@ def _freshness_for(
     if MIGRATION_FIELD in manifest:
         try:
             assert_live_scope(collection_dir)
-        except (CoreV2Error, OSError, ValueError):
+        except CoreV2Error, OSError, ValueError:
             return freshness.Freshness(
                 freshness.UNKNOWN, reason=freshness.UNVERIFIED_SCOPE
             ).to_dict()
@@ -488,7 +488,7 @@ def engine_descriptors(
             (collection_path,) = _targets(base, [name])
             _check_path(collection_path)
             version = detect_engine_version(collection_path)
-        except (ValueError, CoreV2Error, UnknownEngineVersionError):
+        except ValueError, CoreV2Error, UnknownEngineVersionError:
             # Corrupt/unreadable or unknown marker → omit (display never crashes).
             continue
         descriptor = (

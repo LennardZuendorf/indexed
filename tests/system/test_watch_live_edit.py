@@ -145,7 +145,7 @@ def test_live_edit_updates_the_collection_without_a_manual_update(
                         doc.endswith("delta.txt") for doc in _doc_ids(collections_dir)
                     ):
                         break
-                except (OSError, ValueError, KeyError):
+                except OSError, ValueError, KeyError:
                     pass  # the collection dir is briefly swapped mid-update
                 time.sleep(0.05)
             stop.set()

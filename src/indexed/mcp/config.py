@@ -21,7 +21,7 @@ def _from_lifespan(ctx: Optional[Any], key: str) -> Any:
             lifespan_state = getattr(ctx, "lifespan_context", None)
             if lifespan_state and key in lifespan_state:
                 return lifespan_state[key]
-        except (AttributeError, TypeError):
+        except AttributeError, TypeError:
             pass
     return _MISSING
 

@@ -109,7 +109,7 @@ class SemanticServer:
                 self._send(
                     protocol.notification("textDocument/publishDiagnostics", params)
                 )
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return
 
     def _root(self, uri: str) -> Path:

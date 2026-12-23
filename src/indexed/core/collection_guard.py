@@ -40,7 +40,7 @@ def same_filesystem_entry(first: Path, second: Path) -> bool:
         return True
     try:
         return first.samefile(second)
-    except (FileNotFoundError, NotADirectoryError):
+    except FileNotFoundError, NotADirectoryError:
         return False
 
 
@@ -93,7 +93,7 @@ def assert_files_source_root(reader: object) -> None:
     try:
         if path.resolve(strict=True) == path and path.is_dir():
             return
-    except (OSError, RuntimeError):
+    except OSError, RuntimeError:
         pass
     raise CoreV2Error(
         f"The recorded files root '{path}' is missing or resolves to a different "

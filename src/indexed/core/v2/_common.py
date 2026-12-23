@@ -133,7 +133,7 @@ def is_v2_collection(collection_dir: Path) -> bool:
         return False
     try:
         raw = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return False
     return isinstance(raw, dict) and raw.get("version") == "2"
 

@@ -206,7 +206,7 @@ def _call(
     with socket.socket(socket.AF_UNIX) as stream:
         try:
             _connect(endpoint, stream)
-        except (FileNotFoundError, ConnectionRefusedError):
+        except FileNotFoundError, ConnectionRefusedError:
             if operation == "status":
                 raise
             if operation == "search":
@@ -219,7 +219,7 @@ def _call(
                 try:
                     _connect(endpoint, stream)
                     break
-                except (FileNotFoundError, ConnectionRefusedError):
+                except FileNotFoundError, ConnectionRefusedError:
                     if time.monotonic() >= deadline:
                         raise TimeoutError from None
         greeting = receive(stream, 10.0 if operation == "stop" else 0.5)
@@ -268,7 +268,7 @@ def status(root: Path, model: str) -> dict[str, Any]:
         endpoint = _endpoint(root, model)
         try:
             return _call(endpoint, "status")
-        except (FileNotFoundError, ConnectionRefusedError, TimeoutError):
+        except FileNotFoundError, ConnectionRefusedError, TimeoutError:
             pid = _owner(endpoint)
             if pid:
                 return {**_STOPPED, "running": True, "pid": pid}

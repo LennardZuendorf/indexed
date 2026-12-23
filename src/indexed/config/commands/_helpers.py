@@ -86,7 +86,7 @@ def _coerce_value(value: str) -> Any:
     # Try JSON (for lists/dicts)
     try:
         return json.loads(value)
-    except (json.JSONDecodeError, ValueError):
+    except json.JSONDecodeError, ValueError:
         pass
 
     # Return original string if no conversion succeeded

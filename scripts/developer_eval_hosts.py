@@ -578,7 +578,7 @@ def score_host(host, root, state):
                     column,
                 ):
                     outputs[ext] = "verified-range"
-            except (ValueError, TypeError, KeyError, IndexError):
+            except ValueError, TypeError, KeyError, IndexError:
                 pass
     return outputs
 

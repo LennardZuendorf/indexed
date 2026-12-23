@@ -208,6 +208,8 @@ constraint-dependencies = [
 
 # ── Ruff ────────────────────────────────────────────────────────────────────
 [tool.ruff]
+# Byte-locked corpora: reformatting them breaks their hashes.
+extend-exclude = ["eval/corpus", "eval/*/corpus", "eval/connectors/corpus", "tests/benchmarks/fixtures"]
 
 [tool.ruff.lint]
 # Pinned explicitly: ruff 0.16 widened its implicit defaults to ~413 rules

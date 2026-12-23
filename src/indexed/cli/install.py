@@ -163,7 +163,7 @@ def read_payload(relative: str) -> str:
     """
     try:
         return resources.files("indexed").joinpath(relative).read_text(encoding="utf-8")
-    except (ModuleNotFoundError, FileNotFoundError, NotADirectoryError):
+    except ModuleNotFoundError, FileNotFoundError, NotADirectoryError:
         pass
     source = Path(__file__).resolve().parents[3] / relative
     if source.is_file():

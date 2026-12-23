@@ -229,7 +229,7 @@ def _inside(value: str, *, base: Path, root: Path) -> bool:
         # Before 3.13 a loop stops link following, so a second pass moves on.
         if resolved.resolve() != resolved:
             return False
-    except (OSError, RuntimeError):  # a symlink loop, before Python 3.13
+    except OSError, RuntimeError:  # a symlink loop, before Python 3.13
         return False
     try:
         resolved.stat()

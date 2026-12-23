@@ -231,7 +231,7 @@ class Provider:
                 elif not method and (future := self._pending.get(frame.get("id"))):
                     if not future.done():
                         future.set_result(frame)
-        except (OSError, ValueError, KeyError, protocol.RpcError):
+        except OSError, ValueError, KeyError, protocol.RpcError:
             pass
         finally:
             for future in self._pending.copy().values():
@@ -309,7 +309,7 @@ def navigate_file(
         return {"edges": [], "continuation": "stale"}
     try:
         provider = Provider(Path(executable), root)
-    except (OSError, ValueError, protocol.RpcError):
+    except OSError, ValueError, protocol.RpcError:
         return {"edges": [], "continuation": "failed", "error": "Provider unavailable"}
     opened: dict[Path, str] = {}
 
