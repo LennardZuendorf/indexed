@@ -682,3 +682,142 @@ def test_a_resumed_journal_without_the_field_still_removes_its_id(
     _migration.rollback(workspace, registry=registry)
 
     assert not (workspace / "indexed.toml").exists()
+
+
+# --- --on-collision rename ---------------------------------------------------
+
+
+def _collision(
+    workspace: Path, registry: CollectionRegistry, *, registered: bool = False
+) -> str:
+    """A local `docs` beside a different shared one; returns the fallback name."""
+    _fake_collection(_local(workspace), "docs", body="local")
+    _fake_collection(_shared(registry), "docs", body="shared!")
+    if registered:
+        registry.add(
+            name="docs", engine="1", path="collections/docs", workspace="/other"
+        )
+    plan = _migration.plan(workspace, registry=registry, on_collision="rename")
+    return Path(plan.collections[0].target).name
+
+
+def _body(collection: Path) -> str:
+    return json.loads((collection / "documents.json").read_text())["body"]
+
+
+V2_LISTING = '# ours\nversion = 2\n[collections]\nuse = ["docs"]\n'
+V2_DECLARING = '# ours\nversion = 2\n[sources.docs]\ntype = "files"\npath = "."\n'
+
+
+@pytest.mark.parametrize("registered", [False, True])
+@pytest.mark.parametrize("before", [None, _v1("docs"), V2_LISTING, V2_DECLARING])
+def test_a_renamed_collection_is_registered_under_its_new_name(
+    workspace: Path, registry: CollectionRegistry, before: str | None, registered: bool
+) -> None:
+    renamed = _collision(workspace, registry, registered=registered)
+    definition = workspace / "indexed.toml"
+    if before is not None:
+        definition.write_text(before)
+    records = registry.records()
+
+    report = _migration.migrate(workspace, registry=registry, on_collision="rename")
+
+    record = registry.find(renamed)
+    assert record is not None and record.path == f"collections/{renamed}"
+    assert load_definition(definition).use[-1] == record.id
+    kept = [] if before is None else ["docs"]
+    assert _resolved(workspace, registry) == [*kept, renamed]
+    assert _body(_shared(registry) / renamed) == "local"
+    assert _body(_shared(registry) / "docs") == "shared!"
+    assert f"renamed to '{renamed}'" in (report.collections[0].collision or "")
+    assert report.messages == ()
+
+    _migration.rollback(workspace, registry=registry)
+
+    assert registry.records() == records
+    assert _body(_local(workspace) / "docs") == "local"
+    assert _body(_shared(registry) / "docs") == "shared!"
+    assert not (_shared(registry) / renamed).exists()
+    if before is None:
+        assert not definition.exists()
+    else:
+        assert load_definition(definition).entries == ("docs",)
+        if before in (V2_LISTING, V2_DECLARING):
+            assert definition.read_text().rstrip() == before.rstrip()
+
+
+@pytest.mark.parametrize("written", [False, True])
+def test_an_interrupted_rename_resumes_and_rolls_back(
+    workspace: Path, registry: CollectionRegistry, written: bool
+) -> None:
+    renamed = _collision(workspace, registry, registered=True)
+    (workspace / "indexed.toml").write_text(_v1("docs"))
+    _crash_in_add(workspace, registry, written=written, on_collision="rename")
+
+    report = _migration.migrate(workspace, registry=registry)
+
+    assert f"renamed to '{renamed}'" in (report.collections[0].collision or "")
+    assert sorted(item.name for item in registry.records()) == ["docs", renamed]
+    assert _resolved(workspace, registry) == ["docs", renamed]
+
+    _migration.rollback(workspace, registry=registry)
+    assert [item.name for item in registry.records()] == ["docs"]
+    assert load_definition(workspace / "indexed.toml").use == ("docs",)
+
+
+@pytest.mark.parametrize("state", ["moved", "registered", "linked", "completed"])
+def test_an_older_rename_journal_corrects_its_record(
+    workspace: Path, registry: CollectionRegistry, state: str
+) -> None:
+    """Before this rule the record was named `docs`, so its id opened the other one."""
+    renamed = _collision(workspace, registry)
+    definition = workspace / "indexed.toml"
+    _migration.migrate(workspace, registry=registry, on_collision="rename")
+    path = registry.journal_path_for(str(workspace.resolve()))
+    raw = json.loads(registry.path.read_text())
+    raw["collections"][0]["name"] = "docs"
+    registry.path.write_text(json.dumps(raw))
+    record_id = raw["collections"][0]["id"]
+    journal = json.loads(path.read_text())
+    (step,) = journal["steps"]
+    del step["added"]
+    step["state"] = "linked" if state == "completed" else state
+    if state != "completed":
+        journal["completed_at"] = None
+    if state == "moved":  # stopped between the registry and the journal
+        step["id"] = None
+        definition.unlink()
+    path.write_text(json.dumps(journal))
+
+    _migration.migrate(workspace, registry=registry)
+
+    assert [(item.id, item.name) for item in registry.records()] == [
+        (record_id, renamed)
+    ]
+    assert _resolved(workspace, registry) == [renamed]
+
+    _migration.rollback(workspace, registry=registry)
+    assert registry.records() == []
+    assert not definition.exists()
+    assert _body(_local(workspace) / "docs") == "local"
+
+
+def test_an_older_rename_that_failed_to_register_resumes(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    """With `docs` registered, an older release stopped after moving the data."""
+    renamed = _collision(workspace, registry, registered=True)
+    path = _crash_in_add(workspace, registry, written=False, on_collision="rename")
+    journal = json.loads(path.read_text())
+    (step,) = journal["steps"]
+    registry.remove(step["id"])
+    step.update(id=None, state="moved")
+    del step["added"]
+    path.write_text(json.dumps(journal))
+
+    _migration.migrate(workspace, registry=registry)
+
+    assert _resolved(workspace, registry) == [renamed]
+    _migration.rollback(workspace, registry=registry)
+    assert [item.name for item in registry.records()] == ["docs"]
+    assert not (workspace / "indexed.toml").exists()

@@ -238,20 +238,25 @@ class CollectionRegistry:
     ) -> CollectionRecord:
         """Register a collection, or return the existing record for it.
 
-        Idempotent on ``(name, path)``: a resumed migration or a repeated run
-        must not mint a second id for the same collection. An existing record
-        for the same NAME at a different path is a real collision — the caller
-        must resolve it (rename) rather than silently retarget the id.
+        Idempotent on ``path``: a resumed migration or a repeated run must not
+        mint a second id for the same collection. Its name is corrected when it
+        differs. An existing record for the same NAME or id at a different path is
+        a real collision — the caller must resolve it (rename) rather than
+        silently retarget the id.
         """
         records = self._load()
         for record in records:
-            if record.name == name:
-                if record.path != path:
-                    raise CollectionRegistryError(
-                        f"Collection name '{name}' is already registered at "
-                        f"'{record.path}' (id {record.id}); refusing to retarget it "
-                        f"to '{path}'."
-                    )
+            if record.path != path and (record.name == name or record.id == record_id):
+                raise CollectionRegistryError(
+                    f"Collection name '{record.name}' is already registered at "
+                    f"'{record.path}' (id {record.id}); refusing to retarget it "
+                    f"to '{path}'."
+                )
+        for index, record in enumerate(records):
+            if record.path == path:
+                if record.name != name:
+                    record = records[index] = replace(record, name=name)
+                    self._save(records)
                 return record
         record = CollectionRecord(
             id=record_id or new_collection_id(),

@@ -55,6 +55,44 @@ def test_same_name_at_a_different_path_is_refused(global_root: Path) -> None:
         )
 
 
+def test_adding_a_registered_path_corrects_its_name(global_root: Path) -> None:
+    registry = CollectionRegistry(global_root)
+    path = "collections/docs-1a2b"
+    record = registry.add(name="docs", engine="1", path=path, workspace="/a")
+    registry.link_workspace(record.id, "/a")
+
+    # The id is not known when a run stopped before it was journaled.
+    for record_id in (None, record.id):
+        renamed = registry.add(
+            name="docs-1a2b",
+            engine="1",
+            path=path,
+            workspace="/a",
+            record_id=record_id,
+        )
+        assert (renamed.id, renamed.name) == (record.id, "docs-1a2b")
+
+    (stored,) = registry.records()
+    assert stored == renamed
+    assert stored.linked_workspaces == ("/a",)
+
+
+def test_an_id_registered_at_another_path_is_refused(global_root: Path) -> None:
+    registry = CollectionRegistry(global_root)
+    record = registry.add(
+        name="docs", engine="1", path="collections/docs", workspace="/a"
+    )
+    with pytest.raises(CollectionRegistryError, match="already registered"):
+        registry.add(
+            name="other",
+            engine="1",
+            path="collections/other",
+            workspace="/a",
+            record_id=record.id,
+        )
+    assert registry.records() == [record]
+
+
 def test_unknown_registry_version_fails_loud(global_root: Path) -> None:
     """A future registry is an error, not an empty registry (that would copy)."""
     registry = CollectionRegistry(global_root)

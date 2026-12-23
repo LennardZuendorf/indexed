@@ -39,6 +39,7 @@ from typing import Generator, Optional
 
 from indexed.config.collections_registry import (
     REGISTRY_VERSION,
+    CollectionRecord,
     CollectionRegistry,
     WorkspacePointers,
     utc_now,
@@ -374,6 +375,11 @@ def _save_journal(path: Path, journal: dict) -> None:
     write_json_atomic(path, journal)
 
 
+def _shared_name(step: dict) -> str:
+    """The collection's name in the shared store: its directory, also if renamed."""
+    return Path(step["target"]).name
+
+
 def _step_by_name(journal: dict) -> list[dict]:
     steps = journal.get("steps")
     if not isinstance(steps, list):
@@ -514,7 +520,7 @@ def _adds_entry(root: Path, step: dict) -> bool:
     """Whether the id will be written into the definition."""
     path = root / SELECTION_FILENAME
     return not path.is_file() or not already_selects(
-        load_definition(path), step["id"], name=step["name"]
+        load_definition(path), step["id"], name=_shared_name(step)
     )
 
 
@@ -526,16 +532,9 @@ def _not_added_messages(root: Path, steps: list[dict]) -> list[str]:
     for step in steps:
         if step.get("added", True):
             continue
-        name = step["name"]
+        name = _shared_name(step)
         listed = "that name" if name in entries else "its id"
-        message = f"'{name}': id not added, '{path}' already lists {listed}."
-        renamed = Path(step["target"]).name
-        if name in entries and renamed != name:
-            message += (
-                " The name there still refers to the existing collection, not the "
-                f"renamed '{renamed}'."
-            )
-        messages.append(message)
+        messages.append(f"'{name}': id not added, '{path}' already lists {listed}.")
     return messages
 
 
@@ -676,6 +675,11 @@ def _journal_report(
             size_bytes=_tree_size(Path(step["source"])),
             fingerprint=step["fingerprint"],
             action=step["action"],
+            collision=(
+                f"renamed to '{_shared_name(step)}'"
+                if _shared_name(step) != step["name"]
+                else None
+            ),
         )
         for step in _step_by_name(journal)
     )
@@ -743,6 +747,12 @@ def _relocation_guard(steps: list[dict]) -> Generator[None]:
         raise MigrationError(str(exc)) from exc
 
 
+def _misnamed(registry: CollectionRegistry, step: dict) -> bool:
+    """Whether an older release registered a renamed collection under its old name."""
+    record = registry.by_id(step["id"])
+    return record is not None and record.name != _shared_name(step)
+
+
 def _run_steps(
     journal: dict,
     *,
@@ -760,13 +770,31 @@ def _run_steps(
     if any(step["state"] == "rolled_back" for step in steps):
         raise MigrationError("A rollback is in progress. Resume it with --rollback.")
     pending = [step for step in steps if step["state"] != "linked"]
-    if not pending and journal.get("completed_at"):
+    misnamed = [
+        step
+        for step in steps
+        if step["state"] == "linked" and _misnamed(registry, step)
+    ]
+    if not pending and not misnamed and journal.get("completed_at"):
         return replace(report, action="migrate", dry_run=False, resumed=resumed)
-    with _relocation_guard(pending or steps):
+
+    def register(step: dict) -> CollectionRecord:
+        return registry.add(
+            name=_shared_name(step),
+            engine=step["engine"],
+            path=_relative_collection_path(global_collections, Path(step["target"])),
+            workspace=workspace_key,
+            fingerprint=step["fingerprint"],
+            record_id=step.get("id"),
+        )
+
+    with _relocation_guard([*misnamed, *pending] or steps):
         if _load_journal(journal_path) != (journal if resumed else None):
             raise MigrationError("The relocation journal changed. Retry the command.")
         if not resumed:
             _save_journal(journal_path, journal)
+        for step in misnamed:
+            register(step)
         for step in pending:
             _reconcile(
                 step,
@@ -784,16 +812,7 @@ def _run_steps(
             if verify == "hash" and step["action"] == "move":
                 _verify_moved(step)
 
-            record = registry.add(
-                name=step["name"],
-                engine=step["engine"],
-                path=_relative_collection_path(
-                    global_collections, Path(step["target"])
-                ),
-                workspace=workspace_key,
-                fingerprint=step["fingerprint"],
-                record_id=step.get("id"),
-            )
+            record = register(step)
             # An older journal has an id but no `added`; that id may be its own work.
             unknown = bool(step.get("id")) and "added" not in step
             step["id"] = record.id
@@ -804,7 +823,7 @@ def _run_steps(
                 step["added"] = added or step.get("added", False)
             _save_journal(journal_path, journal)
 
-            add_collection(definition_root, record.id, name=step["name"])
+            add_collection(definition_root, record.id, name=_shared_name(step))
             registry.link_workspace(record.id, workspace_key)
             step["state"] = "linked"
             _save_journal(journal_path, journal)

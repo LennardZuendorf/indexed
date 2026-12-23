@@ -426,29 +426,57 @@ def test_a_run_interrupted_after_registering_resumes(
     assert load_definition(definition).use == ()
 
 
-@pytest.mark.parametrize("policy", ["adopt", "rename"])
-def test_migrating_an_already_declared_name_says_so(
-    tmp_path: Path,
-    files_corpus: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    policy: str,
+def test_adopting_an_already_declared_name_says_so(
+    tmp_path: Path, files_corpus: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     project = _workspace(tmp_path / "proj")
     _create(monkeypatch, project, files_corpus)
     local = get_collections_path(get_local_root(project))
     shared = get_collections_path(get_global_root()) / COLLECTION
     shutil.copytree(local / COLLECTION, shared)
-    if policy == "rename":
-        (shared / "extra").write_text("different")
     definition = project / "indexed.toml"
     definition.write_bytes(_declaring(COLLECTION))
 
-    report = _migration.migrate(project, on_collision=policy)
+    report = _migration.migrate(project, on_collision="adopt")
 
     assert definition.read_bytes() == _declaring(COLLECTION)
     (message,) = report.messages
     assert f"'{COLLECTION}'" in message
-    assert ("existing collection, not the renamed" in message) is (policy == "rename")
+
+
+def test_a_renamed_collection_is_the_one_its_repository_searches(
+    tmp_path: Path, files_corpus: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The id opens the renamed copy, although the shared one has the old name."""
+    project = _workspace(tmp_path / "proj")
+    _create(monkeypatch, project, files_corpus)
+    local = get_collections_path(get_local_root(project))
+    shared = get_collections_path(get_global_root()) / COLLECTION
+    shutil.copytree(local / COLLECTION, shared)
+    (shared / "extra").write_text("different")
+    CollectionRegistry().add(
+        name=COLLECTION,
+        engine="2",
+        path=f"collections/{COLLECTION}",
+        workspace="/elsewhere",
+    )
+
+    report = _json_run(
+        monkeypatch,
+        project,
+        ["--log-level", "ERROR", "storage", "migrate", "--on-collision", "rename"],
+    )
+
+    renamed = Path(report["collections"][0]["target"]).name
+    assert renamed != COLLECTION
+    payload = _json_run(
+        monkeypatch,
+        project,
+        ["--log-level", "ERROR", "search", NEEDLE_QUERY, "--limit", "1"],
+    )
+    assert [(doc["id"], doc["collection"]) for doc in payload["documents"]] == [
+        ("needle.txt", renamed)
+    ]
 
 
 def test_rollback_keeps_an_id_the_user_had_listed(
