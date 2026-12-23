@@ -393,7 +393,8 @@ def test_lsp_scopes_to_declared_and_used_collections(
 
     assert session.process.returncode != 0
     remedy = f"indexed index create files --collection {ghost}"
-    assert remedy in " ".join((stdout + stderr).decode("utf-8").split())
+    assert remedy in " ".join(stderr.decode("utf-8").split())
+    assert stdout == b""
 
 
 # ---------------------------------------------------------------------------
