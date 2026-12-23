@@ -596,8 +596,9 @@ and `--on-collision adopt` then never deletes a local copy whose content differs
 If the store already holds a different collection with that name,
 `--on-collision rename` moves yours under a new name, which the report shows.
 
-An id is added only if the file does not already list the collection by name or id, and
-`--rollback` removes only an id that the migration added.
+An id is added only if the file does not already list the collection by name or id.
+`--rollback` deletes only what the migration put there and no other workspace uses; if
+another project shares the collection, yours is copied back and the shared one stays.
 
 Commit that file — it is the repository's scope, and it is the only thing that
 travels between clones:

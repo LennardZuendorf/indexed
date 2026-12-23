@@ -12,11 +12,10 @@ The contract, in one place:
   "select" step adds the collection's stable id to the committed
   ``indexed.toml`` at the Git worktree root (#344) — the repository's own
   artifact, not a workspace pointer.
-* **Roll back.** Reverse the journal: put the data back where it was, drop the
-  definition entry and the registry record. A collection that was *adopted* (the
-  workspace held a byte-identical copy of one already in the store) is restored
-  from the shared copy, because its local copy was removed on adoption — the
-  shared collection itself is left alone for the workspaces still using it.
+* **Roll back.** Reverse the journal: make the local copy complete, then delete a
+  shared directory, a registry record or a definition entry only if this migration
+  put it there and no other workspace uses it. Everything else stays: a collection
+  that was *adopted* is restored by copying the shared one.
 
 Fingerprints answer "is this the same collection?" in one of two modes
 (``--verify``). ``structural`` (the default) is manifest bytes plus the sorted
@@ -35,7 +34,7 @@ import logging
 import shutil
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Generator, Optional
+from typing import Callable, Generator, Optional
 
 from indexed.config.collections_registry import (
     REGISTRY_VERSION,
@@ -391,10 +390,37 @@ def _step_by_name(journal: dict) -> list[dict]:
 # --- moving ------------------------------------------------------------------
 
 
+def _partial_copy(path: Path) -> Path:
+    # Discovery skips `.tmp-<digits>`; recovery sweeps only a hex suffix after it.
+    return path.with_name(f"{path.name}.tmp-0-relocation")
+
+
+def _discard_partial_copies(step: dict) -> None:
+    for path in (Path(step["source"]), Path(step["target"])):
+        if _partial_copy(path).is_dir():
+            shutil.rmtree(_partial_copy(path))
+
+
+def _copy_dir(source: Path, target: Path) -> None:
+    """Copy a collection so that ``target`` is never seen half written."""
+    partial = _partial_copy(target)
+    if partial.is_dir():
+        shutil.rmtree(partial)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(source, partial)
+    if target.is_dir():
+        shutil.rmtree(target)
+    partial.rename(target)
+
+
 def _move_dir(source: Path, target: Path) -> None:
     """Move a collection directory, creating the target's parent first."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(source), str(target))
+    if source.stat().st_dev == target.parent.stat().st_dev:
+        shutil.move(str(source), str(target))
+    else:
+        _copy_dir(source, target)
+        shutil.rmtree(source)
 
 
 def _log_source_removed(step: dict, verify: str) -> None:
@@ -413,7 +439,12 @@ def _log_source_removed(step: dict, verify: str) -> None:
 
 
 def _reconcile(
-    step: dict, *, action: str, fingerprint: str, verify: str = "structural"
+    step: dict,
+    *,
+    action: str,
+    fingerprint: str,
+    verify: str = "structural",
+    save: Callable[[], None] = lambda: None,
 ) -> None:
     """Bring a step's recorded state in line with what is actually on disk."""
     state = step["state"]
@@ -437,33 +468,24 @@ def _reconcile(
     if source_exists and target_exists:
         source_print = fingerprint_collection(source, verify)
         target_print = fingerprint_collection(target, verify)
-        removal_verify = verify
-        if (
-            step.get("engine") == "1"
-            and verify != "hash"
-            and target_print == fingerprint
-        ):
-            if fingerprint_collection(source, "hash") != fingerprint_collection(
-                target, "hash"
+        if target_print == fingerprint:
+            # Only an adoption the user chose may trust file names and sizes.
+            structural = (
+                action == "adopt"
+                and step.get("engine") != "1"
+                and verify == "structural"
+                and source_print == fingerprint
+            )
+            if structural or (
+                _scan(source, "hash").items() <= _scan(target, "hash").items()
             ):
-                raise MigrationError(
-                    f"Legacy collection copies at '{source}' and '{target}' differ in "
-                    "content. Both copies were kept."
-                )
-            removal_verify = "hash"
-        if target_print == fingerprint and source_print == fingerprint:
-            # An interrupted copy left two identical trees; the target wins.
-            _log_source_removed(step, removal_verify)
-            shutil.rmtree(source)
-            step["state"] = "moved"
-            return
-        # Structural adoption trusts the shared copy alone; a content hash never
-        # deletes a local copy it has not itself matched.
-        if action == "adopt" and target_print == fingerprint and verify != "hash":
-            _log_source_removed(step, removal_verify)
-            shutil.rmtree(source)
-            step["state"] = "moved"
-            return
+                _log_source_removed(step, "structural" if structural else "hash")
+                # Saved first: whoever put the shared copy there, rollback must keep it.
+                step["action"] = "adopt"
+                save()
+                shutil.rmtree(source)
+                step["state"] = "moved"
+                return
         if not (target / "manifest.json").is_file():
             # Partial copy from a cross-device move; the source is intact.
             shutil.rmtree(target)
@@ -525,6 +547,102 @@ def _adds_entry(root: Path, step: dict) -> bool:
     )
 
 
+def _record_at(
+    registry: CollectionRegistry, target: Path, collection_id: Optional[str] = None
+) -> Optional[CollectionRecord]:
+    """The record of the shared directory, by preference the one with this id."""
+    path = _relative_collection_path(target.parent, target)
+    records = [record for record in registry.records() if record.path == path]
+    preferred = [record for record in records if record.id == collection_id]
+    return next(iter(preferred or records), None)
+
+
+def _created_record(step: dict, record: CollectionRecord, workspace_key: str) -> bool:
+    """Whether this migration made the record; older journals do not say it."""
+    return step.get(
+        "new_id",
+        record.workspace == workspace_key and record.fingerprint == step["fingerprint"],
+    )
+
+
+def _claim_id(
+    step: dict, registry: CollectionRegistry, root: Optional[Path], workspace_key: str
+) -> None:
+    """Give a step its id before any write, and note whether its record is new."""
+    record = _record_at(registry, Path(step["target"]))
+    definition = root / SELECTION_FILENAME if root else None
+    step["new_id"] = record is None or (
+        # An older release may have stopped between the registry and the journal.
+        step["state"] != "planned"
+        and _created_record(step, record, workspace_key)
+        and not (
+            definition
+            and definition.is_file()
+            and record.id in load_definition(definition).use
+        )
+    )
+    step["id"] = record.id if record else new_collection_id()
+
+
+def _used_elsewhere(
+    registry: CollectionRegistry, journal_path: Path, workspace_key: str, target: Path
+) -> bool:
+    """Whether another workspace is linked to the shared copy or depends on it."""
+    path = _relative_collection_path(target.parent, target)
+    if any(
+        set(record.linked_workspaces) - {workspace_key}
+        for record in registry.records()
+        if record.path == path
+    ):
+        return True
+    for other in registry.data_dir.glob("registry-migration*.json"):
+        journal = _load_journal(other) if other != journal_path else None
+        if journal is None:
+            continue
+        for step in _step_by_name(journal):
+            if step["state"] == "rolled_back" or Path(step["target"]) != target:
+                continue
+            # Its run stopped before the link: is the shared copy its only full one?
+            source = Path(step["source"])
+            verify = _check_verify(journal.get("verify", "structural"))
+            if (
+                not source.is_dir()
+                or fingerprint_collection(source, verify) != step["fingerprint"]
+            ):
+                return True
+    return False
+
+
+def _misnamed_records(
+    registry: CollectionRegistry, targets: list[Path]
+) -> list[CollectionRecord]:
+    """Records to correct before ``targets`` can be registered.
+
+    An older release registered a renamed collection under its old name, which
+    then blocks the collection that has this name.
+    """
+    names = {target.name for target in targets}
+    paths = {_relative_collection_path(target.parent, target) for target in targets}
+    records = registry.records()
+    misnamed = [
+        record
+        for record in records
+        if record.name != Path(record.path).name
+        and (record.path in paths or record.name in names)
+    ]
+    taken = {record.name for record in records if record not in misnamed}
+    for record in misnamed:
+        directory = registry.data_dir / record.path
+        if directory.name in taken or not (record.path in paths or directory.is_dir()):
+            raise MigrationError(
+                f"The registry gives the name '{record.name}' to '{directory}' (id "
+                f"{record.id}), and it cannot be corrected: that directory is missing "
+                f"or the name '{directory.name}' is taken. Restore the directory, or "
+                f"remove this entry from '{registry.path}', then re-run."
+            )
+    return misnamed
+
+
 def _not_added_messages(root: Path, steps: list[dict]) -> list[str]:
     """One line per collection whose id this migration left out of the file."""
     path = root / SELECTION_FILENAME
@@ -567,6 +685,8 @@ def migrate(
 
     journal_path = registry.journal_path_for(workspace_key)
     existing = _load_journal(journal_path)
+    if existing is not None:
+        _refuse_unfinished_rollback(existing)
     resuming = existing is not None and not dry_run
     if verify is not None:
         _check_verify(verify)
@@ -597,6 +717,17 @@ def migrate(
             # A dry run during an unfinished migration reports the journal's
             # steps (the disk no longer describes them) but still writes nothing.
             report = _journal_report(report, existing, action="plan")
+        misnamed = _misnamed_records(
+            registry, [Path(item.target) for item in report.collections]
+        )
+        report = replace(
+            report,
+            messages=tuple(
+                f"'{record.name}': the registry entry of '{record.path}' would be "
+                f"renamed to '{Path(record.path).name}'."
+                for record in misnamed
+            ),
+        )
         return replace(report, action="plan", dry_run=True)
 
     if existing is not None:
@@ -623,15 +754,6 @@ def migrate(
             + ". Re-run with --on-collision adopt (identical copy) or rename."
         )
 
-    # Ids are journaled before anything is written, so a rollback knows them all.
-    global_collections = Path(report.global_collections)
-    known = {record.path: record.id for record in registry.records()}
-    ids = {
-        item.name: known.get(
-            _relative_collection_path(global_collections, Path(item.target))
-        )
-        for item in report.collections
-    }
     journal = {
         "version": REGISTRY_VERSION,
         "workspace": workspace_key,
@@ -647,8 +769,7 @@ def migrate(
                 "target": item.target,
                 "action": item.action,
                 "fingerprint": item.fingerprint,
-                "id": ids[item.name] or new_collection_id(),
-                "new_id": ids[item.name] is None,
+                "id": None,
                 "state": "planned",
             }
             for item in report.collections
@@ -659,10 +780,26 @@ def migrate(
         journal_path=journal_path,
         registry=registry,
         workspace_key=workspace_key,
-        global_collections=global_collections,
+        global_collections=Path(report.global_collections),
         report=report,
         definition_root=definition_root,
     )
+
+
+def _refuse_unfinished_rollback(journal: dict) -> None:
+    for step in _step_by_name(journal):
+        if step["state"] == "rolled_back":
+            raise MigrationError(
+                "A rollback is in progress. Resume it with --rollback."
+            )
+        source = Path(step["source"])
+        if step["state"] == "linked" and (
+            source.is_dir() or _partial_copy(source).is_dir()
+        ):
+            raise MigrationError(
+                f"'{step['name']}' was migrated, but '{source}' exists again. "
+                "If a rollback was interrupted, resume it with --rollback."
+            )
 
 
 def _journal_report(
@@ -758,12 +895,6 @@ def _relocation_guard(steps: list[dict]) -> Generator[None]:
         raise MigrationError(str(exc)) from exc
 
 
-def _misnamed(registry: CollectionRegistry, step: dict) -> bool:
-    """Whether an older release registered a renamed collection under its old name."""
-    record = registry.by_id(step["id"])
-    return record is not None and record.name != _shared_name(step)
-
-
 def _run_steps(
     journal: dict,
     *,
@@ -778,40 +909,38 @@ def _run_steps(
     """Drive every journal step to ``linked``, reconciling from disk each time."""
     verify = _check_verify(journal.get("verify", "structural"))
     steps = _step_by_name(journal)
-    if any(step["state"] == "rolled_back" for step in steps):
-        raise MigrationError("A rollback is in progress. Resume it with --rollback.")
     pending = [step for step in steps if step["state"] != "linked"]
-    misnamed = [
-        step
-        for step in steps
-        if step["state"] == "linked" and _misnamed(registry, step)
-    ]
-    if not pending and not misnamed and journal.get("completed_at"):
+    targets = [Path(step["target"]) for step in steps]
+    if (
+        not pending
+        and journal.get("completed_at")
+        and not _misnamed_records(registry, targets)
+    ):
         return replace(report, action="migrate", dry_run=False, resumed=resumed)
 
-    def register(step: dict) -> CollectionRecord:
-        return registry.add(
-            name=_shared_name(step),
-            engine=step["engine"],
-            path=_relative_collection_path(global_collections, Path(step["target"])),
-            workspace=workspace_key,
-            fingerprint=step["fingerprint"],
-            record_id=step.get("id"),
-        )
-
-    with _relocation_guard([*misnamed, *pending] or steps):
+    with _relocation_guard(pending or steps):
         if _load_journal(journal_path) != (journal if resumed else None):
             raise MigrationError("The relocation journal changed. Retry the command.")
-        if not resumed:
-            _save_journal(journal_path, journal)
-        for step in misnamed:
-            register(step)
+        for record in _misnamed_records(registry, targets):
+            registry.add(
+                name=Path(record.path).name,
+                engine=record.engine,
+                path=record.path,
+                workspace=record.workspace,
+                record_id=record.id,
+            )
+        # Journaled before anything is written, so a rollback knows every id.
+        for step in pending:
+            if step["id"] is None:
+                _claim_id(step, registry, definition_root, workspace_key)
+        _save_journal(journal_path, journal)
         for step in pending:
             _reconcile(
                 step,
                 action=step["action"],
                 fingerprint=step["fingerprint"],
                 verify=verify,
+                save=lambda: _save_journal(journal_path, journal),
             )
             _save_journal(journal_path, journal)
 
@@ -823,10 +952,20 @@ def _run_steps(
             if verify == "hash" and step["action"] == "move":
                 _verify_moved(step)
 
-            record = register(step)
+            record = registry.add(
+                name=_shared_name(step),
+                engine=step["engine"],
+                path=_relative_collection_path(
+                    global_collections, Path(step["target"])
+                ),
+                workspace=workspace_key,
+                fingerprint=step["fingerprint"],
+                record_id=step["id"],
+            )
             # An older journal has an id but no `added`; that id may be its own work.
-            unknown = bool(step["id"]) and not step.keys() & {"added", "new_id"}
-            step["id"] = record.id
+            unknown = not step.keys() & {"added", "new_id"}
+            if record.id != step["id"]:  # another workspace registered it first
+                step.update(id=record.id, new_id=False, action="adopt")
             step["state"] = "registered"
             # Saved before the write and never unset: a resumed run finds its own id listed.
             added = _adds_entry(definition_root, step)
@@ -836,6 +975,7 @@ def _run_steps(
 
             add_collection(definition_root, record.id, name=_shared_name(step))
             registry.link_workspace(record.id, workspace_key)
+            _discard_partial_copies(step)
             step["state"] = "linked"
             _save_journal(journal_path, journal)
 
@@ -853,6 +993,48 @@ def _run_steps(
 # --- rollback ----------------------------------------------------------------
 
 
+def _restore_local(step: dict, keep_shared: bool, verify: str) -> bool:
+    """Make the local copy complete; ``True`` when it was copied from the shared one.
+
+    Raises before it changes anything if a copy would be lost. Without
+    ``keep_shared`` the shared directory is gone afterwards.
+    """
+    source, target = Path(step["source"]), Path(step["target"])
+
+    def unchanged() -> bool:
+        return fingerprint_collection(source, verify) == step["fingerprint"]
+
+    if not target.is_dir():
+        if source.is_dir() and (step["action"] == "move" or unchanged()):
+            return False
+        raise MigrationError(
+            f"Rollback cannot restore '{step['name']}': there is no complete copy at "
+            f"'{source}' or '{target}'."
+        )
+    if source.is_dir():
+        if keep_shared and unchanged():
+            return False
+        local, shared = _scan(source, "hash").items(), _scan(target, "hash").items()
+        if shared <= local:
+            if not keep_shared:
+                shutil.rmtree(target)
+            return False
+        # What an interrupted copy or removal left behind is part of the shared copy.
+        if not local <= shared:
+            raise MigrationError(
+                f"Rollback cannot restore '{step['name']}': both '{source}' "
+                f"and '{target}' exist and they differ. Move the local one away, "
+                "then re-run."
+            )
+    if keep_shared:
+        _copy_dir(target, source)
+        return True
+    if source.is_dir():
+        shutil.rmtree(source)
+    _move_dir(target, source)
+    return False
+
+
 def rollback(
     workspace: Path,
     *,
@@ -861,8 +1043,9 @@ def rollback(
 ) -> MigrationReport:
     """Undo this workspace's migration, restoring its local collections.
 
-    The "both copies exist" cleanup deletes the shared copy only if ``verify``
-    (default: the mode the migration ran with) finds the two identical.
+    A shared directory or record is deleted only if this migration put it there and
+    no other workspace uses it. ``verify`` is accepted for symmetry with ``migrate``;
+    two existing copies are always compared by content.
     """
     workspace = Path(workspace)
     registry = registry or CollectionRegistry()
@@ -896,47 +1079,47 @@ def rollback(
         for step in pending:
             source = Path(step["source"])
             target = Path(step["target"])
-            collection_id = step.get("id")
-
-            if step["action"] == "adopt":
-                if not source.exists() and target.is_dir():
-                    source.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copytree(target, source)
-                    messages.append(
-                        f"{step['name']}: restored from the shared copy "
-                        "(the local copy was removed on adoption)."
-                    )
-                elif not source.exists():
-                    raise MigrationError(
-                        f"Rollback cannot restore '{step['name']}': its local copy is "
-                        f"gone and the shared copy at '{target}' is no longer there "
-                        "(another workspace rolled its migration back first)."
-                    )
-            elif target.is_dir() and not source.exists():
-                source.parent.mkdir(parents=True, exist_ok=True)
-                _move_dir(target, source)
-            elif target.is_dir() and source.is_dir():
-                compare_mode = "hash" if step["engine"] == "1" else verify
-                if fingerprint_collection(
-                    target, compare_mode
-                ) == fingerprint_collection(source, compare_mode):
-                    shutil.rmtree(target)
-                else:
-                    raise MigrationError(
-                        f"Rollback cannot restore '{step['name']}': both '{source}' "
-                        f"and '{target}' exist and they differ."
-                    )
+            if step["id"] is None:
+                _claim_id(step, registry, definition_root, workspace_key)
+            collection_id = step["id"]
+            record = _record_at(registry, target, collection_id)
+            used_elsewhere = _used_elsewhere(
+                registry, journal_path, workspace_key, target
+            )
+            put_there = step["action"] == "move" and (
+                step["state"] != "planned" or not source.is_dir()
+            )
+            keep_shared = (
+                used_elsewhere
+                or not put_there
+                or (record is not None and record.id != collection_id)
+            )
+            if _restore_local(step, keep_shared, journal.get("verify", "structural")):
+                messages.append(
+                    f"{step['name']}: restored from the shared copy, which stays."
+                )
 
             # Keep the existing links if restoring the local copy fails.
             pointers.unlink(step["name"])
-            # A step with `new_id` but no `added` stopped before the file was touched.
-            added = step.get("added", "new_id" not in step)
-            if added and collection_id and definition_root is not None:
+            # With `new_id` but no `added`, the run stopped before it touched the file.
+            unknown = not step.keys() & {"added", "new_id"}
+            created = record is None or _created_record(step, record, workspace_key)
+            if definition_root is not None and step.get("added", unknown and created):
                 remove_collection(definition_root, collection_id)
-            if collection_id:
-                registry.unlink_workspace(collection_id, workspace_key)
-                if step["action"] != "adopt" and step.get("new_id", True):
-                    registry.remove(collection_id)
+            elif unknown:
+                messages.append(
+                    f"{step['name']}: if '{SELECTION_FILENAME}' lists {collection_id} "
+                    "and you did not add it, remove that entry."
+                )
+            registry.unlink_workspace(collection_id, workspace_key)
+            if (
+                record is not None
+                and record.id == collection_id
+                and created
+                and not used_elsewhere
+            ):
+                registry.remove(collection_id)
+            _discard_partial_copies(step)
 
             step["state"] = "rolled_back"
             _save_journal(journal_path, journal)

@@ -64,8 +64,20 @@ updated: 2026-12-23
   source.
 - **Ids are journaled before any write.** Each step records its id and whether the
   migration created it (`new_id`), so a run killed at any point resumes with the same id.
-  Rollback removes the registry record of a new id and keeps one that existed before.
-  Journals from older releases have no `new_id`; their record is removed.
+- **What rollback may delete.** Rollback deletes a shared directory, a registry record or a
+  definition entry only if this migration put it there and no other workspace uses it.
+  "Uses" means a link in the registry, or an unfinished journal of another workspace whose
+  only complete copy is the shared one. A step whose id turns out to be registered by
+  another workspace becomes an `adopt`. Journals from older releases do not say who created
+  a record: it counts as created here only if the record names this workspace and the
+  journaled fingerprint. If that is unknown, the record and the entry stay and a message
+  names the id.
+- **A local copy is complete or absent.** A copy goes to `<name>.tmp-0-relocation` beside
+  its destination and is renamed into place; discovery skips that name, and the next run
+  removes a leftover. Rollback replaces an incomplete local copy only if every file in it
+  is also in the shared one, byte for byte, and refuses otherwise. `migrate` refuses while a
+  rollback is unfinished. If a move between two devices is killed after its copy was
+  published, rollback keeps that shared copy: it cannot tell it from another workspace's.
 - **Adopt deletes; it never duplicates.** `--on-collision adopt` is only
   offered when the fingerprints match. `--verify structural` (the default) is
   manifest bytes + sorted file list with sizes — cheap on a multi-GB index, but
@@ -77,14 +89,15 @@ updated: 2026-12-23
   `move` is re-hashed at the target against the journaled print before it is
   registered. The mode is journaled (`"verify"`); a resume keeps it and refuses
   a different explicit `--verify` while steps are pending. Rollback of an adopt
-  step re-materialises the local copy from
-  the shared one, which is byte-identical by construction, and leaves the shared
-  collection (and its other workspace links) untouched.
+  step copies the shared collection back and leaves it in place. It removes the registry
+  record if this migration created it and no other workspace is linked.
 - **A renamed collection is a new collection.** `--on-collision rename` moves the data to
   `<name>-<fingerprint8>` and registers it under that directory name, so its id opens the
   moved data and not the shared collection that has the old name. The report shows the new
-  name. Older releases registered the old name; running `storage migrate` again corrects
-  that record and keeps its id.
+  name. Older releases registered the old name, which blocks the collection that really has
+  it, in every workspace. `storage migrate` corrects such a record (its id stays) before the
+  journal is written and before anything moves; it refuses and names the entry if the
+  directory is missing or the correct name is taken. A dry run reports the correction.
 - **Dry run is read-only by construction.** `plan()` never writes; the CLI's
   dry-run path returns before the journal is created.
 
@@ -95,8 +108,10 @@ updated: 2026-12-23
   never an empty registry: silently forgetting ids is how a second copy gets
   created.
 - Same name or id at a different path in `add()` → refused, so a resumed run cannot
-  re-point an id at different bytes. The same path returns its existing record, with the
-  name corrected.
+  re-point an id at different bytes. The same path returns its existing record (the one with
+  the requested id, if there are two), with the name corrected.
+- `indexed.toml` is replaced in one step (`.indexed.toml.tmp`, then rename), with its mode
+  and a symlink to it kept, so an interrupted run never leaves half a file.
 - `_describe_local` goes through `engine_descriptors`, so an unclassifiable
   collection (corrupt/unknown manifest) stops the migration instead of being
   left behind while the workspace is re-pointed.

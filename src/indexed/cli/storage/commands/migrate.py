@@ -147,6 +147,8 @@ def _render(report) -> None:
         print_fact_rows(console, rows)
 
     console.print()
+    for message in report.messages:
+        print_info(message)
     if report.collisions:
         print_warning(
             f"{report.collisions} collision(s). Nothing was changed. Re-run with "
@@ -159,8 +161,6 @@ def _render(report) -> None:
             f"{report.affected_bytes / 1024:.1f} KiB would move. Nothing changed."
         )
         return
-    for message in report.messages:
-        print_info(message)
     if report.resumed:
         print_info("Resumed an interrupted migration; no data was duplicated.")
     if report.action == "migrate":

@@ -930,3 +930,286 @@ def test_an_unreadable_registry_stops_before_anything_moves(
 
     assert source.is_dir()
     assert not registry.journal_path_for(str(workspace.resolve())).exists()
+
+
+# --- what rollback may delete ------------------------------------------------
+
+
+class _Killed(BaseException):
+    """Stands in for the process dying: no `except Exception` may see it."""
+
+
+def _files(path: Path) -> dict[str, str]:
+    return {
+        str(item.relative_to(path)): item.read_text()
+        for item in sorted(path.rglob("*"))
+        if item.is_file()
+    }
+
+
+def _repository(path: Path, *, body: str = "payload") -> Path:
+    (path / ".git").mkdir(parents=True)
+    _fake_collection(_local(path), "docs", body=body)
+    return path
+
+
+def _killed_at_planned(workspace: Path, registry: CollectionRegistry) -> Path:
+    """Stop right before the data moves."""
+
+    def kill(source: Path, target: Path) -> None:
+        raise _Killed
+
+    with pytest.MonkeyPatch.context() as fault:
+        fault.setattr(_migration, "_move_dir", kill)
+        with pytest.raises(_Killed):
+            _migration.migrate(workspace, registry=registry)
+    return registry.journal_path_for(str(workspace.resolve()))
+
+
+def _killed_copy(source: Path, target: Path) -> None:
+    Path(target).mkdir(parents=True)
+    (Path(target) / "manifest.json").write_text("{")
+    raise _Killed
+
+
+def _killed_removal(path: Path) -> None:
+    (Path(path) / "documents.json").unlink()
+    raise _Killed
+
+
+def _killed_rollback(workspace: Path, registry: CollectionRegistry) -> None:
+    """Stop after the data is back and before the journal says so."""
+
+    def kill(self: object, name: str) -> None:
+        raise _Killed
+
+    with pytest.MonkeyPatch.context() as fault:
+        fault.setattr(_migration.WorkspacePointers, "unlink", kill)
+        with pytest.raises(_Killed):
+            _migration.rollback(workspace, registry=registry)
+
+
+@pytest.mark.parametrize("resume", [False, True])
+@pytest.mark.parametrize("state", ["planned", "moved", "registered", "linked"])
+def test_an_older_journal_keeps_a_record_from_before_it(
+    workspace: Path, registry: CollectionRegistry, state: str, resume: bool
+) -> None:
+    _fake_collection(_local(workspace), "docs")
+    known = registry.add(
+        name="docs", engine="1", path="collections/docs", workspace="/other"
+    )
+    definition = workspace / "indexed.toml"
+    definition.write_text(_v1(known.id))
+    if state == "planned":
+        path = _killed_at_planned(workspace, registry)
+    else:
+        _migration.migrate(workspace, registry=registry)
+        path = registry.journal_path_for(str(workspace.resolve()))
+    journal = json.loads(path.read_text())
+    step = journal["steps"][0]
+    step.pop("new_id")
+    step.pop("added", None)
+    step["state"] = state
+    if state in ("planned", "moved"):
+        step["id"] = None
+    if state != "linked":
+        journal["completed_at"] = None
+        registry.unlink_workspace(known.id, str(workspace.resolve()))
+    path.write_text(json.dumps(journal))
+
+    if resume:
+        _migration.migrate(workspace, registry=registry)
+    _migration.rollback(workspace, registry=registry)
+
+    assert registry.records() == [known]
+    assert load_definition(definition).use == (known.id,)
+    assert _body(_local(workspace) / "docs") == "payload"
+
+
+@pytest.mark.parametrize("resume", [False, True])
+def test_rollback_keeps_what_another_workspace_migrated_meanwhile(
+    workspace: Path, registry: CollectionRegistry, tmp_path: Path, resume: bool
+) -> None:
+    local = _fake_collection(_local(workspace), "docs")
+    before = _files(local)
+    _killed_at_planned(workspace, registry)
+    other = _repository(tmp_path / "other")
+    _migration.migrate(other, registry=registry)
+    records = registry.records()
+
+    if resume:
+        _migration.migrate(workspace, registry=registry)
+        assert _resolved(workspace, registry) == ["docs"]
+    _migration.rollback(workspace, registry=registry)
+
+    assert registry.records() == records
+    assert _files(_shared(registry) / "docs") == before
+    assert _files(local) == before
+    assert _resolved(other, registry) == ["docs"]
+
+
+def test_rollback_keeps_a_shared_copy_another_workspace_adopted(
+    workspace: Path, registry: CollectionRegistry, tmp_path: Path
+) -> None:
+    local = _fake_collection(_local(workspace), "docs")
+    before = _files(local)
+    _migration.migrate(workspace, registry=registry)
+    other = _repository(tmp_path / "other")
+    _migration.migrate(other, registry=registry, on_collision="adopt")
+
+    report = _migration.rollback(workspace, registry=registry)
+
+    assert _files(local) == before
+    assert _files(_shared(registry) / "docs") == before
+    assert _resolved(other, registry) == ["docs"]
+    assert "shared copy, which stays" in report.messages[0]
+
+
+def _misnamed_by_an_older_release(registry: CollectionRegistry) -> Path:
+    directory = _fake_collection(_shared(registry), "docs-12345678", body="older")
+    registry.add(
+        name="docs",
+        engine="1",
+        path="collections/docs-12345678",
+        workspace="/older",
+    )
+    return directory
+
+
+def test_a_misnamed_record_is_corrected_before_anything_moves(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    _fake_collection(_local(workspace), "docs")
+    _misnamed_by_an_older_release(registry)
+    registered = registry.path.read_bytes()
+
+    preview = _migration.migrate(workspace, registry=registry, dry_run=True)
+
+    assert "would be renamed to 'docs-12345678'" in preview.messages[0]
+    assert registry.path.read_bytes() == registered
+
+    _migration.migrate(workspace, registry=registry)
+
+    assert {record.name: record.path for record in registry.records()} == {
+        "docs-12345678": "collections/docs-12345678",
+        "docs": "collections/docs",
+    }
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_a_misnamed_record_without_its_directory_stops_before_anything_moves(
+    workspace: Path, registry: CollectionRegistry, dry_run: bool
+) -> None:
+    local = _fake_collection(_local(workspace), "docs")
+    directory = _misnamed_by_an_older_release(registry)
+    directory.rename(directory.with_name("elsewhere"))
+
+    with pytest.raises(_migration.MigrationError, match="remove this entry"):
+        _migration.migrate(workspace, registry=registry, dry_run=dry_run)
+
+    assert local.is_dir()
+    assert not registry.journal_path_for(str(workspace.resolve())).exists()
+
+
+def test_a_rollback_killed_while_copying_is_completed_by_the_next(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    local = _fake_collection(_local(workspace), "docs")
+    before = _files(local)
+    _fake_collection(_shared(registry), "docs")
+    _migration.migrate(workspace, registry=registry, on_collision="adopt")
+
+    with pytest.MonkeyPatch.context() as fault:
+        fault.setattr(_migration.shutil, "copytree", _killed_copy)
+        with pytest.raises(_Killed):
+            _migration.rollback(workspace, registry=registry)
+    with pytest.raises(_migration.MigrationError, match="resume it with --rollback"):
+        _migration.migrate(workspace, registry=registry)
+    _migration.rollback(workspace, registry=registry)
+
+    assert _files(local) == before
+    assert not list(_local(workspace).glob("*.tmp-*"))
+
+
+@pytest.mark.parametrize("resume", [False, True])
+def test_an_adoption_killed_while_removing_the_local_copy_restores_all_of_it(
+    workspace: Path, registry: CollectionRegistry, resume: bool
+) -> None:
+    local = _fake_collection(_local(workspace), "docs")
+    before = _files(local)
+    _fake_collection(_shared(registry), "docs")
+    with pytest.MonkeyPatch.context() as fault:
+        fault.setattr(_migration.shutil, "rmtree", _killed_removal)
+        with pytest.raises(_Killed):
+            _migration.migrate(workspace, registry=registry, on_collision="adopt")
+
+    if resume:
+        _migration.migrate(workspace, registry=registry)
+    _migration.rollback(workspace, registry=registry)
+
+    assert _files(local) == before
+    assert _files(_shared(registry) / "docs") == before
+
+
+def test_rollback_refuses_to_replace_a_local_copy_with_content_of_its_own(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    _fake_collection(_local(workspace), "docs")
+    _fake_collection(_shared(registry), "docs")
+    _migration.migrate(workspace, registry=registry, on_collision="adopt")
+    local = _fake_collection(_local(workspace), "docs", body="made since")
+    before = _files(local)
+
+    with pytest.raises(_migration.MigrationError, match="they differ"):
+        _migration.rollback(workspace, registry=registry)
+
+    assert _files(local) == before
+    assert (_shared(registry) / "docs").is_dir()
+
+
+@pytest.mark.parametrize("linked_elsewhere", [False, True])
+def test_rolling_back_an_adoption_removes_only_the_record_it_made(
+    workspace: Path, registry: CollectionRegistry, linked_elsewhere: bool
+) -> None:
+    _fake_collection(_local(workspace), "docs")
+    shared = _fake_collection(_shared(registry), "docs")
+    _migration.migrate(workspace, registry=registry, on_collision="adopt")
+    if linked_elsewhere:
+        registry.link_workspace(registry.records()[0].id, "/other")
+
+    _migration.rollback(workspace, registry=registry)
+
+    assert shared.is_dir()
+    assert len(registry.records()) == linked_elsewhere
+
+
+def test_migrate_after_a_killed_rollback_asks_to_resume_it(
+    workspace: Path, registry: CollectionRegistry
+) -> None:
+    local = _fake_collection(_local(workspace), "docs")
+    _migration.migrate(workspace, registry=registry)
+    _killed_rollback(workspace, registry)
+    assert local.is_dir()
+
+    with pytest.raises(_migration.MigrationError, match="resume it with --rollback"):
+        _migration.migrate(workspace, registry=registry)
+    _migration.rollback(workspace, registry=registry)
+
+    assert local.is_dir()
+    assert registry.records() == []
+    assert not (workspace / "indexed.toml").exists()
+
+
+def test_a_copy_across_devices_is_never_seen_half_written(tmp_path: Path) -> None:
+    source = _fake_collection(tmp_path, "docs")
+    target = tmp_path / "shared" / "docs"
+    with pytest.MonkeyPatch.context() as fault:
+        fault.setattr(_migration.shutil, "copytree", _killed_copy)
+        with pytest.raises(_Killed):
+            _migration._copy_dir(source, target)
+    assert not target.exists()
+
+    _migration._copy_dir(source, target)
+
+    assert _files(target) == _files(source)
+    assert [item.name for item in target.parent.iterdir()] == ["docs"]
