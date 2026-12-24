@@ -829,7 +829,8 @@ async def _watch_arm(samples: int):
         start = time.perf_counter_ns()
         # A persistent watcher needs initialize, not stateless server/discover.
         clients = [
-            await stack.enter_async_context(Client(mcp, mode="legacy")) for _ in range(2)
+            await stack.enter_async_context(Client(mcp, mode="legacy"))
+            for _ in range(2)
         ]
         init = time.perf_counter_ns() - start
         config = _get_config(MCPConfig)
