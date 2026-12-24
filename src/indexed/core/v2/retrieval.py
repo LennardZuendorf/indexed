@@ -292,6 +292,13 @@ def search(
                 f"{', '.join(sorted(_RANKING_MODES))}"
             )
         mode = ranking
+    return search_resolved(base, names, query, mode, options)
+
+
+def search_resolved(
+    base: Path, names: List[str], query: str, mode: str, options: _SearchOptions
+) -> Dict[str, Any]:
+    """Run an explicit scope with all policy resolved by the caller."""
     if mode == "hybrid":
         return _search_hybrid(base, names, query, options=options)
 
@@ -308,15 +315,23 @@ def search(
 class _QueryVectors:
     """The query embedded once per model, however many collections share it."""
 
-    def __init__(self, query: str) -> None:
+    def __init__(self, query: str, *, encoder: Any = None) -> None:
         self._query = query
+        self._encoder = encoder
         self._vectors: Dict[str, List[float]] = {}
 
     def of(self, model_name: str) -> List[float]:
         if model_name not in self._vectors:
             from indexed.core.v2.loaded import load_embed_model
 
-            embed_model = load_embed_model(model_name)
+            if self._encoder is None:
+                embed_model = load_embed_model(model_name)
+            else:
+                from indexed.core.model_cache import _model_repo_id
+
+                if _model_repo_id(model_name) != self._encoder.model_name:
+                    raise ValueError("Collection model changed during search")
+                embed_model = self._encoder
             self._vectors[model_name] = embed_model.get_query_embedding(self._query)
         return self._vectors[model_name]
 

@@ -214,16 +214,18 @@ def test_clear_on_v2_collection_via_facade(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("ranking", ["dense", "hybrid"])
-def test_checkout_search_and_expand_lease(tmp_path, monkeypatch, ranking):
+@pytest.mark.parametrize("mixed", [False, True])
+def test_checkout_search_and_expand_lease(tmp_path, monkeypatch, ranking, mixed):
     from indexed.config import checkout_generations, developer
-    from indexed.core import engine
+    from indexed.core import engine, runtime
     from indexed.core.errors import StaleReferenceError
     from indexed.protocols.developer import CheckoutContext
     from indexed.protocols.reference import reference_for_chunk
 
     base, physical = tmp_path / "cols", tmp_path / "generation"
     _facade_create_v2(base, "code", [_doc("old", ["wrong"])])
-    _facade_create_v2(base, "docs", [_doc("plain", ["ordinary"])])
+    if mixed:
+        _facade_create_v2(base, "docs", [_doc("plain", ["ordinary"])])
     doc = _doc("file.py", ["needle"])
     doc["chunks"][0]["metadata"] = {"start_line": 0, "end_line": 4}
     _facade_create_v2(physical, "code", [doc])
@@ -271,16 +273,22 @@ def test_checkout_search_and_expand_lease(tmp_path, monkeypatch, ranking):
         lambda: developer.DeveloperConfig(history=True),
     )
     monkeypatch.setattr(engine, "links_for_hits", links)
+    monkeypatch.setattr(
+        runtime, "runtime_model", lambda: pytest.fail("worker cannot resolve leases")
+    )
     with _mock_embed():
         results = engine.search(
             "needle",
             collections_path=str(base),
             workspace=tmp_path,
+            shared=True,
             include_matched_chunks=True,
             ranking=ranking,
         )
     assert not leased
-    assert "generation" not in results["docs"]
+    if mixed:
+        assert "generation" not in results["docs"]
+        assert results["docs"]["results"][0]["id"] == "plain"
     assert results["code"]["generation"] == generation
     result = results["code"]["results"][0]
     assert result["id"] == "file.py"

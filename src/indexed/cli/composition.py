@@ -40,7 +40,7 @@ from indexed.protocols import BaseConnector, ConnectorRun, Manifest, SourceConfi
 
 def register_app_config(config_service: ConfigService) -> None:
     """Register all config specs — idempotent, raises on failure."""
-    from indexed.core.facade_config import CoreEngineConfig, MCPConfig
+    from indexed.core.facade_config import CoreEngineConfig, MCPConfig, RuntimeConfig
     from indexed.core.v2.config_models import (
         CoreV2EmbeddingConfig,
         CoreV2RankingConfig,
@@ -72,6 +72,7 @@ def register_app_config(config_service: ConfigService) -> None:
     config_service.register(CoreV2RerankConfig, path="core.v2.rerank")
     config_service.register(CoreV2RankingConfig, path="core.v2.ranking")
     config_service.register(MCPConfig, path="mcp")
+    config_service.register(RuntimeConfig, path="runtime")
     config_service.register(FileSystemConfig, path="sources.files")
     config_service.register(JiraCloudConfig, path="sources.jira")
     config_service.register(ConfluenceCloudConfig, path="sources.confluence")

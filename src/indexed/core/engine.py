@@ -31,6 +31,7 @@ from indexed.core.errors import (
     UnknownEngineVersionError,
 )
 from indexed.core.expand import build_expand_payload
+from indexed.core.runtime import runtime_status, start_runtime, stop_runtime
 from indexed.core.history import (
     build_history,
     links_for_hits,
@@ -59,8 +60,11 @@ __all__ = [
     "create",
     "expand",
     "inspect",
+    "runtime_status",
     "search",
+    "start_runtime",
     "status",
+    "stop_runtime",
     "update",
 ]
 
@@ -675,6 +679,7 @@ def search(
     git_rerank: Optional[bool] = None,
     include_freshness: bool = False,
     workspace: Path | None = None,
+    shared: bool = False,
 ) -> Dict[str, Any]:
     """Search eligible collections once and report unavailable sources by name."""
     from indexed.core.v2 import services
@@ -726,8 +731,7 @@ def search(
             ]
         result: Dict[str, Any] = {}
         if active_configs:
-            result = services.search(
-                query,
+            options: Dict[str, Any] = dict(
                 configs=active_configs,
                 max_chunks=max_chunks,
                 max_docs=max_docs,
@@ -746,6 +750,17 @@ def search(
                 git_line_blame=git_line_blame,
                 git_rerank=_git_rerank_options(git_rerank),
             )
+            response = None
+            # The worker opens logical paths and cannot honor checkout leases.
+            if shared and not leased:
+                from indexed.core.runtime import runtime_model
+
+                model = runtime_model()
+                if model:
+                    from indexed.core.runtime_search import try_search
+
+                    response = try_search(base.absolute(), model, query, **options)
+            result = services.search(query, **options) if response is None else response
         history = (
             bool(leased) and include_matched_chunks and get_developer_config().history
         )

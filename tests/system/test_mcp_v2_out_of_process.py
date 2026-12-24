@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Iterator
@@ -188,3 +189,75 @@ def test_mcp_v2_search_out_of_process(
     assert dense["score_kind"] == "cosine"
     assert dense["id"] == top["id"]
     assert dense["hits"][0]["score"] != top["hits"][0]["score"]
+
+
+@pytest.mark.skipif(sys.platform not in {"darwin", "linux"}, reason="Unix runtime")
+def test_shared_search_across_processes(
+    tmp_path: Path,
+    isolated_home: Path,
+    files_corpus: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A local fallback can return correct hits without ever using the worker."""
+    from indexed.core.model_cache import _select_cached_snapshot
+    from tests.system.test_lsp_out_of_process import LspSession
+
+    snapshot = _select_cached_snapshot("all-MiniLM-L6-v2")
+    if not snapshot or not (snapshot / "onnx/model.onnx").is_file():
+        pytest.skip("Shared search requires the ONNX export")
+    repo = tmp_path / "workspace"
+    repo.mkdir()
+    monkeypatch.chdir(repo)
+    _define(repo, COLLECTION)
+
+    def cli(*args: str) -> str:
+        return subprocess.run(
+            [sys.executable, "-m", "indexed.cli.app", *args],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=90,
+        ).stdout
+
+    def status() -> dict:
+        return json.loads(cli("runtime", "status", "--json"))
+
+    cli("create", "files", "--path", str(files_corpus), "--collection", COLLECTION)
+    direct = asyncio.run(_drive_mcp_search(repo))
+    monkeypatch.setenv("INDEXED__RUNTIME__ENABLED", "true")
+    try:
+        cli("init")
+        first = json.loads(cli("search", NEEDLE_QUERY, "--json"))
+        assert first["documents"][0]["id"].endswith("needle.txt")
+        state = status()
+        assert state["ready"] and state["searches"] == 1
+        assert asyncio.run(_drive_mcp_search(repo)) == direct
+        assert status()["searches"] == 2
+        lsp = LspSession(repo, local=False)
+        try:
+            lsp.request(1, "initialize", {"capabilities": {}})
+            lsp.notify("initialized", {})
+            answer = lsp.request(2, "workspace/symbol", {"query": NEEDLE_QUERY})
+            assert "result" in answer
+            lsp.request(3, "shutdown")
+            lsp.notify("exit", {})
+        finally:
+            lsp.close()
+        after = status()
+        assert after["pid"] == state["pid"] and after["searches"] == 3
+        store = isolated_home / ".indexed/data/collections" / COLLECTION
+        old = store.rename(tmp_path / "old")
+        assert not asyncio.run(_drive_mcp_search(repo))["documents"]
+        (files_corpus / "needle.txt").write_text("Entirely unrelated content.")
+        cli("create", "files", "--path", str(files_corpus), "--collection", COLLECTION)
+        assert asyncio.run(_drive_mcp_search(repo))["documents"] != direct["documents"]
+        store.rename(tmp_path / "replacement")
+        old.rename(store)
+        assert asyncio.run(_drive_mcp_search(repo)) == direct
+        assert status()["pid"] == state["pid"]
+        cli("runtime", "stop")
+        assert not status()["running"]
+        assert asyncio.run(_drive_mcp_search(repo)) == direct
+        assert status()["pid"] != state["pid"]
+    finally:
+        cli("runtime", "stop")

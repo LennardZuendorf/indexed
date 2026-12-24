@@ -54,6 +54,9 @@ def _get_config(model_cls: Type[Any]) -> Any:
 @asynccontextmanager
 async def lifespan(server: FastMCP) -> AsyncGenerator[LifespanState, None]:
     """Server lifespan context manager for configuration initialization."""
+    from indexed.config import get_collections_path, get_global_root
+    from indexed.core.engine import start_runtime
+
     config_service = get_config()
     register_app_config(config_service)
     # No lifespan context exists yet during startup, so this call always
@@ -70,6 +73,9 @@ async def lifespan(server: FastMCP) -> AsyncGenerator[LifespanState, None]:
         # config.toml (or an invalid [core] engine value) must not crash
         # server startup — this field has no consumer yet (issue #186).
         engine = "2"
+
+    # MCP request definitions always select from the global store.
+    start_runtime(str(get_collections_path(get_global_root())))
 
     # Opt-in freshness (issue #67 slice 2). With the gate off this branch costs
     # one attribute read and imports nothing: the watcher module and the

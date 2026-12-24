@@ -58,6 +58,14 @@ class CoreEngineConfig(BaseModel):
             raise ValueError(str(exc)) from exc
 
 
+class RuntimeConfig(BaseModel):
+    """Local search worker shared by eligible app clients."""
+
+    enabled: bool = Field(
+        default=True, description="Reuse a background search process on this machine"
+    )
+
+
 class MCPConfig(BaseModel):
     """MCP server configuration."""
 

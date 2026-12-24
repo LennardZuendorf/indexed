@@ -68,7 +68,7 @@ def test_toml_store_env_to_mapping():
         "INDEXED__": "ignored_empty",
     }
 
-    with patch.dict(os.environ, env_vars, clear=False):
+    with patch.dict(os.environ, env_vars, clear=True):
         result = store._env_to_mapping()
 
     assert result == {

@@ -49,6 +49,20 @@ class TestBuildInspectSummary:
 
 
 class TestRunImpl:
+    def test_warms_global_store_before_server_import(self, monkeypatch) -> None:
+        import sys
+
+        from indexed.config import get_collections_path, get_global_root
+
+        monkeypatch.setitem(sys.modules, "indexed.mcp.server", None)
+        with patch("indexed.core.engine.start_runtime") as start:
+            with pytest.raises(typer.BadParameter):
+                run_impl(transport="invalid")
+            start.assert_not_called()
+            with pytest.raises(ModuleNotFoundError, match="indexed.mcp.server"):
+                run_impl()
+            start.assert_called_once_with(str(get_collections_path(get_global_root())))
+
     @patch("indexed.mcp.server.mcp")
     def test_stdio_passes_log_level_only(self, mock_mcp: MagicMock) -> None:
         run_impl(transport="stdio", log_level="DEBUG", show_banner=False)
