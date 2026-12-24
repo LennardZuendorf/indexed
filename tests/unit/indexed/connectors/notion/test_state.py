@@ -1,4 +1,8 @@
+import copy
+
+import httpx
 import pytest
+from loguru import logger
 
 from indexed.config import ConfigurationError
 from indexed.connectors.notion.notion_document_reader import (
@@ -36,7 +40,12 @@ def state_of(inventory, synced_at=_LATER) -> NotionState:
             shown[above] = inventory.titles.get(above, "")
             above = inventory.parents.get(above)
         records[id] = PageRecord(
-            id, page["last_edited_time"], inventory.parents.get(id), [], shown
+            id,
+            page["last_edited_time"],
+            inventory.parents.get(id),
+            [],
+            shown,
+            inventory.ancestors[id],
         )
     return NotionState(synced_at, "ws", records)
 
@@ -224,7 +233,7 @@ def test_child_pages_in_state_are_found(fake):
     for id in [child, gone, *rows, fake.objects[database]["data_sources"][0]["id"]]:
         fake.hide_from_search(id)
     fake.unshare(gone)
-    record = PageRecord(page, "x", None, [child, gone, database], {})
+    record = PageRecord(page, "x", None, [child, gone, database], {}, [])
 
     inventory = take(fake, NotionState(_LATER, "ws", {page: record}))
 
@@ -393,7 +402,8 @@ def test_stored_parent_is_read_when_nothing_else_names_it(fake):
     middle = fake.add_page("middle", parent=tree)
     block = fake._add("block", fake._new_id(), middle)
     nested = fake.add_page("nested", parent=block)
-    record = PageRecord(nested, "x", middle, [], {middle: "middle", tree: "tree"})
+    shown = {middle: "middle", tree: "tree"}
+    record = PageRecord(nested, "x", middle, [], shown, [middle, tree])
     fake.unshare(block)
     fake.hide_from_search(middle)
 
@@ -401,3 +411,181 @@ def test_stored_parent_is_read_when_nothing_else_names_it(fake):
 
     assert set(inventory.pages) == {tree, nested}
     assert inventory.titles[middle] == "middle"
+
+
+def updates(fake, state, times=2, **options):
+    """Run ``times`` updates, saving as the connector would; return the deletions."""
+    deleted = []
+    for _ in range(times):
+        inventory = take(fake, state, **options)
+        deleted.append(diff(inventory, state)[1])
+        kept = {i: state.pages[i] for i in inventory.unsure if i in state.pages}
+        state = state_of(inventory)
+        state.pages.update(kept)
+    return deleted, inventory
+
+
+def test_row_under_an_unreadable_block_stays_in_scope(fake):
+    tree = fake.add_page("tree")
+    block = fake._add("block", fake._new_id(), tree)
+    _, _, (row,) = add_rows(fake, "Done", parent=block)
+    state = state_of(take(fake, pages=[tree]))
+    fake.unshare(block)
+
+    deleted, inventory = updates(fake, state, pages=[tree])
+
+    assert deleted == [[], []]
+    assert set(inventory.pages) == {tree, row}
+
+
+@pytest.mark.parametrize("source_too", [False, True])
+def test_row_of_an_unshared_database_stays_in_scope(fake, source_too):
+    tree = fake.add_page("tree")
+    database, source, (row,) = add_rows(fake, "Done", parent=tree)
+    state = state_of(take(fake, pages=[tree]))
+    fake.unshare(database)
+    if source_too:
+        fake.unshare(source)
+
+    deleted, inventory = updates(fake, state, pages=[tree])
+
+    assert deleted == [[], []]
+    assert set(inventory.pages) == {tree, row}
+    assert inventory.ancestors[row] == [source, database, tree]
+
+
+def test_child_of_an_unshared_page_stays_on_the_second_update(fake):
+    tree = fake.add_page("tree")
+    middle = fake.add_page("middle", parent=tree)
+    child = fake.add_page("child", parent=middle)
+    state = state_of(take(fake, pages=[tree]))
+    fake.unshare(middle)
+
+    deleted, inventory = updates(fake, state, pages=[tree])
+
+    assert deleted == [[middle], []]
+    assert set(inventory.pages) == {tree, child}
+
+
+def test_exclude_applies_to_the_stored_ancestors(fake):
+    tree = fake.add_page("tree")
+    middle = fake.add_page("middle", parent=tree)
+    child = fake.add_page("child", parent=middle)
+    state = state_of(take(fake, pages=[tree]))
+    fake.unshare(middle)
+
+    inventory = take(fake, state, pages=[tree], exclude=[tree])
+
+    assert child in diff(inventory, state)[1]
+
+
+def test_move_under_something_unreadable_is_not_deleted(fake):
+    tree = fake.add_page("tree")
+    child = fake.add_page("child", parent=tree)
+    hidden = fake.add_page("hidden")
+    state = state_of(take(fake, pages=[tree]))
+    fake.objects[child]["parent"] = {"type": "page_id", "page_id": hidden}
+    fake.unshare(hidden)
+
+    deleted, inventory = updates(fake, state, pages=[tree])
+
+    assert deleted == [[], []]
+    assert inventory.unsure == {child}
+
+
+def stale_search(fake, *changed):
+    """Answer the next search with these out-of-date objects in place."""
+    old = {obj["id"]: obj for obj in changed}
+    found = [
+        old.get(id, obj)
+        for id, obj in fake.objects.items()
+        if obj["object"] in ("page", "data_source")
+    ]
+    body = {"results": found, "has_more": False, "next_cursor": None}
+    fake.fail("search", exc=httpx.Response(200, json=body))
+
+
+def test_stale_trash_flag_in_search_is_checked(fake):
+    tree = fake.add_page("tree")
+    child = fake.add_page("child", parent=tree)
+    state = state_of(take(fake))
+    stale_search(fake, {**fake.objects[tree], "in_trash": True})
+
+    inventory = take(fake, state)
+
+    assert diff(inventory, state) == ([], [])
+    assert set(inventory.pages) == {tree, child}
+
+
+@pytest.mark.parametrize("moved", ["row", "parent"])
+def test_stale_parent_in_search_is_checked(fake, moved):
+    tree = fake.add_page("tree")
+    database, _, (row,) = add_rows(fake, "Done", parent=tree)
+    mover = row if moved == "row" else fake.add_page("mover")
+    if moved == "parent":
+        fake.objects[mover]["parent"] = fake.objects[row]["parent"]
+        child = fake.add_page("child", parent=mover)
+    options = {"database_filters": {database: _FILTER}}
+    if moved == "parent":
+        fake.objects[mover]["properties"].update(status("Done"))
+    before = copy.deepcopy(fake.objects[mover])
+    state = state_of(take(fake, **options))
+    fake.objects[mover]["parent"] = {"type": "page_id", "page_id": tree}
+    fake.edit(mover, properties=status("Draft"))
+    stale_search(fake, before)
+
+    inventory = take(fake, state, **options)
+
+    assert diff(inventory, state)[1] == []
+    assert mover in inventory.pages
+    assert moved == "row" or child in inventory.pages
+
+
+@pytest.fixture
+def warnings():
+    messages: list[str] = []
+    sink = logger.add(lambda m: messages.append(m.record["message"]), level="WARNING")
+    yield messages
+    logger.remove(sink)
+
+
+def test_new_page_of_unknown_scope_is_not_indexed_with_exclude(fake, warnings):
+    tree = fake.add_page("tree")
+    private = fake.add_page("private", parent=tree)
+    middle = fake.add_page("middle", parent=private)
+    state = state_of(take(fake, exclude=[private]))
+    child = fake.add_page("child", parent=middle)
+    fake.unshare(middle)
+
+    assert child not in take(fake, state, exclude=[private]).pages
+    assert any(child in message for message in warnings)
+    assert child in take(fake, state).pages
+
+
+def test_listed_page_under_an_unshared_parent_is_indexed_with_exclude(fake):
+    parent = fake.add_page("parent")
+    root = fake.add_page("root", parent=parent)
+    child = fake.add_page("child", parent=root)
+    other = fake.add_page("other")
+    fake.unshare(parent)
+
+    inventory = take(fake, pages=[root], exclude=[other])
+
+    assert set(inventory.pages) == {root, child}
+
+
+def test_trashed_data_source_does_not_pass_its_filter(fake):
+    database, _, (first,) = add_rows(fake, "Done")
+    second = fake._add("data_source", fake._new_id(), database, title=[])
+    fake.objects[database]["data_sources"].append({"id": second, "name": "two"})
+    row = fake.add_page("late", parent=second, properties=status("Done"))
+    options = {"database_filters": {database: _FILTER}}
+    state = state_of(take(fake, **options))
+    fake.trash(second)
+    stale_search(fake)  # lists it as trashed, so it is never queried
+
+    inventory = take(fake, state, **options)
+
+    assert set(inventory.pages) == {first}
+    assert inventory.unsure == {row}
+    assert diff(inventory, state) == ([], [])
