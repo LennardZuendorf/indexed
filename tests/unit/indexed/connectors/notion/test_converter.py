@@ -2,6 +2,7 @@
 
 import base64
 import json
+import time
 from unittest.mock import patch
 
 import pytest
@@ -395,3 +396,62 @@ def test_bare_urls_stop_at_unmatched_brackets():
         "https://x.test/a_(b_(c))",
         "https://x.test/a_b",
     ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Docs at https://good.test/page explain the ?expires=60 option.",
+        "| https://good.test/a | pass ?sig=abc |",
+        "Use ?policy=strict, or f(x)?expires=never and ?Signature=abc",
+        "https://good.test/a?expires=60 https://good.test/b?policy=strict&sig=1",
+        "see (https://good.test/a?sig=1) and x?X-Amz-Signature=1",
+        "[open](https://good.test/a?expires=60&policy=x)",
+    ],
+)
+def test_scrubber_leaves_ordinary_text(text):
+    assert rewrite_tags(text, {}) == text
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "AWSAccessKeyId=LEAK&Expires=1",
+        "Policy=LEAK&Key-Pair-Id=LEAK",
+        "se=2026&sig=LEAK",
+        "a=1&amp;X-Goog-Credential=LEAK",
+    ],
+)
+def test_signature_parameters(query):
+    assert rewrite_tags(f"at https://s.test/o?{query}, ok", {}) == "at , ok"
+
+
+def test_signed_url_with_spaces_in_delimited_places():
+    spaced = f"https://s3.test/a b.png?{_SIG}"
+    doc = _doc(
+        f'```\n<embed source="{spaced}"/>\n![x]({spaced})\n```',
+        properties={"Url": _prop("url", spaced)},
+    )
+
+    dumped = json.dumps(_convert(doc))
+
+    assert "LEAK" not in dumped and "b.png" not in dumped
+
+
+def test_unsigned_expiry_link_survives():
+    url = "https://good.test/a?expires=60&policy=x"
+
+    result = _convert(_doc(f"[open]({url})", properties={"U": _prop("url", url)}))
+
+    assert [link["url"] for link in _links(result)] == [url, url]
+
+
+@pytest.mark.parametrize("unit", ["[a](", "[a](<", "![a]( "])
+def test_unclosed_links_are_scanned_in_linear_time(unit):
+    text = unit * (80_000 // len(unit))
+    start = time.perf_counter()
+
+    assert rewrite_tags(text, {}) == text
+    assert extract_links(text, None, {}) == []
+
+    assert time.perf_counter() - start < 5

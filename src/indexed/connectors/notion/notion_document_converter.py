@@ -28,17 +28,12 @@ _LINK_HEAD = re.compile(r"(!?)\[((?:[^\[\]\n]|\[[^\[\]\n]*\])*)\]\(")
 _ESCAPE = re.compile(r"\\([()\[\]_&*~])")
 _FENCE = re.compile(r"(?ms)^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[ \t]*$")
 _BARE = re.compile(r"""https?://[^\s<>"`|]+""")
-_SIG = (
-    r"(?:[?&;]|%3F|%26)(?:x-amz-[\w-]+|x-goog-[\w-]+|x-ms-signature|signature|sig"
-    r"|expires|expirationtimestamp|key-pair-id|policy)(?:=|%3D)"
-)
-_SIGNATURE = re.compile(_SIG, re.I)
-# A whole signed URL, spaces and brackets included, else the token holding one.
-_SIGNED_URL = re.compile(
-    r"""(?:https?://(?:(?!https?://)[^\n<>"])*?|(?<![^\s<>"()\[\]])[^\s<>"()\[\]]*)"""
-    rf"""{_SIG}[^\s<>"]*""",
-    re.I,
-)
+# Where a destination has to end: scanning on would be quadratic.
+_LINK_STOP = re.compile(r"\]\(|\n")
+_PARAM = re.compile(r"(?:[?&;]|%3F|%26)([\w-]+)(?:=|%3D)", re.I)
+# One unbroken URL, or a tag attribute, the only place text holds one with spaces.
+_TOKEN = re.compile(r"""https?://[^\s<>"'`|]+(?:'[^\s<>"'`|]+)*""", re.I)
+_ATTR_URL = re.compile(r"""(=\s*(["']))(https?://[^\n<>]*?)(?=\2)""", re.I)
 _GITHUB = re.compile(r"/([\w.-]+)/([\w.-]+)/(issues|pull)/(\d+)(?:/|$)")
 
 
@@ -54,10 +49,32 @@ def _page_id(url: str) -> Optional[str]:
         return None
 
 
+def _signed(url: str) -> bool:
+    """Tell an absolute URL that carries a signature from an ordinary one."""
+    if not url.lower().startswith(("http://", "https://")):
+        return False
+    names = {name.lower() for name in _PARAM.findall(url)}
+    return (
+        any(name.startswith(("x-amz-", "x-goog-")) for name in names)
+        or bool(names & {"signature", "awsaccesskeyid"})
+        or ("sig" in names and bool(names & {"se", "sv"}))
+        or {"policy", "key-pair-id"} <= names
+    )
+
+
+def _scrub_token(match: re.Match) -> str:
+    url = match[0].rstrip(".,;:!?)]}*_~")
+    return match[0][len(url) :] if _signed(url) else match[0]
+
+
 def _scrub(value: Any) -> Any:
-    """Remove signed URLs from every string in ``value``, whatever the syntax."""
+    """Remove signed URLs from every string in ``value``."""
     if isinstance(value, str):
-        return _SIGNED_URL.sub("", value) if _SIGNATURE.search(value) else value
+        value = _sub_links(
+            value, lambda _, label, url: _scrub(label) if _signed(url) else None
+        )
+        value = _ATTR_URL.sub(lambda m: m[1] if _signed(m[3]) else m[0], value)
+        return _TOKEN.sub(_scrub_token, value)
     if isinstance(value, dict):
         return {_scrub(key): _scrub(item) for key, item in value.items()}
     if isinstance(value, list):
@@ -81,10 +98,12 @@ def _trim(url: str) -> str:
 
 def _destination(text: str, start: int) -> Optional[tuple[str, int]]:
     """Return the destination that opens at ``start`` and where the link ends."""
+    stop = _LINK_STOP.search(text, start)
+    limit = stop.start() if stop else len(text)
     end, depth = None, 0
     angle = text.startswith("<", start)
-    index = max(text.find(">", start) + 1, start) if angle else start
-    while index < len(text) and text[index] != "\n":
+    index = max(text.find(">", start, limit) + 1, start) if angle else start
+    while index < limit:
         if text[index] == "(":
             depth += 1
         elif text[index] == ")":
@@ -95,7 +114,7 @@ def _destination(text: str, start: int) -> Optional[tuple[str, int]]:
         index += 2 if text[index] == "\\" else 1
     if end is None:
         # Unbalanced "(": the last ")" before whitespace closes the link.
-        word = re.compile(r"\S*\)").match(text, start)
+        word = re.compile(r"\S*\)").match(text, start, limit)
         if not word:
             return None
         end = word.end() - 1
@@ -143,7 +162,7 @@ def _link(label: str, url: str) -> str:
     label = " ".join(_scrub(label).split())
     if label != url:
         label = label.replace("[", "").replace("]", "")
-    if not url.startswith(("http://", "https://")) or _SIGNATURE.search(url):
+    if not url.startswith(("http://", "https://")) or _signed(url):
         return label
     url = url.replace("<", "%3C").replace(">", "%3E")
     # Angle brackets keep a destination whole that parentheses would cut.
@@ -172,13 +191,11 @@ def rewrite_tags(markdown: str, titles: Mapping[str, str]) -> str:
         label = label or titles.get(_page_id(url) or "", "") or attrs.get("alt", "")
         return (_media if match["tag"] in _MEDIA else _link)(label, url)
 
-    def link(bang: str, label: str, url: str) -> Optional[str]:
-        if bang:
-            return _media(label, url)
-        return _scrub(label) if _SIGNATURE.search(url) else None
+    def image(bang: str, label: str, url: str) -> Optional[str]:
+        return _media(label, url) if bang else None
 
     def rewrite(text: str) -> str:
-        return _TAG.sub(tag, _sub_links(text, link))
+        return _TAG.sub(tag, _sub_links(text, image))
 
     # Fenced code is quoted text, not Notion markup.
     parts, start = [], 0
@@ -217,7 +234,7 @@ def extract_links(
     return [
         {"url": url, "via": via, **_classify(url)}
         for url, via in dict.fromkeys(found)
-        if not _SIGNATURE.search(url)
+        if not _signed(url)
     ]
 
 
@@ -245,7 +262,9 @@ def _render(prop: dict) -> str:
     match kind:
         case "title" | "rich_text":
             return _rich(value)
-        case "number" | "string" | "url" | "email" | "phone_number":
+        case "url":
+            return "" if _signed(str(value).strip()) else str(value)
+        case "number" | "string" | "email" | "phone_number":
             return str(value)
         case "created_time" | "last_edited_time":
             return str(value)
