@@ -88,7 +88,8 @@ class AsyncConfluenceCloudDocumentReader:
                 "Base URL must be a Confluence Cloud URL (ending with .atlassian.net)"
             )
 
-        self.base_url = base_url
+        # Every request path below starts with /wiki already.
+        self.base_url = base_url.rstrip("/").removesuffix("/wiki")
         self.query = self.build_page_query(query)
         self.email = email
         self.api_token = api_token

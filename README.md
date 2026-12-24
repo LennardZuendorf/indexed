@@ -661,28 +661,18 @@ use = ["acme-web"]   # built elsewhere
 | `notion` | | `pages`, `databases`, `exclude`, `database_filters` |
 
 A declared collection is in scope without being listed under `use`, and `use` is optional.
-`indexed init` builds every declared `files` source that is missing. In a Git repository,
+`indexed init` builds every declared source that is missing. In a Git repository,
 each worktree, clone or branch gets its own version of a folder source. Running it again
 leaves what is built alone; a source whose declaration changed is rebuilt only after you
 confirm, or with `--rebuild-changed`. `--skip-sources` prepares the model and directories
-only. `init` does not build the other types yet. Build each of those with
-`indexed index create <type> --collection <name>` and pass the settings as options:
+only. A source that fails does not stop the others, and `init` then exits 1.
 
-| Key | Option |
-|---|---|
-| `path` | `--path` |
-| `include`, `exclude` (`files`) | `--include`, `--exclude`, once per pattern |
-| `respect_gitignore` | `--gitignore` or `--no-gitignore` |
-| `repos` | `--repo`, once per entry |
-| `url` (`github`) | `--host`, with the host name only |
-| `url` (other types) | `--url` |
-| `query` | `--query` |
-| `pages`, `databases` | `--page-id`, `--database-id`, once per entry |
-| `exclude` (`notion`) | `--exclude-id`, once per entry |
-| `database_filters` | none; set it in `config.toml`, see [Notion](#notion) |
+Remote sources read their credentials from the environment or `.env`. The file is
+committed, so it chooses the host that receives your token: for a host that is not
+github.com, `*.ghe.com`, `*.atlassian.net` or app.getoutline.com, `init` asks once.
+Without a terminal, approve it with `indexed init --trust-host <host>`.
 
-`path` in the file is relative to the folder holding `indexed.toml`. `--path` is relative
-to the current directory, so run the command from that folder.
+`path` in the file is relative to the folder holding `indexed.toml`.
 
 The file is refused when it has:
 

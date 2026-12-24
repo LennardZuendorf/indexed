@@ -10,8 +10,8 @@ updated: 2026-12-24
 
 **Tech:** [tech.md](tech.md) · **Plan:** [plan.md](plan.md)
 
-**Status:** IN PROGRESS. Slices 1 and 2 of 6 are done: `init` builds declared `files`
-sources, one version per checkout. Remote types are slice 3 ([plan.md](plan.md)).
+**Status:** IN PROGRESS. Slices 1 to 3 of 6 are done: `init` builds every declared
+source, `files` in one version per checkout ([plan.md](plan.md)).
 
 **Issue:** [#476](https://github.com/LennardZuendorf/indexed/issues/476) ·
 builds on [workspace-selection](../workspace-selection/product.md) and
@@ -100,6 +100,13 @@ they should say which project they belong to: `acme-api`, not `code`.
   store. Without a definition it refreshes everything, as today. A named collection is
   always updated.
 
+- **R12 — A repository cannot choose who gets your token.** A committed `indexed.toml`
+  names the host a token is sent to. Before `init` builds or rebuilds from a host that is
+  new and not a public cloud service, it asks once, defaulting to no, and names the host,
+  the variables and the source. Not on a terminal the source fails with the
+  `--trust-host <host>` command to run. Approvals are remembered per host, outside any
+  repository.
+
 ## Non-goals
 
 - Refreshing in the background
@@ -124,6 +131,14 @@ they should say which project they belong to: `acme-api`, not `code`.
 5. **A checkout answers from its own files** (2026-12-24). Reusing one index across
    worktrees would show an agent another checkout's paths and content, so #494's
    per-checkout versions win over reuse.
+
+6. **Ask once per new host** (2026-12-24). A token leaves the machine for a host the
+   repository picked only after the user agreed to that host once. See R12.
+
+7. **Another repository reads the owner's latest version** (2026-12-24). A repository that
+   names a checkout-built collection under `use` searches, read-only, the version its owner
+   built most recently. Only the owner updates it. A repository that declares the same name
+   itself is still a conflict.
 
 ## Acceptance
 

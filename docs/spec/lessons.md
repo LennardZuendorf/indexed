@@ -8,6 +8,24 @@ updated: 2026-12-24
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## One partial config table fails every connector (2026-12-24)
+
+**Pattern:** `ConfigService.bind()` validates all registered tables, so the email that
+`index create jira` saves alone under `[sources.jira]` made an unrelated source fail.
+Overlays also merge tables, so a `None` replaces a value but a dict keeps the user's keys.
+**Rule:** when building one declared source, hide the other sources' tables and replace,
+not merge, any table that decides what is read.
+**Tags:** config, overlay, connectors
+
+## A committed file that names a host is a credential request (2026-12-24)
+
+**Pattern:** `indexed.toml` chooses where a token goes, and the host string is not the
+endpoint: `evil.example/x.ghe.com` ends in a trusted suffix.
+**Rule:** judge trust on the parsed origin of the URL the client will call, store the
+approval outside anything a repository controls, and ask before prompting or requesting.
+Never pass an exception to loguru on a credential path: its traceback prints locals.
+**Tags:** security, credentials, config
+
 ## An update that deletes by absence must prove absence per item (2026-12-24)
 
 **Pattern:** The Notion update treats a page it no longer finds as removed. Search lags and
@@ -3586,3 +3604,12 @@ On #495, live provider tests under `tests/system/` contributed no coverage to
 the semantic server in Codecov's patch report. Keep deterministic protocol tests
 in `tests/unit/` alongside live integration checks in the system suite.
 **Tags:** testing, coverage, ci, lsp
+
+### Test a shared store from the second repository (2026-12-24)
+
+Per-checkout versions (#494) passed their tests, which only read from the owner's
+checkouts. A repository naming the collection under `use` could not search it, against
+project-init R2. When a change keys stored data to a repository, add an end-to-end test
+that reads and bulk-updates from another repository, a folder outside Git and an owner
+worktree.
+**Tags:** checkout, workspace, testing

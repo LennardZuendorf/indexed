@@ -59,6 +59,13 @@ def init(
         "--rebuild-changed",
         help="Rebuild declared sources whose declaration changed.",
     ),
+    trust_host: Optional[list[str]] = typer.Option(
+        None,
+        "--trust-host",
+        metavar="HOST",
+        help="Let declared sources send your token to this host: a host name "
+        "(https), host:port, or a full http(s) URL. Repeatable.",
+    ),
 ) -> None:
     """Initialize Indexed: prepare the model and build the declared sources.
 
@@ -72,13 +79,15 @@ def init(
         indexed init --force                      # Re-download model
         indexed init --skip-model                 # No model download
         indexed init --skip-sources               # Model and directories only
+        indexed init --trust-host wiki.corp.com   # Approve a self-hosted source
     """
+    trusted = _trusted_origins(trust_host or [])
     simple = is_simple_output()
     was_quiet = console.quiet
     # Stdout carries one JSON object under --simple-output.
     console.quiet = was_quiet or simple
     try:
-        outcome = _run(model, force, skip_model, skip_sources, rebuild_changed)
+        outcome = _run(model, force, skip_model, skip_sources, rebuild_changed, trusted)
     finally:
         console.quiet = was_quiet
     if simple:
@@ -87,12 +96,25 @@ def init(
         raise typer.Exit(1)
 
 
+def _trusted_origins(values: list[str]) -> set[str]:
+    from indexed.config.trusted_hosts import parse_trust_host
+
+    try:
+        return {parse_trust_host(value) for value in values}
+    except ValueError:  # the value may hold a password, so it is not repeated
+        raise typer.BadParameter(
+            "expected host[:port] or http(s)://host[:port]",
+            param_hint="'--trust-host'",
+        ) from None
+
+
 def _run(
     model: Optional[str],
     force: bool,
     skip_model: bool,
     skip_sources: bool,
     rebuild_changed: bool,
+    trusted: set[str],
 ) -> SourcesOutcome:
     from indexed.core.facade_config import (
         DEFAULT_MODEL,
@@ -149,7 +171,12 @@ def _run(
             progress.finish_phase(phase_name, transient=True)
             print_success(f"Model {model_name} downloaded")
 
-    outcome = build_sources(context, rebuild_changed=rebuild_changed, skip=skip_sources)
+    outcome = build_sources(
+        context,
+        rebuild_changed=rebuild_changed,
+        skip=skip_sources,
+        trust_hosts=trusted,
+    )
 
     if not skip_model:
         from indexed.core.engine import start_runtime

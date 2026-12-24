@@ -53,15 +53,15 @@ written in the file. Cloud or Server detection from the URL belongs to building.
 `load_selection` puts declared names first, in file order, then `use`. Everything
 downstream (CLI, MCP request scope, LSP) keeps reading `WorkspaceSelection`, so nothing
 else learns about sources. A declared collection that is not built yet is an
-`UnresolvedEntry`. Its remedy is `indexed init` for a `files` source and `indexed index
-create <type> --collection <name>` for a type `init` does not build yet.
+`UnresolvedEntry`; its remedy is `indexed init`.
 
 No command writes the file. `storage migrate` did until 2026-12-23
 ([decision](../../decisions/remove-migrate-commands.md)); slice 4 lets `init` create it.
 
 ## `indexed init`
 
-`cli/init_sources.py` holds the logic; `cli/init.py` stays thin.
+`cli/init_sources.py` holds comparing and reporting, `cli/init_remote.py` building the
+remote types; `cli/init.py` stays thin.
 
 1. Resolve the definition without failing on unbuilt entries, then prepare directories
    and the model.
@@ -79,8 +79,8 @@ No command writes the file. `storage migrate` did until 2026-12-23
 
 4. Print what will be built, then build one source at a time, comparing again right before
    each build.
-5. Print a result per source, then warm the search worker. Exit 1 if any source failed,
-   conflicted, or has a type `init` does not build.
+5. Print a result per source, then warm the search worker. Exit 1 if any source failed
+   or conflicted. Sources fail one at a time; a failed rebuild keeps the previous index.
 
 `source_reader` in the core facade returns the manifest `reader` block behind the same
 checks `create` runs before replacing a collection.
@@ -88,7 +88,9 @@ checks `create` runs before replacing a collection.
 **Same source** is decided from the collection manifest's `reader` block, which already
 stores type, location and options. Location is the resolved path for `files`, host and
 repositories for GitHub, the selection (`pages`, `databases`, `exclude` and
-`database_filters`, ids normalized) for Notion, base URL for the others.
+`database_filters`, ids normalized) for Notion, base URL for the others (Confluence Cloud
+with or without `/wiki`). `index update` keeps the manifest's `reader` block, so an
+updated collection still compares as *ready*.
 
 **Checkouts.** A declared `files` source that is a folder in the definition's own Git
 repository is built as a checkout-managed collection
@@ -99,34 +101,101 @@ commit. Each worktree, clone or branch then has its own version:
   its declaration also differs from the recorded options it is *changed*, and not
   building it exits 1.
 - A version whose files changed: *ready*, and `init` names `indexed index update`.
-- Another repository: *conflict*. #494 compares remote URLs exactly, so an SSH and an
-  HTTPS clone of one repository also conflict.
+- Another repository that declares the name: *conflict*. #494 compares remote URLs
+  exactly, so an SSH and an HTTPS clone of one repository also conflict.
 - A rebuild changes the collection's recorded options, then builds this checkout's
   version. A failure restores the options and keeps the old version.
 
 Other `files` sources (no repository, no commit, a single file) are unmanaged: ready from
 the same path, a conflict from any other.
 
+**Reading from another repository.** A workspace that is not the owner (another
+repository, or a folder outside Git) and does not declare the name under `[sources]` reads
+it read-only (`reads_foreign`, `lease_checkout(read_foreign=True)`). It gets the build with
+the newest manifest `updatedTime`, preferring checkouts not pending deletion. Stored data
+is unchanged.
+
+- `search`, `expand` and `inspect <name>` work, in CLI and MCP. `inspect` marks the version
+  read `read-only`. The owner's source files are not compared first, so the version may be
+  behind them.
+- Git options are not applied: the result says `built-by-another-repository`, and
+  `--changed-since` with that collection named is an error. No history is attached.
+- History, navigation and LSP refuse it. Watching, updating and rebuilding stay with the
+  owner.
+- A workspace that declares the name keeps the refusal. The owner's worktrees and clones
+  read only their own versions.
+
 **Building** calls the core `create` facade with the composition wiring, not the
-interactive `create` command, so nothing prompts or overwrites by accident. Every option a
-declaration decides (`path`, `include`, `exclude`, `respect_gitignore`, with their
-defaults) is set in a temporary in-memory overlay per source, so user config cannot change
-what is built and `config.toml` is not written. Slice 3 adds credentials for remote types.
+interactive `create` command, so nothing prompts or overwrites by accident. Cloud or
+Server is detected from the URL by `create`'s own `resolve_source`. Every option that
+decides what is read, and from where, is set with its default in a temporary in-memory
+overlay per source, so user config and `INDEXED__*` cannot widen or redirect it, and
+`config.toml` is not written:
+
+| `type` | Overlaid |
+|---|---|
+| `files` | `path`, `include_patterns`, `exclude_patterns`, `respect_gitignore` |
+| `github` | `repos`, `host`, `project`, `state`, `labels`, `include_pull_requests`, `graphql_url`, `modified_since` |
+| `jira`, `confluence` | `url`, `query` |
+| `outline` | `url` (Cloud when not declared), `collection_ids`, `modified_since` |
+| `notion` | `pages`, `databases`, `exclude`, `database_filters` |
+
+Content settings (attachments, comments, chunk size, `verify_ssl`) stay the user's. A
+`None` overlay replaces a stored value, but tables merge, so
+`temporary_overlay(replace=...)` drops the user's `database_filters` first. The overlay
+also hides the other sources' tables: `bind()` validates every registered table, and a
+partial one (the email `index create` saves under `[sources.jira]`) would fail an
+unrelated build.
+
+**Credentials.** Looked up where the connector looks. A missing one fails the source and
+names the variables. On a terminal the `ensure_*` prompts of `index create` run first
+(GitHub has none), and a failed build restores `config.toml`. End of input at any
+credential prompt, `index create` included, names the variable. A 401 or 403 adds the
+variable to check.
+
+## Token and host trust
+
+`indexed.toml` is committed, so its author chooses the host that gets the user's token.
+`init` checks the endpoint the connector will call before any credential prompt or
+request. Trusted without asking, over https on the default port:
+
+- `github`: `github.com`, `api.github.com`, `*.ghe.com`
+- `jira`, `confluence`: `*.atlassian.net`
+- `outline`: `app.getoutline.com`
+- `notion`: always; the API address is fixed
+
+A rebuild of a collection that already reads from the same origin is also trusted.
+Otherwise a terminal run confirms (default no) once per origin; without a terminal, or
+with `--simple-output`, the source fails and names `indexed init --trust-host <host>`.
+The flag repeats and takes `host[:port]` (https) or `http(s)://host[:port]`.
+
+`config/trusted_hosts.py` stores approved origins (`scheme://host[:port]`, lowercased,
+default port dropped) in `trusted_hosts.json` under `get_global_root()`, written
+atomically. No workspace file, `config.toml` or environment value is read for it. A
+corrupt or unreadable file trusts nothing. An approval is per origin, not per source type.
+The gate covers `init` only: `index create` takes its URL from the user, and `index
+update` reads the URL the collection was built with.
 
 **Not on a terminal** nothing prompts: no file is written, a missing credential fails that
 source, a changed source is only reported. `--simple-output` emits one JSON object with the
 state of every source.
 
 **Flags:** `--skip-sources` prepares only model and directories. `--rebuild-changed`
-replaces the confirmation. Existing flags are unchanged.
+replaces the confirmation, `--trust-host` approves a host. Existing flags are unchanged.
 
 ## `indexed index update`
 
 `resolve_collections_to_update` takes every collection in the store when no name is given.
 Pass it the selection from the resolved context instead, unless `--all` is set or there is
-no definition. The explicit `--engine` filter applies after that. An entry in scope that is
-not built is reported with `indexed init` as its remedy and does not fail the run. `--all`
-together with a name is an error. The MCP watcher keeps its own scope rules.
+no definition. An empty result updates nothing; it never falls back to the store. The
+explicit `--engine` flag is checked after that and never widens the scope. An entry in scope
+that is not built is reported with `indexed init` as its remedy and does not fail the run. An
+unknown collection id keeps its own remedy (list it by name). `--all` together with a name
+is an error. `--simple-output` adds `missing_collections` (names) and `left_alone` (count)
+when they apply. A checkout-managed collection another repository may only read is skipped
+with the instruction to update it there; `--simple-output` lists it under `read_only`.
+Naming it exits 1. One this workspace declares but does not own still fails. The MCP watcher
+keeps its own scope rules and does not watch a read-only collection.
 
 This changes what an existing command does, so it goes in the release notes.
 

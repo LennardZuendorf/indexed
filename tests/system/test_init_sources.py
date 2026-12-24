@@ -303,20 +303,6 @@ def test_without_a_definition_init_only_prepares(
     assert not list(_store().iterdir())
 
 
-def test_a_remote_source_is_left_for_index_create(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    repo = _repo(tmp_path)
-    issues = '[sources.acme-issues]\ntype = "github"\nrepos = ["acme/api"]\n'
-    _define(repo, issues, _files(DOCS, "docs"))
-
-    result = _init(monkeypatch, repo)
-
-    assert result.exit_code == 1
-    assert "indexed index create github --collection acme-issues" in _out(result)
-    assert (_store() / DOCS / "manifest.json").is_file()
-
-
 def test_a_remote_declaration_over_a_local_collection_is_a_conflict(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
@@ -451,20 +437,6 @@ def _seed_notion(**reader: Any) -> None:
     path.write_text(json.dumps(manifest), "utf-8")
 
 
-def test_a_missing_notion_source_names_the_command_that_reproduces_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    result = _init(monkeypatch, _define(tmp_path / "r", WIKI))
-
-    out = " ".join(_out(result).split())
-    assert result.exit_code == 1
-    assert (
-        f"indexed index create notion --collection acme-wiki --page-id {PAGE} "
-        f"--database-id {DATABASE} --exclude-id {SKIPPED}`" in out
-    )
-    assert "sources.notion.database_filters" in out and "config.toml" in out
-
-
 def test_a_notion_collection_of_the_same_selection_is_up_to_date(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
@@ -527,17 +499,6 @@ def test_every_notion_selection_key_decides_the_source(
     assert init_sources._compare(source, tmp_path, stored) == (True, [])
     stored[key] = value
     assert init_sources._compare(source, tmp_path, stored) == (False, [])
-
-
-def test_a_bad_notion_id_still_gets_a_quoted_command(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    wiki = '[sources.acme-wiki]\ntype = "notion"\npages = ["not an id"]\n'
-
-    result = _init(monkeypatch, _define(tmp_path / "r", wiki))
-
-    assert result.exit_code == 1
-    assert "--page-id 'not an id'" in " ".join(_out(result).split())
 
 
 # --- checkouts (#494) -----------------------------------------------------------
