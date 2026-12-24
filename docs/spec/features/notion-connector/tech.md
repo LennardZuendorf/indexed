@@ -38,7 +38,8 @@ One document per page; a database row is a page. Id is the page UUID, url is the
 - Attachments: files, PDFs and images in the page are downloaded and parsed, as Outline
   does. The download carries no Notion token and respects the size limit. The text shows
   the file name, never the signed URL, which changes on every fetch. Only a URL carrying a
-  signature counts as signed; other query strings (`?v=`, `?w=1`) stay in text and links.
+  signature counts as signed; other query strings (`?v=`, `?w=1`) stay in text and links. Video and audio
+  are not downloaded; they stay links.
 - Comments: page-level comments become chunks, as Confluence does. Without the
   integration's read-comments capability, warn once and index without them.
 
@@ -117,8 +118,10 @@ exists.
 - **Behind an HTTP(S) proxy** the proxy resolves the name again, so the address check is
   only advisory there (DNS rebinding stays possible). The host must also resolve locally.
 - No Notion token, and at most `max_attachment_size_mb`.
-- Binary files the parser cannot read are skipped. A transient failure marks the page for
-  the next update; a refusal does not.
+- Binary files the parser cannot read are skipped, and so is a `text/html` answer for an
+  image or PDF. A transient failure marks the page for the next update; a refusal does not.
+- No wait between attempts exceeds 30 seconds. A longer `Retry-After` skips the attachment
+  at once and leaves the page for the next update.
 
 ## Limits
 

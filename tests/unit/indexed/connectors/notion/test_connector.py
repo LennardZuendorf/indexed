@@ -17,6 +17,9 @@ from indexed.config import get_config
 from indexed.config.service import reload
 from indexed.connectors.notion import connector as connector_module
 from indexed.connectors.notion.connector import NotionConnector
+from indexed.connectors.notion.notion_document_converter import (
+    NotionDocumentConverter,
+)
 from indexed.connectors.notion.notion_document_reader import (
     NotionAPIError,
     NotionDocumentReader,
@@ -331,7 +334,7 @@ def test_attachment_download_has_no_token_and_respects_size(fake):
     assert doc["page"]["id"] == page
     assert [a["filename"] for a in doc["attachments"]] == ["notes.txt", "shot"]
     downloads = [r for r in fake.requests if r.headers["host"] == "files.notion.test"]
-    assert len(downloads) == 4  # each http URL once
+    assert len(downloads) == 3  # each http URL once, video not at all
     for request in downloads:
         assert "authorization" not in request.headers
         assert "notion-version" not in request.headers
@@ -533,6 +536,72 @@ def test_failed_attachment_marks_the_page_for_the_next_update(
     assert doc["attachments"] == []
     assert (reader.fetched[page].last_edited_time == "") is retried
     assert not [line for line in warnings if "signature" in line]
+
+
+def test_long_retry_after_skips_the_attachment_without_waiting(fake, monkeypatch):
+    waited: list[float] = []
+    asked: list[httpx.Request] = []
+    monkeypatch.setattr("indexed.utils.retry.time.sleep", waited.append)
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        if request.headers["host"] != "cdn.test":
+            return fake.transport.handler(request)
+        asked.append(request)
+        return httpx.Response(429, headers={"Retry-After": "86400"})
+
+    page = fake.add_page("a", markdown='<file source="https://cdn.test/a.txt">n</file>')
+    reader = NotionDocumentReader(_TOKEN, transport=httpx.MockTransport(serve))
+
+    [doc] = reader.read_all_documents()
+
+    assert doc["attachments"] == []
+    assert (waited, len(asked)) == ([], 1)
+    assert reader.fetched[page].last_edited_time == ""  # tried again next update
+
+
+@pytest.mark.parametrize("tag", ["video", "audio"])
+def test_video_and_audio_stay_links_and_are_not_downloaded(fake, tag):
+    url = "https://cdn.test/watch?v=abc"
+    asked: list[httpx.Request] = []
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        if request.headers["host"] != "cdn.test":
+            return fake.transport.handler(request)
+        asked.append(request)
+        return httpx.Response(200, html="<p>player</p>")
+
+    fake.add_page("a", markdown=f'<{tag} source="{url}">Talk</{tag}>')
+    reader = NotionDocumentReader(_TOKEN, transport=httpx.MockTransport(serve))
+
+    [doc] = reader.read_all_documents()
+    [result] = NotionDocumentConverter(ocr=False).convert(doc)
+
+    assert (doc["attachments"], asked) == ([], [])
+    assert f"[Talk]({url})" in result["text"]
+
+
+@pytest.mark.parametrize(
+    "markdown,kept",
+    [
+        ("![a](https://cdn.test/a.png)", False),
+        ('<image source="https://cdn.test/a.png"></image>', False),
+        ('<pdf source="https://cdn.test/a.pdf">P</pdf>', False),
+        ('<file source="https://cdn.test/a.html">F</file>', True),
+    ],
+)
+def test_html_answer_for_an_image_or_pdf_is_skipped(fake, markdown, kept):
+    def serve(request: httpx.Request) -> httpx.Response:
+        if request.headers["host"] != "cdn.test":
+            return fake.transport.handler(request)
+        return httpx.Response(200, html="<p>sign in</p>")
+
+    page = fake.add_page("a", markdown=markdown)
+    reader = NotionDocumentReader(_TOKEN, transport=httpx.MockTransport(serve))
+
+    [doc] = reader.read_all_documents()
+
+    assert bool(doc["attachments"]) is kept
+    assert reader.fetched[page].last_edited_time
 
 
 def test_unresolvable_attachment_host_is_skipped(fake):

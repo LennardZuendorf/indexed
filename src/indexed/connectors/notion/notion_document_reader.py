@@ -37,6 +37,7 @@ _ATTEMPTS = 6
 _BOT = "bot:"  # marks a workspace() answer that is no workspace id
 _WINDOW = 100  # pages fetched before the first of them is yielded
 _REDIRECTS = 5
+_MAX_WAIT = 30  # seconds; a file host is whatever a page names
 # No page is skipped for these, nor for a lost network: all would be skipped.
 _ABORT = (401, 403, 429, 529)
 # Manifest key -> reader attribute (and config field), written and replayed.
@@ -303,7 +304,7 @@ class NotionDocumentReader:
     def _attachments(self, markdown: str) -> tuple[list[dict], bool]:
         """Return the files and whether none is missing for a passing reason."""
         found, complete = [], True
-        for url in media_urls(markdown):
+        for url, tag in media_urls(markdown).items():
             if not url.lower().startswith(("http://", "https://")):
                 continue
             # Never log the URL itself: its query signs it.
@@ -311,7 +312,9 @@ class NotionDocumentReader:
             try:
                 name = unquote(urlsplit(url).path).rsplit("/", 1)[-1] or name
                 attachment = execute_with_retry(
-                    partial(self._download, url, name), f"attachment {name}"
+                    partial(self._download, url, name, tag),
+                    f"attachment {name}",
+                    max_delay=_MAX_WAIT,
                 )
             except Exception as error:
                 complete = complete and not is_transient_http_error(error)
@@ -324,7 +327,7 @@ class NotionDocumentReader:
                 found.append(attachment)
         return found, complete
 
-    def _download(self, url: str, name: str) -> Optional[dict]:
+    def _download(self, url: str, name: str, tag: str = "file") -> Optional[dict]:
         """Return a file as the converter takes it; raised errors hold no URL."""
         limit = self.max_attachment_size_mb * 1024 * 1024
         data = bytearray()
@@ -339,12 +342,16 @@ class NotionDocumentReader:
                         raise NotionAPIError(
                             response.status_code, "attachment", response
                         )
+                    kind = response.headers.get("content-type", "").split(";")[0]
+                    # A sign-in or player page, not the file.
+                    if tag != "file" and kind.strip().lower() == "text/html":
+                        logger.debug("Skipping HTML Notion attachment {}", name)
+                        return None
                     size = int(response.headers.get("content-length") or 0)
                     for piece in response.iter_bytes() if size <= limit else ():
                         data += piece
                         if len(data) > limit:
                             break
-                    kind = response.headers.get("content-type", "").split(";")[0]
                 break
             else:
                 raise _Refused("too many redirects")

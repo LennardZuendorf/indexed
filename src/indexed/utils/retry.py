@@ -16,13 +16,28 @@ def is_transient_http_error(exc: BaseException) -> bool:
     return isinstance(exc, (ConnectionError, TimeoutError, OSError))
 
 
-def execute_with_retry(func, func_identifier, retries=3, delay=1):
+def _retry_after(exc: BaseException) -> float:
+    """Return the seconds a 429/529 response asks to wait, else 0."""
+    try:
+        status = getattr(exc, "status_code", None) or getattr(
+            getattr(exc, "response", None), "status_code", None
+        )
+        if status not in (429, 529):
+            return 0.0
+        headers = getattr(getattr(exc, "response", None), "headers", {}) or {}
+        return float(headers.get("Retry-After") or 0)
+    except Exception:
+        return 0.0
+
+
+def execute_with_retry(func, func_identifier, retries=3, delay=1, max_delay=None):
     """Execute function with simple retry and basic backoff.
 
     - Retries only on transient HTTP errors (429, 5xx incl. 529) or network failures
     - Re-raises permanent HTTP errors (401, 404, etc.) immediately
     - Exponential backoff: delay * (2 ** attempt)
     - If exception exposes HTTP status 429/529 and a Retry-After header, honor it
+    - ``max_delay`` caps each wait; a longer Retry-After gives up at once
     """
     for attempt in range(retries):
         try:
@@ -37,23 +52,13 @@ def execute_with_retry(func, func_identifier, retries=3, delay=1):
             if attempt < retries - 1:
                 sleep_time = delay * (2**attempt)
                 # Try to respect rate limiting if present
-                try:
-                    status = getattr(e, "status_code", None) or getattr(
-                        getattr(e, "response", None), "status_code", None
-                    )
-                    if status in (429, 529):
-                        retry_after = None
-                        resp = getattr(e, "response", None)
-                        if resp is not None:
-                            headers = getattr(resp, "headers", {}) or {}
-                            retry_after = headers.get("Retry-After")
-                        if retry_after is not None:
-                            try:
-                                sleep_time = max(float(retry_after), sleep_time)
-                            except Exception:
-                                pass
-                except Exception:
-                    pass
+                retry_after = _retry_after(e)
+                if max_delay is not None:
+                    if retry_after > max_delay:
+                        raise
+                    sleep_time = min(sleep_time, max_delay)
+                    retry_after = min(retry_after, max_delay)
+                sleep_time = max(retry_after, sleep_time)
                 time.sleep(sleep_time)
             else:
                 logger.error(f"All {retries} attempts failed.")

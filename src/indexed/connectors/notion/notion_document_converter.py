@@ -195,12 +195,16 @@ def _tag_url(attrs: Mapping[str, str]) -> str:
     return attrs.get("url") or attrs.get("source") or attrs.get("src") or ""
 
 
-def media_urls(markdown: str) -> list[str]:
-    """Return the URL of each file, image, PDF, video and audio in the page."""
+def media_urls(markdown: str) -> dict[str, str]:
+    """Return ``{url: tag}`` of each file, image and PDF; video and audio stay links."""
     text = _FENCE.sub("", markdown)
-    found = [_tag_url(_attrs(m)) for m in _TAG.finditer(text) if m["tag"] in _MEDIA]
-    found += [url for _, _, bang, _, url in _md_links(text) if bang]
-    return list(dict.fromkeys(filter(None, found)))
+    found = [
+        (_tag_url(_attrs(m)), m["tag"])
+        for m in _TAG.finditer(text)
+        if m["tag"] in ("file", "image", "pdf")
+    ]
+    found += [(url, "image") for _, _, bang, _, url in _md_links(text) if bang]
+    return {url: tag for url, tag in found if url}
 
 
 def child_ids(markdown: str) -> list[str]:
