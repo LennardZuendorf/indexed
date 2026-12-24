@@ -9,6 +9,8 @@ from loguru import logger
 
 from indexed.utils.retry import execute_with_retry
 
+from .notion_state import Inventory, NotionState, take_inventory
+
 _NOTION_VERSION = "2026-03-11"
 _ATTEMPTS = 6
 
@@ -71,6 +73,10 @@ class NotionDocumentReader:
         me = self._request("GET", "users/me")
         return me.get("bot", {}).get("workspace_id") or me["id"]
 
+    def take_inventory(self, known: Optional[NotionState]) -> Inventory:
+        """Return the selected pages that exist now; see ``notion_state``."""
+        return take_inventory(self, known)
+
     def search_objects(self) -> list[dict]:
         """Return every page and data source that search lists."""
         found: list[dict] = []
@@ -119,6 +125,18 @@ class NotionDocumentReader:
 
     def block(self, id: str) -> Optional[dict]:
         return self._find(f"blocks/{id}")
+
+    def lookup(self, id: str, *kinds: str) -> Optional[dict]:
+        """Return the first of ``kinds`` (getter names) that ``id`` names."""
+        for kind in kinds:
+            try:
+                if found := getattr(self, kind)(id):
+                    return found
+            except NotionAPIError as error:
+                # Notion may answer this for an id of another kind.
+                if len(kinds) == 1 or error.code != "validation_error":
+                    raise
+        return None
 
     def markdown(self, id: str) -> Optional[dict]:
         # Not ``pages.retrieve_markdown``: it drops ``markdown_version``.
