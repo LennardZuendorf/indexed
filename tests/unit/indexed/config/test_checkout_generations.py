@@ -7,6 +7,8 @@ import subprocess
 import pytest
 
 from indexed.config.checkout_generations import (
+    CheckoutRepositoryError,
+    checkout_snapshot,
     generation_directory,
     initialize_checkout,
     inspect_checkouts,
@@ -437,3 +439,43 @@ def test_a_reader_takes_the_newest_build_of_a_live_checkout(managed, tmp_path):
     with lease_checkout(reader, coll, read_foreign=True) as (_, context):
         assert context.generation == "a" * 32
         assert context.freshness == "foreign"
+
+
+def test_another_repository_without_the_source_folder_is_foreign(tmp_path, git_repo):
+    owner = tmp_path / "owner"
+    git(git_repo, "clone", "--local", git_repo, owner)
+    git(owner, "remote", "remove", "origin")
+    (owner / "docs").mkdir()
+    collection = tmp_path / "store" / "code"
+    collection.mkdir(parents=True)
+    (collection / "manifest.json").write_text(
+        json.dumps({"reader": {"basePath": str(owner / "docs")}})
+    )
+
+    def build_empty(context, target, previous):
+        target.mkdir(parents=True)
+        (target / "manifest.json").write_text("{}")
+        return {}
+
+    initialize_checkout(owner, collection, build_empty)
+    other = tmp_path / "other"
+    other.mkdir()
+    git(other, "init", "-q")
+    git(
+        other,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "--allow-empty",
+        "-qm",
+        "x",
+    )
+
+    with pytest.raises(CheckoutRepositoryError, match="different repository"):
+        checkout_snapshot(other, collection)
+    # The owner's own missing folder is still reported as such.
+    shutil.rmtree(owner / "docs")
+    with pytest.raises(ConfigurationError, match="Missing or escaping"):
+        checkout_snapshot(owner, collection)

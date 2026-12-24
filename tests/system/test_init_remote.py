@@ -461,6 +461,45 @@ def test_end_of_input_at_a_prompt_fails_only_that_source(
     assert _built() == {"acme-issues"}
 
 
+@pytest.mark.parametrize("global_value", [None, False])
+def test_only_the_users_global_config_can_turn_tls_verification_off(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    wire: MockApis,
+    global_value: bool | None,
+):
+    off = "[sources.github]\nverify_ssl = false\n"
+    repo = _define(tmp_path / "r", GITHUB)
+    (repo / ".indexed").mkdir()
+    (repo / ".indexed" / "config.toml").write_text(off, encoding="utf-8")
+    monkeypatch.setenv("INDEXED__SOURCES__GITHUB__VERIFY_SSL", "false")
+    if global_value is False:
+        get_global_root().mkdir(parents=True, exist_ok=True)
+        (get_global_root() / "config.toml").write_text(off, encoding="utf-8")
+
+    _ok(_init(monkeypatch, repo))
+
+    assert _manifest("acme-issues")["reader"]["verifySsl"] is (global_value is None)
+
+
+def test_a_token_typed_at_the_prompt_is_kept_outside_the_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wire: MockApis
+):
+    monkeypatch.delenv("NOTION_TOKEN")
+    _terminal(monkeypatch, True)
+    monkeypatch.setattr(
+        "indexed.cli.utils.credentials.Prompt.ask", lambda *a, **k: "typed-token"
+    )
+    repo = _define(tmp_path / "r", NOTION)
+    (repo / ".indexed").mkdir()
+    (repo / ".indexed" / "config.toml").write_text("", encoding="utf-8")
+
+    _ok(_init(monkeypatch, repo))
+
+    assert not (repo / ".indexed" / ".env").exists()
+    assert "typed-token" in (get_global_root() / ".env").read_text("utf-8")
+
+
 # --- trust ----------------------------------------------------------------------
 
 

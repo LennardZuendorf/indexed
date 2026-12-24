@@ -47,10 +47,8 @@ a self-hosted Outline host, so the trust gate (R12) ran too.
 
 Not covered: a terminal run (the two prompts), real services, Windows and macOS.
 
-Open, found by the run and not fixed here (both are also on `main`):
+Open, found by the run and not fixed here (also on `main`):
 
-- The wheel does not import on Python 3.11 or 3.12: `collection_guard` and other context
-  managers annotate `typing.Generator[None]`, which needs three arguments before 3.13.
 - `index update` stops at the first source whose engine update fails, so later collections
   are not refreshed and no variable is named. R4 holds for `init`, not for `update`.
 

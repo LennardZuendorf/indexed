@@ -250,3 +250,17 @@ def test_watching_stays_with_the_owner(owner, other, monkeypatch):
     result = _cli(monkeypatch, other, "index", "watch", CODE)
 
     assert result.exit_code == 2 and "another repository" in _out(result)
+
+
+def test_lsp_symbols_stay_with_the_owner(owner, other):
+    from indexed.lsp.backend import KnowledgeBackend
+    from indexed.lsp.server import LanguageServer
+
+    def symbols(repo: Path) -> list[Any]:
+        backend = KnowledgeBackend(
+            str(_collection().parent), selected_names=[CODE], workspace=repo
+        )
+        return LanguageServer(backend)._workspace_symbol({"query": "penguin"})
+
+    assert symbols(owner)
+    assert symbols(other) == []

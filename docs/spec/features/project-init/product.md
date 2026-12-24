@@ -11,7 +11,7 @@ updated: 2026-12-24
 **Tech:** [tech.md](tech.md) · **Plan:** [plan.md](plan.md)
 
 **Status:** DONE. All six slices are built, and the acceptance run below passed from the
-wheel on Python 3.13 against mocked remote APIs. Two gaps it found are listed in
+wheel on Python 3.13 against mocked remote APIs. One gap it found is still open, listed in
 [plan.md](plan.md#acceptance-run-2026-12-24).
 
 **Issue:** [#476](https://github.com/LennardZuendorf/indexed/issues/476) ·

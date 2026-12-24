@@ -104,7 +104,8 @@ commit. Each worktree, clone or branch then has its own version:
   its declaration also differs from the recorded options it is *changed*, and not
   building it exits 1.
 - A version whose files changed: *ready*, and `init` names `indexed index update`.
-- Another repository that declares the name: *conflict*. #494 compares remote URLs
+- Another repository that declares the name: *conflict*, also when it lacks the source
+  folder; ownership is checked first. #494 compares remote URLs
   exactly, so an SSH and an HTTPS clone of one repository also conflict.
 - A rebuild changes the collection's recorded options, then builds this checkout's
   version. A failure restores the options and keeps the old version.
@@ -143,7 +144,10 @@ overlay per source, so user config and `INDEXED__*` cannot widen or redirect it,
 | `outline` | `url` (Cloud when not declared), `collection_ids`, `modified_since` |
 | `notion` | `pages`, `databases`, `exclude`, `database_filters` |
 
-Content settings (attachments, comments, chunk size, `verify_ssl`) stay the user's. A
+Content settings (attachments, comments, chunk size) stay the user's. `verify_ssl`
+(GitHub, Outline) is overlaid with the value in the global `config.toml`, default `true`,
+so neither a committed `.indexed/config.toml` nor `INDEXED__*` can turn verification off
+here. A
 `None` overlay replaces a stored value, but tables merge, so
 `temporary_overlay(replace=...)` drops the user's `database_filters` first. The overlay
 also hides the other sources' tables: `bind()` validates every registered table, and a
@@ -205,6 +209,19 @@ atomically. No workspace file, `config.toml` or environment value is read for it
 corrupt or unreadable file trusts nothing. An approval is per origin, not per source type.
 The gate covers `init` only: `index create` takes its URL from the user, and `index
 update` reads the URL the collection was built with.
+
+**Repository `.env` files** (`<workspace>/.env`, `<workspace>/.indexed/.env`) may carry
+credentials, but never set `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy`,
+`REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `HF_ENDPOINT`,
+`SSLKEYLOGFILE`, `GH_CONFIG_DIR`, any `GIT_*`,
+`NETRC` (any case) or `INDEXED__SOURCES__*`: a clone could otherwise send the token through
+its own proxy to a trusted host. Each ignored name is warned about once, without its value.
+The global `~/.indexed/.env` and real environment variables are unaffected. This applies
+to every command (`config/store.py`).
+
+**Where a definition applies**, a secret (the `init` prompt, `config set`, `index create`)
+is written to the global `~/.indexed/.env`, never `<workspace>/.indexed/.env`, and that file
+is read in local mode too.
 
 **Not on a terminal** nothing prompts: no file is written without `--write-definition`, a
 missing credential fails that source, a changed source is only reported. `--simple-output`

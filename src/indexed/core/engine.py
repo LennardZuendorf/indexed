@@ -755,6 +755,7 @@ def search(
     include_freshness: bool = False,
     workspace: Path | None = None,
     shared: bool = False,
+    read_foreign: bool = True,
 ) -> Dict[str, Any]:
     """Search eligible collections once and report unavailable sources by name."""
     from indexed.core.v2 import services
@@ -779,7 +780,7 @@ def search(
         for name in dict.fromkeys(active):
             try:
                 directory, context = stack.enter_context(
-                    lease_checkout(workspace, base / name, read_foreign=True)
+                    lease_checkout(workspace, base / name, read_foreign=read_foreign)
                 )
                 if context is not None:
                     _require_v2(directory)

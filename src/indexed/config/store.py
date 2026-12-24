@@ -15,7 +15,8 @@ else:
         tomllib = None
 
 import tomlkit
-from dotenv import load_dotenv
+from dotenv import dotenv_values
+from loguru import logger
 
 from .path_utils import apply_aliases, deep_merge, get_by_path
 from .storage import (
@@ -26,9 +27,66 @@ from .storage import (
     get_env_path as storage_get_env_path,
     resolve_storage_mode,
 )
+from .workspace_selection import find_definition
 
 
 CURRENT_SCHEMA_VERSION = "1"
+
+# Variables that redirect or expose traffic, or steer a `git` subprocess (uppercased).
+_UNTRUSTED_ENV = frozenset(
+    {
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "REQUESTS_CA_BUNDLE",
+        "CURL_CA_BUNDLE",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "HF_ENDPOINT",
+        "NETRC",
+        "SSLKEYLOGFILE",
+        "GH_CONFIG_DIR",
+    }
+)
+_warned: set[tuple[Path, str]] = set()
+
+
+def _redirects_traffic(name: str) -> bool:
+    upper = name.upper()
+    # `GIT_CONFIG_*` and `GIT_SSH_COMMAND` can run commands.
+    if upper in _UNTRUSTED_ENV or upper.startswith("GIT_"):
+        return True
+    if not upper.startswith("INDEXED__"):
+        return False
+    # Split like _env_to_mapping, which drops empty segments.
+    parts = [p for p in upper.removeprefix("INDEXED__").split("__") if p]
+    return parts[:1] == ["SOURCES"]
+
+
+def _load_env_file(path: Path) -> None:
+    """Load one ``.env`` without overriding variables that are already set.
+
+    Every file but the global one may come with a cloned repository, so it
+    cannot say where traffic goes. ``interpolate=False`` (C4) keeps a secret
+    holding a literal ``${...}`` intact.
+    """
+    resolved = path.resolve()
+    trusted = resolved == storage_get_env_path(get_global_root()).resolve()
+    for name, value in dotenv_values(path, interpolate=False).items():
+        if value is None:
+            continue
+        if not trusted and _redirects_traffic(name):
+            if (resolved, name) not in _warned:
+                _warned.add((resolved, name))
+                logger.warning(
+                    "Ignored {} from {}: set it in your shell or the global "
+                    ".env instead.",
+                    name,
+                    path,
+                )
+            continue
+        os.environ.setdefault(name, value)
 
 
 class TomlStore:
@@ -144,8 +202,9 @@ class TomlStore:
         Reads ONE config.toml based on the resolved mode,
         and loads .env files in priority order:
         1. .indexed/.env from the resolved root (loaded first → gets set)
-        2. CWD/.env (loaded second → only fills gaps via override=False)
-        3. Real env vars already in os.environ are never overridden
+        2. CWD/.env (loaded second → only fills gaps)
+        3. Local mode under a definition: the global .env, for typed secrets
+        4. Real env vars already in os.environ are never overridden
 
         Args:
             mode: The resolved storage mode ("global" or "local").
@@ -162,6 +221,10 @@ class TomlStore:
 
         # Load CWD/.env (fills gaps only, never overrides)
         self._load_cwd_dotenv()
+
+        # A definition keeps typed secrets in the global .env.
+        if mode == "local" and find_definition(self.workspace) is not None:
+            self._load_dotenv(self._global_env_path)
 
         return self._apply_env_and_finalize(data, aliases)
 
@@ -201,16 +264,10 @@ class TomlStore:
         return data
 
     def _load_cwd_dotenv(self) -> None:
-        """Load CWD/.env with override=False (fills gaps only).
-
-        ``interpolate=False`` (C4): `.env` here is secrets-only, never used
-        for ``${VAR}`` composition, so disabling python-dotenv's default
-        interpolation is the only way to stop a secret containing a literal
-        ``${...}`` sequence from being silently mangled on load.
-        """
+        """Load CWD/.env (fills gaps only)."""
         cwd_env = self.workspace / ".env"
         if cwd_env.exists():
-            load_dotenv(str(cwd_env), override=False, interpolate=False)
+            _load_env_file(cwd_env)
 
     def get_resolved_env_path(self, mode: StorageMode) -> str:
         """Return the .env file path for a specific resolved mode.
@@ -340,26 +397,14 @@ class TomlStore:
                 differences[path] = (local_val, global_val)
 
     def _load_dotenv(self, env_path: Optional[Path] = None) -> None:
-        """
-        Load variables from a .env file into the process environment using python-dotenv.
-
-        Uses python-dotenv for full .env file compatibility including multiline
-        values, export prefixes, and escaped characters. Variable expansion
-        (``${VAR}`` interpolation) is disabled (C4): `.env` here is
-        secrets-only and never used for composition, so a secret containing a
-        literal ``${...}`` sequence must survive unchanged rather than being
-        silently mangled by python-dotenv's default interpolation.
+        """Load a ``.env`` file into the process environment if it exists.
 
         Parameters:
-            env_path (Optional[Path]): Path to the .env file to load. If omitted, uses the store's configured env_path.
+            env_path (Optional[Path]): Path to the .env file. Defaults to the store's env path.
         """
         path = env_path or self._env_path
-        if not path.exists():
-            return
-
-        # override=False preserves existing env vars; interpolate=False stops
-        # `${...}` expansion from corrupting secrets (C4).
-        load_dotenv(str(path), override=False, interpolate=False)
+        if path.exists():
+            _load_env_file(path)
 
     def _get_workspace_preference(self) -> Optional[StorageMode]:
         """Read the stored ``[workspace] mode`` preference from the global config.

@@ -23,6 +23,7 @@ from .store import TomlStore
 from .provider import Provider
 from .storage import StorageMode, StorageResolver
 from .workspace import WorkspaceManager
+from .workspace_selection import find_definition
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -113,7 +114,10 @@ class ConfigService:
         Used as the callable for EnvFileWriter so it always writes
         to the correct .env based on the effective storage mode.
         """
-        mode = self._workspace.resolve_storage_mode()
+        # A definition uses the global store: keep secrets out of the repository.
+        mode: StorageMode = "global"
+        if find_definition(self._workspace_path) is None:
+            mode = self._workspace.resolve_storage_mode()
         return self._store.get_resolved_env_path(mode)
 
     def load_raw(self) -> Dict[str, Any]:

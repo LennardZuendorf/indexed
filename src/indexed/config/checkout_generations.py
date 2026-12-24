@@ -232,7 +232,14 @@ def _snapshot(
     ):
         ctx = replace(observed, generation="", freshness="unavailable")
     else:
-        ctx = _identity(workspace, collection.name, data["source"])
+        try:
+            ctx = _identity(workspace, collection.name, data["source"])
+        except ConfigurationError:
+            # Another repository may not have the source folder at all.
+            root = find_git_root(workspace)
+            if root and not _owns_checkout(data, root):
+                raise _foreign_error(collection) from None
+            raise
     if not _owns(data, ctx.repository_id, ctx.root):
         raise _foreign_error(collection)
     row = data["bindings"].get(_key(ctx))
@@ -255,6 +262,11 @@ def _owns(data: dict[str, Any], repository_id: str, root: Path) -> bool:
     )
 
 
+def _owns_checkout(data: dict[str, Any], root: Path) -> bool:
+    common = _git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return _owns(data, _hash(str(Path(common).resolve())), root)
+
+
 def _foreign_error(collection: Path) -> CheckoutRepositoryError:
     return CheckoutRepositoryError(
         f"Collection {collection.name} belongs to a different repository. "
@@ -271,10 +283,8 @@ def reads_foreign(workspace: Path | None, collection: Path) -> bool:
         return False
     workspace = workspace or Path.cwd()
     data = _read(collection / _STORE / _INDEX)
-    if root := find_git_root(workspace):
-        common = _git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
-        if _owns(data, _hash(str(Path(common).resolve())), root):
-            return False
+    if (root := find_git_root(workspace)) and _owns_checkout(data, root):
+        return False
     definition = find_definition(workspace)
     return definition is None or collection.name not in {
         source.name for source in load_definition(definition).sources

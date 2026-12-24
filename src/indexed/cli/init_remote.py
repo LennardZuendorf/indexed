@@ -91,6 +91,17 @@ def _overlay(source: SourceDeclaration) -> dict[str, Any]:
     }
 
 
+def _tls_overlay(kind: str) -> dict[str, bool]:
+    """``verify_ssl`` as the user's global config says, never the repository's."""
+    if kind not in ("github", "outline"):
+        return {}
+    from indexed.config.store import TomlStore
+
+    data = TomlStore(mode_override="global").read_disk_only_for_mode("global")
+    value = data.get("sources", {}).get(kind, {}).get("verify_ssl", True)
+    return {f"sources.{kind}.verify_ssl": value}
+
+
 # --- trust -------------------------------------------------------------------
 
 
@@ -213,7 +224,8 @@ def build(
     done = False
     try:
         with ctx.config_service.temporary_overlay(
-            _overlay(source), replace=(f"sources.{source.type}.database_filters",)
+            _overlay(source) | _tls_overlay(source.type),
+            replace=(f"sources.{source.type}.database_filters",),
         ):
             _credentials(ctx, source, source_type, interactive=interactive)
             documents = _create(ctx, source, source_type, rebuild=rebuild)
