@@ -537,7 +537,7 @@ def test_on_a_terminal_a_new_host_is_asked_once(
 
     assert len(asked) == 1
     message, kwargs = asked[0]
-    assert "https://wiki.harbor.example" in message
+    assert message.split(" to ")[1].split(",")[0] == "https://wiki.harbor.example"
     assert "CONF_TOKEN" in message and "acme-wiki" in message
     assert kwargs["default"] is False
     assert result.exit_code == (0 if answer else 1)
