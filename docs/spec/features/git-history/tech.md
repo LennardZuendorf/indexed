@@ -9,54 +9,71 @@ updated: 2026-12-24
 # Feature: Git History — Architecture
 
 A new `git` connector behind the existing `BaseConnector` seam: one commit is one
-document, so the v2 engine's create, upsert, delete and swap apply unchanged but for one
-hash input.
+document, so the v2 engine's create, upsert, delete and swap apply, with two additions
+(a document fingerprint and a state hook).
 
 **Requirements:** [product.md](product.md) · **Plan:** [plan.md](plan.md)
 
-Reused, not rebuilt: the v2 create, upsert, delete and swap paths, result references and
-`expand`, `utils/provenance.build_locator`, and `utils/git_meta`'s environment scrubbing.
+Reused, not rebuilt: the v2 create, upsert, delete and swap paths, result references,
+`utils/provenance.build_locator`, `parsing`'s token counter and `utils/git_meta`'s
+environment scrubbing.
 
 ## Files
 
 ```
-connectors/git/{connector,schema}.py        # source type, selection, from_manifest
-connectors/git/history_reader.py            # git subprocess, selection, state.json
-connectors/git/git_document_converter.py    # commit -> chunks, bounds
-utils/references.py                         # reference extraction, reusable by #148
-utils/git_meta.py                           # share env scrubbing, availability check
-utils/freshness.py                          # git-collection verdict
-core/v2/ingestion.py                        # hash an optional document fingerprint
-connectors/registry.py, protocols/models.py # register type "git"
-cli/…, cli/composition.py                   # `index create git`, config
-mcp/formatting.py, protocols/results.py     # revision fields
+connectors/git/{connector,schema}.py       # source type, selection, from_manifest
+connectors/git/history_reader.py           # git plumbing, selection, state.json
+connectors/git/git_document_converter.py   # commit -> bounded chunks
+utils/references.py                        # reference extraction, reusable by #148
+utils/{git_meta,provenance,freshness}.py   # availability and links, embed text, verdict
+core/v2/ingestion.py                       # fingerprint, state staged before the swap
+core/v2/retrieval.py                       # per-hit revision
+core/{engine,expand}.py, core/v2/services/ # coverage, freshness, expand
+protocols/{connectors,models,results}.py, connectors/registry.py
+cli/… (create, update, inspect, search_render), cli/composition.py, mcp/formatting.py
+eval/connector_suite.py                    # every registered source needs judged cases
 ```
 
 ## Selection and reading
 
 - `reader` block: `type: "git"`, `basePath`, `repository`, `refs` (full names, or `HEAD`),
-  `floorDate`, `maxCommits`, `includeDiffs`, limits, `excludePatterns`.
+  `since`, `maxCommits`, `includeDiffs`, limits, `excludePatterns`.
 - `repository` is `host/owner/name` from `origin` with userinfo, query and port dropped;
   without a remote it is the worktree path.
-- Create: the newest `maxCommits` of `rev-list <refs>`, filtered by `--since` on committer
-  date. The oldest selected date is stored as `floorDate`.
-- Update: every commit of the recorded refs not older than `floorDate`. The count bounds
-  only the first run, so history accumulates and never slides out. Filtering is done in
-  Python (`rev-list --since` stops early on skewed clocks).
-- Every call: argument list, `--end-of-options` before refs, `--no-ext-diff
-  --no-textconv`, `-c core.fsmonitor=false`, scrubbed `GIT_*`, C locale, a timeout.
-  Commits stream in batches; `git_meta`'s 5 s search-time timeout does not apply.
+- Create: `rev-list` over the refs, the `--since` filter applied in Python on committer date
+  (`rev-list --since` stops early on skewed clocks), newest `maxCommits` kept. Parents of
+  kept commits that the count left out are recorded as `cut`.
+- Update: a commit is new when it is reachable from the recorded refs, not from a `cut`
+  commit, not already indexed and passes `since`. Selection is by ancestry, never by a
+  derived date, so merged branches arrive and a bad clock cannot pull in all history.
+- If no `cut` commit is reachable any more (history rewritten below the window), or the
+  first run was cut short by shallowness and the repository is now deeper, the create
+  selection is run again and added to what is indexed.
+- Plumbing only: `rev-list`, `cat-file`, `diff-tree`, `for-each-ref`. Argument lists,
+  `--end-of-options` before refs, `--no-ext-diff --no-textconv`, explicit `-M` and
+  prefixes, `-c core.fsmonitor=false -c log.showSignature=false`, scrubbed `GIT_*`, C
+  locale, a timeout; `git_meta`'s 5 s search-time timeout does not apply to reading.
+- No network: `GIT_ALLOW_PROTOCOL=` (empty, blocks every transport on old and new Git),
+  `GIT_NO_LAZY_FETCH=1`, `GIT_NO_REPLACE_OBJECTS=1`. A missing object is reported as
+  `missing`: no patch, rename detection off for that commit, and no paths if trees are
+  absent too.
 
 ## Document shape
 
-`id` = full sha; identity is `(repository, id)`. `modifiedTime` = committer date. `url` =
-commit permalink for a recognised forge (github.com, `*.ghe.com`, gitlab.com) when a
-remote-tracking ref contains the commit, else empty.
+`id` = full sha; identity is `(repository, id)`. `modifiedTime` = committer date. `url` is
+empty on disk; links are made at search time.
 
-| Chunk | Text | Metadata |
+| Chunks | Text | Metadata |
 |---|---|---|
-| 0 | subject, body, author, date, changed paths | the link record below |
-| 1..n | `path` + hunk header + patch window | `commit`, `repository`, `diff_path`, `old_path`, `headings: [path, hunk]`, `hitUrl` |
+| 0 | short and full sha, author and email, date, parents, subject, `diff partial: …` line | the link record below |
+| message | body | `commit`, `repository` |
+| paths | changed paths, at most 5 chunks | `commit`, `repository` |
+| diff | `path`, `@@ function context @@`, patch window | `commit`, `repository`, `diff_path`, `old_path`, `old_lines`, `new_lines`, `headings: [path, context]` |
+
+Every chunk is at most 200 tokens, below the embedding model's 256, counted with the
+parsing package's token counter. Windows are cut explicitly, so no parser failure can
+lift the bound. Line ranges are never in chunk text. The embedding text drops the leading
+path and `@@` lines (`utils/provenance.embedding_text`).
 
 ```python
 # protocols: what #148 reads from chunk 0 metadata
@@ -71,62 +88,74 @@ class CommitLinks(TypedDict):
     changed_paths: list[ChangedPath]   # {path, status: A|M|D|R|C|T, old_path?}
     paths_truncated: bool
     references: list[Reference]        # {kind, value, text, field, closes}
-    diff_omitted: list[str]            # limit|binary|excluded|merge|shallow|disabled
+    diff_omitted: list[Omission]       # {reason, path?}
 ```
 
 - `kind`: `number` (`#12`), `repo_number` (`o/r#12`), `ticket` (`ABC-123`), `url`,
   `commit` (a sha in "reverts"/"cherry picked from"). `field`: `subject` or `body`.
   `closes` is set only for an explicit closing keyword. Tickets are candidates: `UTF-8`
   matches and stays unresolved in #148.
-- Diff chunks set no `file_path`, `start_line` or `end_line`, so
-  `utils/provenance.build_locator` yields a `headings` locator, never a current-file span.
+- Omission reasons: `limit`, `binary`, `excluded`, `merge`, `shallow`, `missing`,
+  `disabled`.
+- Diff chunks set no `file_path`, `start_line` or `end_line`, so `build_locator` yields a
+  `headings` locator, never a current-file span.
 
 ## Bounds
 
 | Limit | Default |
 |---|---|
 | commits at create | 1000 |
-| changed paths per commit | 1000 |
-| diff chunks per file / per commit | 2 / 20 (512 tokens each) |
+| changed paths per commit (metadata) | 1000 |
+| diff chunks per file / per commit | 4 / 40 |
 
-Diff chunks are cut by hunk with an explicit window, not by the parser, so no parser
-failure can lift a bound. Skipped: binary, merges (first-parent paths only), shallow
-boundaries (no paths either), `.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`,
-`id_ed25519*`, and `excludePatterns`.
+Skipped: binary, merges (first-parent paths only), shallow boundaries (no paths either),
+and `.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*` and
+`excludePatterns`. Patterns match the basename at any depth, on both old and new path.
 
-## Update
+## Update and state
 
-`state.json`: indexed tips, commit ids, boundary ids, converter version, the last run's
-partial and retained counts. It is written from the snapshot the reader used.
-
-- New = selected − indexed, plus former boundaries that now have parents, plus
-  everything when the converter version changed.
-- Deletions = indexed − selected. In a shallow repository, delete only commits whose
-  object is present and unreachable; keep absent ones and count them as retained.
-- Any failed Git call or unresolved ref raises before the engine swaps anything.
+`state.json`: indexed ids with their parents, tips, `cut`, shallow boundaries, converter
+version and the last run's added, removed, retained and partial counts.
 
 <!-- merge -->
-- `_document_hash` covers chunk text only, so a metadata-only change (new link pattern,
-  unshallowed parents) would be skipped. It additionally mixes in an optional
-  `fingerprint` key on the converted document; documents without it hash as today.
+- A connector may implement `stage_state(dir)` (`ConnectorRun` gains it as an optional
+  field). The engine calls it on the staging directory before the swap, so state and index
+  change together. `post_run`, which runs after the swap, stays as it is for files.
+- `_document_hash` covers chunk text only. It additionally mixes in an optional
+  `fingerprint` on the converted document; documents without one hash as today.
 <!-- /merge -->
+
+- `fingerprint` = hash of all chunk metadata and the converter version.
+- Re-read: new commits, former shallow boundaries that now have parents, and everything
+  when the converter version changed.
+- Deletions, complete repository: indexed commits not reachable from the recorded refs.
+  Shallow repository: none; unreachable ones are counted as retained. A cut-off commit
+  cannot be told from a rewritten one there.
+- Any other failed Git call or an unresolved ref raises before the engine swaps anything.
+- `inspect` and the `index update` summary read the counts through `core/engine.py`.
 
 ## Results and navigation
 
-- A hit of a `git` collection adds `revision: {repository, commit, path?, old_path?,
-  available, reason?}`. Additive, so `indexed.search/1` stays. `url` comes from `hitUrl`
-  (GitHub: `/commit/<sha>#diff-<sha256(path)>`).
-- `available` is checked at search time with `cat-file -e` per returned commit.
-  Reasons: `commit-not-found`, `repository-missing`, `git-unavailable`.
-- Files-only options (`changed_since`, rerank, blame) keep reporting
-  `not-a-files-collection`.
-- Freshness: `fresh` when the recorded refs still point at the indexed tips, `stale` when
-  they moved, `unknown` with the existing reason codes otherwise.
+- A hit of a `git` collection adds `revision: {repository, commit, subject, author,
+  authored_at, path?, old_path?, old_lines?, new_lines?, diff_omitted?, available?,
+  reason?}`. Additive, so `indexed.search/1` stays. It is built in
+  `core/v2/retrieval.py`; `mcp/formatting.py` stays a pure function and passes it on.
+- `subject` is passed as the document title, so the label is never a hunk header.
+- At search time, per returned commit: `cat-file -e` for `available` (reasons
+  `commit-not-found`, `repository-missing`, `git-unavailable`) and, for a recognised forge
+  (github.com, `*.ghe.com`, gitlab.com) with the commit on a remote-tracking ref, the hit
+  `url` (GitHub: `/commit/<sha>#diff-<sha256(path)>`).
+- `expand` returns the same `revision`.
+- `changed_since` and rerank report `not-a-files-collection`; blame and provenance are
+  silently absent, as for other non-files collections.
+- Freshness: its own summary over several tips. `fresh` when the recorded refs still point
+  at the indexed tips, `stale` when one moved, `unknown` with a reason code otherwise.
 
 ## Risks
 
 - Diff chunks can crowd current-file hits out of an unscoped search. Measured in
   `git-history/2` before release.
-- Nested metadata must survive the docstore and vector store round trip; test it first.
-- History holds secrets that were later removed. File-name exclusion does not catch a
-  secret pasted into code or a message.
+- Nested metadata must survive the docstore and vector store round trip; tested first.
+- History holds secrets that were later removed. Name-based exclusion misses a secret
+  pasted into code or a message, a copy of an excluded file, and a rename changed so much
+  that Git records a delete and an add.

@@ -77,7 +77,8 @@ subject or the body. Nothing is resolved or guessed here.
 ### Requirement: Bounded diff evidence (R4)
 
 The system SHALL index patch text under fixed limits per file and per commit. Anything cut
-or skipped (limit, binary, excluded file, merge) MUST be stated on the commit.
+or skipped (limit, binary, excluded file, merge, missing object) MUST be stated on the
+commit, in its searchable text and in results.
 
 #### Scenario: Large commit
 - **Given** a commit touching 400 files
@@ -87,8 +88,10 @@ or skipped (limit, binary, excluded file, merge) MUST be stated on the commit.
 
 ### Requirement: Safe incremental update (R5)
 
-`index update` SHALL add new commits, remove commits no longer in the selected history, and
-report both. A Git failure or a missing ref MUST leave the collection unchanged and say why.
+`index update` SHALL add new commits and, in a complete repository, remove commits no longer
+reachable from the recorded refs, and report both. A shallow repository removes nothing. A
+Git failure or a missing ref MUST leave the collection unchanged and say why. An interrupted
+update MUST NOT leave removed or replaced commits searchable after the next one.
 
 #### Scenario: Rewritten ref
 - **Given** an indexed branch that was rebased
@@ -137,9 +140,15 @@ and MUST NOT report line numbers that read as positions in today's file.
 
 ### Requirement: Open the cited revision (R9)
 
-A hit SHALL carry what is needed to open its revision: repository, commit, path, and a web
-link when the forge is known and the commit is on a remote branch. A revision that cannot
+A hit SHALL carry what is needed to open its revision: repository, commit, path, changed
+range, and a web link when the forge is known and the commit is on a remote branch at the
+time of the search. A revision that cannot
 be reached MUST be reported with the reason.
+
+#### Scenario: Pushed after indexing
+- **Given** a commit indexed before it was pushed, then pushed
+- **When** it is returned by a search
+- **Then** the hit carries the web link without an update
 
 #### Scenario: Pruned commit
 - **Given** an indexed commit that was rewritten and garbage-collected, before any update
@@ -158,9 +167,10 @@ since the last successful update, and which tips were indexed.
 
 ### Requirement: Local and safe (R11)
 
-Indexing SHALL run no network Git command and no program configured by the repository.
+Indexing and search SHALL cause no network Git access, partial clones included, and run no
+program configured by the repository.
 Remote credentials MUST NOT be stored. Patch text of key and environment files is never
-indexed.
+indexed, including where such a file was renamed to another name.
 
 #### Scenario: Secret file in history
 - **Given** a `.env` file committed and later removed
@@ -175,5 +185,5 @@ Indexed 342 commits of github.com/acme/app (main @ 1a2b3c4)
 
 $ indexed index search "why retries were capped" --collection repo-history
   fix(http): cap retries (#412)      1a2b3c4 · A. Author · 2026-11-02
-  src/http/retry.py @@ -40,6 +40,9 @@
+  src/http/retry.py · cap_retries
 ```
