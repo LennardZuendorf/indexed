@@ -360,7 +360,11 @@ def build_search_payload(
                     # caller. Admission happens once the payload is assembled, so
                     # the ceiling wins and the best-ranked hits keep their handle.
                     token = reference_for_chunk(
-                        collection_name, doc.get("id"), chunk_number, text
+                        collection_name,
+                        doc.get("id"),
+                        chunk_number,
+                        text,
+                        generation=collection_data.get("generation"),
                     )
                     if token is not None:
                         pending_refs.append((hit, token))
@@ -374,6 +378,8 @@ def build_search_payload(
                     and comment_url != doc_url
                 ):
                     hit["url"] = comment_url
+                if chunk_data.get("history"):
+                    hit["history"] = chunk_data["history"]
                 line_git = chunk_data.get("git")
                 if isinstance(line_git, dict):
                     hit["git"] = line_git

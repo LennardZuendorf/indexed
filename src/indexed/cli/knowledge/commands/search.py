@@ -26,6 +26,7 @@ from ...utils.components.theme import (
 from ...utils.components import print_error, print_info
 from ...errors import exit_code_for, format_cli_error
 from indexed.core.errors import CoreError, EmptyQueryError
+from indexed.config.errors import ConfigurationError
 from .search_render import format_search_results, quota_filled
 
 app = typer.Typer(help="Search collections")
@@ -42,7 +43,12 @@ def _files_base_path(collections_path: str, name: str) -> str | None:
     """Resolve the recorded files root for Git option validation."""
     from indexed.core.engine import require_live_source
 
+    from indexed.config.checkout_generations import resolve_checkout
+
     collection_dir = Path(collections_path) / name
+    checkout = resolve_checkout(None, collection_dir)
+    if checkout:
+        return str(checkout.root / checkout.source_path)
     try:
         raw = json.loads((collection_dir / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -86,7 +92,7 @@ def _changed_since_problems(
     for name in names:
         try:
             base_path = _files_base_path(collections_path, name)
-        except (CoreError, OSError, ValueError) as exc:
+        except (CoreError, ConfigurationError, OSError, ValueError) as exc:
             problems.append(
                 (
                     _SHAPE_PROBLEM,
@@ -374,6 +380,15 @@ def search(
 
         collections_to_search = [collection]
         if selection is not None and collection not in selection:
+            from indexed.config.checkout_generations import is_managed
+
+            if is_managed(Path(collections_path) / collection):
+                message = "Checkout collection outside workspace scope."
+                if simple:
+                    print_json({"error": message})
+                else:
+                    print_error(message)
+                raise typer.Exit(1)
             # R5: the definition is a default scope, not an access boundary. An
             # explicit --collection outside it still runs, but never silently.
             notice = (
@@ -543,6 +558,9 @@ def search(
     # errors included, so a source that failed is reported, never swallowed.
     results = dict(skipped_results)
     if collections_to_search:
+        workspace = getattr(cli_ctx, "workspace", None)
+        if isinstance(workspace, Path) and workspace != Path.cwd():
+            engine_kwargs["workspace"] = workspace
         scope_configs = [search_configs[name] for name in collections_to_search]
         progress = (
             nullcontext() if simple or is_verbose_mode() else create_phased_progress()

@@ -12,7 +12,7 @@ message means.
 from __future__ import annotations
 
 import json
-from typing import Any, BinaryIO, Dict, Optional
+from typing import Any, IO, Dict, Optional
 
 # JSON-RPC 2.0 error codes plus the LSP-specific "not initialized" code.
 PARSE_ERROR = -32700
@@ -22,8 +22,8 @@ INVALID_PARAMS = -32602
 INTERNAL_ERROR = -32603
 SERVER_NOT_INITIALIZED = -32002
 
-#: Upper bound on one frame's declared body. The server never receives document
-#: text (open/close/save notifications only, ``change: 0``), so anything this
+#: Upper bound on one frame's declared body. The size includes optional
+#: unsaved buffers in a semantic provider session. Anything this
 #: large is a broken or hostile peer; refusing beats blocking on a read that
 #: will never finish.
 MAX_CONTENT_LENGTH = 8 * 1024 * 1024
@@ -45,7 +45,7 @@ class RpcError(Exception):
         self.fatal = fatal
 
 
-def read_message(stream: BinaryIO) -> Optional[Dict[str, Any]]:
+def read_message(stream: IO[bytes]) -> Optional[Dict[str, Any]]:
     """Read one framed message, or ``None`` at end of stream.
 
     Raises ``RpcError`` for a frame that is present but undecodable: the caller
@@ -99,7 +99,7 @@ def read_message(stream: BinaryIO) -> Optional[Dict[str, Any]]:
     return message
 
 
-def write_message(stream: BinaryIO, message: Dict[str, Any]) -> None:
+def write_message(stream: IO[bytes], message: Dict[str, Any]) -> None:
     """Write one framed message and flush it (clients block on a short read)."""
     body = json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode(
         "utf-8"

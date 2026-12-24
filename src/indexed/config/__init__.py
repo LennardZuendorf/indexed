@@ -1,5 +1,6 @@
 # Indexed Config package (unversioned)
 
+from .developer import provider_environment, provider_executable
 from .service import ConfigService, ValidationResult, get_config, reload
 from .provider import Provider
 from .errors import (
@@ -22,6 +23,8 @@ from .storage import (
 )
 
 __all__ = [
+    "provider_executable",
+    "provider_environment",
     # Core service
     "ConfigService",
     "ValidationResult",

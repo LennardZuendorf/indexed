@@ -28,6 +28,14 @@ class WatchConfig(BaseModel):
         description="Seconds between scans of the watched source tree",
     )
 
+    @property
+    def managed_debounce_seconds(self) -> float:
+        return (
+            self.debounce_seconds
+            if "debounce_seconds" in self.model_fields_set
+            else 5.0
+        )
+
 
 def resolve_watch_config(config_service: "ConfigService") -> WatchConfig:
     """The bound ``[watch]`` config, or its defaults when the section is absent.

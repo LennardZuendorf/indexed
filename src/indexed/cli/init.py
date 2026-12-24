@@ -89,6 +89,7 @@ def init(
     ) as progress:
         progress.start_phase("Preparing data directories")
         ensure_storage_dirs(root)
+        _reconcile_checkouts()
         progress.finish_phase("Preparing data directories")
 
         if skip_model:
@@ -151,3 +152,28 @@ def init(
     console.print("  indexed index create files --collection my-docs")
     console.print('  indexed index search "your query"')
     console.print("  indexed mcp run")
+
+
+def _reconcile_checkouts() -> None:
+    from pathlib import Path
+
+    from indexed.cli.composition import resolve_collections_context
+    from indexed.config.checkout_generations import is_managed, reconcile
+    from indexed.config.errors import ConfigurationError
+    from indexed.config.workspace_selection import find_git_root
+
+    workspace = Path.cwd()
+    if not find_git_root(workspace):
+        return
+    context = resolve_collections_context(strict_selection=False)
+    base = context.collections_path
+    if not base.is_dir():
+        return
+    for collection in base.iterdir():
+        if collection.is_symlink() or not collection.is_dir():
+            continue
+        try:
+            if is_managed(collection):
+                reconcile(workspace, collection)
+        except (ConfigurationError, OSError) as exc:
+            print_warning(f"Checkout cleanup deferred: {exc}")

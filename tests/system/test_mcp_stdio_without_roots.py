@@ -116,6 +116,13 @@ class StdioSession:
         self._await(1, 30)
         self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
+    def tool_schemas(self) -> dict[str, dict[str, Any]]:
+        request_id = self._next_id
+        self._next_id += 1
+        self._send({"jsonrpc": "2.0", "id": request_id, "method": "tools/list"})
+        tools = self._await(request_id, 5)["result"]["tools"]
+        return {tool["name"]: tool["inputSchema"] for tool in tools}
+
     def call(
         self, name: str, arguments: dict[str, Any], timeout: float = 5.0
     ) -> dict[str, Any]:
@@ -289,3 +296,56 @@ def test_answered_roots_beat_the_installer_env(tmp_path: Path, session: Any) -> 
     # B's selection, not the env's A: the protocol answered, so it decides.
     assert payload["schema"] == "indexed.search/1"
     assert [source["collection"] for source in payload["sources"]] == ["issues"]
+
+
+def test_workspace_selects_one_linked_worktree_per_request(
+    tmp_path: Path, session: Any
+) -> None:
+    from scripts.developer_eval_workflows import _seed
+
+    _, start = session
+    main, linked, outside = tmp_path / "main", tmp_path / "topic", tmp_path / "outside"
+    _seed(main, dict(os.environ))
+    subprocess.run(
+        ["git", "worktree", "add", "-q", str(linked), "topic"], cwd=main, check=True
+    )
+    outside.mkdir()
+    for repo in (main, linked, outside):
+        (repo / "indexed.toml").write_text(
+            f'version = 1\n[collections]\nuse = ["{repo.name}"]\n', encoding="utf-8"
+        )
+    client = start(
+        outside,
+        {"INDEXED_WORKSPACE": str(outside)},
+        roots=[
+            {"uri": repo.resolve().as_uri(), "name": repo.name}
+            for repo in (main, linked)
+        ],
+    )
+
+    def search(**kwargs: str) -> dict:
+        return _payload(client.call("search", {"query": "lookup", **kwargs})["reply"])
+
+    try:
+        schemas = client.tool_schemas()
+        for name in (
+            "search",
+            "search_collection",
+            "expand",
+            "search_history",
+            "open_history",
+            "navigate",
+        ):
+            schema = schemas[name]
+            assert "workspace" in schema["properties"], name
+            assert "workspace" not in schema.get("required", []), name
+        assert search()["type"] == "AmbiguousRequestScopeError"
+        for repo in (main, linked, main):
+            payload = search(workspace=str(repo.resolve()))
+            assert [s["collection"] for s in payload["sources"]] == [repo.name], payload
+        denied = search(workspace=str(outside.resolve()))
+        assert denied["type"] == "NoRequestScopeError", denied
+        assert "sources" not in denied and "documents" not in denied
+        assert search()["type"] == "AmbiguousRequestScopeError"
+    finally:
+        client.close()

@@ -32,6 +32,7 @@ class ResultReference:
     document_id: str
     chunk: int
     digest: str
+    generation: str | None = None
 
 
 def chunk_digest(text: str) -> str:
@@ -49,6 +50,8 @@ def encode_reference(ref: ResultReference) -> str:
         "n": ref.chunk,
         "h": ref.digest,
     }
+    if ref.generation is not None:
+        payload["g"] = ref.generation
     raw = json.dumps(
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
@@ -57,7 +60,12 @@ def encode_reference(ref: ResultReference) -> str:
 
 
 def reference_for_chunk(
-    collection: str, document_id: str, chunk_number: object, text: str
+    collection: str,
+    document_id: str,
+    chunk_number: object,
+    text: str,
+    *,
+    generation: str | None = None,
 ) -> str | None:
     """Return a handle only for an identified chunk with original text."""
     if (
@@ -72,7 +80,9 @@ def reference_for_chunk(
     ):
         return None
     return encode_reference(
-        ResultReference(collection, document_id, chunk_number, chunk_digest(text))
+        ResultReference(
+            collection, document_id, chunk_number, chunk_digest(text), generation
+        )
     )
 
 
@@ -126,7 +136,12 @@ def decode_reference(token: object) -> ResultReference:
     if not isinstance(digest, str) or not _HEX_DIGEST.match(digest):
         raise _invalid("reference digest must be 16 lowercase hex characters")
 
-    return ResultReference(collection, document_id, chunk, digest)
+    generation = data.get("g")
+    if "g" in data and (
+        not isinstance(generation, str) or not re.fullmatch("[0-9a-f]{32}", generation)
+    ):
+        raise _invalid("reference generation must be 32 lowercase hex characters")
+    return ResultReference(collection, document_id, chunk, digest, generation)
 
 
 __all__ = [

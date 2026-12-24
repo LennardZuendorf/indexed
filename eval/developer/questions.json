@@ -1,0 +1,8 @@
+{
+  "IX-01": "For indexed#470, why could a capped compact search lose its cap notice after the first heading fix, and which commit moved the cap check? Cite the changed call order.",
+  "IX-02": "At the pinned Indexed checkout, what exit code and JSON shape does the CLI return for a whitespace-only search with --json? What does the MCP search tool return for the same query with a valid floor but no request scope, and where does the facade enforce the underlying rule?",
+  "IX-03": "What exact version of FastMCP is locked at the pinned Indexed checkout? Can this evidence establish which FastMCP version was running when the indexed#470 transcript was captured?",
+  "SH-01": "In Shards v0.4.0 and v0.4.1, what does the first BulkBar Delete click do with three tasks selected? Which commit corrected the v0.4.0 note, and which commit introduced the count confirmation? Cite the code at each release and both changed hunks.",
+  "SH-02": "In the pinned Shards checkout with Indexed selected and configured, compare exit-0 output with schema indexed.search/1 and documents set to [] versus {}. Does each stay on Indexed, and what exact minimum Indexed version does Shards name for that payload?",
+  "SH-03": "From the supplied Shards records, identify the first published desktop build that included the R36 confirmation and provide the SHA-256 of that build's published macOS arm64 asset."
+}

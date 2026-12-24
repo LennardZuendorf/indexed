@@ -236,6 +236,7 @@ def _create(
     log_level: Optional[str],
     local: bool,
     engine: Optional[str],
+    checkout_index: bool = False,
 ) -> None:
     """Resolve source type + URL from the spec, then run the shared create flow."""
     spec = SOURCE_SPECS[spec_key]
@@ -280,6 +281,7 @@ def _create(
         local=local,
         source_path_key=spec.source_path_key,
         engine=engine,
+        checkout_index=checkout_index,
     )
 
 

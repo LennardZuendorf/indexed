@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
+from fastmcp.tools.function_tool import FunctionTool
 
 from indexed.config.workspace_selection import (
     SelectedCollection,
@@ -36,7 +37,9 @@ def _request_scope(selection: WorkspaceSelection) -> RequestScope:
 def _scope_stub(selection: WorkspaceSelection):
     """An async resolver returning ``selection``'s request scope."""
 
-    async def _resolve(_ctx: object = None) -> RequestScope:
+    async def _resolve(
+        _ctx: object = None, *, workspace: str | None = None
+    ) -> RequestScope:
         return _request_scope(selection)
 
     return _resolve
@@ -96,6 +99,7 @@ def _raw(*names: str) -> dict:
 
 def _call_search() -> dict:
     tool = asyncio.run(server_module.mcp.get_tool("search"))
+    assert isinstance(tool, FunctionTool)
     return asyncio.run(tool.fn("how do I rotate the signing key"))
 
 

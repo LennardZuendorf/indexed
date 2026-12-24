@@ -85,6 +85,7 @@ def search(
     git_provenance: Optional[bool] = None,
     git_line_blame: Optional[bool] = None,
     git_rerank: Any = None,
+    generation_bases: dict[str, Path] | None = None,
 ) -> Dict[str, Any]:
     """Search v2 collections; ``rerank`` overrides ``[core.v2.rerank]`` per call.
 
@@ -112,6 +113,7 @@ def search(
             git_provenance=git_provenance,
             git_line_blame=git_line_blame,
             git_rerank=git_rerank,
+            generation_bases=generation_bases,
         )
 
 

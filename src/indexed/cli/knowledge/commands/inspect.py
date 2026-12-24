@@ -237,7 +237,10 @@ def _source_json_fields(coll: "CollectionInfo") -> Dict[str, Optional[str]]:
 
 
 def format_collection_json(
-    info: "CollectionInfo", engine: "Optional[EngineDescriptor]" = None
+    info: "CollectionInfo",
+    engine: "Optional[EngineDescriptor]" = None,
+    *,
+    checkouts: list[dict] | None = None,
 ) -> None:
     """Display collection info as JSON."""
     output = {
@@ -254,6 +257,8 @@ def format_collection_json(
         "updated_time": info.updated_time,
         "freshness": getattr(info, "freshness", None),
     }
+    if checkouts:
+        output["checkouts"] = checkouts
     print_json(output)
 
 
@@ -383,10 +388,30 @@ def inspect_collections(
         # Format and display single collection
         descriptors = _descriptors_for(collections[:1])
         engine = descriptors.get(collections[0].name)
+        from pathlib import Path
+        from indexed.config.checkout_generations import (
+            inspect_checkouts,
+            lease_checkout,
+        )
+
+        directory = Path(collections_path) / name
+        variants = inspect_checkouts(Path.cwd(), directory)
+        if any(row["status"] == "active" for row in variants):
+            with lease_checkout(None, directory) as (active, _):
+                collections = inspect_svc(
+                    [name], collections_path=str(active.parent), **engine_kwargs
+                )
         if simple:
-            format_collection_json(collections[0], engine)
+            if variants:
+                format_collection_json(collections[0], engine, checkouts=variants)
+            else:
+                format_collection_json(collections[0], engine)
         else:
             format_collection_detail(collections[0], engine)
+            for row in variants:
+                console.print(
+                    render_user_text(f"{row['status']}  {row['ref']}  {row['root']}")
+                )
     else:
         # List all collections (no progress bar)
         collections = inspect_svc(collections_path=collections_path)
