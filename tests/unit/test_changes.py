@@ -19,6 +19,7 @@ _spec.loader.exec_module(ci)
     "paths, parts",
     [
         (["docs/spec/tech.md", "docs/superpowers/plans/x.md"], "spec"),
+        (["docs/spec/features/project-init/product.md"], "spec lint test"),
         (["README.md", "docs/reference/search-output.md"], ""),
         (["skills/index-use/SKILL.md"], "lint test e2e"),
         (["src/indexed/cli/app.py"], "lint test e2e"),

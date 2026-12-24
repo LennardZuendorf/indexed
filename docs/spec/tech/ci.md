@@ -38,7 +38,8 @@ untracked files.
 
 - `spec` runs for `docs/spec/` and `docs/superpowers/`, or when all run. Locally
   it needs `vibe` or `vibe-spec` on PATH.
-- Other prose runs nothing: no code test reads `docs/` or `README.md`.
+- Other prose runs nothing: no test reads it. The one exception is
+  `features/project-init/product.md`, whose example a unit test parses.
 - Skills, installers, hooks and the plugin manifest ship, so they count as code.
 - `eval` runs for `core`, `eval`, `connectors`, `parsing` and its own harness.
 - Build config, lockfiles, the CI workflow and the script run all. Shared test

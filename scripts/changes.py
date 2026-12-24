@@ -46,6 +46,11 @@ RULES: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
         ),
         CODE | {"eval"},
     ),
+    # A unit test parses the indexed.toml example in this spec.
+    (
+        ("docs/spec/features/project-init/product.md",),
+        frozenset({"spec", "lint", "test"}),
+    ),
     (("docs/spec/*", "docs/superpowers/*"), frozenset({"spec"})),
     # Prose that nothing tests.
     (
