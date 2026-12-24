@@ -148,13 +148,20 @@ def watch(
         print_error(f"Collection '{collection}' not found")
         raise typer.Exit(1)
     coll_status = statuses[0]
-    from indexed.config.checkout_generations import is_managed
+    from indexed.config.checkout_generations import is_managed, reads_foreign
     from pathlib import Path
     import time
 
     directory = Path(collections_path) / collection
     if is_managed(directory):
         from indexed.config.errors import ConfigurationError
+
+        if reads_foreign(cli_ctx.workspace, directory):
+            print_error(
+                f"Collection '{collection}' was built by another repository; "
+                "watch it there."
+            )
+            raise typer.Exit(2)
 
         def selected() -> bool:
             fresh = resolve_collections_context(

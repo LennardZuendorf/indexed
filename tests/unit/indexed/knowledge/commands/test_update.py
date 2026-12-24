@@ -20,6 +20,12 @@ runner = CliRunner()
 
 
 @pytest.fixture(autouse=True)
+def neutral_cwd(tmp_path, monkeypatch):
+    # The repository's own indexed.toml would scope a bare update.
+    monkeypatch.chdir(tmp_path)
+
+
+@pytest.fixture(autouse=True)
 def mock_live_source_for_orchestration(monkeypatch):
     monkeypatch.setattr(
         "indexed.core.engine.require_live_source", lambda *_a, **_kw: None

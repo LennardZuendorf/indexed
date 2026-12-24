@@ -778,7 +778,7 @@ def search(
         for name in dict.fromkeys(active):
             try:
                 directory, context = stack.enter_context(
-                    lease_checkout(workspace, base / name)
+                    lease_checkout(workspace, base / name, read_foreign=True)
                 )
                 if context is not None:
                     _require_v2(directory)
@@ -817,6 +817,12 @@ def search(
                 generation_bases={
                     name: path.parent for name, (path, _) in leased.items()
                 },
+                # Another repository's live tree says nothing about this caller.
+                detached=frozenset(
+                    name
+                    for name, (_, context) in leased.items()
+                    if context.freshness == "foreign"
+                ),
                 rerank=rerank,
                 ranking=ranking,
                 changed_since=changed_since,
@@ -850,7 +856,7 @@ def search(
             if entry is None or "error" in entry:
                 continue
             entry["generation"] = context.generation
-            if history:
+            if history and context.freshness != "foreign":
                 _attach_history(context, directory, entry, tracker_urls)
             if include_freshness:
                 _attach_freshness({name: entry}, str(directory.parent))
@@ -935,7 +941,7 @@ def expand(
     with ExitStack() as stack:
         try:
             directory, context = stack.enter_context(
-                lease_checkout(workspace, collection_dir)
+                lease_checkout(workspace, collection_dir, read_foreign=True)
             )
             if ref.generation != (context.generation if context else None):
                 raise ConfigurationError("Reference belongs to a different generation")

@@ -1,11 +1,13 @@
 """Checkout isolation and retirement with disposable Git worktrees."""
 
 import json
+import shutil
 import subprocess
 
 import pytest
 
 from indexed.config.checkout_generations import (
+    generation_directory,
     initialize_checkout,
     inspect_checkouts,
     lease_checkout,
@@ -402,3 +404,36 @@ def test_watcher_cancels_pending_on_missing_source_and_restarts(managed):
     now = 10
     restarted.step()
     assert bindings.read_bytes() != previous
+
+
+def test_a_reader_takes_the_newest_build_of_a_live_checkout(managed, tmp_path):
+    repo, coll = managed
+    reader = tmp_path / "reader"
+    reader.mkdir()
+    index = coll / ".checkout-index" / "bindings.json"
+    data = json.loads(index.read_text())
+    (first,) = data["bindings"].values()
+
+    def add(key, when, pending):
+        generation = key * 32
+        directory = generation_directory(coll, generation)
+        shutil.copytree(generation_directory(coll, first["generation"]), directory)
+        (directory.parent / "owner.json").write_text(json.dumps({"id": generation}))
+        manifest = json.loads((directory / "manifest.json").read_text())
+        (directory / "manifest.json").write_text(
+            json.dumps({**manifest, "updatedTime": when})
+        )
+        data["bindings"][key] = {**first, "generation": generation, "pending": pending}
+        index.write_text(json.dumps(data))
+
+    # A build whose manifest says nothing about time is not a candidate.
+    with pytest.raises(ConfigurationError, match="no built version"):
+        with lease_checkout(reader, coll, read_foreign=True):
+            pass
+    add("a", "2030-01-01T00:00:00+00:00", False)
+    add("b", "2040-01-01T00:00:00+00:00", True)
+    add("c", "2020-01-01T00:00:00+00:00", False)
+
+    with lease_checkout(reader, coll, read_foreign=True) as (_, context):
+        assert context.generation == "a" * 32
+        assert context.freshness == "foreign"
