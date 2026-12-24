@@ -8,6 +8,17 @@ updated: 2026-12-24
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Check open PRs before building a spec's behaviour (2026-12-24)
+
+**Pattern:** a slice required that a second worktree reuse the first one's index while an
+open PR gave every checkout its own version. The clash was found after tests and code for
+reuse had been started.
+
+**Rule:** Before building, list the open PRs that touch the same command or data and read
+how they change the behaviour. Raise a clash as a choice before writing code for it.
+
+**Tags:** planning, specs, git, worktrees
+
 ## Measure MCP startup through the first answer (2026-12-24)
 
 **Pattern:** Starting the search worker in the MCP lifespan made model loading wait

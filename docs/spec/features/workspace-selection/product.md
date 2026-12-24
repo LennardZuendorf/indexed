@@ -3,7 +3,7 @@ type: feature-product
 feature: workspace-selection
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Feature: Workspace Selection — Product
@@ -66,15 +66,14 @@ repository search the same collections without any per-clone setup.
   (`indexed index create <source> --collection <name>`). Nothing is silent: a
   command must never present a scope narrower than the file as if it were whole.
   `index search` keeps naming the missing entry per source (R3's 2026-11-26
-  amendment). `init` and the language server keep failing loudly on an entry the
-  store lacks (R3), because neither can print a per-entry notice; `index create`
-  is the command that makes their next run succeed. **Names bootstrap; stable ids
+  amendment). `init` builds a missing declared source and names a missing `use`
+  entry ([project-init](../project-init/product.md) R2, R8). The language server
+  keeps failing loudly on an entry the store lacks (R3), because it cannot print a
+  per-entry notice; `init` or `index create` makes its next run succeed. **Names bootstrap; stable ids
   do not** — an id binds one store's registry record, so a definition that must
   travel between machines lists names (which `use` accepts by design). No second file, marker or
   hidden state records "expected absent" — the store's contents *are* that
-  record. A malformed file stays fatal on every path. *(To be amended by
-  [project-init](../project-init/product.md) R8: `init` will build what is missing instead
-  of failing.)*
+  record. A malformed file stays fatal on every path.
 
 ## Non-goals
 

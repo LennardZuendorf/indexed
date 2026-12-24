@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
-from contextlib import ExitStack
+import os
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Generator, List, Optional
 
 from loguru import logger
 
@@ -51,6 +52,8 @@ __all__ = [
     "PhasedProgressCallback",
     "SourceConfig",
     "build_history",
+    "changed_reader",
+    "checkout_source",
     "links_for_hits",
     "open_history",
     "search_history",
@@ -64,6 +67,7 @@ __all__ = [
     "inspect",
     "runtime_status",
     "search",
+    "source_reader",
     "start_runtime",
     "status",
     "stop_runtime",
@@ -255,6 +259,74 @@ def preflight_create(name: str, collections_path: str | None = None) -> None:
             f"Collection {name!r} has a stranded generation at '{strand}'. "
             "Inspect or recover the existing collection before creating with this name."
         )
+
+
+def source_reader(
+    name: str, collections_path: str | None = None
+) -> Optional[Dict[str, Any]]:
+    """The manifest ``reader`` block of ``name``; ``None`` when the name is free.
+
+    Raises like :func:`preflight_create` for a collection that cannot be replaced.
+    """
+    preflight_create(name, collections_path)
+    path = _collections_base(collections_path) / name
+    if not path_exists(path):
+        return None
+    reader = read_collection_manifest(path).get("reader")
+    return reader if isinstance(reader, dict) else {}
+
+
+def checkout_source(
+    name: str, collections_path: str | None = None, *, workspace: Path
+) -> Optional[Dict[str, Any]]:
+    """What ``workspace`` holds of a checkout-managed collection; ``None`` if unmanaged.
+
+    ``state`` is ``missing``, ``active`` or ``stale``. ``reader`` and ``documents``
+    are this checkout's version, or the logical collection's when it has none.
+    """
+    from indexed.config.checkout_generations import (
+        checkout_snapshot,
+        generation_directory,
+        is_managed,
+    )
+
+    path = _collections_base(collections_path) / name
+    if not is_managed(path):
+        return None
+    context = checkout_snapshot(workspace, path)[0]
+    generation = context.generation
+    manifest = read_collection_manifest(
+        generation_directory(path, generation) if generation else path
+    )
+    return {
+        "source_path": context.source_path,
+        "state": context.freshness if generation else "missing",
+        "reader": manifest.get("reader") or {},
+        "documents": manifest.get("numberOfDocuments") or 0,
+    }
+
+
+@contextmanager
+def changed_reader(
+    name: str, collections_path: str | None, updates: Dict[str, Any]
+) -> Generator[None]:
+    """Change a managed collection's reader options; restore them if the body fails."""
+    path = _collections_base(collections_path) / name / "manifest.json"
+
+    def write(data: bytes) -> None:
+        temporary = path.with_name(f"{path.name}.tmp-{os.getpid()}")
+        temporary.write_bytes(data)
+        os.replace(temporary, path)
+
+    original = path.read_bytes()
+    manifest = json.loads(original)
+    manifest["reader"].update(updates)
+    write(json.dumps(manifest).encode())
+    try:
+        yield
+    except BaseException:
+        write(original)
+        raise
 
 
 def require_live_source(name: str, collections_path: str | None = None) -> None:

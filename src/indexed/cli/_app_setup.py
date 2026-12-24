@@ -37,7 +37,7 @@ def register_commands(app: typer.Typer) -> None:
     app.command(
         "init",
         rich_help_panel="Setup",
-        help="Initialize Indexed: download models and create directories",
+        help="Initialize Indexed: prepare the model and build declared sources",
     )(init_command)
 
     app.add_typer(

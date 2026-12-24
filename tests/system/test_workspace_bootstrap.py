@@ -178,7 +178,7 @@ def test_declared_and_used_collections_are_in_cli_scope(
         definition + f'\n[sources.{GHOST}]\ntype = "files"\npath = "."\n',
         encoding="utf-8",
     )
-    remedy = f"indexed index create files --collection {GHOST}"
+    remedy = f"`indexed init`, which builds what [sources.{GHOST}] declares"
 
     result = _invoke(monkeypatch, workspace, search)
 
@@ -191,8 +191,11 @@ def test_declared_and_used_collections_are_in_cli_scope(
 
     result = _invoke(monkeypatch, workspace, ["init", "--skip-model"])
 
-    assert result.exit_code != 0
-    assert remedy in str(result.exception)
+    # The missing source is built; the seeded one records no path, so it is not
+    # provably this source and is left alone.
+    assert result.exit_code == 1, _output(result)
+    assert (get_collections_path(get_global_root()) / GHOST / "manifest.json").is_file()
+    assert "conflict" in result.stdout
 
 
 def test_malformed_definition_still_fails_a_store_command(

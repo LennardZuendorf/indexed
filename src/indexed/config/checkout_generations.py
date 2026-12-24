@@ -25,6 +25,10 @@ _STORE = ".checkout-index"
 _INDEX = "bindings.json"
 
 
+class CheckoutRepositoryError(ConfigurationError):
+    """The collection belongs to another repository."""
+
+
 def _git(root: Path, *args: str) -> str:
     result = git_meta._run(str(root), *args)
     if result is None:
@@ -175,6 +179,11 @@ def _generation(collection: Path, generation: str) -> Path:
 CheckoutSnapshot = tuple[CheckoutContext, str]
 
 
+def generation_directory(collection: Path, generation: str) -> Path:
+    """Where one checkout's version of a managed collection is stored."""
+    return _generation(collection, generation)
+
+
 def _same_loose_ref(workspace: Path, ctx: CheckoutContext) -> bool:
     """Poll ordinary loose refs cheaply. Writers always verify using Git."""
     admin = ctx.root / ".git"
@@ -226,7 +235,7 @@ def _snapshot(
     if ctx.repository_id != data["repository"] and not (
         data["remote"] and _remote(ctx.root) == data["remote"]
     ):
-        raise ConfigurationError(
+        raise CheckoutRepositoryError(
             f"Collection {collection.name} belongs to a different repository"
         )
     row = data["bindings"].get(_key(ctx))
