@@ -416,4 +416,4 @@ def test_a_client_sees_declared_and_used_collections(
     sources = {s["collection"]: s for s in partial["sources"]}
     assert set(sources) == {declared, used, ghost}
     assert sources[ghost]["status"] == "missing"
-    assert f"indexed index create files --collection {ghost}" in sources[ghost]["error"]
+    assert f"builds what [sources.{ghost}] declares" in sources[ghost]["error"]

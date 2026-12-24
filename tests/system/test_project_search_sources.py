@@ -261,25 +261,19 @@ def test_an_emptied_source_named_directly_is_reported_empty(project: Path) -> No
     assert [error["collection"] for error in payload["collection_errors"]] == [WIKI]
 
 
-def test_a_dead_selected_source_still_fails_non_search_commands(project: Path) -> None:
-    """Only search degrades past a vanished entry; every other command is strict.
-
-    ``indexed init`` used to exit 3 naming the entry at the parent commit. The
-    shared storage-mode indicator made resolution non-strict for *every* command
-    (#340 review), which silently turned that failure into "Setup complete".
-    """
+def test_init_names_a_dead_used_source_and_carries_on(project: Path) -> None:
+    """`init` builds missing sources, so a missing `use` entry is named, not fatal (#476 R2)."""
     from indexed.cli.app import app as cli_app
     from indexed.config import get_collections_path, get_global_root
-    from indexed.config.workspace_selection import WorkspaceSelectionError
 
     shutil.rmtree(get_collections_path(get_global_root()) / CODE)
 
     result = runner.invoke(cli_app, ["init", "--skip-model"])
 
-    assert isinstance(result.exception, WorkspaceSelectionError), result.output + (
-        str(result.exception) if result.exception else ""
+    assert result.exit_code == 0, result.output
+    assert f"'{CODE}' is listed under [collections] use" in " ".join(
+        result.output.split()
     )
-    assert CODE in str(result.exception)
 
 
 def test_payload_and_hit_text_stay_bounded(project: Path) -> None:

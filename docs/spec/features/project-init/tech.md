@@ -3,7 +3,7 @@ type: feature-tech
 feature: project-init
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Feature: Project Init — Tech
@@ -52,45 +52,64 @@ written in the file. Cloud or Server detection from the URL belongs to building.
 `load_selection` puts declared names first, in file order, then `use`. Everything
 downstream (CLI, MCP request scope, LSP) keeps reading `WorkspaceSelection`, so nothing
 else learns about sources. A declared collection that is not built yet is an
-`UnresolvedEntry` whose remedy is, for now, `indexed index create <type> --collection
-<name>`; slice 2 restores `indexed init`.
+`UnresolvedEntry`. Its remedy is `indexed init` for a `files` source and `indexed index
+create <type> --collection <name>` for a type `init` does not build yet.
 
 No command writes the file. `storage migrate` did until 2026-12-23
 ([decision](../../decisions/remove-migrate-commands.md)); slice 4 lets `init` create it.
 
 ## `indexed init`
 
-A new service module next to `cli/init.py` holds the logic; the command stays thin.
+`cli/init_sources.py` holds the logic; `cli/init.py` stays thin.
 
-1. Prepare directories and the model, as today.
-2. Find the definition. None: inside a Git repository on a terminal, offer to write one
-   with a `files` source named after the repository. Otherwise finish as today.
-3. Compare each declared source with the store and give it one state:
+1. Resolve the definition without failing on unbuilt entries, then prepare directories
+   and the model.
+2. No definition: finish. Slice 4 adds the offer to write one with a `files` source named
+   after the repository.
+3. Name every missing `use` entry. Compare each declared source with the store:
 
 | State | Condition | Action |
 |---|---|---|
 | missing | no collection of that name | build |
 | ready | collection exists, same source | leave alone |
-| changed | same type and location, other options | report; rebuild on confirmation or flag |
+| changed | same type and location, other options | rebuild on confirmation or flag |
 | conflict | same name, different source | error for this source, touch nothing |
+| unusable | the collection cannot be read or replaced (engine v1, stranded) | error with the reader's message |
 
-4. Print the list, then build one source at a time through the `create` path.
-5. Print a result per source. Exit 1 if any failed or conflicted.
+4. Print what will be built, then build one source at a time, comparing again right before
+   each build.
+5. Print a result per source, then warm the search worker. Exit 1 if any source failed,
+   conflicted, or has a type `init` does not build.
+
+`source_reader` in the core facade returns the manifest `reader` block behind the same
+checks `create` runs before replacing a collection.
 
 **Same source** is decided from the collection manifest's `reader` block, which already
 stores type, location and options. Location is the resolved path for `files`, host and
 repositories for GitHub, base URL for the others.
 
-Two clones or worktrees of one repository are the same source, not a conflict. If the paths
-differ, compare the Git remote and the path inside the repository; a match is *ready*, and
-`init` names the checkout the index was built from. If that checkout is gone, offer to
-rebuild from this one. Without a remote on both sides it stays a conflict.
+**Checkouts.** A declared `files` source that is a folder in the definition's own Git
+repository is built as a checkout-managed collection
+([#494](https://github.com/LennardZuendorf/indexed/pull/494)), once the repository has a
+commit. Each worktree, clone or branch then has its own version:
 
-**Building** reuses `execute_create_command`. It currently calls `typer.Exit` on failure and
-prompts for missing fields, so the body needs an inner function that returns a result and
-never overwrites. One source's failure must not stop the loop or leave its overlay or
-prompted values for the next one; the existing overlay reset and config snapshot cover this
-per run and have to run per source.
+- No version for this checkout: *missing*; `init` adds one and leaves the others. If
+  its declaration also differs from the recorded options it is *changed*, and not
+  building it exits 1.
+- A version whose files changed: *ready*, and `init` names `indexed index update`.
+- Another repository: *conflict*. #494 compares remote URLs exactly, so an SSH and an
+  HTTPS clone of one repository also conflict.
+- A rebuild changes the collection's recorded options, then builds this checkout's
+  version. A failure restores the options and keeps the old version.
+
+Other `files` sources (no repository, no commit, a single file) are unmanaged: ready from
+the same path, a conflict from any other.
+
+**Building** calls the core `create` facade with the composition wiring, not the
+interactive `create` command, so nothing prompts or overwrites by accident. Every option a
+declaration decides (`path`, `include`, `exclude`, `respect_gitignore`, with their
+defaults) is set in a temporary in-memory overlay per source, so user config cannot change
+what is built and `config.toml` is not written. Slice 3 adds credentials for remote types.
 
 **Not on a terminal** nothing prompts: no file is written, a missing credential fails that
 source, a changed source is only reported. `--simple-output` emits one JSON object with the
