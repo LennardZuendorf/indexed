@@ -3,7 +3,7 @@ type: feature-product
 feature: github-connector
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-11-26
+updated: 2026-12-24
 ---
 
 # Feature: GitHub Projects & Issues Connector — Product
@@ -225,7 +225,7 @@ include_comments = true             # include issue/PR comments (default true)
 # verify_ssl = true                 # set false for GHES with self-signed CAs
 
 # Token (priority: config/.env  →  gh CLI  →  error)
-# .env:  INDEXED__sources__github__token=ghp_xxx
+# .env:  GITHUB_TOKEN=ghp_xxx
 ```
 
 ```bash

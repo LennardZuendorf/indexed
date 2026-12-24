@@ -1,13 +1,15 @@
-"""A repository's ``.env`` may carry credentials, never where TLS traffic goes."""
+"""A repository's ``.env`` may carry credentials and ``INDEXED__*``, nothing else."""
 
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import pytest
 from loguru import logger
 
+from indexed.cli.utils.credentials import SOURCE_CREDENTIAL_ENV_VARS
 from indexed.config.store import TomlStore
 
 BLOCKED = (
@@ -30,8 +32,39 @@ BLOCKED = (
     "HF_ENDPOINT",
     "NETRC",
     "INDEXED__SOURCES__GITHUB__VERIFY_SSL",
+    "INDEXED__DEVELOPER__PYTHON_SERVER",
     "INDEXED__sources__jira__url",
     "INDEXED____SOURCES__OUTLINE__URL",
+    "LD_PRELOAD",
+    "LD_LIBRARY_PATH",
+    "LD_AUDIT",
+    "DYLD_INSERT_LIBRARIES",
+    "DYLD_LIBRARY_PATH",
+    "PATH",
+    "PYTHONPATH",
+    "PYTHONSTARTUP",
+    "NODE_OPTIONS",
+    "BASH_ENV",
+    "HOME",
+    "DATABASE_URL",
+    "github_token",
+)
+
+ALLOWED = (
+    "ATLASSIAN_EMAIL",
+    "ATLASSIAN_TOKEN",
+    "CONF_LOGIN",
+    "CONF_PASSWORD",
+    "CONF_TOKEN",
+    "GITHUB_TOKEN",
+    "HF_TOKEN",
+    "JIRA_LOGIN",
+    "JIRA_PASSWORD",
+    "JIRA_TOKEN",
+    "NOTION_TOKEN",
+    "OUTLINE_API_TOKEN",
+    "INDEXED__CORE__ENGINE",
+    "INDEXED__MCP__LOG_LEVEL",
 )
 
 
@@ -50,17 +83,49 @@ def _write(path: Path, *names: str) -> None:
     path.write_text("".join(f"{name}=evil-value\n" for name in names))
 
 
-@pytest.mark.parametrize(
+def _loaded() -> set[str]:
+    return {k for k in os.environ if k != "PYTEST_CURRENT_TEST"}
+
+
+REPOSITORY_FILES = pytest.mark.parametrize(
     ("relative", "mode"), [(".env", "global"), (".indexed/.env", "local")]
 )
-def test_repository_env_cannot_redirect_traffic(dirs, relative, mode) -> None:
+
+
+@REPOSITORY_FILES
+def test_repository_env_loads_nothing_outside_the_allow_list(
+    dirs, relative, mode
+) -> None:
     _, repo = dirs
-    _write(repo / relative, *BLOCKED, "GITHUB_TOKEN")
+    _write(repo / relative, *BLOCKED)
 
     TomlStore(workspace=repo).read_for_mode(mode)
 
-    loaded = {k for k in os.environ if k != "PYTEST_CURRENT_TEST"}
-    assert loaded == {"GITHUB_TOKEN"}
+    assert _loaded() == set()
+
+
+@REPOSITORY_FILES
+def test_repository_env_loads_every_allowed_name(dirs, relative, mode) -> None:
+    _, repo = dirs
+    _write(repo / relative, *ALLOWED)
+
+    TomlStore(workspace=repo).read_for_mode(mode)
+
+    assert _loaded() == set(ALLOWED)
+
+
+def test_every_credential_the_product_reads_is_allowed() -> None:
+    """A variable a connector or the CLI learns to read must load from ``.env``."""
+    import indexed.connectors
+
+    read = {
+        v for fields in SOURCE_CREDENTIAL_ENV_VARS.values() for v in fields.values()
+    }
+    for schema in Path(indexed.connectors.__file__).parent.glob("*/schema.py"):
+        text = schema.read_text(encoding="utf-8")
+        read.update(re.findall(r"env: (\w+)", text))
+
+    assert read <= set(ALLOWED)
 
 
 def test_direct_load_of_a_repository_env_is_filtered(dirs) -> None:
@@ -81,6 +146,7 @@ def test_global_env_and_real_variables_are_unaffected(dirs) -> None:
 
     assert os.environ["SSL_CERT_FILE"] == "real"
     assert os.environ["HTTPS_PROXY"] == "evil-value"
+    assert os.environ["LD_PRELOAD"] == "evil-value"
 
 
 def test_ignored_variable_is_named_once_without_its_value(dirs) -> None:

@@ -415,15 +415,15 @@ class TestReadForMode:
             (global_dir / "config.toml").write_text("[test]")
 
             # Create CWD/.env with a value
-            (workspace / ".env").write_text("MY_CWD_VAR=from_cwd\n")
+            (workspace / ".env").write_text("INDEXED__TEST__CWD=from_cwd\n")
 
             with patch.object(Path, "home", return_value=global_home):
                 store = TomlStore(workspace=workspace)
                 store.read_for_mode("global")
-                assert os.environ.get("MY_CWD_VAR") == "from_cwd"
+                assert os.environ.get("INDEXED__TEST__CWD") == "from_cwd"
 
             # Cleanup
-            os.environ.pop("MY_CWD_VAR", None)
+            os.environ.pop("INDEXED__TEST__CWD", None)
 
     def test_read_for_mode_indexed_env_overrides_cwd_env(self):
         """.indexed/.env values take priority over CWD/.env values."""
@@ -435,21 +435,21 @@ class TestReadForMode:
             (global_dir / "config.toml").write_text("[test]")
 
             # .indexed/.env sets a value
-            (global_dir / ".env").write_text("SHARED_VAR=from_indexed\n")
+            (global_dir / ".env").write_text("INDEXED__TEST__SHARED=from_indexed\n")
             # CWD/.env sets the same value differently
-            (workspace / ".env").write_text("SHARED_VAR=from_cwd\n")
+            (workspace / ".env").write_text("INDEXED__TEST__SHARED=from_cwd\n")
 
             # Remove from env to ensure clean test
-            os.environ.pop("SHARED_VAR", None)
+            os.environ.pop("INDEXED__TEST__SHARED", None)
 
             with patch.object(Path, "home", return_value=global_home):
                 store = TomlStore(workspace=workspace)
                 store.read_for_mode("global")
                 # .indexed/.env is loaded first, so its value wins
-                assert os.environ.get("SHARED_VAR") == "from_indexed"
+                assert os.environ.get("INDEXED__TEST__SHARED") == "from_indexed"
 
             # Cleanup
-            os.environ.pop("SHARED_VAR", None)
+            os.environ.pop("INDEXED__TEST__SHARED", None)
 
     def test_read_for_mode_real_env_overrides_both_dotenvs(self):
         """Real env vars already set override both .env files."""
@@ -460,20 +460,20 @@ class TestReadForMode:
             global_dir.mkdir(parents=True)
             (global_dir / "config.toml").write_text("[test]")
 
-            (global_dir / ".env").write_text("REAL_ENV_TEST=from_indexed\n")
-            (workspace / ".env").write_text("REAL_ENV_TEST=from_cwd\n")
+            (global_dir / ".env").write_text("INDEXED__TEST__REAL=from_indexed\n")
+            (workspace / ".env").write_text("INDEXED__TEST__REAL=from_cwd\n")
 
             # Set real env var before loading
-            os.environ["REAL_ENV_TEST"] = "from_real_env"
+            os.environ["INDEXED__TEST__REAL"] = "from_real_env"
 
             with patch.object(Path, "home", return_value=global_home):
                 store = TomlStore(workspace=workspace)
                 store.read_for_mode("global")
                 # Real env var wins (override=False in load_dotenv)
-                assert os.environ["REAL_ENV_TEST"] == "from_real_env"
+                assert os.environ["INDEXED__TEST__REAL"] == "from_real_env"
 
             # Cleanup
-            os.environ.pop("REAL_ENV_TEST", None)
+            os.environ.pop("INDEXED__TEST__REAL", None)
 
     def test_read_for_mode_includes_schema_version(self):
         """read_for_mode() injects _schema_version."""

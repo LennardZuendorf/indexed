@@ -12,8 +12,10 @@ Accumulated mistakes and earned defaults. Read at session start.
 
 **Pattern:** the token-host gate checked the URL, while a committed `.env` could set
 `HTTPS_PROXY` and a CA bundle and receive the token sent to a trusted host.
-**Rule:** load repository-local `.env` files for credentials only; filter every variable
-that says where traffic goes or how it is verified.
+A deny list of such names still missed `LD_PRELOAD`, `PATH` and `PYTHONPATH`, which run code
+in a later `git` or `gh` subprocess.
+**Rule:** load repository-local `.env` files through an allow list (credentials and
+`INDEXED__*` outside `sources`), never a deny list.
 **Tags:** security, config, dotenv
 
 ## One partial config table fails every connector (2026-12-24)

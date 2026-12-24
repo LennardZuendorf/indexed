@@ -27,48 +27,40 @@ from .storage import (
     get_env_path as storage_get_env_path,
     resolve_storage_mode,
 )
+from .source_declarations import CREDENTIAL_ENV_VARS
 from .workspace_selection import find_definition
 
 
 CURRENT_SCHEMA_VERSION = "1"
 
-# Variables that redirect or expose traffic, or steer a `git` subprocess (uppercased).
-_UNTRUSTED_ENV = frozenset(
-    {
-        "HTTP_PROXY",
-        "HTTPS_PROXY",
-        "ALL_PROXY",
-        "NO_PROXY",
-        "REQUESTS_CA_BUNDLE",
-        "CURL_CA_BUNDLE",
-        "SSL_CERT_FILE",
-        "SSL_CERT_DIR",
-        "HF_ENDPOINT",
-        "NETRC",
-        "SSLKEYLOGFILE",
-        "GH_CONFIG_DIR",
-    }
+# The credentials the product reads; with INDEXED__*, all a repository may set.
+_REPOSITORY_ENV = frozenset({"HF_TOKEN"}).union(
+    variable
+    for keys in CREDENTIAL_ENV_VARS.values()
+    for pairs in keys.values()
+    for variable, _ in pairs
 )
 _warned: set[tuple[Path, str]] = set()
 
 
-def _redirects_traffic(name: str) -> bool:
-    upper = name.upper()
-    # `GIT_CONFIG_*` and `GIT_SSH_COMMAND` can run commands.
-    if upper in _UNTRUSTED_ENV or upper.startswith("GIT_"):
+def _allowed_from_repository(name: str) -> bool:
+    if name in _REPOSITORY_ENV:
         return True
-    if not upper.startswith("INDEXED__"):
+    if not name.startswith("INDEXED__"):
         return False
-    # Split like _env_to_mapping, which drops empty segments.
-    parts = [p for p in upper.removeprefix("INDEXED__").split("__") if p]
-    return parts[:1] == ["SOURCES"]
+    # Split like _env_to_mapping, which drops empty segments. A source table
+    # says where a token is sent.
+    parts = [p for p in name.upper().removeprefix("INDEXED__").split("__") if p]
+    # `developer` settings can name a server command.
+    return parts[:1] not in (["SOURCES"], ["DEVELOPER"])
 
 
 def _load_env_file(path: Path) -> None:
     """Load one ``.env`` without overriding variables that are already set.
 
-    Every file but the global one may come with a cloned repository, so it
-    cannot say where traffic goes. ``interpolate=False`` (C4) keeps a secret
+    Every file but the global one may come with a cloned repository, and a
+    variable such as ``PATH`` or ``LD_PRELOAD`` would run its code in a
+    subprocess, so only allowed names load from it. ``interpolate=False`` (C4) keeps a secret
     holding a literal ``${...}`` intact.
     """
     resolved = path.resolve()
@@ -76,7 +68,7 @@ def _load_env_file(path: Path) -> None:
     for name, value in dotenv_values(path, interpolate=False).items():
         if value is None:
             continue
-        if not trusted and _redirects_traffic(name):
+        if not trusted and not _allowed_from_repository(name):
             if (resolved, name) not in _warned:
                 _warned.add((resolved, name))
                 logger.warning(

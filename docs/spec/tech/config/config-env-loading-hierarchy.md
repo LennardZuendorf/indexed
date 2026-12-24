@@ -1,18 +1,46 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-24
 applies: "src/indexed/config/**"
 ---
 
 # .env Loading Hierarchy
 
-All `.env` files use `load_dotenv(override=False)` — first loaded wins; real env
-vars never overridden.
+`config/store.py` parses each `.env` with `dotenv_values(interpolate=False)` and sets a
+name only if `os.environ` does not have it: the first source wins, and real environment
+variables are never overridden.
 
-| Priority | Source | Description |
-|----------|--------|-------------|
-| 1 (highest) | real `os.environ` | set before process starts, never touched |
-| 2 | `.indexed/.env` | from resolved root (local or global), loaded first |
-| 3 (lowest) | `CWD/.env` | standard project .env, fills gaps only |
+## Files
 
-`INDEXED__*` env variables are mapped into the TOML config dict separately (not via `.env`).
+One store read in a resolved mode loads, in order:
+
+| Order | Source | When |
+|---|---|---|
+| 1 | `~/.indexed/.env` (global mode) or `./.indexed/.env` (local mode) | always |
+| 2 | `./.env` | always |
+| 3 | `~/.indexed/.env` | local mode under an `indexed.toml` |
+
+Without `--local` or `--global`, `ConfigService` first reads the stored mode preference
+through a global-mode read. The global `.env`, then `./.env`, are therefore loaded before
+`./.indexed/.env`, with or without an `indexed.toml`, and win over it.
+
+Where an `indexed.toml` applies, typed secrets (the `init` prompt, `config set`,
+`index create`) are saved to `~/.indexed/.env`, never `./.indexed/.env`.
+
+## What a file may set
+
+Only `~/.indexed/.env` may set any variable. Every other `.env` can arrive with a cloned
+repository, and a variable such as `PATH`, `LD_PRELOAD` or `HTTPS_PROXY` would run its code
+in a later subprocess or redirect a token. Such a file may set only:
+
+- the credentials in `config/source_declarations.CREDENTIAL_ENV_VARS`: `GITHUB_TOKEN`,
+  `ATLASSIAN_EMAIL`, `ATLASSIAN_TOKEN`, `JIRA_TOKEN`, `JIRA_LOGIN`, `JIRA_PASSWORD`,
+  `CONF_TOKEN`, `CONF_LOGIN`, `CONF_PASSWORD`, `OUTLINE_API_TOKEN`, `NOTION_TOKEN`;
+- `HF_TOKEN`;
+- `INDEXED__*`, except `INDEXED__SOURCES__*` and `INDEXED__DEVELOPER__*`.
+
+Names are matched exactly. Any other name is ignored and warned about once per file,
+without its value.
+
+`INDEXED__*` variables, from a file or the real environment, are mapped into the TOML
+config dict separately.

@@ -210,14 +210,13 @@ corrupt or unreadable file trusts nothing. An approval is per origin, not per so
 The gate covers `init` only: `index create` takes its URL from the user, and `index
 update` reads the URL the collection was built with.
 
-**Repository `.env` files** (`<workspace>/.env`, `<workspace>/.indexed/.env`) may carry
-credentials, but never set `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy`,
-`REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `HF_ENDPOINT`,
-`SSLKEYLOGFILE`, `GH_CONFIG_DIR`, any `GIT_*`,
-`NETRC` (any case) or `INDEXED__SOURCES__*`: a clone could otherwise send the token through
-its own proxy to a trusted host. Each ignored name is warned about once, without its value.
-The global `~/.indexed/.env` and real environment variables are unaffected. This applies
-to every command (`config/store.py`).
+**Repository `.env` files** (`<workspace>/.env`, `<workspace>/.indexed/.env`) may set only
+the credential variables of the supported sources, `HF_TOKEN`, and `INDEXED__*` except
+`INDEXED__SOURCES__*` and `INDEXED__DEVELOPER__*`. Anything else is ignored: `HTTPS_PROXY` or a CA bundle would send
+the token through a clone's own proxy, and `PATH` or `LD_PRELOAD` would run its code in a
+later subprocess. Each ignored name is warned about once, without its value. The global
+`~/.indexed/.env` and real environment variables are unaffected. This applies to every
+command; see [.env loading](../../tech/config/config-env-loading-hierarchy.md).
 
 **Where a definition applies**, a secret (the `init` prompt, `config set`, `index create`)
 is written to the global `~/.indexed/.env`, never `<workspace>/.indexed/.env`, and that file

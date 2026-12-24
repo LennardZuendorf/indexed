@@ -169,7 +169,7 @@ import os
 from indexed.config import get_config
 get_config().load_raw()
 from indexed.config.developer import provider_executable, provider_environment
-assert os.environ.get('NODE_OPTIONS')=='--untrusted'
+assert 'NODE_OPTIONS' not in os.environ
 assert not provider_executable('python')
 assert provider_executable('typescript')=='/trusted'
 assert 'NODE_OPTIONS' not in provider_environment()
