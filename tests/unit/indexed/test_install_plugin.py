@@ -537,3 +537,123 @@ def test_an_old_manifest_does_not_vouch_for_an_edited_skill(tmp_path: Path):
 
     assert base.skill_is_ours(path, released, None, manifest)
     assert not base.skill_is_ours(path, released + "my note\n", None, manifest)
+
+
+@pytest.mark.parametrize("host", ("omp", "pi"))
+def test_the_shared_agent_dir_is_not_evidence_of_either_host(
+    host: str, home: Path, tmp_path: Path, monkeypatch
+):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(shared))
+
+    assert not plugin.detected(host)
+    (home / f".{host}").mkdir()
+    assert plugin.detected(host)
+
+
+@pytest.mark.parametrize(("first", "second"), [("omp", "pi"), ("pi", "omp")])
+def test_omp_and_pi_never_overwrite_each_other_in_a_shared_dir(
+    first: str, second: str, home: Path, tmp_path: Path, monkeypatch
+):
+    shared = tmp_path / "shared"
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(shared))
+    _run(first)
+    extension = shared / "extensions/indexed-nudge.ts"
+    before = extension.read_bytes()
+
+    output = _run(second, "--force").output
+    assert extension.read_bytes() == before
+    assert f"indexed install {first} --remove" in " ".join(output.split())
+
+    _run(second, "--remove")
+    assert extension.read_bytes() == before
+    _run(first, "--remove")
+    assert not extension.exists()
+
+
+def test_bare_install_in_a_shared_dir_leaves_omps_extension(
+    home: Path, tmp_path: Path, monkeypatch
+):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(shared))
+    monkeypatch.setattr(
+        plugin.shutil, "which", lambda name: "/bin/omp" if name == "omp" else None
+    )
+
+    _run()
+
+    text = (shared / "extensions/indexed-nudge.ts").read_text("utf-8")
+    assert "indexed install omp" in text
+
+
+def _edit_our_hermes_hook(home: Path) -> Path:
+    config = home / ".hermes/config.yaml"
+    config.write_text(
+        config.read_text("utf-8").rstrip("\n") + "\n      timeout: 30\n", "utf-8"
+    )
+    return config
+
+
+def test_hermes_keeps_the_keys_a_user_added_to_our_hook(home: Path):
+    _run("hermes")
+    config = _edit_our_hermes_hook(home)
+    edited = config.read_text("utf-8")
+
+    _run("hermes")
+    assert config.read_text("utf-8") == edited
+
+    _run("hermes", "--remove")
+    assert not config.exists() or "indexed-session-start" not in config.read_text(
+        "utf-8"
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "hooks:\n  pre_llm_call:\n  - command: /x/h\n    timeout: 30\n  # keep\n"
+        "  - command: /y\nmodel: x\n",
+        "hooks:\n  pre_llm_call:\n    - timeout: 30\n      command: /x/h\n"
+        "  # keep\n    - command: /y\nmodel: x\n",
+    ],
+)
+def test_hermes_removes_the_whole_item(text: str, tmp_path: Path):
+    path = tmp_path / "config.yaml"
+
+    updated = plugin.yaml_hook(text, "/x/h", path, remove=True)
+
+    assert "/x/h" not in updated and "timeout" not in updated
+    assert "# keep" in updated
+    assert yaml.safe_load(updated) == {
+        "hooks": {"pre_llm_call": [{"command": "/y"}]},
+        "model": "x",
+    }
+
+
+def test_an_edited_codex_skill_does_not_block_the_upgrade(home: Path):
+    _run("codex")
+    path = _skill_dir("codex") / "index-use" / "SKILL.md"
+    path.write_text(path.read_text("utf-8") + "my note\n", encoding="utf-8")
+    hook = home / ".codex/indexed/indexed-nudge.sh"
+    hook.unlink()
+
+    assert "skipped" in _run("codex").output
+    assert hook.is_file()
+    assert "my note" in path.read_text("utf-8")
+    _run("codex", "--remove")
+    assert "my note" in path.read_text("utf-8")
+
+
+def test_codex_removal_backs_up_the_config_as_it_was(home: Path):
+    _run("codex")
+    config = home / ".codex/config.toml"
+    with config.open("a", encoding="utf-8") as handle:
+        handle.write(f'\n[hooks.state."{home}/.codex/hooks.json:session_start:0:0"]\n')
+        handle.write('trusted_hash = "sha256:aa"\n')
+    original = config.read_bytes()
+
+    _run("codex", "--remove")
+
+    assert config.with_name("config.toml.bak").read_bytes() == original

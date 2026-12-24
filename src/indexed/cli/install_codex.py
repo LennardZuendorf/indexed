@@ -878,6 +878,7 @@ def _manifest(
     trust: Optional[str],
     config_tail: Optional[dict[str, Any]] = None,
     hook_sha: str = "",
+    skill_sha: Optional[str] = None,
 ) -> dict[str, Any]:
     return {
         "schema": INSTALL_SCHEMA,
@@ -891,7 +892,7 @@ def _manifest(
             "matcher": HOOK_MATCHER,
         },
         "trust_state": trust,
-        "skill_sha256": base.text_digest(read_skill_text()),
+        "skill_sha256": skill_sha,
         "hook_sha256": hook_sha,
         # What appending our block had to add at EOF, so `--remove` can take
         # exactly that back and return the user's file byte for byte.
@@ -914,6 +915,7 @@ def _plan_install(
     entry: dict[str, Any],
     previous_manifest: Optional[dict[str, Any]] = None,
     edited_hook: bool = False,
+    edited_skill: bool = False,
 ) -> list[base.Change]:
     """Every artifact an install writes, with what would change about each."""
     merged_hooks = merge_hook_group(hooks_doc, build_hook_group(hook_path))
@@ -937,8 +939,20 @@ def _plan_install(
         if edited_hook
         else base.text_digest(hook_text)
     )
+    skill_sha = (
+        (previous_manifest or {}).get("skill_sha256")
+        if edited_skill
+        else base.text_digest(skill_text)
+    )
     manifest = _manifest(
-        config_path, hooks_path, skill_path, hook_path, trust, tail, hook_sha
+        config_path,
+        hooks_path,
+        skill_path,
+        hook_path,
+        trust,
+        tail,
+        hook_sha,
+        skill_sha,
     )
     registry = _json_change("Hook registry", hooks_path, merged_hooks, hooks_existed)
     if edited_hook:
@@ -957,7 +971,9 @@ def _plan_install(
         base.Change("Hook script", hook_path, "skipped")
         if edited_hook
         else base._file_change("Hook script", hook_path, hook_text, executable=True),
-        base._file_change("Skill", skill_path, skill_text),
+        base.Change("Skill", skill_path, "skipped")
+        if edited_skill
+        else base._file_change("Skill", skill_path, skill_text),
         base._file_change("Manifest", manifest_path, base.dump_config(manifest)),
     ]
 
@@ -1234,7 +1250,9 @@ def codex(
         )
         raise typer.Exit(1)
 
-    if foreign_skill is not None and not force:
+    # A skill we installed and they edited is kept; the rest still upgrades.
+    edited_skill = foreign_skill is not None and not force
+    if edited_skill and manifest.get("skill") != str(skill_path):
         # A user's own skill directory named index-use is theirs: without this
         # check a routine upgrade silently replaces the file they wrote.
         print_error("Skill already exists and was not written by indexed")
@@ -1269,6 +1287,7 @@ def codex(
             entry=entry,
             previous_manifest=manifest,
             edited_hook=edited_hook,
+            edited_skill=edited_skill,
         )
     except CodexConfigError as exc:
         print_error(f"Codex config {exc.headline}")

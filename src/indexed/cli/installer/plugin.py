@@ -112,12 +112,13 @@ def detected(host: str) -> bool:
         return True
     if host == "claude-code" and (Path.home() / ".claude.json").is_file():
         return True
-    directory = plugin.base()
-    if host == "omp":
-        # ~/.omp/agent only appears once omp has run; ~/.omp is enough.
-        directory = directory.parent if directory.name == "agent" else directory
-    if host == "pi":
-        directory = directory.parent if directory.name == "agent" else directory
+    if host in ("omp", "pi"):
+        # PI_CODING_AGENT_DIR is shared by both, so it says nothing about either;
+        # and ~/.omp/agent only appears once omp has run.
+        name = "${PI_CONFIG_DIR:-.omp}" if host == "omp" else ".pi"
+        directory = expand_path("~/" + name)
+    else:
+        directory = plugin.base()
     return directory != Path.home() and directory.is_dir()
 
 
@@ -237,6 +238,7 @@ class Plan:
     hooked: bool = False
     approved: bool = False
     approving: bool = False
+    owner: Optional[str] = None
 
 
 def manifest_path(host: str) -> Path:
@@ -378,15 +380,47 @@ def _plan_json_hook(plan: Plan, created: list[str], remove: bool) -> None:
 
 
 # --- Hermes ---------------------------------------------------------------- #
-def _yaml_item(line: str) -> object:
-    """The value of a one-line `- ...` list item, or None for any other line."""
-    text = line.strip()
-    if not text.startswith("- "):
-        return None
+def _is_our_item(item: object, command: str) -> bool:
+    # By command, so keys the user added to our item do not disown it.
+    return isinstance(item, dict) and item.get("command") == command
+
+
+def _item_spans(lines: list[str], start: int, end: int) -> list[tuple[int, int]]:
+    """(first, past-last) lines of each `- ` item under the key at `start`."""
+    spans: list[tuple[int, int]] = []
+    index = start + 1
+    while index < end:
+        line = lines[index]
+        if formats._is_noise(line):
+            index += 1
+            continue
+        indent = formats._indent_of(line)
+        if not line.lstrip().startswith("-"):
+            if indent <= formats._indent_of(lines[start]):
+                break
+            index += 1
+            continue
+        last = follow = index + 1
+        while follow < end:
+            if not formats._is_noise(lines[follow]):
+                if formats._indent_of(lines[follow]) <= indent:
+                    break
+                last = follow + 1
+            follow += 1
+        spans.append((index, last))
+        index = follow
+    return spans
+
+
+def _yaml_item(lines: list[str]) -> object:
+    """The value of one list item's lines, or None when it does not parse."""
+    pad = formats._indent_of(lines[0])
+    body = "".join(f"\n  {line[pad:]}" for line in lines)
     try:
-        return formats.read("yaml", "item:\n  " + text[2:], Path("-")).get("item")
+        value = formats.read("yaml", "item:" + body, Path("-")).get("item")
     except formats.FormatError:
         return None
+    return value[0] if isinstance(value, list) and value else None
 
 
 def yaml_hook(
@@ -399,7 +433,7 @@ def yaml_hook(
     if not isinstance(hooks, dict) or not isinstance(items, list):
         raise formats.FormatError(path, "cannot take a hook", "unexpected `hooks`")
     ours = {"command": command}
-    present = ours in items
+    present = any(_is_our_item(entry, command) for entry in items)
     if present != remove:
         return text
 
@@ -457,14 +491,19 @@ def yaml_hook(
         if lines:
             updated = eol.join(lines) + eol
     else:
-        # By value: a tool that re-serialised the file drops our quotes.
-        index = next(
-            (i for i, line in enumerate(lines) if _yaml_item(line) == ours), None
-        )
-        if index is None or block is None or child is None:
+        # Parsed, not matched as text: a re-serialised file drops our quotes.
+        spans = [
+            (first, last)
+            for first, last in (
+                _item_spans(lines, child[0], block[1]) if block and child else []
+            )
+            if _is_our_item(_yaml_item(lines[first:last]), command)
+        ]
+        if not spans or block is None or child is None:
             raise formats.FormatError(path, "was edited", "remove the hook by hand")
-        del lines[index]
-        rest = [entry for entry in items if entry != ours]
+        for first, last in reversed(spans):
+            del lines[first:last]
+        rest = [entry for entry in items if not _is_our_item(entry, command)]
         if rest:
             expected["hooks"]["pre_llm_call"] = rest
         else:
@@ -607,6 +646,12 @@ def plan_host(
     record = base.read_config(record_path)
     hashes: dict[str, str] = dict(record.get("files") or {})
     created: list[str] = list(record.get("created") or [])
+    owner = record.get("host")
+    if owner and owner != host:
+        # omp and pi can share a directory but not an extension API.
+        plan.owner = owner
+        plan.changes.append(base.Change("Manifest", record_path, "skipped"))
+        return plan
     if home is None and record.get("home"):
         home = Path(record["home"])
     if home is None and plugin.hook and not remove:
@@ -666,6 +711,7 @@ def plan_host(
     plan.manifest = {
         **plan.manifest,
         "schema": 1,
+        "host": host,
         "package_version": installed_version(),
         "files": hashes,
         "created": created,
@@ -740,6 +786,7 @@ def untrust_codex(plan: Plan) -> None:
     for key in sorted(keys):
         updated = install_codex.remove_trust_block(updated, key, path)
     if updated != text:
+        base.backup_file(path)
         base.write_text_raw_atomic(path, updated)
 
 

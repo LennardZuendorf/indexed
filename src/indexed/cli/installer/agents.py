@@ -63,6 +63,12 @@ def run_plugin(
         heading = f"Would {verb}" if dry_run else "Skills and session nudge"
         console.print(f"[{get_dim_style()}]{heading}:[/{get_dim_style()}]")
         base.print_change_plan(plan.changes, preview=dry_run)
+        if plan.owner:
+            print_warning(
+                f"Skipped: this directory holds the {plan.owner} plugin. Run "
+                f"`indexed install {plan.owner} --remove` first."
+            )
+            return
         if host in _APPROVAL and plan.hooked and not remove:
             if plan.approving:
                 note = f"Approving the indexed session hook in {title} for you."
