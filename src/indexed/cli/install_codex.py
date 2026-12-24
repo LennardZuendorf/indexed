@@ -866,30 +866,26 @@ def _plan_removal(
 
     servers = read_toml(config_path).get("mcp_servers")
     ours_server = servers.get(SERVER_NAME) if isinstance(servers, dict) else None
-    if ours_server is None:
-        changes.append(base.Change("Config", config_path, "unchanged"))
-    elif not base.server_entry_is_ours(ours_server):
-        changes.append(base.Change("Config", config_path, "skipped"))
-    else:
+    server_is_ours = ours_server is not None and base.server_entry_is_ours(ours_server)
+    remaining = config_text
+    if server_is_ours:
+        remaining = remove_server_block(remaining, config_path)
+    # Trust for our hook goes even when the server entry is gone or re-pointed.
+    for key in _trust_keys_to_remove(hooks_doc, hooks_path, manifest):
+        remaining = remove_trust_block(remaining, key, config_path)
+    if server_is_ours:
         tail = manifest.get("config_tail") if isinstance(manifest, dict) else None
-        remaining = remove_server_block(config_text, config_path)
-        trust_values = _trust_keys_to_remove(hooks_doc, hooks_path, manifest)
-        for key in trust_values:
-            remaining = remove_trust_block(remaining, key, config_path)
         remaining = _restore_tail(remaining, tail)
+
+    if remaining == config_text:
+        state = "skipped" if ours_server and not server_is_ours else "unchanged"
+        changes.append(base.Change("Config", config_path, state))
+    elif not remaining.strip():
         # A file that held only comments is still the user's file: only a file
         # we left truly empty is ours to delete.
-        if not remaining.strip():
-            changes.append(base._deletion("Config", config_path))
-        else:
-            changes.append(
-                base.Change(
-                    "Config",
-                    config_path,
-                    "updated" if remaining != config_text else "unchanged",
-                    remaining,
-                )
-            )
+        changes.append(base._deletion("Config", config_path))
+    else:
+        changes.append(base.Change("Config", config_path, "updated", remaining))
 
     merged_hooks = remove_hook_group(hooks_doc)
     if merged_hooks == hooks_doc:

@@ -490,18 +490,32 @@ def text_digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+# `index-use` payloads shipped before manifests recorded a hash.
+_RELEASED_SKILLS = frozenset(
+    {
+        "08d1a36a08e12eac76f601b6b973456b5e17c7f20039a9adbfc8b81f38e3ed88",
+        "2dfcb772f3023e46e64b3dfd7dc49c6545283b214a1090f43cf7c0309f276dc1",
+        "8bfb7e5e404b3431dea715ab33b6d68b989274085d3ab727a509d60741419a65",
+        "9f84f07e4a0a5cecf8067bded84089666232233dbe38a239217433c7dda9b258",
+        "e9f054f9c4bb794d6e3197f50230059fe1b66422736615afa401fd2fa61555d1",
+        "e1fe81a2ef1bd91d225b633ab3f6b0906a8ea4a5bdd59dcdf8247d67129cd916",
+    }
+)
+
+
 def skill_is_ours(
     path: Path, text: str, ours: Optional[str], manifest: dict[str, Any]
 ) -> bool:
     """True when the skill at `path` is one this installer wrote, unedited.
 
-    A manifest from before hashes were recorded vouches for the path it names.
+    A manifest from before hashes were recorded vouches for the path it names,
+    but only for a payload a release actually shipped.
     """
     if text == ours:
         return True
     if "skill_sha256" in manifest:
         return text_digest(text) == manifest["skill_sha256"]
-    return manifest.get("skill") == str(path)
+    return manifest.get("skill") == str(path) and text_digest(text) in _RELEASED_SKILLS
 
 
 # --------------------------------------------------------------------------- #

@@ -515,6 +515,11 @@ def _plan_openclaw(plan: Plan, created: list[str], remove: bool, approve: bool) 
     wanted = _OPENCLAW_APPROVED if plan.approved else _OPENCLAW_ENTRY
     if remove:
         if not ours:
+            # The entry was edited: leave it, but take back the access we allow.
+            access = key + ("hooks", "allowConversationAccess")
+            if formats.entry_of(formats.read("jsonc", text, path), access) is True:
+                merged = formats.remove("jsonc", text, access, path)
+                plan.changes.append(_text_change("Settings", path, merged))
             return
         merged = formats.remove("jsonc", text, key, path)
         if str(path) in created and not formats.read("jsonc", merged, path):
@@ -654,17 +659,27 @@ def apply(plan: Plan) -> None:
 
 
 def untrust_codex(plan: Plan) -> None:
-    """Drop the trust table recorded for our SessionStart hook."""
-    key = plan.manifest.get("trust_state")
-    if not key:
-        return
+    """Drop the trust for our SessionStart hook, however it was given."""
     from indexed.cli import install_codex
 
     path = install_codex.codex_config_path()
     if not path.is_file():
         return
+    hooks = PLUGINS["codex"].base() / "hooks.json"
+    command = _command("codex")
+    groups = _groups(hooks, ("hooks", "SessionStart"))
+    # `/hooks` in Codex records trust we never see: find it by our group's place.
+    keys = {
+        f"{hooks}:session_start:{i}:0"
+        for i, group in enumerate(groups)
+        if _is_our_group(group, command)
+    }
+    if plan.manifest.get("trust_state"):
+        keys.add(plan.manifest["trust_state"])
     text = base.read_text_raw(path)
-    updated = install_codex.remove_trust_block(text, key, path)
+    updated = text
+    for key in sorted(keys):
+        updated = install_codex.remove_trust_block(updated, key, path)
     if updated != text:
         base.write_text_raw_atomic(path, updated)
 

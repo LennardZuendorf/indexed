@@ -495,3 +495,42 @@ def test_an_edited_installed_skill_survives_upgrade_and_removal(host: str, home:
     assert path.read_text(encoding="utf-8") == edited
     runner.invoke(app, ["install", host, "--remove"])
     assert path.read_text(encoding="utf-8") == edited
+
+
+def test_removal_takes_back_codex_trust_however_it_was_given(home: Path):
+    _run("codex")
+    config = home / ".codex/config.toml"
+    hooks = home / ".codex/hooks.json"
+    with config.open("a", encoding="utf-8") as handle:
+        for event in ("pre_tool_use", "session_start"):
+            handle.write(f'\n[hooks.state."{hooks}:{event}:0:0"]\n')
+            handle.write('trusted_hash = "sha256:aa"\n')
+    text = config.read_text("utf-8")
+    # The user drops the server entry by hand before uninstalling.
+    start = text.index("# indexed: registered")
+    config.write_text(text[text.index("\n[hooks.state", start) :], encoding="utf-8")
+
+    _run("codex", "--remove")
+
+    assert not config.exists() or "hooks.state" not in config.read_text("utf-8")
+
+
+def test_removal_takes_back_openclaw_access_from_an_edited_entry(home: Path):
+    config = home / ".openclaw/openclaw.json"
+    _run("openclaw", "--approve-hooks")
+    document = json.loads(config.read_text("utf-8"))
+    document["plugins"]["entries"]["indexed-nudge"]["enabled"] = False
+    config.write_text(base.dump_config(document), encoding="utf-8")
+
+    _run("openclaw", "--remove")
+
+    assert "allowConversationAccess" not in config.read_text("utf-8")
+
+
+def test_an_old_manifest_does_not_vouch_for_an_edited_skill(tmp_path: Path):
+    path = tmp_path / "SKILL.md"
+    manifest = {"skill": str(path)}
+    released = base.read_skill_text()
+
+    assert base.skill_is_ours(path, released, None, manifest)
+    assert not base.skill_is_ours(path, released + "my note\n", None, manifest)
