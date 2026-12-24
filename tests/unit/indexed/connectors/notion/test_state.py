@@ -583,3 +583,30 @@ def test_trashed_data_source_does_not_pass_its_filter(fake):
     assert set(inventory.pages) == {first}
     assert inventory.unsure == {row}
     assert diff(inventory, state) == ([], [])
+
+
+@pytest.mark.parametrize("child", ["new", "moved in"])
+def test_break_above_another_known_page_uses_its_ancestors(fake, child):
+    tree = fake.add_page("tree")
+    block = fake._add("block", fake._new_id(), tree)
+    middle = fake.add_page("middle", parent=block)
+    mover = fake.add_page("mover", parent=tree) if child == "moved in" else None
+    state = state_of(take(fake, pages=[tree]))
+    fake.unshare(block)
+    if mover:
+        fake.objects[mover]["parent"] = {"type": "page_id", "page_id": middle}
+    else:
+        mover = fake.add_page("new", parent=middle)
+
+    inventory = take(fake, state, pages=[tree])
+
+    assert set(inventory.pages) == {tree, middle, mover}
+    assert inventory.unsure == set()
+    assert inventory.ancestors[mover] == [middle, tree]
+    assert diff(inventory, state) == ([mover], [])
+
+
+def test_empty_filter_is_allowed(fake):
+    database, _, rows = add_rows(fake, "Done", "Draft")
+
+    assert set(take(fake, database_filters={database: {}}).pages) == set(rows)

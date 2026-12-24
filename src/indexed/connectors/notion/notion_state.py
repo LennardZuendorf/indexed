@@ -132,18 +132,25 @@ class _Walk:
 
     def chain(self, id: str) -> list[str]:
         """``id`` and everything above it, past unreadable parts as last seen."""
-        record = self.records.get(id)
-        stored = [id, *record.ancestors] if record else []
+        stored = self._stored(id)
         chain = [id]
         while True:
             last = chain[-1]
             above = self._link(last)
-            if above is None and last in self.broken and last in stored[:-1]:
-                above = stored[stored.index(last) + 1]
-                self.load(above, *_ANY_KIND)
+            if above is None and last in self.broken:
+                if last not in stored[:-1]:
+                    stored = self._stored(last)
+                if last in stored[:-1]:
+                    above = stored[stored.index(last) + 1]
+                    self.load(above, *_ANY_KIND)
             if not above or above in chain:
                 return chain
             chain.append(above)
+
+    def _stored(self, id: str) -> list[str]:
+        """``id`` and its ancestors as the last run saw them."""
+        record = self.records.get(id)
+        return [id, *record.ancestors] if record else [id]
 
     def refresh(self, ids: list[str]) -> bool:
         """Read again whatever search alone says about ``ids`` and above."""
@@ -246,7 +253,7 @@ class _Selection:
                 self.queried.add(source)
                 condition = self.filters.get(source)
                 rows, complete = walk.reader.data_source_rows(source, condition)
-                if condition:
+                if source in self.filters:
                     ids = {normalize_id(row["id"]) for row in rows}
                     self.passing[source] = (ids, complete)
                 for row in rows:
