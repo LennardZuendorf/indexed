@@ -67,6 +67,13 @@ def test_an_unmocked_request_never_reaches_the_network(apis: MockApis) -> None:
         requests.get("https://example.com/", timeout=1)
 
 
+def test_an_unmocked_sync_httpx_request_is_refused(apis: MockApis) -> None:
+    import httpx
+
+    with apis.installed(), pytest.raises(UnmockedRequestError):
+        httpx.get("https://example.com/", timeout=1)
+
+
 def test_an_unauthenticated_request_is_refused(apis: MockApis) -> None:
     import requests
 

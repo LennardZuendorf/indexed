@@ -24,6 +24,9 @@ SOURCE_CREDENTIAL_ENV_VARS: Dict[str, Dict[str, str]] = {
     "github": {
         "token": "GITHUB_TOKEN",
     },
+    "notion": {
+        "token": "NOTION_TOKEN",
+    },
     "jiraCloud": {
         "api_token": "ATLASSIAN_TOKEN",
         "email": "ATLASSIAN_EMAIL",
@@ -93,12 +96,16 @@ def ensure_credentials_for_source(
             namespace = "sources.confluence"
         elif source_type == "outline":
             namespace = "sources.outline"
+        elif source_type == "notion":
+            namespace = "sources.notion"
         else:
             return  # Unknown source type, skip
 
     # Check and prompt for credentials based on source type
     if source_type == "outline":
         ensure_outline_credentials(config_service, namespace)
+    elif source_type == "notion":
+        ensure_notion_credentials(config_service, namespace)
     elif source_type == "jiraCloud":
         ensure_atlassian_cloud_credentials(config_service, namespace, "Jira Cloud")
     elif source_type == "confluenceCloud":
@@ -360,6 +367,44 @@ def ensure_outline_credentials(
     )
     os.environ["OUTLINE_API_TOKEN"] = value
     return {"api_token": value}
+
+
+def ensure_notion_credentials(
+    config_service: ConfigService,
+    namespace: str,
+) -> Dict[str, Any]:
+    """Ensure a Notion integration token is present, prompting when missing."""
+    token = config_service.get(f"{namespace}.token") or os.getenv("NOTION_TOKEN")
+    if token:
+        return {"token": token}
+
+    if not is_verbose_mode():
+        console.print()
+        console.print(
+            f"[{get_heading_style()}]Notion Credentials Required[/{get_heading_style()}]"
+        )
+        console.print()
+    console.print(
+        f"[{get_dim_style()}]Create an integration with read access at "
+        "notion.so/my-integrations, then share the pages to index with it."
+        f"[/{get_dim_style()}]"
+    )
+    console.print()
+
+    value = Prompt.ask(
+        f"[{get_accent_style()}]Integration Token[/{get_accent_style()}]", password=True
+    )
+    if not value:
+        print_error("A token is required for Notion authentication")
+        raise typer.Exit(1)
+
+    config_service.set_value(
+        f"{namespace}.token",
+        value,
+        field_info={"sensitive": True, "env_var": "NOTION_TOKEN"},
+    )
+    os.environ["NOTION_TOKEN"] = value
+    return {"token": value}
 
 
 def prompt_credential_field(

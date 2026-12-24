@@ -20,7 +20,7 @@ code: [src/indexed/core, src/indexed/connectors]
 | **Batch Processing** | ✅ Shipped | Efficient batch embedding generation |
 | **GitHub Issues/PRs/Projects** | ◑ Mostly shipped | Index issues, PR threads, and Projects v2 boards ([Feature Sequence](../concepts/feature-sequence.md) Feature 19 — chunk-hash reuse follow-up not yet planned) |
 | Google Drive | 📋 Planned | Index Google Docs, Sheets, Slides |
-| Notion | 📋 Planned | Index Notion pages and databases ([#91](https://github.com/LennardZuendorf/indexed/issues/91)) |
+| **Notion** | ✅ Shipped | Index shared Notion pages and databases, with removals on update; awaiting a live-workspace check ([notion-connector](../features/notion-connector/product.md)) |
 | Slack | 📋 Planned | Index threads from listed Slack channels, after Notion ([#479](https://github.com/LennardZuendorf/indexed/issues/479)) |
 | Declared sources | 🚧 In progress | `indexed init` builds the `files` sources declared in `indexed.toml`; remote types are planned ([project-init](../features/project-init/product.md)) |
 | Remote refresh | 📋 Planned | Keep remote sources current while MCP runs ([#481](https://github.com/LennardZuendorf/indexed/issues/481)) |

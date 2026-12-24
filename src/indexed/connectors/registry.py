@@ -14,6 +14,7 @@ from .files.connector import FileSystemConnector
 from .jira.connector import JiraConnector, JiraCloudConnector
 from .confluence.connector import ConfluenceConnector, ConfluenceCloudConnector
 from .outline.connector import OutlineConnector
+from .notion.connector import NotionConnector
 from .github.connector import GitHubConnector
 
 
@@ -26,6 +27,7 @@ CONNECTOR_REGISTRY: Dict[str, Type[Any]] = {
     "confluence": ConfluenceConnector,
     "confluenceCloud": ConfluenceCloudConnector,
     "outline": OutlineConnector,
+    "notion": NotionConnector,
     "github": GitHubConnector,
 }
 
@@ -40,6 +42,7 @@ NAMESPACE_REGISTRY: Dict[str, str] = {
     "confluence": "sources.confluence",
     "confluenceCloud": "sources.confluence",  # Unified with confluence
     "outline": "sources.outline",
+    "notion": "sources.notion",
     "github": "sources.github",
 }
 
@@ -54,6 +57,7 @@ PATH_KEY_REGISTRY: Dict[str, str] = {
     "confluence": "url",
     "confluenceCloud": "url",
     "outline": "url",
+    "notion": "url",  # never written: there is no base URL
     "github": "host",
 }
 

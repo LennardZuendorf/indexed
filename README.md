@@ -21,7 +21,7 @@ A local semantic index over code, docs, issues and wikis, served to coding agent
 **Key Features:**
 - **Stays on your machine** — all processing and storage happens locally, no data sent to third parties
 - **Hybrid search** — dense vectors fused with BM25 by default, across every collection in scope, with optional cross-encoder reranking
-- **Multiple sources** — local files (25+ formats), Jira, Confluence, Outline Wiki, and GitHub (issues, PRs, Projects v2)
+- **Multiple sources** — local files (25+ formats), Jira, Confluence, Outline Wiki, Notion, and GitHub (issues, PRs, Projects v2)
 - **MCP integration** — works with Claude Code, Cursor, Windsurf, Cline, and other MCP-compatible agents
 - **In your editor too** — `indexed lsp` serves that same index over LSP: symbol search, hover, go to definition, references and diagnostics in VS Code, Neovim, Zed and Helix. Diagnostics say only what the index can prove — this file is in no collection, or the index holds an older version of it
 - **Incremental updates** — keep your index fresh with git-based change tracking
@@ -108,7 +108,7 @@ Indexed pre-computes a semantic search index over your code, docs, and project t
 
 - **Not just search.** A single index over one source is the easy part — every retrieval toolkit does that. The hard, useful part is that no single source has the answer: code doesn't explain *why*, a ticket doesn't show *what shipped*, history doesn't say *if it's still true*. Indexed's direction is one merged knowledge base per project — code, docs, issues, and wikis tied together, not five indexes you query separately. See [`docs/spec/concepts/vision.md`](docs/spec/concepts/vision.md) for where this is headed (structural graph relationships, graph-aware retrieval, optional local-model-driven merging).
 - **Not just code.** Index Markdown, PDFs, DOCX, PPTX, images, and 25+ formats via Docling. AST-aware code chunking via tree-sitter.
-- **Not just local files.** Native Jira, Confluence, Outline Wiki, and GitHub connectors pull tickets, pages, issues, and PRs into your index.
+- **Not just local files.** Native Jira, Confluence, Outline Wiki, Notion, and GitHub connectors pull tickets, pages, issues, and PRs into your index.
 - **Not cloud-dependent.** Runs entirely on your machine with local embedding models and LlamaIndex-managed vector storage. No API keys required.
 - **Not one-shot.** Incremental updates via `indexed index update` keep your index fresh as your sources evolve.
 
@@ -415,7 +415,7 @@ also indexes edits made while the collection was not watched.
 
 The watched set is fixed at startup: a collection created *while the server is running* is
 not watched, and is picked up on the next restart — the set is never re-planned behind you.
-Remote collections (Jira, Confluence, Outline, GitHub) are never watched: only local files
+Remote collections (Jira, Confluence, Outline, Notion, GitHub) are never watched: only local files
 have a change signal.
 
 Its cost is one background thread per watched collection, held for the lifetime of the
@@ -434,7 +434,30 @@ disappears keeps the last good index rather than emptying the collection.
 | **Jira** | Cloud and Server/Data Center with JQL filtering |
 | **Confluence** | Cloud and Server/Data Center with CQL filtering |
 | **Outline Wiki** | Cloud or self-hosted, with attachments and OCR |
+| **Notion** | Pages and database rows shared with an integration, with attachments, OCR and page comments |
 | **GitHub** | Issues, PR threads, and Projects v2 boards — github.com, GHE, or self-hosted GHES; whole conversation (paginated past 100 comments, explicit truncation past 1000); project single-select and text fields |
+
+### Notion
+
+Create an integration at notion.so/my-integrations, share the pages to index with it, and
+set `NOTION_TOKEN` (environment or `.env`, never TOML). Without a selection, everything
+shared with the integration is indexed. Narrow it with the options of
+`indexed index create notion`, or in `config.toml`:
+
+```toml
+[sources.notion]
+pages = ["<id or URL>"]       # these pages and everything under them
+databases = ["<id or URL>"]   # every row of these, with its subpages
+exclude = ["<id or URL>"]     # leave out a page tree or a database; wins over both
+
+[sources.notion.database_filters."<database id>"]   # a Notion filter object
+property = "Status"
+status = { does_not_equal = "Draft" }
+```
+
+`pages` and `databases` add up. A filter narrows a database already in the selection.
+`indexed index update` replays the selection the collection was created with, so create it
+again to change it.
 
 ## Installation
 
@@ -505,6 +528,7 @@ indexed index create files --collection my-project --path ./src
 indexed index create jira --collection jira-issues --url https://your-domain.atlassian.net
 indexed index create confluence --collection wiki --url https://your-domain.atlassian.net/wiki
 indexed index create outline --collection docs
+indexed index create notion --collection notes   # needs NOTION_TOKEN
 indexed index create github --collection my-repo --repo owner/repo
 
 # Search
@@ -634,6 +658,7 @@ use = ["acme-web"]   # built elsewhere
 | `github` | `repos` (list of `owner/name`) | `url` (Enterprise host) |
 | `jira`, `confluence` | `url`, `query` | |
 | `outline` | | `url` |
+| `notion` | | `pages`, `databases`, `exclude`, `database_filters` |
 
 A declared collection is in scope without being listed under `use`, and `use` is optional.
 `indexed init` builds every declared `files` source that is missing. In a Git repository,
@@ -646,12 +671,15 @@ only. `init` does not build the other types yet. Build each of those with
 | Key | Option |
 |---|---|
 | `path` | `--path` |
-| `include`, `exclude` | `--include`, `--exclude`, once per pattern |
+| `include`, `exclude` (`files`) | `--include`, `--exclude`, once per pattern |
 | `respect_gitignore` | `--gitignore` or `--no-gitignore` |
 | `repos` | `--repo`, once per entry |
 | `url` (`github`) | `--host`, with the host name only |
 | `url` (other types) | `--url` |
 | `query` | `--query` |
+| `pages`, `databases` | `--page-id`, `--database-id`, once per entry |
+| `exclude` (`notion`) | `--exclude-id`, once per entry |
+| `database_filters` | none; set it in `config.toml`, see [Notion](#notion) |
 
 `path` in the file is relative to the folder holding `indexed.toml`. `--path` is relative
 to the current directory, so run the command from that folder.

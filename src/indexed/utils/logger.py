@@ -28,6 +28,7 @@ Design (see docs/plans/2026-04-25-001-refactor-cli-logging-pipeline-plan.md):
 from __future__ import annotations
 
 import logging
+import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional
@@ -83,6 +84,11 @@ raw stderr leaks.
 """
 
 
+# HTTP clients log whole URLs, and the query of a signed one is a credential.
+_HTTP_LOGGERS = ("httpx", "httpcore")
+_URL_QUERY = re.compile(r"""\?[^\s"'<>]+""")
+
+
 # ---------------------------------------------------------------------------
 # Module state
 # ---------------------------------------------------------------------------
@@ -117,9 +123,10 @@ class InterceptHandler(logging.Handler):
             frame = frame.f_back
             depth += 1
 
-        logger.opt(depth=depth, exception=record.exc_info).log(
-            level, _drop_redundant_level_prefix(record.getMessage(), record.levelname)
-        )
+        message = _drop_redundant_level_prefix(record.getMessage(), record.levelname)
+        if record.name.split(".")[0] in _HTTP_LOGGERS:
+            message = _URL_QUERY.sub("?[redacted]", message)
+        logger.opt(depth=depth, exception=record.exc_info).log(level, message)
 
 
 def _drop_redundant_level_prefix(message: str, level_name: str) -> str:

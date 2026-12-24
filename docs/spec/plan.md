@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Plan
@@ -33,6 +33,7 @@ sources. Reasons and issues are in [current focus](concepts/current-focus/curren
 | github-connector | [product](features/github-connector/product.md), [plan](features/github-connector/plan.md) |
 | lsp-tier0 | [product](features/lsp-tier0/product.md), [plan](features/lsp-tier0/plan.md) |
 | lsp-tier1 | [product](features/lsp-tier1/product.md) |
+| notion-connector | [product](features/notion-connector/product.md), [plan](features/notion-connector/plan.md) |
 | mcp-request-scope | [product](features/mcp-request-scope/product.md), [plan](features/mcp-request-scope/plan.md) |
 | project-init | [product](features/project-init/product.md), [plan](features/project-init/plan.md) |
 | project-search | [product](features/project-search/product.md), [plan](features/project-search/plan.md) |

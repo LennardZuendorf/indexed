@@ -92,6 +92,16 @@ class TestExecuteWithRetryPolicy:
         assert func.call_count == 2
         mock_sleep.assert_called_once_with(1)
 
+    @patch("time.sleep")
+    def test_529_is_transient_and_waits_retry_after(self, mock_sleep: Mock) -> None:
+        exc = Exception("Overloaded")
+        exc.status_code = 529
+        exc.response = Mock(headers={"Retry-After": "7"})
+        func = Mock(side_effect=[exc, "success"])
+
+        assert execute_with_retry(func, "fetch", retries=3, delay=1) == "success"
+        mock_sleep.assert_called_once_with(7.0)
+
 
 class TestAsyncJiraCloudReaderRetry:
     """Async Jira reader uses shared transient retry policy."""

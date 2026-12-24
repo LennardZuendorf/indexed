@@ -30,6 +30,7 @@ issue [#476](https://github.com/LennardZuendorf/indexed/issues/476)
 | `github` | `repos` (`owner/name` list) | `url` (Enterprise host) |
 | `jira`, `confluence` | `url`, `query` | |
 | `outline` | | `url` |
+| `notion` | | `pages`, `databases`, `exclude` (lists), `database_filters` (table of tables) |
 
 - A declared name is a valid collection name and does not look like a stable id. The form
   `text:text@text` is refused as in `use`.
@@ -86,7 +87,8 @@ checks `create` runs before replacing a collection.
 
 **Same source** is decided from the collection manifest's `reader` block, which already
 stores type, location and options. Location is the resolved path for `files`, host and
-repositories for GitHub, base URL for the others.
+repositories for GitHub, the selection (`pages`, `databases`, `exclude` and
+`database_filters`, ids normalized) for Notion, base URL for the others.
 
 **Checkouts.** A declared `files` source that is a folder in the definition's own Git
 repository is built as a checkout-managed collection

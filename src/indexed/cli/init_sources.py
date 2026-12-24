@@ -9,7 +9,10 @@ Heavy imports stay inside functions, so ``indexed init --help`` stays fast.
 
 from __future__ import annotations
 
+import json
+import shlex
 import sys
+from collections.abc import Mapping
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -38,6 +41,14 @@ _READERS = {
     "jira": ("jira", "jiraCloud"),
     "confluence": ("confluence", "confluenceCloud"),
     "outline": ("outline",),
+    "notion": ("notion",),
+}
+
+#: Notion selection: declaration key -> manifest reader key, ``index create`` flag.
+_NOTION_SELECTION = {
+    "pages": ("pageIds", "--page-id"),
+    "databases": ("databaseIds", "--database-id"),
+    "exclude": ("excludeIds", "--exclude-id"),
 }
 
 #: Results that make ``init`` exit non-zero.
@@ -137,8 +148,7 @@ def _wanted(
         report.result = "unsupported"
         report.detail = (
             f"`indexed init` does not build {source.type} sources yet. Create it "
-            f"with `indexed index create {source.type} --collection {source.name}` "
-            f"using the settings under [sources.{source.name}]."
+            f"with {_create_hint(source)}"
         )
     elif report.state == "ready":
         report.result = "unchanged"
@@ -201,6 +211,72 @@ def _cause(name: str, exc: Exception) -> str:
     while root.__cause__ is not None:
         root = root.__cause__
     return f"{message} {type(root).__name__}".strip()
+
+
+def _create_hint(source: SourceDeclaration) -> str:
+    """The ``index create`` call that builds what ``source`` declares."""
+    command = f"indexed index create {source.type} --collection {source.name}"
+    if source.type != "notion":
+        return f"`{command}` using the settings under [sources.{source.name}]."
+    selection = _declared_notion(source)
+    for key, (_, flag) in _NOTION_SELECTION.items():
+        command += "".join(f" {flag} {shlex.quote(id)}" for id in selection[key])
+    hint = f"`{command}`."
+    if selection["database_filters"]:
+        hint += (
+            f" First copy [sources.{source.name}.database_filters] to "
+            "sources.notion.database_filters in config.toml."
+        )
+    return f"{hint} config.toml must not select more under sources.notion."
+
+
+# --- notion selection ----------------------------------------------------------
+
+
+def _notion_id(value: str) -> str:
+    from indexed.connectors.notion.schema import normalize_id
+
+    try:
+        return normalize_id(value)
+    except ValueError:  # `index create` names it
+        return value
+
+
+def _notion_selection(
+    ids: Mapping[str, Any], filters: Mapping[str, Any] | None
+) -> dict[str, Any]:
+    """One comparable form: ids normalized and ordered, unset as empty."""
+    selection: dict[str, Any] = {
+        key: sorted({_notion_id(id) for id in ids.get(key) or ()})
+        for key in _NOTION_SELECTION
+    }
+    selection["database_filters"] = {
+        _notion_id(id): item for id, item in (filters or {}).items()
+    }
+    return selection
+
+
+def _declared_notion(source: SourceDeclaration) -> dict[str, Any]:
+    return _notion_selection(source.options, source.options.get("database_filters"))
+
+
+def _built_notion(reader: dict[str, Any]) -> dict[str, Any]:
+    ids = {key: reader.get(stored) for key, (stored, _) in _NOTION_SELECTION.items()}
+    return _notion_selection(ids, reader.get("databaseFilters"))
+
+
+def _notion_location(selection: dict[str, Any]) -> str:
+    parts = [
+        f"{key} {', '.join(selection[key])}"
+        for key in _NOTION_SELECTION
+        if selection[key]
+    ]
+    if not selection["pages"] and not selection["databases"]:
+        parts.insert(0, "everything shared with the integration")
+    if filters := selection["database_filters"]:
+        # TOML dates are not JSON.
+        parts.append(f"filters {json.dumps(filters, sort_keys=True, default=str)}")
+    return "; ".join(parts)
 
 
 # --- comparing with the store --------------------------------------------------
@@ -271,6 +347,8 @@ def _compare(
         same = str(reader.get("host", "")).lower() == _github_host(source).lower()
         repos = {str(repo).lower() for repo in reader.get("repos") or ()}
         return same and repos == {repo.lower() for repo in options["repos"]}, []
+    if source.type == "notion":
+        return _built_notion(reader) == _declared_notion(source), []
     url = options.get("url") or _outline_url()
     if str(reader.get("baseUrl", "")).rstrip("/") != url.rstrip("/"):
         return False, []
@@ -343,10 +421,14 @@ def _declared_location(source: SourceDeclaration, base: Path | None = None) -> s
         return str(_files_path(source, base) if base else options["path"])
     if source.type == "github":
         return f"{_github_host(source)} {', '.join(options['repos'])}"
+    if source.type == "notion":
+        return _notion_location(_declared_notion(source))
     return options.get("url") or _outline_url()
 
 
 def _built_location(reader: dict[str, Any]) -> str:
+    if reader.get("type") == "notion":
+        return _notion_location(_built_notion(reader))
     if reader.get("repos"):
         return f"{reader.get('host')} {', '.join(reader['repos'])}"
     location = reader.get("basePath") or reader.get("baseUrl")

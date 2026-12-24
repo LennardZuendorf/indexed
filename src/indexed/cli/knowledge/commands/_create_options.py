@@ -271,6 +271,47 @@ UseCacheOutlineOpt = Annotated[
     ),
 ]
 
+# Notion -------------------------------------------------------------------- #
+CollectionNotionOpt = Annotated[
+    str,
+    typer.Option(
+        "--collection",
+        "-c",
+        help="Name of the collection (default: notion).",
+    ),
+]
+NotionTokenOpt = Annotated[
+    Optional[str],
+    typer.Option(
+        "--token",
+        help="Notion integration token (overrides env NOTION_TOKEN).",
+    ),
+]
+NotionPageIdOpt = Annotated[
+    Optional[List[str]],
+    typer.Option(
+        "--page-id",
+        help="Page id or URL to index with everything under it (repeatable).",
+        show_default=False,
+    ),
+]
+NotionDatabaseIdOpt = Annotated[
+    Optional[List[str]],
+    typer.Option(
+        "--database-id",
+        help="Database id or URL to index with every row (repeatable). Row filters come from sources.notion.database_filters in config.toml.",
+        show_default=False,
+    ),
+]
+NotionExcludeIdOpt = Annotated[
+    Optional[List[str]],
+    typer.Option(
+        "--exclude-id",
+        help="Page tree or database to leave out (repeatable).",
+        show_default=False,
+    ),
+]
+
 # GitHub ---------------------------------------------------------------------- #
 CollectionGithubOpt = Annotated[
     str,

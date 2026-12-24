@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-24
 applies: "src/indexed/connectors/**"
 ---
 
@@ -14,5 +14,6 @@ applies: "src/indexed/connectors/**"
 | **ConfluenceCloudConnector** | `.../connectors/confluence/` | REST API | Email + Token |
 | **ConfluenceServerConnector** | `.../connectors/confluence/` | REST API | Email + Token |
 | **OutlineConnector** | `.../connectors/outline/` | REST API | Bearer token |
+| **NotionConnector** | `.../connectors/notion/` | REST API (`notion-client`) | Integration token |
 
 (All paths under `src/indexed/connectors/`.)

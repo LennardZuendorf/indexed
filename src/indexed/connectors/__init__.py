@@ -8,6 +8,7 @@ from .files.connector import FileSystemConnector
 from .jira.connector import JiraConnector, JiraCloudConnector
 from .confluence.connector import ConfluenceConnector, ConfluenceCloudConnector
 from .outline.connector import OutlineConnector
+from .notion.connector import NotionConnector
 from .github.connector import GitHubConnector
 
 # Registry for dynamic connector lookup
@@ -28,6 +29,7 @@ __all__ = [
     "ConfluenceConnector",
     "ConfluenceCloudConnector",
     "OutlineConnector",
+    "NotionConnector",
     "GitHubConnector",
     # Registry
     "CONNECTOR_REGISTRY",
