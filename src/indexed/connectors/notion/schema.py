@@ -6,7 +6,7 @@ from typing import Optional
 from urllib.parse import parse_qs, urlparse
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _ID_RE = re.compile(
     r"(?:^|-)([0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$", re.I
@@ -29,6 +29,8 @@ def normalize_id(value: str) -> str:
 
 class NotionConfig(BaseModel):
     """What to index from a Notion workspace, and how."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     token: Optional[str] = Field(
         None, repr=False, description="Notion integration token (env: NOTION_TOKEN)"
@@ -69,9 +71,12 @@ class NotionConfig(BaseModel):
 
     def get_token(self) -> str:
         """Return the token from config or the NOTION_TOKEN env var."""
-        token = self.token or os.getenv("NOTION_TOKEN")
+        token = (self.token or os.getenv("NOTION_TOKEN") or "").strip()
         if not token:
             raise ValueError("NOTION_TOKEN not set in config or environment")
+        # A bad header value gets quoted in HTTP errors and logs; never quote it.
+        if not all("!" <= char <= "~" for char in token):
+            raise ValueError("NOTION_TOKEN has spaces or non-ASCII characters")
         return token
 
 

@@ -73,3 +73,27 @@ def test_token_from_env(monkeypatch):
     monkeypatch.delenv("NOTION_TOKEN")
     with pytest.raises(ValueError, match="NOTION_TOKEN"):
         NotionConfig().get_token()
+
+
+@pytest.mark.parametrize(
+    "token", ["ntn_se\ncret", "ntn_se cret", "ntn_se\tcret", "ntn_secrét", "ntn\x00se"]
+)
+def test_malformed_token_is_rejected_without_quoting_it(token):
+    with pytest.raises(ValueError, match="NOTION_TOKEN") as error:
+        NotionConfig(token=token).get_token()
+
+    assert token not in str(error.value) and "ntn" not in str(error.value)
+    assert error.value.__context__ is None
+
+
+def test_token_is_stripped():
+    assert NotionConfig(token=" ntn_abc\n").get_token() == "ntn_abc"
+    with pytest.raises(ValueError, match="not set"):
+        NotionConfig(token="  \n").get_token()
+
+
+def test_validation_errors_hide_input():
+    with pytest.raises(ValidationError) as error:
+        NotionConfig(token=["ntn_secret"])
+
+    assert "ntn_secret" not in str(error.value)

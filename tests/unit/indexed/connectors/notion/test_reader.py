@@ -1,4 +1,6 @@
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -113,6 +115,30 @@ def test_unauthorized_comments_raise(fake):
 
     with pytest.raises(NotionAPIError):
         make_reader(fake).comments(page)
+
+
+def test_concurrent_forbidden_comments_warn_once(fake, warnings):
+    pages = [fake.add_page("a"), fake.add_page("b")]
+    fake.fail("comments", 403, "restricted_resource", times=2)
+    both_refused = threading.Barrier(2, timeout=5)
+
+    def handle(request):
+        response = fake.transport.handle_request(request)
+        both_refused.wait()
+        return response
+
+    reader = NotionDocumentReader("t", transport=httpx.MockTransport(handle))
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(reader.comments, pages)) == [[], []]
+
+    assert len([w for w in warnings if "comment" in w]) == 1
+
+
+def test_undecodable_response_is_a_connection_error(fake, sleeps):
+    fake.fail("users/me", exc=httpx.DecodingError("boom"), times=99)
+
+    with pytest.raises(ConnectionError, match="DecodingError"):
+        make_reader(fake).workspace()
 
 
 @pytest.mark.parametrize("status, code", [(429, "rate_limited"), (529, "overloaded")])

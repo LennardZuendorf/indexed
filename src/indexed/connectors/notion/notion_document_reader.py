@@ -1,6 +1,7 @@
 """Notion API access for the connector, on the ``notion-client`` SDK."""
 
 import logging
+import threading
 from typing import Any, Iterator, Optional
 
 import httpx
@@ -56,9 +57,10 @@ class NotionDocumentReader:
         self.batch_size = batch_size
         self.max_concurrent_requests = max_concurrent_requests
         self._comments_forbidden = False
+        self._comments_lock = threading.Lock()
         self._client = Client(
             client=httpx.Client(transport=transport),
-            auth=token.strip(),
+            auth=token,
             notion_version=_NOTION_VERSION,
             retry=False,  # utils.retry is the only retry policy
             log_level=logging.ERROR,  # failures are reported by us
@@ -144,10 +146,12 @@ class NotionDocumentReader:
         except NotionAPIError as error:
             if error.status_code != 403:
                 raise
-            self._comments_forbidden = True
-            logger.warning(
-                "Notion integration cannot read comments; indexing without them"
-            )
+            with self._comments_lock:
+                if not self._comments_forbidden:
+                    self._comments_forbidden = True
+                    logger.warning(
+                        "Notion integration cannot read comments; indexing without them"
+                    )
             return []
 
     def _find(self, path: str, query: Optional[dict] = None) -> Optional[dict]:
@@ -191,7 +195,7 @@ class NotionDocumentReader:
                 raise NotionAPIError(error.status, code, error, str(error)) from error
             except RequestTimeoutError:
                 raise TimeoutError(f"Notion request timed out: {path}") from None
-            except httpx.TransportError as error:
+            except httpx.RequestError as error:
                 # The type only: a transport message can quote the auth header.
                 raise ConnectionError(
                     f"Notion request failed: {type(error).__name__} on {path}"
