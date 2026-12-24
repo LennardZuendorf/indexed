@@ -37,6 +37,8 @@ uv tool install indexed-sh
 # 2. In your repository: write indexed.toml (if there is none) and build what it declares
 cd my-repo
 indexed init --write-definition
+git add indexed.toml && git commit -m "add indexed.toml"
+indexed index update          # the index follows the checked-out commit
 
 # 3. Connect your coding agent (or codex, opencode, claude-desktop)
 indexed install claude-code
@@ -45,7 +47,7 @@ indexed install claude-code
 indexed index search "your query"
 ```
 
-Restart the agent and ask it about your code. Commit `indexed.toml`: it is what
+Restart the agent and ask it about your code. `indexed.toml` is what
 puts collections in scope for the CLI, the MCP server and the editor, and an MCP
 search in a repository without one fails with `NoRequestScopeError`. `--write-definition`
 needs a Git repository. It writes this and never edits an existing file (on a
@@ -95,7 +97,8 @@ Credentials come from the environment or `.env`, never from `indexed.toml`:
 | `--skip-sources` | Prepare the model and directories only |
 | `--rebuild-changed` | Rebuild sources whose declaration changed, without asking |
 
-After files or remote content change, refresh from inside the repository:
+Refresh from inside the repository after a commit, checkout or pull, or when files
+or remote content change. A search of your own code reports it as stale until you do:
 
 ```bash
 indexed index update          # the collections indexed.toml declares or uses
