@@ -764,6 +764,7 @@ def test_workspace_rejects_unadvertised_paths(home, tmp_path):
         ("search", ["query"]),
         ("search_collection", ["a", "query"]),
         ("expand", []),
+        ("navigate", ["a", "x.py", 0, 0]),
         ("search_history", ["a", "query"]),
         ("open_history", ["a", "handle"]),
     ],

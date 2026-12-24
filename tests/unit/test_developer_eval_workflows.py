@@ -150,3 +150,28 @@ def test_watch_denies_failures(key, value):
     assert not watch_budget(runs)
     del runs[1][0][key]
     assert not watch_budget(runs)
+
+
+def test_pinned_history_fixture(tmp_path):
+    import os
+    from scripts.developer_eval_workflows import seed_history
+
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    first = seed_history(tmp_path / "a", env)
+    assert first == seed_history(tmp_path / "b", env)
+    assert first[-1]["commit"] == "709f35938fd87a7ec6738bcce744cbf80272ce65"
+    assert len({k["author"] for k in first}) >= 3
+    assert len({k["commit"] for k in first}) >= 3
+
+
+def test_measures_sidecar_disk_growth(tmp_path):
+    from scripts.developer_eval_workflows import _history_sizes
+
+    (tmp_path / "history.json").write_bytes(b"[]")
+    (tmp_path / "attribution.json").write_bytes(b"{}")
+    with pytest.raises(FileNotFoundError):
+        _history_sizes(tmp_path)
+    (tmp_path / "attribution.npy").write_bytes(b"1234")
+    assert _history_sizes(tmp_path) == dict(
+        history_bytes=2, attribution_bytes=6, index_bytes=8
+    )

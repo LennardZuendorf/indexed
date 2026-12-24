@@ -321,7 +321,7 @@ def build_checkout_history(
     settings = get_developer_config()
     if not settings.history:
         return {}
-    from indexed.connectors.git_history import read_history
+    from indexed.connectors.git_history import read_history, read_blame
     from indexed.core.engine import build_history
 
     reader = partial(read_history, manifest=directory / "manifest.json")
@@ -330,4 +330,36 @@ def build_checkout_history(
         directory,
         reader,
         previous,
+        blame_reader=read_blame if settings.semantic_history else None,
     )
+
+
+def navigation_policy(context: Any, directory: Path) -> Callable[[Path], bool]:
+    """Reuse the collection's file selection at every navigation hop."""
+    import json
+    from indexed.connectors.files.files_document_reader import FilesDocumentReader
+    from indexed.connectors.git_history import _allowed, _git
+
+    opts = json.loads((directory / "manifest.json").read_bytes())["reader"]
+    reader = FilesDocumentReader(
+        str(context.root / context.source_path),
+        include_patterns=opts.get("includePatterns"),
+        exclude_patterns=opts.get("excludePatterns"),
+        excluded_dirs=opts.get("excludedDirs"),
+        respect_gitignore=opts.get("respectGitignore", True),
+    )
+
+    def allowed(path: Path) -> bool:
+        relative = path.relative_to(context.root).as_posix()
+        if not path.is_file() or not _allowed(reader, context, relative):
+            return False
+        return not reader._respect_gitignore or not _git(
+            context,
+            "check-ignore",
+            "--no-index",
+            "--stdin",
+            "-z",
+            paths=relative.encode() + b"\0",
+        )
+
+    return allowed

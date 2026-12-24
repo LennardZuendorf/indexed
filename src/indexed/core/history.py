@@ -17,6 +17,7 @@ from indexed.protocols.history import (
     Revision,
 )
 from indexed.utils import git_meta
+from indexed.core import provenance_index
 
 _FILE = "history.json"
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
@@ -49,6 +50,8 @@ def build_history(
     directory: Path,
     reader: Callable[[CheckoutContext, History | None], History],
     previous: Path | None = None,
+    *,
+    blame_reader: provenance_index.BlameReader | None = None,
 ) -> dict[str, Any]:
     """The generation writer publishes this companion alongside the code index."""
     watermark = _snapshot(previous) if previous else None
@@ -58,6 +61,17 @@ def build_history(
     with (directory / _FILE).open("x", encoding="utf-8") as out:
         out.write(history.model_dump_json())
     coverage = _coverage(history)
+    if blame_reader is not None:
+        try:
+            coverage["semantic"] = provenance_index.build(
+                history, directory, previous, blame_reader
+            )
+        except Exception:
+            # Optional evidence must never prevent an otherwise valid code publication.
+            coverage["semantic"] = {
+                "partial": True,
+                "omissions": ["semantic_unavailable"],
+            }
     return coverage
 
 
@@ -152,6 +166,8 @@ def search_history(
     directory: Path,
     query: str,
     limit: int = 10,
+    *,
+    semantic: bool = False,
 ) -> dict[str, Any]:
     """Exact token conjunction over the bounded companion, most recent first."""
     if not query.strip() or not 1 <= limit <= 100:
@@ -159,6 +175,8 @@ def search_history(
     history, status = _live(context, directory)
     if history is None:
         return {"status": status, "results": []}
+    if semantic:
+        return provenance_index.search(history, directory, query, limit)
     terms = [
         re.compile(r"(?<!\w)" + re.escape(word) + r"(?!\w)", re.I)
         for word in query.split()
@@ -187,6 +205,8 @@ def open_history(context: CheckoutContext, directory: Path, handle: str) -> Open
     history, status = _live(context, directory)
     if history is None:
         return {"status": status}
+    if handle.startswith("blame:"):
+        return provenance_index.open_range(history, directory, handle)
     root = str(context.root)
     for link, c, text in _entries(history):
         if link["handle"] != handle:

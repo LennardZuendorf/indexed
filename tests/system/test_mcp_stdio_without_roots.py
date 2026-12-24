@@ -334,6 +334,7 @@ def test_workspace_selects_one_linked_worktree_per_request(
             "expand",
             "search_history",
             "open_history",
+            "navigate",
         ):
             schema = schemas[name]
             assert "workspace" in schema["properties"], name

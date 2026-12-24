@@ -602,3 +602,30 @@ __all__ = [
 
 def redact_email(value: str) -> str:
     return re.sub(r"[^\s<>@]+@[^\s<>@]+", "[redacted]", value)
+
+
+def porcelain_origins(data: bytes):
+    """Yield original revision, path and line alongside each pinned source line."""
+    fields = {}
+    for raw in data.split(b"\n"):
+        if raw.startswith(b"\t"):
+            yield fields, raw[1:]
+            fields = {}
+        elif raw:
+            if not fields:
+                sha, original, final, *_ = raw.decode("ascii").split()
+                if len(sha) not in (40, 64) or any(
+                    c not in "0123456789abcdef" for c in sha
+                ):
+                    raise ValueError("Malformed blame revision")
+                fields = {"commit": sha, "original": original, "final": final}
+            else:
+                key, _, content = raw.partition(b" ")
+                if key in (
+                    b"author",
+                    b"summary",
+                    b"filename",
+                    b"author-time",
+                    b"boundary",
+                ):
+                    fields[key.decode()] = content.decode("utf-8")

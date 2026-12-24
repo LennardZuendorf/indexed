@@ -40,7 +40,7 @@ runner = CliRunner()
 #: server checks before pushing anything: an undeclared client gets silence.
 CLIENT_CAPABILITIES = {"textDocument": {"publishDiagnostics": {}}}
 
-pytestmark = pytest.mark.skipif(
+requires_model = pytest.mark.skipif(
     not model_available(),
     reason="Embedding model not cached (requires all-MiniLM-L6-v2)",
 )
@@ -66,7 +66,7 @@ Penguin migration survey along the Antarctic coastline.
 class LspSession:
     """Minimal LSP client: frames over a subprocess's stdin/stdout."""
 
-    def __init__(self, cwd: Path, *, local: bool = True) -> None:
+    def __init__(self, cwd: Path, *args: str, local: bool = True) -> None:
         self.transcript: list[Dict[str, Any]] = []
         self.process = subprocess.Popen(
             [
@@ -75,6 +75,7 @@ class LspSession:
                 "indexed.cli.app",
                 *(["--local"] if local else []),
                 "lsp",
+                *args,
             ],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -185,6 +186,7 @@ def _create_collection(
     assert created.exit_code == 0, created.stdout + created.stderr
 
 
+@requires_model
 def test_lsp_stdio_session_covers_tier_zero(local_workspace, lsp_corpus: Path) -> None:
     ws = local_workspace
     _create_collection(lsp_corpus)
@@ -323,6 +325,7 @@ def test_lsp_stdio_session_covers_tier_zero(local_workspace, lsp_corpus: Path) -
         assert len(entry) == 1 and next(iter(entry)) in {"client", "server"}
 
 
+@requires_model
 def test_lsp_reports_an_empty_index_without_inventing_hits(local_workspace) -> None:
     session = LspSession(local_workspace.root)
     try:
@@ -352,6 +355,7 @@ def test_lsp_reports_an_empty_index_without_inventing_hits(local_workspace) -> N
             session.process.kill()
 
 
+@requires_model
 def test_lsp_scopes_to_declared_and_used_collections(
     tmp_path: Path,
     isolated_home: Path,
@@ -479,6 +483,7 @@ TIER1_EVIDENCE = {
 TIER0_COVERED = {"hoverProvider", "workspaceSymbolProvider"}
 
 
+@requires_model
 def test_every_advertised_capability_has_evidence() -> None:
     """No capability ships without a committed transcript behind it."""
     frames = json.loads((TRANSCRIPT_DIR / "diagnostics.json").read_text("utf-8"))
@@ -501,6 +506,7 @@ def test_every_advertised_capability_has_evidence() -> None:
         )
 
 
+@requires_model
 def test_lsp_definition_transcript_and_golden(
     local_workspace, lsp_corpus: Path
 ) -> None:
@@ -584,6 +590,7 @@ def test_lsp_definition_transcript_and_golden(
     )
 
 
+@requires_model
 def test_lsp_references_transcript_and_golden(
     local_workspace, lsp_corpus: Path
 ) -> None:
@@ -644,6 +651,7 @@ def test_lsp_references_transcript_and_golden(
     )
 
 
+@requires_model
 def test_lsp_diagnostics_transcript_and_golden(
     local_workspace, lsp_corpus: Path
 ) -> None:
@@ -715,6 +723,7 @@ def test_lsp_diagnostics_transcript_and_golden(
     _assert_committed(GOLDEN_DIR / "diagnostics.json", _normalize(steps, lsp_corpus))
 
 
+@requires_model
 def test_lsp_utf16_positions_over_stdio(local_workspace, lsp_corpus: Path) -> None:
     """Non-BMP cursor positions and returned document ranges use UTF-16."""
     source = lsp_corpus / "unicode.txt"
@@ -749,3 +758,161 @@ def test_lsp_utf16_positions_over_stdio(local_workspace, lsp_corpus: Path) -> No
     }
     assert expected in definition
     assert expected in references
+
+
+@pytest.mark.parametrize(
+    "language,ext,source",
+    [
+        (
+            "python",
+            "py",
+            "def target():\n    return 3\n\ndef caller():\n    return target()\n",
+        ),
+        (
+            "typescript",
+            "ts",
+            "function target(){\n    return 3;\n}\nfunction caller(){\n    return target();\n}\n",
+        ),
+    ],
+)
+def test_semantic_stdio(tmp_path, language, ext, source):
+    binary = os.environ.get("INDEXED_TEST_" + language.upper() + "_SERVER")
+    if not binary:
+        pytest.skip(
+            f"Set INDEXED_TEST_{language.upper()}_SERVER to an absolute provider path"
+        )
+    path = tmp_path / f"example.{ext}"
+    path.write_text("# old text" if ext == "py" else "// old text")
+    session = LspSession(tmp_path, f"--{language}-server", binary)
+    doc = {"uri": path.as_uri()}
+    try:
+        cap = session.request(
+            1,
+            "initialize",
+            {
+                "rootUri": tmp_path.as_uri(),
+                "capabilities": {
+                    "workspace": {
+                        "workspaceEdit": {
+                            "documentChanges": True,
+                            "changeAnnotationSupport": {},
+                        }
+                    }
+                },
+            },
+        )["result"]["capabilities"]
+        assert cap["textDocumentSync"]["change"] == 1
+        assert cap["documentSymbolProvider"]
+        session.notify("initialized", {})
+        session.notify(
+            "textDocument/didOpen",
+            {
+                "textDocument": {
+                    **doc,
+                    "languageId": language,
+                    "version": 1,
+                    "text": source,
+                }
+            },
+        )
+        session.notify(
+            "textDocument/didChange",
+            {
+                "textDocument": {**doc, "version": 2},
+                "contentChanges": [{"text": source.replace("target", "better")}],
+            },
+        )
+        session.notify(
+            "textDocument/didChange",
+            {
+                "textDocument": {**doc, "version": 1},
+                "contentChanges": [{"text": "stale"}],
+            },
+        )
+        cursor = {"textDocument": doc, "position": {"line": 4, "character": 13}}
+        answer = session.request(2, "textDocument/definition", cursor)
+        assert answer["result"][0]["uri"] == doc["uri"], answer
+        assert answer["result"][0]["range"]["start"] == {
+            "line": 0,
+            "character": 4 if ext == "py" else 9,
+        }
+        outline = session.request(
+            3, "textDocument/documentSymbol", {"textDocument": doc}
+        )
+        assert "better" in str(outline["result"])
+        assert "better" in str(
+            session.request(4, "textDocument/hover", cursor)["result"]
+        )
+        refs = session.request(
+            5,
+            "textDocument/references",
+            {**cursor, "context": {"includeDeclaration": True}},
+        )
+        assert {loc["range"]["start"]["line"] for loc in refs["result"]} == {0, 4}
+        hierarchy = session.request(6, "textDocument/prepareCallHierarchy", cursor)[
+            "result"
+        ]
+        calls = session.request(
+            7, "callHierarchy/incomingCalls", {"item": hierarchy[0]}
+        )
+        assert calls["result"][0]["from"]["name"] == "caller", calls
+        rename = session.request(
+            8, "textDocument/rename", {**cursor, "newName": "fresh"}
+        )
+        assert rename["result"]["documentChanges"][0]["textDocument"]["version"] == 2
+        assert "better" not in path.read_text()
+        assert (
+            session.request(9, "textDocument/unknown", cursor)["error"]["code"]
+            == -32601
+        )
+        assert session.request(10, "shutdown")["result"] is None
+        session.notify("exit")
+    finally:
+        session.close()
+
+
+@pytest.mark.parametrize("language,ext", [("python", "py"), ("typescript", "ts")])
+def test_semantic_diagnostics(tmp_path, language, ext):
+    binary = os.environ.get("INDEXED_TEST_" + language.upper() + "_SERVER")
+    if not binary:
+        pytest.skip("Optional language server absent")
+    path = tmp_path / f"errors.{ext}"
+    path.write_text("")
+    session = LspSession(tmp_path, f"--{language}-server", binary)
+    doc = {"uri": path.as_uri()}
+    try:
+        cap = session.request(
+            1,
+            "initialize",
+            {"rootUri": tmp_path.as_uri(), "capabilities": CLIENT_CAPABILITIES},
+        )
+        assert "result" in cap
+        session.notify("initialized", {})
+        session.notify(
+            "textDocument/didOpen",
+            {
+                "textDocument": {
+                    **doc,
+                    "version": 1,
+                    "languageId": language,
+                    "text": "unknownName()\n",
+                }
+            },
+        )
+        problem = session.expect_notification(
+            "textDocument/publishDiagnostics", timeout=10
+        )
+        assert problem["params"]["uri"] == doc["uri"]
+        assert problem["params"]["diagnostics"]
+        session.notify(
+            "textDocument/didChange",
+            {"textDocument": {**doc, "version": 2}, "contentChanges": [{"text": "\n"}]},
+        )
+        clear = session.expect_notification(
+            "textDocument/publishDiagnostics", timeout=10
+        )
+        assert clear["params"]["diagnostics"] == []
+        assert session.request(2, "shutdown")["result"] is None
+        session.notify("exit")
+    finally:
+        session.close()

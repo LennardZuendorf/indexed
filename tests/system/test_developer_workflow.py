@@ -21,6 +21,7 @@ def test_cli_checkout_handles(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("INDEXED__DEVELOPER__HISTORY", "true")
+    monkeypatch.setenv("INDEXED__DEVELOPER__SEMANTIC_HISTORY", "true")
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     monkeypatch.setenv("TRANSFORMERS_OFFLINE", "1")
     reload()
@@ -78,20 +79,20 @@ def test_cli_checkout_handles(tmp_path, monkeypatch):
             "history",
             "search",
             "Fixture",
+            "--semantic",
             "-c",
             "checkout",
             "--json",
         )
         answer = json.loads(cli(repo, *query))
+        assert answer["coverage"]["ranges"] == 1
         entry = answer["results"][0]
         assert entry["author"] == "Fixture"
-        assert entry["hunk"]["new_start"] == 1 and entry["hunk"]["new_count"] == 2
+        assert entry["start_line"] == 1 and entry["end_line"] == 2
         opened = json.loads(
             cli(repo, "history", "open", entry["handle"], "-c", "checkout", "--json")
         )
-        assert opened["diff"].splitlines()[1:] == [
-            "+" + s for s in _source("main").splitlines()
-        ]
+        assert opened["diff"] == _source("main").rstrip()
         assert lookup(repo, "main") == original
         cli(linked, "update", "checkout")
         cli(
