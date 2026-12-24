@@ -231,7 +231,7 @@ class TestInstall:
         _assert_foreign_config_intact(seeded_home)
 
     def test_records_the_trust_codex_computed(self, seeded_home: Path, stub_trust):
-        result = runner.invoke(_get_app(), ["install", "codex"])
+        result = runner.invoke(_get_app(), ["install", "codex", "--approve-hooks"])
 
         assert result.exit_code == 0, _strip_ansi(result.output)
         config = tomllib.loads(_config_text(seeded_home))
@@ -490,7 +490,7 @@ class TestCrlfLifecycle:
     ):
         config = self._seed(fake_home)
 
-        result = runner.invoke(_get_app(), ["install", "codex"])
+        result = runner.invoke(_get_app(), ["install", "codex", "--approve-hooks"])
 
         assert result.exit_code == 0, _strip_ansi(result.output)
         assert stub_trust, "the trust write must run, or this test proves nothing"
@@ -518,9 +518,12 @@ class TestCrlfLifecycle:
     def test_upgrade_on_crlf_keeps_the_file_restorable(self, fake_home: Path):
         """A second install rewrites the trust block; that write must stay raw."""
         config = self._seed(fake_home)
-        assert runner.invoke(_get_app(), ["install", "codex"]).exit_code == 0
+        assert (
+            runner.invoke(_get_app(), ["install", "codex", "--approve-hooks"]).exit_code
+            == 0
+        )
 
-        upgraded = runner.invoke(_get_app(), ["install", "codex"])
+        upgraded = runner.invoke(_get_app(), ["install", "codex", "--approve-hooks"])
 
         assert upgraded.exit_code == 0, _strip_ansi(upgraded.output)
         text = config.read_bytes().decode("utf-8")

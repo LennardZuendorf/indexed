@@ -192,6 +192,7 @@ class Plan:
     changes: list[base.Change] = field(default_factory=list)
     manifest: dict[str, Any] = field(default_factory=dict)
     hooked: bool = False
+    approved: bool = False
 
 
 def manifest_path(host: str) -> Path:
@@ -437,7 +438,11 @@ def yaml_hook(
 
 
 def _plan_hermes(
-    plan: Plan, created: list[str], remove: bool, record: dict[str, Any]
+    plan: Plan,
+    created: list[str],
+    remove: bool,
+    record: dict[str, Any],
+    approve: bool,
 ) -> None:
     root = PLUGINS["hermes"].base()
     command = _command("hermes")
@@ -472,11 +477,16 @@ def _plan_hermes(
         for a in approvals
         if not (isinstance(a, dict) and {k: a.get(k) for k in ours} == ours)
     ]
-    wanted = kept if remove else kept + [ours]
-    if len(kept) != len(approvals) and not remove:
+    present = len(kept) != len(approvals)
+    plan.approved = present or approve
+    if remove:
+        wanted = kept
+    elif present or not approve:
         wanted = approvals
+    else:
+        wanted = kept + [ours]
     if wanted == approvals:
-        if not remove:
+        if not remove and present:
             plan.changes.append(base.Change("Hook approval", allow, "unchanged"))
         return
     data["approvals"] = wanted
@@ -491,28 +501,32 @@ def _plan_hermes(
 # --- OpenClaw -------------------------------------------------------------- #
 # Without `allowConversationAccess` OpenClaw blocks the hook while still listing
 # the plugin as enabled.
-_OPENCLAW_ENTRY = {"enabled": True, "hooks": {"allowConversationAccess": True}}
+_OPENCLAW_ENTRY = {"enabled": True}
+_OPENCLAW_APPROVED = {"enabled": True, "hooks": {"allowConversationAccess": True}}
 
 
-def _plan_openclaw(plan: Plan, created: list[str], remove: bool) -> None:
+def _plan_openclaw(plan: Plan, created: list[str], remove: bool, approve: bool) -> None:
     path = config_path(HOSTS["openclaw"])
     key = ("plugins", "entries", NUDGE_ID)
     text = _read(path) or ""
     current = formats.entry_of(formats.read("jsonc", text, path), key)
+    ours = current in (_OPENCLAW_ENTRY, _OPENCLAW_APPROVED)
+    plan.approved = approve or current == _OPENCLAW_APPROVED
+    wanted = _OPENCLAW_APPROVED if plan.approved else _OPENCLAW_ENTRY
     if remove:
-        if current != _OPENCLAW_ENTRY:
+        if not ours:
             return
         merged = formats.remove("jsonc", text, key, path)
         if str(path) in created and not formats.read("jsonc", merged, path):
             plan.changes.append(base.Change("Settings", path, "removed", None))
             return
     else:
-        if current is not None:
+        if current == wanted or (current is not None and not ours):
             # Present already: ours is unchanged, anything else is the user's.
-            state = "unchanged" if current == _OPENCLAW_ENTRY else "skipped"
+            state = "unchanged" if ours else "skipped"
             plan.changes.append(base.Change("Settings", path, state))
             return
-        merged = formats.merge("jsonc", text, key, _OPENCLAW_ENTRY, path)
+        merged = formats.merge("jsonc", text, key, wanted, path)
         if not path.is_file():
             created.append(str(path))
     plan.changes.append(_text_change("Settings", path, merged))
@@ -520,7 +534,12 @@ def _plan_openclaw(plan: Plan, created: list[str], remove: bool) -> None:
 
 # --- The whole host -------------------------------------------------------- #
 def plan_host(
-    host: str, *, home: Optional[Path], remove: bool, force: bool = False
+    host: str,
+    *,
+    home: Optional[Path],
+    remove: bool,
+    force: bool = False,
+    approve: bool = False,
 ) -> Plan:
     plugin = PLUGINS[host]
     plan = Plan(host)
@@ -530,6 +549,8 @@ def plan_host(
     record = base.read_config(record_path)
     hashes: dict[str, str] = dict(record.get("files") or {})
     created: list[str] = list(record.get("created") or [])
+    if home is None and record.get("home"):
+        home = Path(record["home"])
 
     if remove:
         if not record:
@@ -568,9 +589,9 @@ def plan_host(
     if hook in ("claude", "codex", "droid"):
         _plan_json_hook(plan, created, remove)
     elif hook == "hermes":
-        _plan_hermes(plan, created, remove, record)
+        _plan_hermes(plan, created, remove, record, approve)
     elif hook == "openclaw":
-        _plan_openclaw(plan, created, remove)
+        _plan_openclaw(plan, created, remove, approve)
 
     if remove:
         plan.changes.append(
@@ -585,7 +606,10 @@ def plan_host(
         "files": hashes,
         "created": created,
     }
+    if home is not None:
+        plan.manifest["home"] = str(home)
     if record.get("trust_state"):
+        plan.approved = plan.approved or host == "codex"
         plan.manifest["trust_state"] = record["trust_state"]
     change = base._file_change("Manifest", record_path, base.dump_config(plan.manifest))
     change.keep_backup = False

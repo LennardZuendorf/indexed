@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import inspect
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -21,6 +22,18 @@ from indexed.cli.utils.components import (
 from indexed.cli.utils.console import console
 
 
+# Hosts that run a hook only after the user approves it, and how they do that.
+# Approving it for the user is opt-in (`--approve-hooks`).
+_APPROVAL = {
+    "codex": "Not approved yet: use /hooks in Codex, or re-run with --approve-hooks.",
+    "hermes": "Not approved yet: accept it when `hermes` next asks in a terminal, "
+    "or re-run with --approve-hooks.",
+    "openclaw": "Not approved yet: set allowConversationAccess to true for "
+    "indexed-nudge in openclaw.json, or re-run with --approve-hooks.",
+}
+_APPROVE_HELP = "Approve the indexed session hook for you."
+
+
 def run_plugin(
     host: str,
     *,
@@ -28,11 +41,18 @@ def run_plugin(
     dry_run: bool = False,
     remove: bool = False,
     force: bool = False,
+    approve: bool = False,
 ) -> None:
     """Install or remove one host's skills and session nudge, printing each file."""
     home_path = Path(home).expanduser().resolve() if home else None
     try:
-        plan = plugin.plan_host(host, home=home_path, remove=remove, force=force)
+        plan = plugin.plan_host(
+            host,
+            home=home_path,
+            remove=remove,
+            force=force,
+            approve=approve,
+        )
         if not plan.changes:
             return
         title = HOSTS[host].title
@@ -41,12 +61,12 @@ def run_plugin(
         heading = f"Would {verb}" if dry_run else "Skills and session nudge"
         console.print(f"[{get_dim_style()}]{heading}:[/{get_dim_style()}]")
         base.print_change_plan(plan.changes, preview=dry_run)
-        if host in ("codex", "hermes") and not remove and plan.hooked:
-            console.print(
-                f"[{get_dim_style()}]{title} runs only approved hooks: this "
-                f"approves the indexed session hook for you (--remove revokes it)."
-                f"[/{get_dim_style()}]"
-            )
+        if host in _APPROVAL and plan.hooked and not remove:
+            if approve:
+                note = f"Approving the indexed session hook in {title} for you."
+                console.print(f"[{get_dim_style()}]{note}[/{get_dim_style()}]")
+            elif not plan.approved:
+                print_warning(_APPROVAL[host])
         if dry_run:
             return
         if not remove and not plan.hooked and plugin.PLUGINS[host].hook:
@@ -57,9 +77,9 @@ def run_plugin(
         if remove and host == "codex":
             plugin.untrust_codex(plan)
         plugin.apply(plan)
-        approve = host == "codex" and not remove and plan.hooked
-        if approve and plugin.trust_codex(plan) != "trusted":
-            print_warning("Approve the indexed session hook once in Codex (/hooks).")
+        trust = approve and host == "codex" and not remove and plan.hooked
+        if trust and plugin.trust_codex(plan) != "trusted":
+            print_warning("Approve the indexed hooks with /hooks in Codex.")
     except (formats.FormatError, base.ConfigFileError) as exc:
         print_error(f"{exc.path.name} {exc.headline}")
         base.print_install_fact("File", exc.path)
@@ -79,7 +99,11 @@ def with_plugin(host: str, command: Callable[..., None]) -> Callable[..., None]:
 
     @functools.wraps(command)
     def wrapped(**options: Any) -> None:
+        approve = options.get("approve_hooks", False)
+        if host != "codex":
+            options.pop("approve_hooks", None)
         extra = {
+            "approve": approve,
             "home": options.get("home"),
             "dry_run": options.get("dry_run", False),
             "remove": options.get("remove", False),
@@ -93,7 +117,64 @@ def with_plugin(host: str, command: Callable[..., None]) -> Callable[..., None]:
             command(**options)
             run_plugin(host, **extra)
 
+    if host in _APPROVAL and host != "codex":
+        # Codex's own installer declares the option; add it for the other two.
+        signature = inspect.signature(command)
+        option = inspect.Parameter(
+            "approve_hooks",
+            inspect.Parameter.KEYWORD_ONLY,
+            default=typer.Option(False, "--approve-hooks", help=_APPROVE_HELP),
+            annotation=bool,
+        )
+        setattr(
+            wrapped,
+            "__signature__",
+            signature.replace(parameters=[*signature.parameters.values(), option]),
+        )
     return wrapped
+
+
+def install_detected(
+    commands: dict[str, Callable[..., None]],
+    *,
+    dry_run: bool = False,
+    remove: bool = False,
+    force: bool = False,
+    home: Optional[str] = None,
+    workspace: Optional[str] = None,
+    approve_hooks: bool = False,
+) -> None:
+    """Install (or remove) the plugin for every agent found on this machine."""
+    hosts = [host for host in commands if plugin.detected(host)]
+    if not hosts:
+        print_warning("No supported agent found on this machine.")
+        console.print(f"Name one instead: indexed install <{'|'.join(commands)}>")
+        raise typer.Exit(1)
+    console.print("Detected: " + ", ".join(HOSTS[host].title for host in hosts))
+    failed: list[str] = []
+    for host in hosts:
+        console.print()
+        options: dict[str, Any] = {
+            "dry_run": dry_run,
+            "home": home,
+            "force": force,
+            "remove": remove,
+            "workspace": workspace,
+        }
+        if host in _APPROVAL:
+            options["approve_hooks"] = approve_hooks
+        try:
+            commands[host](**options)
+        except (typer.Exit, click.exceptions.Exit) as exc:
+            if exc.exit_code:
+                failed.append(HOSTS[host].title)
+    console.print()
+    if failed:
+        print_error("Not completed: " + ", ".join(failed))
+        raise typer.Exit(1)
+    if not dry_run:
+        done = "Removed from" if remove else "Installed for"
+        print_success(f"{done} {len(hosts)} agent(s)")
 
 
 def install_all(commands: dict[str, Callable[..., None]]) -> Callable[..., None]:
@@ -116,38 +197,25 @@ def install_all(commands: dict[str, Callable[..., None]]) -> Callable[..., None]
         workspace: Optional[str] = typer.Option(
             None, "--workspace", "-w", help="Repository to scope the server to."
         ),
+        approve_hooks: bool = typer.Option(
+            False,
+            "--approve-hooks",
+            help="Approve the indexed hooks in Codex, Hermes and OpenClaw for you.",
+        ),
     ) -> None:
         if ctx.invoked_subcommand is not None:
-            if dry_run or remove or force or home or workspace:
+            if dry_run or remove or force or home or workspace or approve_hooks:
                 print_error("Put options after the agent name.")
                 raise typer.Exit(2)
             return
-        hosts = [host for host in commands if plugin.detected(host)]
-        if not hosts:
-            print_warning("No supported agent found on this machine.")
-            console.print(f"Name one instead: indexed install <{'|'.join(commands)}>")
-            raise typer.Exit(1)
-        console.print("Detected: " + ", ".join(HOSTS[host].title for host in hosts))
-        failed: list[str] = []
-        for host in hosts:
-            console.print()
-            try:
-                commands[host](
-                    dry_run=dry_run,
-                    home=home,
-                    force=force,
-                    remove=remove,
-                    workspace=workspace,
-                )
-            except (typer.Exit, click.exceptions.Exit) as exc:
-                if exc.exit_code:
-                    failed.append(HOSTS[host].title)
-        console.print()
-        if failed:
-            print_error("Not completed: " + ", ".join(failed))
-            raise typer.Exit(1)
-        if not dry_run:
-            done = "Removed from" if remove else "Installed for"
-            print_success(f"{done} {len(hosts)} agent(s)")
+        install_detected(
+            commands,
+            dry_run=dry_run,
+            remove=remove,
+            force=force,
+            home=home,
+            workspace=workspace,
+            approve_hooks=approve_hooks,
+        )
 
     return callback

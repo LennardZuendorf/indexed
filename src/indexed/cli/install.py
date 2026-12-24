@@ -22,6 +22,7 @@ other hooks, ``projects``, credentials) is preserved.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import shlex
@@ -467,6 +468,42 @@ def remove_hook_group(existing: dict[str, Any]) -> dict[str, Any]:
     return merged
 
 
+def keep_env(
+    entry: dict[str, Any], existing: object, key: str = "env"
+) -> dict[str, Any]:
+    """`entry` with the env of our existing one: a re-run must not drop settings."""
+    old = existing.get(key) if isinstance(existing, dict) else None
+    if not isinstance(old, dict) or not old:
+        return entry
+    return {**entry, key: {**old, **(entry.get(key) or {})}}
+
+
+def kept_home(
+    home: Optional[Path], entry: dict[str, Any], key: str = "env"
+) -> Optional[Path]:
+    """`--home`, else the HOME an earlier install pinned in the entry."""
+    pinned = (entry.get(key) or {}).get("HOME")
+    return home or (Path(pinned) if isinstance(pinned, str) and pinned else None)
+
+
+def text_digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def skill_is_ours(
+    path: Path, text: str, ours: Optional[str], manifest: dict[str, Any]
+) -> bool:
+    """True when the skill at `path` is one this installer wrote, unedited.
+
+    A manifest from before hashes were recorded vouches for the path it names.
+    """
+    if text == ours:
+        return True
+    if "skill_sha256" in manifest:
+        return text_digest(text) == manifest["skill_sha256"]
+    return manifest.get("skill") == str(path)
+
+
 # --------------------------------------------------------------------------- #
 # Change planning
 # --------------------------------------------------------------------------- #
@@ -817,6 +854,12 @@ def claude_code(
     ):
         refuse_foreign_registration(config_path, f"mcpServers.{SERVER_NAME}")
 
+    if not remove and server_entry_is_ours(existing_server):
+        entry = keep_env(entry, existing_server)
+        kept = kept_home(home_override, entry)
+        if kept != home_override:
+            home_override, hook_text = kept, installed_hook_text(kept)
+
     if foreign_hook is not None and not force:
         print_error("Hook script already exists and was not written by indexed")
         print_install_fact("File", hook_path)
@@ -827,7 +870,18 @@ def claude_code(
         )
         raise typer.Exit(1)
 
+    record = read_config(manifest_path)
+    foreign_skill = (
+        skill_path.is_file()
+        and not force
+        and not skill_is_ours(
+            skill_path, skill_path.read_text(encoding="utf-8"), skill_text, record
+        )
+    )
+
     changes = _plan_install(
+        foreign_skill=foreign_skill,
+        previous_sha=record.get("skill_sha256", ""),
         existing=existing,
         settings=settings,
         settings_existed=settings_existed,
@@ -885,6 +939,8 @@ def _plan_install(
     manifest_path: Path,
     skill_text: str,
     hook_text: str,
+    foreign_skill: bool,
+    previous_sha: str,
 ) -> list[Change]:
     """Every artifact an install writes, with what would change about each."""
     merged_servers = merge_server_entry(existing, SERVER_NAME, entry)
@@ -896,6 +952,7 @@ def _plan_install(
         "skill": str(skill_path),
         "hook": str(hook_path),
         "settings": {"file": str(settings_path), "key": "hooks.PreToolUse"},
+        "skill_sha256": previous_sha if foreign_skill else text_digest(skill_text),
     }
     return [
         _json_change(
@@ -905,7 +962,9 @@ def _plan_install(
         _json_change(
             "Settings", settings_path, merged_settings, settings, settings_existed
         ),
-        _file_change("Skill", skill_path, skill_text),
+        Change("Skill", skill_path, "skipped")
+        if foreign_skill
+        else _file_change("Skill", skill_path, skill_text),
         _file_change("Manifest", manifest_path, dump_config(manifest)),
     ]
 
@@ -961,7 +1020,9 @@ def _plan_removal(
         _owned_file_removal(
             "Skill",
             skill_path,
-            lambda text: _frontmatter_name(text) == SKILL_NAME,
+            lambda text: skill_is_ours(
+                skill_path, text, read_skill_text(), read_config(manifest_path)
+            ),
             keep_backup=False,
         )
     )

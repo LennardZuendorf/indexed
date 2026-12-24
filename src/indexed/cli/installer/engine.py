@@ -163,8 +163,12 @@ def _plan_install(
         merged = formats.fresh(spec.config_format, spec.server_key, entry)
     else:
         document = formats.read(spec.config_format, text, path)
+        existing = formats.entry_of(document, spec.server_key)
+        if entry_is_ours(spec, existing):
+            key = "environment" if spec.entry_shape == "opencode-local" else "env"
+            entry = base.keep_env(entry, existing, key)
         # A host that re-indented its own file has not changed our entry.
-        if formats.entry_of(document, spec.server_key) == entry:
+        if existing == entry:
             merged = text
         else:
             merged = formats.merge(

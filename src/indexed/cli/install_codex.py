@@ -176,7 +176,9 @@ def write_text_raw_atomic(path: Path, text: str) -> None:
         raise
 
 
-def foreign_skill_text(path: Path, ours: str) -> Optional[str]:
+def foreign_skill_text(
+    path: Path, ours: str, manifest: dict[str, Any]
+) -> Optional[str]:
     """Text of an existing skill file this installer did not write, or None."""
     if not path.is_file():
         return None
@@ -184,7 +186,7 @@ def foreign_skill_text(path: Path, ours: str) -> Optional[str]:
         existing = read_text_raw(path)
     except OSError:
         return None
-    if existing == ours or base._frontmatter_name(existing) == SKILL_NAME:
+    if base.skill_is_ours(path, existing, ours, manifest):
         return None
     return existing
 
@@ -793,6 +795,7 @@ def _manifest(
             "matcher": HOOK_MATCHER,
         },
         "trust_state": trust,
+        "skill_sha256": base.text_digest(read_skill_text()),
         # What appending our block had to add at EOF, so `--remove` can take
         # exactly that back and return the user's file byte for byte.
         "config_tail": config_tail or {},
@@ -908,7 +911,9 @@ def _plan_removal(
         base._owned_file_removal(
             "Skill",
             skill_path,
-            lambda text: base._frontmatter_name(text) == SKILL_NAME,
+            lambda text: base.skill_is_ours(
+                skill_path, text, read_skill_text(), manifest
+            ),
             keep_backup=False,
         )
     )
@@ -975,6 +980,12 @@ def codex(
             "written as INDEXED_WORKSPACE so clients without MCP roots work."
         ),
     ),
+    approve_hooks: bool = typer.Option(
+        False,
+        "--approve-hooks",
+        help="Trust the indexed hooks in Codex for you; without it, approve them "
+        "with /hooks in Codex.",
+    ),
 ) -> None:
     """Register the indexed MCP server, skill and search hook with Codex.
 
@@ -1014,7 +1025,9 @@ def codex(
         skill_text = "" if remove else read_skill_text()
         hook_text = "" if remove else installed_hook_text(home_override)
         foreign_hook = base.foreign_hook_script(hook_path, hook_text)
-        foreign_skill = None if remove else foreign_skill_text(skill_path, skill_text)
+        foreign_skill = (
+            None if remove else foreign_skill_text(skill_path, skill_text, manifest)
+        )
     except CodexConfigError as exc:
         print_error(f"Codex config {exc.headline}")
         base.print_install_fact("File", exc.path)
@@ -1078,6 +1091,12 @@ def codex(
     ):
         base.refuse_foreign_registration(config_path, SERVER_TABLE)
 
+    if not remove and base.server_entry_is_ours(existing_server):
+        entry = base.keep_env(entry, existing_server)
+        kept = base.kept_home(home_override, entry)
+        if kept != home_override:
+            home_override, hook_text = kept, installed_hook_text(kept)
+
     if foreign_hook is not None and not force:
         print_error("Hook script already exists and was not written by indexed")
         base.print_install_fact("File", hook_path)
@@ -1121,9 +1140,8 @@ def codex(
         base.print_install_preview_scope(entry, home=home, workspace=workspace)
         base.print_change_plan(changes, preview=True)
         console.print(
-            f"[{get_dim_style()}]Codex trusts a hook only once; this command asks "
-            f"Codex for the hook hash and records it, so the nudge runs without "
-            f"a first-run approval prompt.[/{get_dim_style()}]"
+            f"[{get_dim_style()}]Codex runs a hook only once it is approved: use "
+            f"/hooks in Codex, or --approve-hooks.[/{get_dim_style()}]"
         )
         console.print(
             f"[{get_dim_style()}]Preview only - nothing was written "
@@ -1137,12 +1155,16 @@ def codex(
         print_error(f"Could not write Codex configuration: {exc}")
         raise typer.Exit(1) from exc
 
-    trust_note = _record_hook_trust(
-        hooks_path=hooks_path,
-        config_path=config_path,
-        manifest_path=manifest_path,
-        manifest=_planned_manifest(changes),
-    )
+    planned = _planned_manifest(changes)
+    if approve_hooks:
+        trust_note = _record_hook_trust(
+            hooks_path=hooks_path,
+            config_path=config_path,
+            manifest_path=manifest_path,
+            manifest=planned,
+        )
+    else:
+        trust_note = "" if planned.get("trust_state") else "manual"
 
     print_success("Codex is set up for indexed")
     console.print()
@@ -1230,6 +1252,10 @@ def _report_hook_trust(trust_note: str) -> None:
         print_warning(
             "Hook approval is pending - "
             "approve it once in Codex, or re-run this command with Codex installed."
+        )
+    elif trust_note == "manual":
+        print_warning(
+            "Approve the hook with /hooks in Codex, or re-run with --approve-hooks."
         )
     elif trust_note == "failed":
         print_warning(

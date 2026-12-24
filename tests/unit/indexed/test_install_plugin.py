@@ -160,7 +160,7 @@ def test_codex_trusts_and_untrusts_the_session_hook(home: Path, monkeypatch):
     monkeypatch.setattr(install_codex, "harvest_hook_hash", lambda *a, **k: digest)
     config = home / ".codex/config.toml"
 
-    _run("codex")
+    _run("codex", "--approve-hooks")
     assert "session_start:0:0" in config.read_text(encoding="utf-8")
 
     _run("codex", "--remove")
@@ -208,7 +208,7 @@ def test_hermes_keeps_other_approvals(home: Path):
     theirs = {"approvals": [{"event": "pre_llm_call", "command": "theirs"}]}
     allow.write_text(base.dump_config(theirs), encoding="utf-8")
 
-    _run("hermes")
+    _run("hermes", "--approve-hooks")
     assert len(json.loads(allow.read_text("utf-8"))["approvals"]) == 2
     _run("hermes", "--remove")
     assert json.loads(allow.read_text("utf-8")) == theirs
@@ -394,3 +394,104 @@ def test_hermes_removes_a_hook_a_tool_reformatted(tmp_path: Path):
     text = "hooks:\n  pre_llm_call:\n  - command: /x/hook.sh\nmodel: x\n"
 
     assert plugin.yaml_hook(text, "/x/hook.sh", path, remove=True) == "model: x\n"
+
+
+@pytest.mark.parametrize("host", ("codex", "hermes", "openclaw"))
+def test_no_hook_is_approved_unless_asked(host: str, home: Path, monkeypatch):
+    def refuse(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("the trust hash must not even be asked for")
+
+    monkeypatch.setattr(install_codex, "harvest_hook_hash", refuse)
+
+    output = _run(host).output
+
+    assert "--approve-hooks" in output
+    written = b"".join(_files(home).values()).decode()
+    assert "hooks.state" not in written
+    assert "allowConversationAccess" not in written
+    assert not (home / ".hermes/shell-hooks-allowlist.json").exists()
+
+
+def test_openclaw_approval_is_granted_on_request_and_then_kept(home: Path):
+    config = home / ".openclaw/openclaw.json"
+
+    _run("openclaw")
+    _run("openclaw", "--approve-hooks")
+    assert "allowConversationAccess" in config.read_text("utf-8")
+
+    _run("openclaw")
+    assert "allowConversationAccess" in config.read_text("utf-8")
+    _run("openclaw", "--remove")
+    assert not config.exists()
+
+
+def test_bare_install_passes_approval_on(home: Path):
+    (home / ".hermes").mkdir()
+
+    _run("--approve-hooks")
+
+    assert (home / ".hermes/shell-hooks-allowlist.json").is_file()
+
+
+@pytest.mark.parametrize(
+    ("host", "config", "key"),
+    [
+        ("claude-code", ".claude.json", "env"),
+        ("droid", ".factory/mcp.json", "env"),
+        ("codex", ".codex/config.toml", "env"),
+        ("opencode", ".config/opencode/opencode.json", "environment"),
+    ],
+)
+def test_a_rerun_keeps_the_entrys_environment(
+    host: str, config: str, key: str, home: Path, tmp_path: Path
+):
+    repo, store = tmp_path / "repo", tmp_path / "store"
+    _run(host, "--workspace", str(repo), "--home", str(store))
+    first = (home / config).read_bytes()
+
+    _run(host)
+
+    assert (home / config).read_bytes() == first
+    assert key.encode() in first and str(repo).encode() in first
+    script = plugin._script_path(host)
+    if script is not None:
+        assert str(store) in script.read_text("utf-8")
+
+
+@pytest.mark.parametrize(
+    ("host", "skill"),
+    [
+        ("claude-code", ".claude/skills/index-use/SKILL.md"),
+        ("codex", ".codex/skills/index-use/SKILL.md"),
+    ],
+)
+def test_a_users_own_index_use_skill_is_never_touched(
+    host: str, skill: str, home: Path
+):
+    path = home / skill
+    path.parent.mkdir(parents=True)
+    mine = "---\nname: index-use\n---\nmine\n"
+    path.write_text(mine, encoding="utf-8")
+
+    from indexed.cli.app import app
+
+    runner.invoke(app, ["install", host])
+    runner.invoke(app, ["install", host])
+    assert path.read_text(encoding="utf-8") == mine
+    runner.invoke(app, ["install", host, "--remove"])
+    assert path.read_text(encoding="utf-8") == mine
+
+
+@pytest.mark.parametrize("host", ("claude-code", "codex"))
+def test_an_edited_installed_skill_survives_upgrade_and_removal(host: str, home: Path):
+    _run(host)
+    path = _skill_dir(host) / "index-use" / "SKILL.md"
+    edited = path.read_text("utf-8") + "my note\n"
+    path.write_text(edited, encoding="utf-8")
+
+    from indexed.cli.app import app
+
+    runner.invoke(app, ["install", host])
+    assert path.read_text(encoding="utf-8") == edited
+    runner.invoke(app, ["install", host, "--remove"])
+    assert path.read_text(encoding="utf-8") == edited

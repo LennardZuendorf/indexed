@@ -211,8 +211,8 @@ indexed install --remove     # take it all out again
 Each agent gets the MCP server, the `index-use`, `index-create` and
 `index-update` skills, and a short nudge at session start that stays silent
 until something is indexed. Claude Desktop gets the server only. Codex, Hermes
-and OpenClaw gate hooks behind an approval: the install grants it for this one
-hook and says so where it can. Name one agent instead with
+and OpenClaw run a hook only after you approve it: the install tells you how, or
+pass `--approve-hooks` to approve the indexed hooks for you. Name one agent instead with
 `indexed install <host>` (`indexed install --help` lists them).
 
 ## MCP Integration
@@ -375,11 +375,12 @@ running it twice upgrades in place rather than duplicating. `--remove` deletes
 only the artifacts above, only ones it recognises as its own, and puts the rest
 of `config.toml` back exactly as it was.
 
-Codex does not run a hook until it is trusted. Rather than forge that state, the
-installer asks Codex for the hash it computed (`codex app-server` → `hooks/list`)
-and records it in `config.toml` — the same write Codex's TUI makes when you
-approve a hook. If `codex` is not on `PATH`, the install still completes and says
-the hook needs a one-time approval.
+Codex does not run a hook until it is trusted. By default the install leaves
+that to you: run `/hooks` in Codex and trust the indexed entries. With
+`--approve-hooks` the installer asks Codex for the hash it computed
+(`codex app-server` → `hooks/list`) and records it in `config.toml` — the same
+write Codex's TUI makes when you approve a hook. If `codex` is not on `PATH`, the
+install still completes and says the hook needs a one-time approval.
 
 Codex has no Grep/Glob tool: it searches through the shell. So the installed hook
 watches `Bash` (and the platform equivalents), and when the command line looks

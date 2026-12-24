@@ -42,16 +42,24 @@ Every install adds the MCP entry, the `index-use`, `index-create` and
 this for every *detected* agent (program on PATH, or a config directory); a
 host that fails is reported and the rest continue. `--remove` reverses it.
 
-| Host | Skills dir | Session nudge | Consent the install gives |
+| Host | Skills dir | Session nudge | Approval the host asks for |
 |---|---|---|---|
 | claude-code | `~/.claude/skills` | `SessionStart` in `settings.json` | none needed |
-| codex | `$CODEX_HOME/skills` | `SessionStart` in `hooks.json` | hook trust hash |
+| codex | `$CODEX_HOME/skills` | `SessionStart` in `hooks.json` | hook trust hash (`/hooks`) |
 | opencode | `<config>/skills` | `server()` system transform, every request | none needed |
 | hermes | `$HERMES_HOME/skills` | `pre_llm_call`, first turn (`on_session_start` output is dropped) | shell-hook allowlist |
 | openclaw | `$OPENCLAW_STATE_DIR/skills` | `before_prompt_build` plugin | `allowConversationAccess` |
 | droid | `~/.factory/skills` | `SessionStart` in `settings.json`; in `hooks.json` if that already has one, because it hides the other | none needed |
 | pi, omp | `<agent dir>/skills` | `before_agent_start` extension (the two APIs differ) | none needed |
 | claude-desktop | — | — | has neither |
+
+**No hook is approved for the user by default.** `--approve-hooks` records Codex's
+trust hashes (both hooks), Hermes' allowlist entry and OpenClaw's
+`allowConversationAccess`; without it the install says how to approve. Approval
+already given is left in place on a re-run.
+
+A re-run keeps the environment already on the `indexed` entry. Claude Code's and
+Codex's `index-use` skill is replaced or removed only if its hash is one we wrote.
 
 The nudge is silent when nothing is indexed. `<base>/indexed-plugin.json` holds
 a hash of each file written: an edited file is kept and reported, `--force`
@@ -90,8 +98,8 @@ confirm the host reads it. Do not advertise those as verified.
   PreToolUse nudge hook registered in `~/.claude/settings.json`, matched on
   `Grep|Glob`. Claude Desktop has neither, so its install is the entry alone.
 - **Codex** keeps hooks in `$CODEX_HOME/hooks.json`, matched on the shell tool
-  name, and runs none until it is trusted: the installer reads the hash Codex
-  computed back from `hooks/list` and records it in `hooks.state` instead of
+  name, and runs none until it is trusted: with `--approve-hooks` the installer reads
+  the hash Codex computed back from `hooks/list` and records it in `hooks.state` instead of
   inventing one. Its `config.toml` is edited as text, so comments, spacing and
   CRLF survive `--remove` byte for byte.
 - **OpenCode** may hold a JSONC config and reads `mcp.indexed` (flat) rather

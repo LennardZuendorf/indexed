@@ -1469,6 +1469,12 @@ def opencode(
         )
         raise typer.Exit(1)
 
+    if not remove and server_entry_is_ours(existing_server):
+        entry = base.keep_env(entry, existing_server, "environment")
+        kept = base.kept_home(home_override, entry, "environment")
+        if kept != home_override:
+            home_override, plugin_text = kept, installed_plugin_text(kept)
+
     if foreign_skill is not None:
         # A user's own skill directory named index-use is theirs, and the host
         # auto-loads it: replacing it silently would change the agent's
