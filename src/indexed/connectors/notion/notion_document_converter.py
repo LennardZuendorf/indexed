@@ -5,8 +5,9 @@ from __future__ import annotations
 import base64
 import html
 import re
-from typing import Any, Iterator, Mapping, Optional
-from urllib.parse import quote, unquote, urlsplit
+from pathlib import Path
+from typing import Any, Callable, Iterator, Mapping, Optional
+from urllib.parse import unquote, urlsplit
 
 from loguru import logger
 
@@ -22,12 +23,22 @@ _TAG = re.compile(
     re.S,
 )
 _ATTR = re.compile(r"""(?<![-\w])([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
-_IMAGE = re.compile(
-    r'!\[([^\]]*)\]\(\s*((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\s*\)'
-)
-_MD_LINK = re.compile(r"\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)")
+# A Markdown link up to its destination; the label may hold one level of brackets.
+_LINK_HEAD = re.compile(r"(!?)\[((?:[^\[\]\n]|\[[^\[\]\n]*\])*)\]\(")
+_ESCAPE = re.compile(r"\\([()\[\]_&*~])")
 _FENCE = re.compile(r"(?ms)^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[ \t]*$")
-_URL = re.compile(r"""https?://(?:[^\s<>()\[\]"'`|\\]|\([^\s<>()]*\))+""")
+_BARE = re.compile(r"""https?://[^\s<>"`|]+""")
+_SIG = (
+    r"(?:[?&;]|%3F|%26)(?:x-amz-[\w-]+|x-goog-[\w-]+|x-ms-signature|signature|sig"
+    r"|expires|expirationtimestamp|key-pair-id|policy)(?:=|%3D)"
+)
+_SIGNATURE = re.compile(_SIG, re.I)
+# A whole signed URL, spaces and brackets included, else the token holding one.
+_SIGNED_URL = re.compile(
+    r"""(?:https?://(?:(?!https?://)[^\n<>"])*?|(?<![^\s<>"()\[\]])[^\s<>"()\[\]]*)"""
+    rf"""{_SIG}[^\s<>"]*""",
+    re.I,
+)
 _GITHUB = re.compile(r"/([\w.-]+)/([\w.-]+)/(issues|pull)/(\d+)(?:/|$)")
 
 
@@ -43,19 +54,108 @@ def _page_id(url: str) -> Optional[str]:
         return None
 
 
+def _scrub(value: Any) -> Any:
+    """Remove signed URLs from every string in ``value``, whatever the syntax."""
+    if isinstance(value, str):
+        return _SIGNED_URL.sub("", value) if _SIGNATURE.search(value) else value
+    if isinstance(value, dict):
+        return {_scrub(key): _scrub(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_scrub(item) for item in value]
+    return value
+
+
+def _trim(url: str) -> str:
+    """Cut a bare URL at the first unmatched closer and drop punctuation."""
+    depth = {")": 0, "]": 0}
+    for index, char in enumerate(url):
+        if char in "([":
+            depth[")" if char == "(" else "]"] += 1
+        elif char in depth:
+            if not depth[char]:
+                url = url[:index]
+                break
+            depth[char] -= 1
+    return _ESCAPE.sub(r"\1", url).rstrip(".,;:!?*_~}\\'")
+
+
+def _destination(text: str, start: int) -> Optional[tuple[str, int]]:
+    """Return the destination that opens at ``start`` and where the link ends."""
+    end, depth = None, 0
+    angle = text.startswith("<", start)
+    index = max(text.find(">", start) + 1, start) if angle else start
+    while index < len(text) and text[index] != "\n":
+        if text[index] == "(":
+            depth += 1
+        elif text[index] == ")":
+            if not depth:
+                end = index
+                break
+            depth -= 1
+        index += 2 if text[index] == "\\" else 1
+    if end is None:
+        # Unbalanced "(": the last ")" before whitespace closes the link.
+        word = re.compile(r"\S*\)").match(text, start)
+        if not word:
+            return None
+        end = word.end() - 1
+    target = re.sub(r"""\s+(?:"[^"]*"|'[^']*')$""", "", text[start:end].strip())
+    if angle:
+        target = target[1:].rsplit(">", 1)[0]
+    return _ESCAPE.sub(r"\1", target), end + 1
+
+
+def _md_links(text: str) -> Iterator[tuple[int, int, str, str, str]]:
+    """Yield ``(start, end, bang, label, destination)`` per Markdown link."""
+    position = 0
+    while head := _LINK_HEAD.search(text, position):
+        found = _destination(text, head.end())
+        position = found[1] if found else head.end()
+        if found:
+            yield head.start(), position, head[1], head[2], found[0]
+
+
+def _sub_links(text: str, replace: Callable[[str, str, str], Optional[str]]) -> str:
+    """Replace each Markdown link for which ``replace`` returns a string."""
+    parts, position = [], 0
+    for start, end, bang, label, url in _md_links(text):
+        new = replace(bang, label, url)
+        if new is not None:
+            parts += [text[position:start], new]
+            position = end
+    return "".join([*parts, text[position:]])
+
+
+def _urls(text: str) -> list[str]:
+    """Return the URLs in ``text`` in order; link destinations are taken whole."""
+    found, rest = [], list(text)
+    for start, end, _, label, url in _md_links(text):
+        if url.startswith(("http://", "https://")):
+            found.append((start, url))
+        if label != url:
+            found += [(start, _trim(m[0])) for m in _BARE.finditer(label)]
+        rest[start:end] = " " * (end - start)
+    found += [(m.start(), _trim(m[0])) for m in _BARE.finditer("".join(rest))]
+    return [url for _, url in sorted(found, key=lambda pair: pair[0])]
+
+
 def _link(label: str, url: str) -> str:
-    label = " ".join(label.replace("[", "").replace("]", "").split())
-    if not url.startswith(("http://", "https://")):
+    label = " ".join(_scrub(label).split())
+    if label != url:
+        label = label.replace("[", "").replace("]", "")
+    if not url.startswith(("http://", "https://")) or _SIGNATURE.search(url):
         return label
-    url = quote(url, safe=":/?#@!$&'*+,;=%-._~")
-    return f"[{label or url}]({url})"
+    url = url.replace("<", "%3C").replace(">", "%3E")
+    # Angle brackets keep a destination whole that parentheses would cut.
+    whole = " " not in url and _destination(f"{url})", 0) == (url, len(url) + 1)
+    return f"[{label or url}]({url if whole else f'<{url}>'})"
 
 
 def _media(label: str, url: str) -> str:
     # A query string marks a signed URL: keep the name, never the URL.
     if "?" not in url:
         return _link(label, url)
-    return label.strip() or unquote(url.split("?")[0].rsplit("/", 1)[-1])
+    return _scrub(label).strip() or unquote(url.split("?")[0].rsplit("/", 1)[-1])
 
 
 def rewrite_tags(markdown: str, titles: Mapping[str, str]) -> str:
@@ -67,25 +167,25 @@ def rewrite_tags(markdown: str, titles: Mapping[str, str]) -> str:
             for name, double, single in _ATTR.findall(match["attrs"])
         }
         url = attrs.get("url") or attrs.get("source") or attrs.get("src") or ""
-        inner = _MD_LINK.sub(r"\1", rewrite(match["inner"] or ""))
+        inner = _sub_links(rewrite(match["inner"] or ""), lambda _, text, __: text)
         label = re.sub(r"<[^>]*>", "", inner).strip()
         label = label or titles.get(_page_id(url) or "", "") or attrs.get("alt", "")
         return (_media if match["tag"] in _MEDIA else _link)(label, url)
 
+    def link(bang: str, label: str, url: str) -> Optional[str]:
+        if bang:
+            return _media(label, url)
+        return _scrub(label) if _SIGNATURE.search(url) else None
+
     def rewrite(text: str) -> str:
-        text = _IMAGE.sub(lambda m: _media(m[1], m[2]), text)
-        return _TAG.sub(tag, text)
+        return _TAG.sub(tag, _sub_links(text, link))
 
     # Fenced code is quoted text, not Notion markup.
     parts, start = [], 0
     for fence in _FENCE.finditer(markdown):
         parts += [rewrite(markdown[start : fence.start()]), fence[0]]
         start = fence.end()
-    return "".join([*parts, rewrite(markdown[start:])])
-
-
-def _urls(text: str) -> list[str]:
-    return [url.rstrip(".,;:!?*_~}") for url in _URL.findall(text)]
+    return _scrub("".join([*parts, rewrite(markdown[start:])]))
 
 
 def _classify(url: str) -> dict[str, str]:
@@ -115,7 +215,9 @@ def extract_links(
     ]
     found += [(url, "body") for url in _urls(body)]
     return [
-        {"url": url, "via": via, **_classify(url)} for url, via in dict.fromkeys(found)
+        {"url": url, "via": via, **_classify(url)}
+        for url, via in dict.fromkeys(found)
+        if not _SIGNATURE.search(url)
     ]
 
 
@@ -176,6 +278,48 @@ def _render(prop: dict) -> str:
     return ""
 
 
+def _property_urls(prop: dict) -> list[str]:
+    """Return a property's URLs, taking the structured ones whole."""
+    kind = prop.get("type", "")
+    value = prop.get(kind)
+    if not value:
+        return []
+    match kind:
+        case "url":
+            url = str(value).strip()
+            return [url] if url.startswith(("http://", "https://")) else _urls(url)
+        case "rich_text":
+            found = []
+            for item in value:
+                if href := item.get("href"):
+                    if href.startswith("/"):
+                        href = f"https://www.notion.so{href}"
+                    found.append(href)
+                else:
+                    found += _urls(item.get("plain_text", ""))
+            return found
+        case "files":
+            return [
+                f["external"]["url"]
+                for f in value
+                if f.get("type") == "external" and "?" not in f["external"]["url"]
+            ]
+        case "formula" | "rollup":
+            return _property_urls(value)
+        case "array":
+            return [url for item in value for url in _property_urls(item)]
+    return _urls(_render(prop))
+
+
+def _entry(chunk: Any, name: str, extra: dict) -> dict:
+    """Build a chunk, naming the file where the parser named its temp path."""
+    text, metadata = chunk.contextualized_text, dict(chunk.metadata)
+    if path := metadata.get("file_path"):
+        text = text.replace(str(path), name, 1)
+        metadata["file_path"] = name
+    return {"indexedData": text, "metadata": {**metadata, **extra}}
+
+
 class NotionDocumentConverter:
     """Convert the reader's page dicts into the indexed document format."""
 
@@ -217,9 +361,10 @@ class NotionDocumentConverter:
         comments = [
             (text, comment.get("created_time"))
             for comment in doc.get("comments") or []
-            if (text := _rich(comment.get("rich_text") or []).strip())
+            if (text := _scrub(_rich(comment.get("rich_text") or [])).strip())
         ]
         header, parent_url, property_urls = self._header(doc, relations)
+        header = _scrub(header)
 
         links = extract_links(
             "\n".join([body, *(text for text, _ in comments)]),
@@ -252,7 +397,7 @@ class NotionDocumentConverter:
             for i, piece in enumerate(self._split(header))
         ]
 
-        yield {
+        document = {
             "id": page["id"],
             "url": page["url"],
             "modifiedTime": page["last_edited_time"],
@@ -261,6 +406,8 @@ class NotionDocumentConverter:
             ),
             "chunks": head + chunks,
         }
+        # Last line of defence: nothing signed leaves, whatever path it took.
+        yield _scrub(document)
 
     def _header(
         self, doc: dict, relations: Mapping[str, list]
@@ -279,15 +426,16 @@ class NotionDocumentConverter:
                 title = _plain(prop.get("title") or [])
                 continue
             if name in relations:
+                found = [page_url(id) for id, _ in relations[name]]
                 value = ", ".join(
-                    _link(target or "Untitled", page_url(id))
-                    for id, target in relations[name]
+                    _link(target or "Untitled", url)
+                    for url, (_, target) in zip(found, relations[name])
                 )
             else:
-                value = _render(prop)
+                value, found = _render(prop), _property_urls(prop)
             if value:
                 lines.append(f"{name}: {value}")
-                if found := _urls(value):
+                if found:
                     urls[name] = found
         return "\n".join([f"# {title or 'Untitled'}", *lines]), parent_url, urls
 
@@ -332,13 +480,7 @@ class NotionDocumentConverter:
             )
         else:
             if parsed.chunks:
-                return [
-                    {
-                        "indexedData": chunk.contextualized_text,
-                        "metadata": {**chunk.metadata, **meta},
-                    }
-                    for chunk in parsed.chunks
-                ]
+                return [_entry(chunk, "content.md", meta) for chunk in parsed.chunks]
         return [{"indexedData": p, "metadata": dict(meta)} for p in self._split(text)]
 
     def _attachments(self, attachments: list[dict], meta: dict) -> list[dict]:
@@ -349,18 +491,26 @@ class NotionDocumentConverter:
                 data = base64.b64decode(attachment.get("bytes") or "")
                 if not data:
                     continue
+                data = self._scrub_text(data, filename)
                 parsed = self._parser.parse_bytes(data, filename)
             except Exception as error:
                 logger.warning("Failed to parse attachment {}: {}", filename, error)
                 continue
-            chunks += [
-                {
-                    "indexedData": chunk.contextualized_text,
-                    "metadata": {**chunk.metadata, "attachment": filename, **meta},
-                }
-                for chunk in parsed.chunks
-            ]
+            extra = {"attachment": filename, **meta}
+            chunks += [_entry(chunk, filename, extra) for chunk in parsed.chunks]
         return chunks
+
+    @staticmethod
+    def _scrub_text(data: bytes, filename: str) -> bytes:
+        """Scrub a text file before chunking can split a signed URL."""
+        from indexed.parsing.router import DOCLING_EXTENSIONS
+
+        if Path(filename).suffix.lower() in DOCLING_EXTENSIONS:
+            return data
+        try:
+            return _scrub(data.decode("utf-8")).encode("utf-8")
+        except UnicodeDecodeError:
+            return data
 
 
 __all__ = [

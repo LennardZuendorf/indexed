@@ -292,3 +292,106 @@ def test_parser_failure_stays_bounded():
     joined = "".join(c["indexedData"] for c in result["chunks"])
     assert body in joined
     assert "remark " * 99 in joined and "note " * 199 in joined
+
+
+_SIG = "X-Amz-Signature=LEAK&X-Amz-Expires=3600"
+_S3 = f"https://s3.test/f.png?{_SIG}"
+
+
+@pytest.mark.parametrize(
+    "markdown",
+    [
+        f"![a [b] c]({_S3})",
+        f"![open](https://s3.test/a(b.png?{_SIG})",
+        f"![space](https://s3.test/a b.png?{_SIG})",
+        f'<embed source="{_S3}"/>',
+        f'<unknown url="{_S3}" alt="pic"/>',
+        f'<bookmark source="{_S3}">Mark</bookmark>',
+        f"[plain]({_S3})",
+        f"see {_S3} there",
+        f"```\n![x]({_S3})\n{_S3}\n```",
+        f'<file source="https://x.test/f">cap {_S3}</file>',
+        f'<image source="{_S3}">cap [n]({_S3})</image>',
+        f"## [head]({_S3})",
+        f"<span data-x='{_S3}'>s</span>",
+        "[g](https://g.test/o?x-goog-signature=LEAK) [a](https://a.test/o?sv=1&sig=LEAK)",
+        "https://c.test/o?Expires=1&Signature=LEAK&Key-Pair-Id=LEAK",
+    ],
+)
+def test_signed_url_is_scrubbed_from_everything(markdown):
+    rich = _rich(f"see {_S3}", _S3)
+    doc = _doc(
+        markdown,
+        title=f"T {_S3}",
+        parent_path=[f"P {_S3}"],
+        parent_id=OTHER_ID,
+        comments=[{"rich_text": rich}, {"rich_text": _rich(_S3)}],
+        relations={"Rel": [(OTHER_ID, _S3)]},
+        properties={
+            "Url": _prop("url", _S3),
+            "Note": _prop("rich_text", rich),
+            "Calc": _prop("formula", {"type": "string", "string": _S3}),
+            "Rel": _prop("relation", [{"id": OTHER_ID}]),
+        },
+        attachments=[
+            {"filename": "a.txt", "bytes": base64.b64encode(_S3.encode()).decode()}
+        ],
+    )
+
+    dumped = json.dumps(_convert(doc))
+
+    assert "LEAK" not in dumped and "X-Amz" not in dumped
+
+
+@pytest.mark.parametrize(
+    "filename", ["a.txt", "a.csv", "a.json", "a.log", "a.py", "LICENSE"]
+)
+def test_attachment_chunks_are_stable(filename):
+    data = base64.b64encode(b"x = 1\n").decode()
+    doc = _doc(attachments=[{"filename": filename, "bytes": data}])
+
+    first, second = _convert(doc), _convert(doc)
+
+    assert first == second
+    chunk = first["chunks"][-1]
+    assert filename in chunk["indexedData"]
+    assert chunk["metadata"]["file_path"] == filename
+    assert "/tmp" not in json.dumps(first)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://x.test/s?filter[status]=open&p=2",
+        "https://x.test/un(bal",
+        "https://x.test/a_(b_(c))",
+        "https://x.test/it's",
+    ],
+)
+def test_links_are_taken_whole(url):
+    for doc in [
+        _doc(properties={"U": _prop("url", url)}),
+        _doc(properties={"T": _prop("rich_text", _rich("t", url))}),
+        _doc(comments=[{"rich_text": _rich("t", url)}]),
+        _doc(f"a [t]({url}) b"),
+    ]:
+        result = _convert(doc)
+
+        assert [link["url"] for link in _links(result)] == [url]
+        assert url in _indexed(result)
+
+
+def test_bare_urls_stop_at_unmatched_brackets():
+    text = (
+        "(https://x.test/a). [https://x.test/b] https://x.test/s?f[a]=1&p=2, "
+        "https://x.test/un(bal https://x.test/a_(b_(c))) https://x.test/a\\_b"
+    )
+
+    assert [link["url"] for link in extract_links(text, None, {})] == [
+        "https://x.test/a",
+        "https://x.test/b",
+        "https://x.test/s?f[a]=1&p=2",
+        "https://x.test/un(bal",
+        "https://x.test/a_(b_(c))",
+        "https://x.test/a_b",
+    ]
