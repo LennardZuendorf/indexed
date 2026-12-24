@@ -8,6 +8,18 @@ updated: 2026-12-24
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## An update that deletes by absence must prove absence per item (2026-12-24)
+
+**Pattern:** The Notion update treats a page it no longer finds as removed. Search lags and
+is incomplete, a query can stop at its result limit, and an ancestor can become unreadable,
+so "not listed" deleted pages that still existed.
+
+**Rule:** Before deleting, ask for the item itself. Delete only on a positive answer (not
+found, trashed, out of scope). Keep it when the listing was partial or the way up to it
+cannot be read, and abort on a failure that would hit every item.
+
+**Tags:** connectors, incremental-update, data-safety
+
 ## Measure MCP startup through the first answer (2026-12-24)
 
 **Pattern:** Starting the search worker in the MCP lifespan made model loading wait

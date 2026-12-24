@@ -3,7 +3,7 @@ type: feature-tech
 feature: project-init
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Feature: Project Init — Tech
@@ -30,6 +30,7 @@ issue [#476](https://github.com/LennardZuendorf/indexed/issues/476)
 | `github` | `repos` (`owner/name` list) | `url` (Enterprise host) |
 | `jira`, `confluence` | `url`, `query` | |
 | `outline` | | `url` |
+| `notion` | | `pages`, `databases`, `exclude` (lists), `database_filters` (table of tables) |
 
 - A declared name is a valid collection name and does not look like a stable id. The form
   `text:text@text` is refused as in `use`.

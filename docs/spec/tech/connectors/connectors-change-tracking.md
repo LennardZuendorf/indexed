@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-04
+updated: 2026-12-24
 applies: "src/indexed/connectors/**"
 ---
 
@@ -47,3 +47,10 @@ scoping so every document is read (and re-chunked) exactly once, while deletions
 still come from the old state. `post_run` then writes the current stamp and the
 next update is incremental again. Never clear the cache per run instead: that turns
 a sub-second update into a full re-embed.
+
+## Notion
+
+A modified-since cutoff cannot see a removed page, so `NotionConnector` lists what exists on
+every update and compares it with `notion_state.json` in the collection directory. It
+returns the deletions and reads only new or changed pages. Rules:
+[Notion tech](../../features/notion-connector/tech.md#incremental-update).
