@@ -10,7 +10,7 @@ updated: 2026-12-24
 
 **Tech:** [tech.md](tech.md) · **Plan:** [plan.md](plan.md)
 
-**Status:** designed, not approved, nothing built.
+**Status:** design approved 2026-12-24, nothing built.
 **Issue:** [#355](https://github.com/LennardZuendorf/indexed/issues/355). Feeds
 [#148](https://github.com/LennardZuendorf/indexed/issues/148).
 
@@ -56,7 +56,8 @@ newest 1000 commits. Later checkouts MUST NOT change the selection.
 ### Requirement: Attributable commit evidence (R2)
 
 Every document SHALL be one commit, identified by repository and full commit id, with
-message, author, dates, parents and changed paths searchable.
+message, author, dates, parents and changed paths searchable, within stated limits; anything
+left out of the searchable text MUST be stated on the commit.
 
 #### Scenario: Find the reason
 - **Given** an indexed repository

@@ -41,8 +41,8 @@ eval/connector_suite.py                    # every registered source needs judge
 - `repository` is `host/owner/name` from `origin` with userinfo, query and port dropped;
   without a remote it is the worktree path.
 - Create: `rev-list` over the refs, the `--since` filter applied in Python on committer date
-  (`rev-list --since` stops early on skewed clocks), newest `maxCommits` kept. Parents of
-  kept commits that the count left out are recorded as `cut`.
+  (`rev-list --since` stops early on skewed clocks), newest `maxCommits` kept. Recorded as `cut`:
+  the parents of kept commits that the count left out, and every ref tip it left out.
 - Update: a commit is new when it is reachable from the recorded refs, not from a `cut`
   commit, not already indexed and passes `since`. Selection is by ancestry, never by a
   derived date, so merged branches arrive and a bad clock cannot pull in all history.
@@ -67,7 +67,7 @@ empty on disk; links are made at search time.
 |---|---|---|
 | 0 | short and full sha, author and email, date, parents, subject, `diff partial: …` line | the link record below |
 | message | body | `commit`, `repository` |
-| paths | changed paths, at most 5 chunks | `commit`, `repository` |
+| paths | changed paths, at most 20 chunks | `commit`, `repository` |
 | diff | `path`, `@@ function context @@`, patch window | `commit`, `repository`, `diff_path`, `old_path`, `old_lines`, `new_lines`, `headings: [path, context]` |
 
 Every chunk also carries `subject`, `author` and `authored_at`, so any hit can name its
@@ -109,7 +109,11 @@ class CommitLinks(TypedDict):
 |---|---|
 | commits at create | 1000 |
 | changed paths per commit (metadata) | 1000 |
+| searchable path chunks per commit | 20 |
 | diff chunks per file / per commit | 4 / 40 |
+
+Paths left out of the searchable text are stated on chunk 0 (`paths partial: …`) and as a
+`limit` omission.
 
 Skipped: binary, merges (first-parent paths only), shallow boundaries (no paths either),
 and `.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*` and
@@ -151,6 +155,7 @@ version and the last run's added, removed, retained and partial counts.
   reason?}`. Additive, so `indexed.search/1` stays. It is built in
   `core/v2/retrieval.py`; `mcp/formatting.py` stays a pure function and passes it on.
 - `subject` is passed as the document title, so the label is never a hunk header.
+- Every Git call at search time runs with the same no-network environment as reading.
 - At search time, per returned commit: `cat-file -e` for `available` (reasons
   `commit-not-found`, `repository-missing`, `git-unavailable`) and, for a recognised forge
   (github.com, `*.ghe.com`, gitlab.com) with the commit on a remote-tracking ref, the hit

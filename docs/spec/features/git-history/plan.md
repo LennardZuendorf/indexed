@@ -14,7 +14,7 @@ size gate (`scripts/check_sizes.py`); a slice that exceeds it is split, not exem
 **Parent:** [../../plan.md](../../plan.md) · **Requirements:** [product.md](product.md) ·
 **Architecture:** [tech.md](tech.md)
 
-**Feature gate:** starts when the design is approved; no upstream feature.
+**Feature gate:** open (design approved 2026-12-24); no upstream feature.
 
 ## Requirements Trace
 
@@ -22,7 +22,8 @@ size gate (`scripts/check_sizes.py`); a slice that exceeds it is split, not exem
 |---|---|
 | R1, R2, R3, R5, R6 | git-history/1 |
 | R4 | git-history/2 |
-| R7, R11 | git-history/1, git-history/2 |
+| R7 | git-history/1, git-history/2 |
+| R11 | git-history/1, git-history/2, git-history/3 |
 | R8 | git-history/1, git-history/3 |
 | R9, R10 | git-history/3 |
 
@@ -79,9 +80,11 @@ on this repository a search for a known fix returns its commit.
       ignored, timeout raises. Then `run_git` with the flags and environment in tech.md.
 - [ ] **Selection.** `test_selection.py`: create bound and `cut`, `since`, merged side
       branch, 1970 date, rebase, rewrite below the window, deleted ref raises, detached
-      HEAD, shallow, `fetch --depth`, unshallow. Then `select` and `GitState`.
+      HEAD, shallow, `fetch --depth`, unshallow. Then `select` and `GitState`. Include two diverged refs with one tip
+      outside `maxCommits`: an update with no new commits adds nothing.
 - [ ] **Documents.** `test_converter.py`: chunk order and metadata, every chunk at most 200
-      tokens with a huge body and 1000 paths, rename, deletion, merge, boundary commit, no
+      tokens with a huge body and 1000 paths, a 400-path commit that states what is not
+      searchable, rename, deletion, merge, boundary commit, no
       email or credential leak in `repository`. Then the reader and converter.
 - [ ] **Engine.** `core/v2/test_ingestion.py`: fingerprint changes the hash, documents
       without one hash as before, `stage_state` runs before the swap and on the no-change
@@ -126,7 +129,7 @@ history collection in scope. A drop goes to the owner before merge.
 
 **Goal:** links, availability, `expand` and freshness across CLI and MCP.
 
-**Requirements:** R8, R9, R10
+**Requirements:** R8, R9, R10, R11
 
 **Files:** `connectors/git/`, `utils/git_meta.py`, `utils/freshness.py`,
 `core/v2/retrieval.py`, `core/v2/services/`, `core/engine.py`, `core/expand.py`,
@@ -136,7 +139,8 @@ history collection in scope. A drop goes to the owner before merge.
 
 **Test scenarios:** pushed, local-only, and pushed after indexing; unknown forge; pruned
 commit and moved repository; no current-file line span; `expand` keeps `revision`;
-freshness `fresh`, `stale`, `unknown` with several refs.
+freshness `fresh`, `stale`, `unknown` with several refs; a pruned commit in a partial clone
+causes no fetch.
 
 **Verification:** #355's acceptance walk: query, commit and diff, open the link and
 `git show`. Contract test on the search payload schema.
