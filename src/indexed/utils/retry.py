@@ -2,7 +2,7 @@ import time
 
 from loguru import logger
 
-TRANSIENT_HTTP_STATUS: frozenset[int] = frozenset({429, 500, 502, 503, 504})
+TRANSIENT_HTTP_STATUS: frozenset[int] = frozenset({429, 500, 502, 503, 504, 529})
 
 
 def is_transient_http_error(exc: BaseException) -> bool:
@@ -19,10 +19,10 @@ def is_transient_http_error(exc: BaseException) -> bool:
 def execute_with_retry(func, func_identifier, retries=3, delay=1):
     """Execute function with simple retry and basic backoff.
 
-    - Retries only on transient HTTP errors (429, 5xx) or network failures
+    - Retries only on transient HTTP errors (429, 5xx incl. 529) or network failures
     - Re-raises permanent HTTP errors (401, 404, etc.) immediately
     - Exponential backoff: delay * (2 ** attempt)
-    - If exception exposes HTTP status 429 or Retry-After header, honor it
+    - If exception exposes HTTP status 429/529 and a Retry-After header, honor it
     """
     for attempt in range(retries):
         try:
@@ -41,7 +41,7 @@ def execute_with_retry(func, func_identifier, retries=3, delay=1):
                     status = getattr(e, "status_code", None) or getattr(
                         getattr(e, "response", None), "status_code", None
                     )
-                    if status == 429:
+                    if status in (429, 529):
                         retry_after = None
                         resp = getattr(e, "response", None)
                         if resp is not None:
