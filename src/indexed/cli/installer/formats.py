@@ -22,8 +22,9 @@ would lose — comments, CRLF, a missing final newline.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 SUPPORTED = ("json", "jsonc", "yaml")
 
@@ -224,6 +225,134 @@ def _remove_jsonc(text: str, path: tuple[str, ...], file: Path) -> str:
                 allowed.append(prefix)
     jsonc.guard_edit(text, updated, allowed, file)
     return updated
+
+
+# --- One element of a JSONC array ----------------------------------------- #
+# Replacing the whole array would drop the comments between the user's items.
+_SAME_LINE = re.compile(r"(?:[ \t]*/\*[^\r\n]*?\*/)*(?:[ \t]*//[^\r\n]*)?")
+
+
+def _elements(
+    text: str, path: tuple[str, ...], file: Path
+) -> tuple[int, int, list[tuple[int, int, Optional[int]]]]:
+    """The array's offsets, and (start, end, comma after) of each element."""
+    member = next(
+        m for m in _scan(text, file).objects[path[:-1]].members if m.key == path[-1]
+    )
+    scanner = _jsonc()._JsoncScanner(text)
+    scanner.index = member.value_start + 1
+    spans: list[tuple[int, int, Optional[int]]] = []
+    while True:
+        scanner._skip_trivia()
+        if scanner._peek() == "]":
+            return member.value_start, member.value_end, spans
+        start = scanner.index
+        scanner._scan_value((str(len(spans)),))
+        end = scanner.index
+        scanner._skip_trivia()
+        comma = scanner.index if scanner._peek() == "," else None
+        scanner.index += comma is not None
+        spans.append((start, end, comma))
+
+
+def _render(text: str, value: Any, indent: str) -> str:
+    jsonc = _jsonc()
+    unit, eol = jsonc.indent_unit(text), jsonc.line_ending(text)
+    return jsonc.render_value(value, indent, unit, eol)
+
+
+def _checked(
+    text: str,
+    updated: str,
+    path: tuple[str, ...],
+    change: Callable[[list[Any]], None],
+    file: Path,
+) -> str:
+    """`updated`, once it parses to `text` with only `change` made to the array."""
+    expected = read("jsonc", text, file)
+    node: Any = expected
+    for key in path:
+        node = node[int(key[1:-1])] if isinstance(node, list) else node[key]
+    change(node)
+    if read("jsonc", updated, file) != expected:
+        raise FormatError(file, "could not be edited safely", "edit it by hand")
+    return updated
+
+
+def array_is_blank(text: str, path: tuple[str, ...], file: Path) -> bool:
+    """True when the array holds neither an element nor a comment."""
+    start, end, _ = _elements(text, path, file)
+    return not text[start + 1 : end - 1].strip()
+
+
+def append_element(text: str, path: tuple[str, ...], value: Any, file: Path) -> str:
+    jsonc = _jsonc()
+    start, end, spans = _elements(text, path, file)
+    eol = jsonc.line_ending(text)
+    inline = "\n" not in text[start:end]
+    if not spans:
+        if inline:
+            at, addition = end - 1, json.dumps(value)
+        else:
+            indent = jsonc._line_indent_at(text, start) + jsonc.indent_unit(text)
+            at = text.rfind(eol, start, end)
+            addition = eol + indent + _render(text, value, indent)
+        updated = text[:at] + addition + text[at:]
+    else:
+        first, last, comma = spans[-1]
+        if inline:
+            updated = text[:last] + ", " + json.dumps(value) + text[last:]
+        else:
+            indent = jsonc._line_indent_at(text, first)
+            line = eol + indent + _render(text, value, indent)
+            after = last if comma is None else comma + 1
+            match = _SAME_LINE.match(text, after)
+            at = match.end() if match else after
+            if comma is None:
+                updated = text[:last] + "," + text[last:at] + line + text[at:]
+            else:
+                updated = text[:at] + line + "," + text[at:]
+    return _checked(text, updated, path, lambda items: items.append(value), file)
+
+
+def replace_element(
+    text: str, path: tuple[str, ...], index: int, value: Any, file: Path
+) -> str:
+    start, end, _ = _elements(text, path, file)[2][index]
+    indent = _jsonc()._line_indent_at(text, start)
+    updated = text[:start] + _render(text, value, indent) + text[end:]
+
+    def change(items: list[Any]) -> None:
+        items[index] = value
+
+    return _checked(text, updated, path, change, file)
+
+
+def delete_element(text: str, path: tuple[str, ...], index: int, file: Path) -> str:
+    """`text` without one element: exactly what `append_element` added."""
+    spans = _elements(text, path, file)[2]
+    start, end, comma = spans[index]
+    before = spans[index - 1][2] if index else None
+    head = text[:start].rstrip(" \t")
+    if head.endswith("\n"):
+        line = len(head) - (2 if head.endswith("\r\n") else 1)
+        if comma is not None:
+            updated = text[:line] + text[comma + 1 :]
+        elif before is not None:
+            updated = text[:before] + text[before + 1 : line] + text[end:]
+        else:
+            updated = text[:line] + text[end:]
+    elif before is not None and (comma is None or index == len(spans) - 1):
+        updated = text[:before] + text[end:]
+    elif comma is not None:
+        updated = text[:start] + text[comma + 1 :].lstrip(" \t")
+    else:
+        updated = text[:start] + text[end:]
+
+    def change(items: list[Any]) -> None:
+        del items[index]
+
+    return _checked(text, updated, path, change, file)
 
 
 # --------------------------------------------------------------------------- #

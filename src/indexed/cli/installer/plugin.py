@@ -239,6 +239,7 @@ class Plan:
     approved: bool = False
     approving: bool = False
     owner: Optional[str] = None
+    force: bool = False
 
 
 def manifest_path(host: str) -> Path:
@@ -332,8 +333,33 @@ def _group(host: str) -> dict[str, Any]:
     }
 
 
+def _positions(group: object, command: str) -> list[int]:
+    """Where our command sits among a group's hooks."""
+    hooks = group.get("hooks") if isinstance(group, dict) else None
+    if not isinstance(hooks, list):
+        return []
+    return [
+        i
+        for i, hook in enumerate(hooks)
+        if isinstance(hook, dict) and hook.get("command") == command
+    ]
+
+
 def _is_our_group(group: object, command: str) -> bool:
-    return base._hook_command(group) == command
+    return bool(_positions(group, command))
+
+
+def _drop_hook(
+    text: str, key: tuple[str, ...], index: int, group: Any, command: str, path: Path
+) -> str:
+    """Remove our hook, and its group when that held nothing else."""
+    positions = _positions(group, command)
+    if len(positions) == len(group["hooks"]):
+        return formats.delete_element(text, key, index, path)
+    for position in reversed(positions):
+        hooks = key + (f"[{index}]", "hooks")
+        text = formats.delete_element(text, hooks, position, path)
+    return text
 
 
 def _groups(path: Path, key: tuple[str, ...]) -> list[Any]:
@@ -362,27 +388,35 @@ def _plan_json_hook(plan: Plan, created: list[str], remove: bool) -> None:
     command = _command(plan.host)
     for index, (path, key) in enumerate(_json_hook_targets(plan.host)):
         groups = _groups(path, key)
-        kept = [g for g in groups if not _is_our_group(g, command)]
+        mine = [i for i, g in enumerate(groups) if _is_our_group(g, command)]
         wanted = index == 0 and not remove
-        new_groups = kept + [_group(plan.host)] if wanted else kept
-        if wanted and groups and len(kept) == len(groups) - 1:
-            position = next(
-                i for i, g in enumerate(groups) if _is_our_group(g, command)
-            )
-            new_groups = list(groups)
-            new_groups[position] = _group(plan.host)
-        if new_groups == groups:
-            if wanted:
-                plan.changes.append(base.Change("Settings", path, "unchanged"))
+        if wanted and mine and not plan.force:
+            # The matcher, timeout and keys of an installed group are the user's.
+            plan.changes.append(base.Change("Settings", path, "unchanged"))
             continue
-        text = _read(path) or ""
-        if new_groups:
-            merged = formats.merge("jsonc", text, key, new_groups, path)
+        if not wanted and not mine:
+            continue
+        text = merged = _read(path) or ""
+        if wanted and mine:
+            for i in reversed(mine[1:]):
+                merged = _drop_hook(merged, key, i, groups[i], command, path)
+            first, fresh = mine[0], _group(plan.host)
+            if len(groups[first]["hooks"]) == 1 and groups[first] != fresh:
+                merged = formats.replace_element(merged, key, first, fresh, path)
+        elif wanted:
+            document = formats.read("jsonc", text, path)
+            if formats.entry_of(document, key) is None:
+                merged = formats.merge("jsonc", text, key, [_group(plan.host)], path)
+            else:
+                merged = formats.append_element(text, key, _group(plan.host), path)
         else:
-            merged = formats.remove("jsonc", text, key, path)
-            if str(path) in created and not formats.read("jsonc", merged, path):
-                plan.changes.append(base.Change("Settings", path, "removed", None))
-                continue
+            for i in reversed(mine):
+                merged = _drop_hook(merged, key, i, groups[i], command, path)
+            if formats.array_is_blank(merged, key, path):
+                merged = formats.remove("jsonc", merged, key, path)
+                if str(path) in created and not formats.read("jsonc", merged, path):
+                    plan.changes.append(base.Change("Settings", path, "removed", None))
+                    continue
         if not path.is_file():
             created.append(str(path))
         plan.changes.append(_text_change("Settings", path, merged))
@@ -648,7 +682,7 @@ def plan_host(
     workspace: Optional[str] = None,
 ) -> Plan:
     plugin = PLUGINS[host]
-    plan = Plan(host)
+    plan = Plan(host, force=force)
     if not plugin.skills and plugin.hook is None:
         return plan
     record_path = manifest_path(host)
@@ -801,9 +835,9 @@ def untrust_codex(plan: Plan) -> None:
     groups = _groups(hooks, ("hooks", "SessionStart"))
     # `/hooks` in Codex records trust we never see: find it by our group's place.
     keys = {
-        f"{hooks}:session_start:{i}:0"
+        f"{hooks}:session_start:{i}:{j}"
         for i, group in enumerate(groups)
-        if _is_our_group(group, command)
+        for j in _positions(group, command)
     }
     if plan.manifest.get("trust_state"):
         keys.add(plan.manifest["trust_state"])
@@ -835,7 +869,7 @@ def trust_codex(plan: Plan) -> str:
     index = next((i for i, g in enumerate(groups) if _is_our_group(g, command)), None)
     if index is None:
         return "skipped"
-    key = f"{hooks}:session_start:{index}:0"
+    key = f"{hooks}:session_start:{index}:{_positions(groups[index], command)[0]}"
     cwd = Path.cwd() if Path.cwd().is_dir() else Path.home()
     digest = install_codex.harvest_hook_hash(hooks, key, cwd)
     if digest is None:

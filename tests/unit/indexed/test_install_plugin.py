@@ -706,3 +706,87 @@ def test_approving_on_a_rerun_backs_up_the_edited_config(home: Path, monkeypatch
     _run("codex", "--approve-hooks")
 
     assert config.with_name("config.toml.bak").read_bytes() == edited
+
+
+def test_a_rerun_prints_the_pinned_collections_path(home: Path, tmp_path: Path):
+    store = tmp_path / "store"
+    _run("droid", "--home", str(store))
+
+    output = _run("droid").output.replace("\n", "")
+
+    assert str(store / ".indexed/data/collections") in output
+
+
+_HOOK_FILES = [
+    ("claude-code", ".claude/settings.json"),
+    ("codex", ".codex/hooks.json"),
+    ("droid", ".factory/settings.json"),
+]
+
+
+@pytest.mark.parametrize(("host", "settings"), _HOOK_FILES)
+def test_a_rerun_keeps_the_users_edits_to_our_group(
+    host: str, settings: str, home: Path
+):
+    _run(host)
+    path = home / settings
+    document = json.loads(path.read_text("utf-8"))
+    group = document["hooks"]["SessionStart"][-1]
+    group["matcher"] = "startup"
+    group["hooks"][0]["timeout"] = 99
+    path.write_text(base.dump_config(document), encoding="utf-8")
+    edited = path.read_bytes()
+
+    _run(host)
+    assert path.read_bytes() == edited
+
+    _run(host, "--remove")
+    assert not path.exists() or "indexed-session-start" not in path.read_text("utf-8")
+
+
+def test_removal_takes_only_our_hook_from_a_shared_group(home: Path):
+    _run("droid")
+    path = home / ".factory/settings.json"
+    document = json.loads(path.read_text("utf-8"))
+    theirs = {"type": "command", "command": "/mine.sh"}
+    document["hooks"]["SessionStart"][0]["hooks"].append(theirs)
+    path.write_text(base.dump_config(document), encoding="utf-8")
+
+    _run("droid")
+    assert path.read_text("utf-8") == base.dump_config(document)
+    _run("droid", "--remove")
+
+    left = json.loads(path.read_text("utf-8"))["hooks"]["SessionStart"]
+    assert [group["hooks"] for group in left] == [[theirs]]
+
+
+_THEIRS = '{"hooks": [{"type": "command", "command": "/mine.sh"}]}'
+
+
+@pytest.mark.parametrize(
+    "array",
+    [
+        f"[\n      // mine\n      {_THEIRS}\n    ]",
+        f"[\n      {_THEIRS} // mine\n    ]",
+        f"[\n      // mine\n      {_THEIRS},\n    ]",
+        f"[\n      {_THEIRS}, // mine\n      /* more */\n    ]",
+        "[\n      // nothing yet\n    ]",
+        f"[/* mine */ {_THEIRS}]",
+    ],
+)
+def test_hook_edits_keep_the_comments_in_the_users_array(array: str, home: Path):
+    path = home / ".factory/settings.json"
+    path.parent.mkdir()
+    original = f'{{\n  "hooks": {{\n    "SessionStart": {array}\n  }}\n}}\n'
+    path.write_text(original, encoding="utf-8")
+
+    _run("droid")
+    installed = path.read_text("utf-8")
+    assert "indexed-session-start" in installed
+    for comment in ("// mine", "// nothing yet", "/* more */", "/* mine */"):
+        assert (comment in installed) == (comment in original)
+    _run("droid")
+    assert path.read_text("utf-8") == installed
+
+    _run("droid", "--remove")
+    assert path.read_text("utf-8") == original

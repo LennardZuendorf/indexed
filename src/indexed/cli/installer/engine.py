@@ -367,10 +367,9 @@ def run(
     env = entry.get("env") or entry.get("environment") or {}
     if pin := env.get(WORKSPACE_ENV):
         base.print_install_fact("Workspace", pin)
-    base.print_install_fact(
-        "Collections",
-        (home_override or Path.home()) / ".indexed" / "data" / "collections",
-    )
+    env_key = "environment" if spec.entry_shape == "opencode-local" else "env"
+    pinned = base.kept_home(home_override, entry, env_key)
+    base.print_install_fact("Collections", base.collections_root(pinned))
     console.print()
     base.print_change_plan(changes)
     console.print()
