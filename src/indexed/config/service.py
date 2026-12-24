@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 from copy import deepcopy
-from collections.abc import Generator
+from collections.abc import Collection, Generator
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Type, TypeVar
 
@@ -23,6 +23,7 @@ from .store import TomlStore
 from .provider import Provider
 from .storage import StorageMode, StorageResolver
 from .workspace import WorkspaceManager
+from .workspace_selection import find_definition
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -69,6 +70,8 @@ class ConfigService:
         self._env_writer = EnvFileWriter(self._resolved_env_path)
         # Runtime overrides reach from_config() without persisting (R3).
         self._overlay: Dict[str, Any] = {}
+        # Stored tables an overlay replaces instead of merging into.
+        self._replaced: frozenset[str] = frozenset()
         self._aliases: Dict[str, str] = {}
 
     # ── Properties ───────────────────────────────────────────────────────
@@ -111,7 +114,10 @@ class ConfigService:
         Used as the callable for EnvFileWriter so it always writes
         to the correct .env based on the effective storage mode.
         """
-        mode = self._workspace.resolve_storage_mode()
+        # A definition uses the global store: keep secrets out of the repository.
+        mode: StorageMode = "global"
+        if find_definition(self._workspace_path) is None:
+            mode = self._workspace.resolve_storage_mode()
         return self._store.get_resolved_env_path(mode)
 
     def load_raw(self) -> Dict[str, Any]:
@@ -122,6 +128,8 @@ class ConfigService:
         """
         mode = self._resolve_persist_mode()
         raw = self._store.read_for_mode(mode, aliases=self._aliases)
+        for dot_path in self._replaced:
+            delete_by_path(raw, dot_path)
         if self._overlay:
             raw = deep_merge(raw, apply_aliases(self._overlay, self._aliases))
         return raw
@@ -342,15 +350,22 @@ class ConfigService:
         self._overlay = {}
 
     @contextmanager
-    def temporary_overlay(self, values: Dict[str, Any]) -> Generator[None, None, None]:
-        """Apply dot-path overrides in memory and restore the caller's overlay."""
+    def temporary_overlay(
+        self, values: Dict[str, Any], *, replace: Collection[str] = ()
+    ) -> Generator[None, None, None]:
+        """Apply dot-path overrides in memory and restore the caller's overlay.
+
+        A table named in ``replace`` takes nothing from the stored config.
+        """
         previous, self._overlay = self._overlay, deepcopy(self._overlay)
+        replaced = self._replaced
+        self._replaced = replaced | frozenset(replace)
         try:
             for path, value in values.items():
                 self.set_overlay(path, value)
             yield
         finally:
-            self._overlay = previous
+            self._overlay, self._replaced = previous, replaced
 
     def resolve_sensitive_env_var(self, dot_path: str) -> Optional[str]:
         """Resolve the connector-declared `.env` key for a sensitive dot-path.

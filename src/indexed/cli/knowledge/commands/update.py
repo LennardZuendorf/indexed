@@ -77,8 +77,10 @@ def _format_update_comparison(before, after):
 @app.command()
 def update(
     ctx: typer.Context,
-    collection: str = typer.Argument(
-        None, help="Collection name to update (omit to update all collections)"
+    collection: Optional[str] = typer.Argument(
+        None,
+        help="Collection name to update (omit for those indexed.toml selects, "
+        "or all without one)",
     ),
     collection_opt: Annotated[
         Optional[str],
@@ -88,6 +90,13 @@ def update(
             help="Collection name to update (alias for the positional argument).",
         ),
     ] = None,
+    all_collections: Annotated[
+        bool,
+        typer.Option(
+            "--all",
+            help="Update every collection in the store, ignoring indexed.toml.",
+        ),
+    ] = False,
     verbose: bool = typer.Option(
         False,
         "--verbose",
@@ -116,6 +125,14 @@ def update(
             )
             raise typer.Exit(1)
         collection = collection_opt
+
+    if all_collections and collection is not None:
+        message = "Pass a collection name or --all, not both."
+        if is_simple_output():
+            print_json({"status": "error", "error": message})
+        else:
+            print_error(message)
+        raise typer.Exit(1)
 
     # Use module-level lazy-loaded services (supports mocking in tests). The
     # loop/aggregation live in update_service; it reaches these same seams back
@@ -161,14 +178,22 @@ def update(
     # `update` cannot create a collection, but refusing it helps nobody.
     from ...utils.storage_info import report_selection_notices
 
-    report_selection_notices(cli_ctx)
+    scope = None
+    if collection is None and not all_collections and cli_ctx.selection is not None:
+        scope = svc.UpdateScope.from_selection(cli_ctx.selection)
+
+    # A scoped update names the missing entries itself.
+    report_selection_notices(cli_ctx, include_unresolved=scope is None)
 
     # Resolve collections + capture before-state (thin command: parse + delegate)
+    read_only: list[str] = []
     collections_to_update = svc.resolve_collections_to_update(
         this_module,
         collection=collection,
         collections_path=collections_path,
         simple=simple,
+        scope=scope,
+        read_only=read_only,
     )
     if collections_to_update is None:
         return
@@ -218,6 +243,12 @@ def update(
         }
         if outcome.failed_collections:
             payload["failed_collections"] = outcome.failed_collections
+        if scope and scope.missing:
+            payload["missing_collections"] = scope.missing
+        if scope and scope.left_alone:
+            payload["left_alone"] = scope.left_alone
+        if read_only:
+            payload["read_only"] = read_only
         print_json(payload)
         if outcome.failed_collections:
             raise typer.Exit(1)

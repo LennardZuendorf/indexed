@@ -233,9 +233,9 @@ def test_checkout_search_and_expand_lease(tmp_path, monkeypatch, ranking, mixed)
     leased = False
 
     @contextmanager
-    def lease(workspace, collection):
+    def lease(workspace, collection, *, read_foreign=False):
         nonlocal leased
-        assert workspace == tmp_path
+        assert workspace == tmp_path and read_foreign
         if collection.name == "docs":
             yield collection, None
             return

@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # UX Principles
@@ -22,7 +22,7 @@ updated: 2026-12-23
 ## Developer Experience
 
 - Beautiful terminal output (Rich)
-- One command from a fresh clone to a working search ([project-init](../features/project-init/product.md), planned)
+- One command from a fresh clone to a working search ([project-init](../features/project-init/product.md))
 - Guided prompts for setup
 - Clear error messages
 - Excellent documentation

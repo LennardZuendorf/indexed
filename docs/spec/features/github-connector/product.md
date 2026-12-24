@@ -3,7 +3,7 @@ type: feature-product
 feature: github-connector
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-11-26
+updated: 2026-12-24
 ---
 
 # Feature: GitHub Projects & Issues Connector — Product
@@ -106,7 +106,7 @@ adding them is a `fieldValues` fragment change (tech.md § GraphQL reader).
 The system SHALL resolve an access token in priority order: explicit config/`.env`
 token first; otherwise the token reported by the local GitHub CLI (`gh auth token`);
 otherwise it MUST raise a clear error instructing the user to set
-`INDEXED__sources__github__token` or run `gh auth login`.
+`GITHUB_TOKEN` or run `gh auth login`.
 
 #### Scenario: Falls back to gh CLI
 
@@ -225,7 +225,7 @@ include_comments = true             # include issue/PR comments (default true)
 # verify_ssl = true                 # set false for GHES with self-signed CAs
 
 # Token (priority: config/.env  →  gh CLI  →  error)
-# .env:  INDEXED__sources__github__token=ghp_xxx
+# .env:  GITHUB_TOKEN=ghp_xxx
 ```
 
 ```bash

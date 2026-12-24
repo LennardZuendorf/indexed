@@ -74,6 +74,7 @@ _FILES_READER_TYPES = frozenset({"localFiles", "files"})
 _FILTER_NOT_FILES = "not-a-files-collection"
 _FILTER_NO_REPO = "no-git-repository"
 _FILTER_UNKNOWN_REF = "unknown-ref"
+_FILTER_DETACHED = "built-by-another-repository"
 
 # Reported as ``scoreKind`` when the git-signal re-rank has blended the raw
 # cosine score into a ranked one (#144) — mirrors ``RERANK_SCORE_KIND``: once the
@@ -230,6 +231,7 @@ def search(
     git_line_blame: Optional[bool] = None,
     git_rerank: Optional[GitRerankOptions] = None,
     generation_bases: Mapping[str, Path] | None = None,
+    detached: frozenset[str] = frozenset(),
 ) -> Dict[str, Any]:
     """Search v2 collections; return ``{collection: per-collection-result}``.
 
@@ -243,6 +245,7 @@ def search(
     snapshot still matches the file on disk. Both apply to files collections
     only and are no-ops when git can't answer (issues #60/#144/#146).
     ``git_line_blame`` attributes chunks with recorded line spans.
+    ``detached`` names collections whose source tree git must not be asked about.
     ``git_rerank`` blends bounded Git signals into candidate scores.
     ``ranking`` names the cross-source rank order for this call only — ``dense``
     (cosine only) or ``hybrid`` (dense + BM25 fused) — overriding
@@ -282,6 +285,7 @@ def search(
         git_line_blame=git_line_blame,
         git_rerank=git_rerank,
         generation_bases=generation_bases or {},
+        detached=detached,
     )
 
     mode = resolve_ranking_config().mode
@@ -504,6 +508,7 @@ class _SearchOptions:
     git_line_blame: Optional[bool]
     git_rerank: Optional[GitRerankOptions]
     generation_bases: Mapping[str, Path] = field(default_factory=dict)
+    detached: frozenset[str] = frozenset()
 
 
 def _prepare(
@@ -518,6 +523,7 @@ def _prepare(
     git_provenance: Optional[bool],
     git_line_blame: Optional[bool],
     git_rerank: Optional[GitRerankOptions],
+    detached: bool = False,
 ) -> _Prepared:
     from llama_index.core.schema import NodeWithScore
 
@@ -551,7 +557,7 @@ def _prepare(
     # results — but the skip is REPORTED in ``gitFilter``/``gitRerank``, never a
     # silent unfiltered or unranked set.
     git_ctx = None
-    if (
+    if not detached and (
         changed_since is not None
         or git_provenance
         or git_line_blame
@@ -571,6 +577,8 @@ def _prepare(
     if changed_since is not None:
         if manifest.reader.type not in _FILES_READER_TYPES:
             git_filter = _filter_not_applied(name, changed_since, _FILTER_NOT_FILES)
+        elif detached:
+            git_filter = _filter_not_applied(name, changed_since, _FILTER_DETACHED)
         elif git_ctx is None:
             git_filter = _filter_not_applied(name, changed_since, _FILTER_NO_REPO)
         else:
@@ -597,6 +605,8 @@ def _prepare(
     if git_rerank is not None:
         if manifest.reader.type not in _FILES_READER_TYPES:
             git_rerank_status = _rerank_not_applied(name, _FILTER_NOT_FILES)
+        elif detached:
+            git_rerank_status = _rerank_not_applied(name, _FILTER_DETACHED)
         elif git_ctx is None:
             git_rerank_status = _rerank_not_applied(name, _FILTER_NO_REPO)
         else:
@@ -722,6 +732,7 @@ def _search_one(
         git_provenance=options.git_provenance,
         git_line_blame=options.git_line_blame,
         git_rerank=options.git_rerank,
+        detached=name in options.detached,
     )
     return _finish(
         prepared,
@@ -883,6 +894,7 @@ def _search_hybrid(
                     git_provenance=options.git_provenance,
                     git_line_blame=options.git_line_blame,
                     git_rerank=options.git_rerank,
+                    detached=name in options.detached,
                 )
             )
         except Exception as exc:  # per-collection failure never aborts the rest

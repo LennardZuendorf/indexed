@@ -3,7 +3,7 @@ type: feature-tech
 feature: github-connector
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-11-26
+updated: 2026-12-24
 ---
 
 # Feature: GitHub Projects & Issues Connector — Architecture
@@ -68,7 +68,7 @@ class GitHubConfig(BaseModel):
     host: str = "github.com"                              # "github.com" | "SUB.ghe.com" | GHES hostname
     graphql_url: str | None = None                        # explicit override; else derived from host
     verify_ssl: bool = True                               # set False for GHES self-signed CAs
-    token: str | None = None                              # env: INDEXED__sources__github__token / GITHUB_TOKEN
+    token: str | None = None                              # env: GITHUB_TOKEN
     state: Literal["open", "closed", "all"] = "all"
     labels: list[str] | None = None
     include_pull_requests: bool = False

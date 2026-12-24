@@ -238,12 +238,94 @@ class UpdateOutcome:
     chunks_delta: int = 0
 
 
+@dataclass
+class UpdateScope:
+    """What a bare update in a repository covers (#476 R11)."""
+
+    #: Every name the definition selects, built or not.
+    names: tuple[str, ...]
+    #: Why an unknown collection id cannot be built by ``init``.
+    unknown_ids: dict[str, str] = field(default_factory=dict)
+    missing: list[str] = field(default_factory=list)
+    left_alone: int = 0
+
+    @classmethod
+    def from_selection(cls, selection: Any) -> "UpdateScope":
+        return cls(
+            names=selection.scope,
+            unknown_ids={
+                e.name: e.reason for e in selection.unresolved if e.unknown_id
+            },
+        )
+
+
+def _apply_scope(
+    cmd: Any, scope: UpdateScope, stored: list[str], *, simple: bool
+) -> list[str]:
+    """Narrow ``stored`` to the scope and report what falls outside either side."""
+    selected = [name for name in stored if name in scope.names]
+    scope.missing = [name for name in scope.names if name not in stored]
+    scope.left_alone = len(stored) - len(selected)
+
+    for name in scope.missing:
+        message = scope.unknown_ids.get(name) or (
+            f"Collection '{name}' is not built yet. Run `indexed init`, here or in "
+            "the repository that declares it."
+        )
+        if simple:
+            typer.echo(message, err=True)
+        else:
+            cmd.console.print(render_user_text(message), soft_wrap=True)
+    if scope.left_alone and not simple:
+        noun = "collection" if scope.left_alone == 1 else "collections"
+        cmd.console.print(
+            f"[{get_dim_style()}]{scope.left_alone} other {noun} left alone "
+            f"(--all updates the whole store)[/{get_dim_style()}]",
+            soft_wrap=True,
+        )
+    return selected
+
+
+def _foreign(names: list[str], collections_path: str) -> list[str]:
+    """The names this repository may only read, so must not update."""
+    from pathlib import Path
+
+    from indexed.config.checkout_generations import reads_foreign
+    from indexed.config.errors import ConfigurationError
+
+    found = []
+    for name in names:
+        try:
+            if reads_foreign(None, Path(collections_path) / name):
+                found.append(name)
+        except ConfigurationError, OSError:
+            pass  # The update itself reports what is wrong.
+    return found
+
+
+def _read_only_message(name: str) -> str:
+    return (
+        f"Collection '{name}' was built by another repository and is read-only "
+        f"here. Run `indexed index update {name}` in that repository."
+    )
+
+
+def _report_read_only(cmd: Any, name: str, *, simple: bool) -> None:
+    if simple:
+        typer.echo(_read_only_message(name), err=True)
+    else:
+        message = render_user_text(_read_only_message(name))
+        cmd.console.print(message, soft_wrap=True)
+
+
 def resolve_collections_to_update(
     cmd: Any,
     *,
     collection: str | None,
     collections_path: str,
     simple: bool,
+    scope: UpdateScope | None = None,
+    read_only: list[str] | None = None,
 ) -> list[str] | None:
     """Resolve which collections to update.
 
@@ -253,11 +335,14 @@ def resolve_collections_to_update(
     exist.
 
     Legacy collections stay visible so bulk and named updates can report
-    the upgrade requirement.
+    the upgrade requirement. ``scope`` narrows a bulk update and may leave it
+    empty; it is filtered here because ``status([])`` means the whole store.
+    Another repository's checkout collections are reported into ``read_only``
+    and skipped; naming one raises ``typer.Exit(1)``.
     """
     if collection is None:
         all_statuses = cmd.svc_status(collections_path=collections_path)
-        if not all_statuses:
+        if not all_statuses and scope is None:
             if simple:
                 print_json({"error": "No collections found"})
                 return None
@@ -268,6 +353,14 @@ def resolve_collections_to_update(
             return None
 
         collections = [s.name for s in all_statuses]
+        if scope is not None:
+            collections = _apply_scope(cmd, scope, collections, simple=simple)
+        foreign = _foreign(collections, collections_path)
+        for name in foreign:
+            _report_read_only(cmd, name, simple=simple)
+        collections = [name for name in collections if name not in foreign]
+        if read_only is not None:
+            read_only.extend(foreign)
 
         if not simple and len(collections) > 1:
             # Collection names are user-controlled — escape the assembled
@@ -286,6 +379,13 @@ def resolve_collections_to_update(
             )
         else:
             cmd.print_error(f"Collection '{collection}' not found")
+        raise typer.Exit(1)
+
+    if _foreign([collection], collections_path):
+        if simple:
+            print_json({"status": "error", "error": _read_only_message(collection)})
+        else:
+            _report_read_only(cmd, collection, simple=simple)
         raise typer.Exit(1)
 
     return [collection]

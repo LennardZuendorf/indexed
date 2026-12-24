@@ -58,3 +58,5 @@ names, subjects and code from blamed ranges. Uncommitted lines have no attributi
 Use `index history search --semantic` or MCP `search_history` with `semantic=true`.
 Open the handle with `index history open` or `open_history` in the same checkout.
 A stale handle cannot substitute a newer revision. Code ranking stays unchanged.
+Another repository that only uses the collection can search it but gets no history or git
+ranking ([project-init](../../features/project-init/tech.md)).

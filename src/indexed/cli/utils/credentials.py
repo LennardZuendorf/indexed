@@ -5,7 +5,7 @@ credentials for various connector types (Jira, Confluence, etc.).
 """
 
 import os
-from typing import Dict, Any, Optional
+from typing import Any, Callable, Dict, Optional
 
 import typer
 from rich.prompt import Prompt
@@ -48,6 +48,82 @@ SOURCE_CREDENTIAL_ENV_VARS: Dict[str, Dict[str, str]] = {
         "password": "CONF_PASSWORD",
     },
 }
+
+
+_SERVER_PREFIXES = {"jira": "JIRA", "confluence": "CONF"}
+
+
+def credential_variables(source_type: str) -> str:
+    """The variables that authenticate ``source_type``, for a message."""
+    if prefix := _SERVER_PREFIXES.get(source_type):
+        return f"{prefix}_TOKEN (or {prefix}_LOGIN and {prefix}_PASSWORD)"
+    return " and ".join(
+        sorted(set(SOURCE_CREDENTIAL_ENV_VARS.get(source_type, {}).values()))
+    )
+
+
+def missing_credentials(
+    source_type: str,
+    config_service: ConfigService,
+    namespace: str,
+    host: Optional[str] = None,
+) -> str:
+    """What to set when no credential is configured for a remote source, else ``""``.
+
+    Looks where the connector looks; ``host`` scopes GitHub's ``gh`` CLI fallback.
+    """
+
+    def stored(key: str, env_var: str) -> Any:
+        return config_service.get(f"{namespace}.{key}") or os.getenv(env_var)
+
+    if source_type == "github":
+        from indexed.config.errors import ConfigurationError
+        from indexed.connectors.github.auth import resolve_token
+
+        try:
+            resolve_token(config_service.get(f"{namespace}.token"), host=host)
+        except ConfigurationError:
+            return "GITHUB_TOKEN (or run `gh auth login`)"
+        return ""
+    if prefix := _SERVER_PREFIXES.get(source_type):
+        if stored("token", f"{prefix}_TOKEN") or (
+            stored("login", f"{prefix}_LOGIN")
+            and stored("password", f"{prefix}_PASSWORD")
+        ):
+            return ""
+        return credential_variables(source_type)
+    return " and ".join(
+        env_var
+        for key, env_var in SOURCE_CREDENTIAL_ENV_VARS[source_type].items()
+        if not stored(key, env_var)
+    )
+
+
+def auth_hint(source_type: str, error: BaseException) -> str:
+    """Which variable to check when ``error`` comes from a 401 or 403, else ``""``."""
+    seen: set[int] = set()
+    current: Optional[BaseException] = error
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        status = getattr(current, "status_code", None) or getattr(
+            getattr(current, "response", None), "status_code", None
+        )
+        if status in (401, 403):
+            return f"Check {credential_variables(source_type)}."
+        current = current.__cause__ or current.__context__
+    return ""
+
+
+def _read(variables: str, read: Callable[[], str]) -> str:
+    """One credential prompt; end of input names what to set instead."""
+    try:
+        return read()
+    except EOFError:
+        print_error(
+            f"No input for the credential. Set {variables} (environment or .env) "
+            "and run again."
+        )
+        raise typer.Exit(1) from None
 
 
 def apply_cli_credential_overrides(
@@ -178,8 +254,11 @@ def ensure_atlassian_cloud_credentials(
 
     for field_name in missing_fields:
         if field_name == "email":
-            value = console.input(
-                f"[{get_accent_style()}]Atlassian Email[/{get_accent_style()}]: "
+            value = _read(
+                "ATLASSIAN_EMAIL",
+                lambda: console.input(
+                    f"[{get_accent_style()}]Atlassian Email[/{get_accent_style()}]: "
+                ),
             )
             if not value:
                 print_error("Email is required for Atlassian Cloud authentication")
@@ -191,8 +270,12 @@ def ensure_atlassian_cloud_credentials(
             result["email"] = value
 
         elif field_name == "api_token":
-            value = Prompt.ask(
-                f"[{get_accent_style()}]API Token[/{get_accent_style()}]", password=True
+            value = _read(
+                "ATLASSIAN_TOKEN",
+                lambda: Prompt.ask(
+                    f"[{get_accent_style()}]API Token[/{get_accent_style()}]",
+                    password=True,
+                ),
             )
             if not value:
                 print_error("API token is required for Atlassian Cloud authentication")
@@ -259,9 +342,14 @@ def ensure_server_credentials(
         console.print()
 
     # Ask which auth method
+    variables = f"{token_env_var} (or {login_env_var} and {password_env_var})"
     auth_choice = (
-        console.input(
-            f"[{get_accent_style()}]Use token auth? (y/n)[/{get_accent_style()}] [y]: "
+        _read(
+            variables,
+            lambda: console.input(
+                f"[{get_accent_style()}]Use token auth? (y/n)"
+                f"[/{get_accent_style()}] [y]: "
+            ),
         )
         or "y"
     )
@@ -269,8 +357,11 @@ def ensure_server_credentials(
     result: Dict[str, Any] = {"token": None, "login": None, "password": None}
 
     if auth_choice.lower() in ("y", "yes"):
-        token = Prompt.ask(
-            f"[{get_accent_style()}]Token[/{get_accent_style()}]", password=True
+        token = _read(
+            variables,
+            lambda: Prompt.ask(
+                f"[{get_accent_style()}]Token[/{get_accent_style()}]", password=True
+            ),
         )
         if not token:
             print_error("Token is required")
@@ -284,8 +375,11 @@ def ensure_server_credentials(
         result["token"] = token
     else:
         # Prompt for login+password
-        login = console.input(
-            f"[{get_accent_style()}]Username[/{get_accent_style()}]: "
+        login = _read(
+            variables,
+            lambda: console.input(
+                f"[{get_accent_style()}]Username[/{get_accent_style()}]: "
+            ),
         )
         if not login:
             print_error("Username is required")
@@ -295,8 +389,11 @@ def ensure_server_credentials(
         )
         result["login"] = login
 
-        password = Prompt.ask(
-            f"[{get_accent_style()}]Password[/{get_accent_style()}]", password=True
+        password = _read(
+            variables,
+            lambda: Prompt.ask(
+                f"[{get_accent_style()}]Password[/{get_accent_style()}]", password=True
+            ),
         )
         if not password:
             print_error("Password is required")
@@ -353,8 +450,11 @@ def ensure_outline_credentials(
         console.print()
     _print_outline_token_guidance()
 
-    value = Prompt.ask(
-        f"[{get_accent_style()}]API Token[/{get_accent_style()}]", password=True
+    value = _read(
+        "OUTLINE_API_TOKEN",
+        lambda: Prompt.ask(
+            f"[{get_accent_style()}]API Token[/{get_accent_style()}]", password=True
+        ),
     )
     if not value:
         print_error("API token is required for Outline authentication")
@@ -391,8 +491,12 @@ def ensure_notion_credentials(
     )
     console.print()
 
-    value = Prompt.ask(
-        f"[{get_accent_style()}]Integration Token[/{get_accent_style()}]", password=True
+    value = _read(
+        "NOTION_TOKEN",
+        lambda: Prompt.ask(
+            f"[{get_accent_style()}]Integration Token[/{get_accent_style()}]",
+            password=True,
+        ),
     )
     if not value:
         print_error("A token is required for Notion authentication")
@@ -439,17 +543,24 @@ def prompt_credential_field(
     """
     value: str = ""
     updated_field_info = dict(field_info)  # Copy to avoid modifying original
+    variable = SOURCE_CREDENTIAL_ENV_VARS.get(source_type or "", {}).get(
+        field_name, field_name
+    )
+
+    def ask(label: str, *, password: bool = False) -> str:
+        text = f"[{get_accent_style()}]{label}[/{get_accent_style()}]"
+        if password:
+            return _read(variable, lambda: Prompt.ask(text, password=True))
+        return _read(variable, lambda: console.input(f"{text}: "))
 
     if field_name == "email":
-        value = console.input(f"[{get_accent_style()}]Email[/{get_accent_style()}]: ")
+        value = ask("Email")
         if not value:
             print_error("Email is required")
             raise typer.Exit(1)
 
     elif field_name in ["api_token", "token"]:
-        value = Prompt.ask(
-            f"[{get_accent_style()}]API token[/{get_accent_style()}]", password=True
-        )
+        value = ask("API token", password=True)
         if not value:
             print_error("API token is required")
             raise typer.Exit(1)
@@ -484,9 +595,7 @@ def prompt_credential_field(
             os.environ["ATLASSIAN_TOKEN"] = value
 
     elif field_name == "login":
-        value = console.input(
-            f"[{get_accent_style()}]Username[/{get_accent_style()}]: "
-        )
+        value = ask("Username")
         if not value:
             print_error("Username is required")
             raise typer.Exit(1)
@@ -503,9 +612,7 @@ def prompt_credential_field(
             updated_field_info = {**field_info, "sensitive": False}
 
     elif field_name == "password":
-        value = Prompt.ask(
-            f"[{get_accent_style()}]Password[/{get_accent_style()}]", password=True
-        )
+        value = ask("Password", password=True)
         if not value:
             print_error("Password is required")
             raise typer.Exit(1)
@@ -530,15 +637,7 @@ def prompt_credential_field(
     else:
         # Unknown credential field, use generic prompt
         is_sensitive = field_info.get("sensitive", False)
-        if is_sensitive:
-            value = Prompt.ask(
-                f"[{get_accent_style()}]{field_name}[/{get_accent_style()}]",
-                password=True,
-            )
-        else:
-            value = console.input(
-                f"[{get_accent_style()}]{field_name}[/{get_accent_style()}]: "
-            )
+        value = ask(field_name, password=is_sensitive)
 
     # Save the value using ConfigService
     config_service.set_value(

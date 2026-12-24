@@ -7,6 +7,15 @@ allowed-tools: Bash, Read, Glob
 
 Create a new indexed collection for semantic search.
 
+## Prefer the repository's `indexed.toml`
+
+If the repository has an `indexed.toml` with `[sources]`, or the user wants one command for
+a fresh clone, do not create collections one by one: run `indexed init`, which builds every
+declared source that is missing. In a Git repository without a definition,
+`indexed init --write-definition` creates one for the local files and builds it. Ask before
+you pass `--trust-host <host>`: it lets your token go to that host. A collection created by
+hand is outside an existing `indexed.toml`'s scope until the file lists it.
+
 ## Existing Collections
 
 !`indexed index inspect 2>/dev/null || echo "No collections yet."`
