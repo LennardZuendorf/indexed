@@ -7,13 +7,25 @@ individual commands for flat registration in the main app.
 import webbrowser
 import typer
 
-from .commands import create, search, inspect, update, remove, watch, expand
+from .commands import (
+    create,
+    search,
+    inspect,
+    update,
+    remove,
+    watch,
+    expand,
+    history,
+    navigate,
+)
 from ..utils.console import console
 from ..utils.components.theme import get_success_style, get_secondary_style
 
 app = typer.Typer(help="Knowledge / Index Management commands")
 
 app.add_typer(create.app, name="create", help="Create new collections")
+app.add_typer(history.app, name="history")
+app.command("navigate")(navigate.navigate)
 app.command("search")(search.search)
 app.command("expand")(expand.expand)
 app.command("inspect")(inspect.inspect_collections)

@@ -24,8 +24,11 @@ from indexed.mcp.watch import WatcherHandle, start_watchers_if_enabled
 WATCH_SERVICE_MODULE = "indexed.cli.knowledge.commands.watch_service"
 
 
-def _forget_watch_service() -> None:
-    sys.modules.pop(WATCH_SERVICE_MODULE, None)
+def _forget_watch_service(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delitem(sys.modules, WATCH_SERVICE_MODULE, raising=False)
+    package = sys.modules.get("indexed.cli.knowledge.commands")
+    if package is not None:
+        monkeypatch.delattr(package, "watch_service", raising=False)
 
 
 def _manifest(collections_dir: Path, name: str, base_path: Path) -> None:
@@ -49,9 +52,11 @@ def _manifest(collections_dir: Path, name: str, base_path: Path) -> None:
     (coll / "manifest.json").write_text(json.dumps(manifest.to_disk()))
 
 
-def test_gate_off_starts_nothing_and_imports_no_watcher(tmp_path: Path) -> None:
+def test_gate_off_starts_nothing_and_imports_no_watcher(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """``watch_enabled=False`` is the default: no module, no thread, no task."""
-    _forget_watch_service()
+    _forget_watch_service(monkeypatch)
     threads_before = threading.active_count()
 
     handle = asyncio.run(
@@ -208,16 +213,11 @@ def test_the_cold_stack_is_warmed_before_any_watcher_thread_exists(
         f"{warm_calls!r}"
     )
     thread, others = warm_calls[0]
-    assert thread == caller_thread, (
-        "the warm-up must run on the thread that starts the watchers, not on a "
-        f"watcher thread (ran on {thread!r})"
+    assert thread != caller_thread, "cold imports must run off the MCP protocol thread"
+    watchers = sorted(
+        name for name in others if name.startswith("asyncio_") and name != thread
     )
-    # ``asyncio.to_thread`` names its workers ``asyncio_N``; none may exist yet.
-    watchers = sorted(name for name in others if name.startswith("asyncio_"))
-    assert not watchers, (
-        "a watcher thread was alive during the warm-up — that is the race #358 "
-        f"is about ({watchers!r} of {others!r})"
-    )
+    assert not watchers, f"extra watcher workers raced warm-up: {watchers!r}"
     assert sorted(name for name, _ in passes) == ["local-1", "local-2"], passes
     assert all(saw_warm for _, saw_warm in passes), (
         f"a catch-up pass started before the shared stack was warm: {passes!r}"
@@ -375,7 +375,7 @@ def test_lifespan_with_gate_off_never_imports_the_watcher(
         lambda: prewarmed.append("prewarm") or True,
         raising=False,
     )
-    _forget_watch_service()
+    _forget_watch_service(monkeypatch)
     cli_context = MagicMock(collections_path=Path("/nonexistent/collections"))
     monkeypatch.setattr(server_module, "get_config", lambda: MagicMock())
     monkeypatch.setattr(server_module, "register_app_config", lambda _cs: None)
@@ -480,6 +480,145 @@ def test_lifespan_starts_and_stops_watchers_when_enabled(
 
     asyncio.run(scenario())
     start.assert_awaited_once()
+    assert start.await_args is not None
     kwargs = start.await_args.kwargs
     assert kwargs["collections_path"] == cli_context.collections_path
     assert callable(kwargs["manifest_factory"])
+
+
+def test_managed_config_and_duplicate_sessions(tmp_path):
+    from indexed.cli.watch_config import WatchConfig
+    from indexed.mcp.watch import ManagedSubscriptions
+
+    assert (
+        MCPConfig().managed_debounce_seconds
+        == WatchConfig().managed_debounce_seconds
+        == 5
+    )
+    assert MCPConfig(watch_debounce_seconds=2).managed_debounce_seconds == 2
+    assert WatchConfig(debounce_seconds=3).managed_debounce_seconds == 3
+
+    async def scenario():
+        sessions = ManagedSubscriptions(MCPConfig(watch_enabled=True), None)
+        first, second = object(), object()
+        root = tmp_path / "indexed.toml"
+        sessions.subscribe(first, {root})
+        sessions.subscribe(second, {root})
+        assert len(sessions.workers) == 1
+        stopped = sessions.workers[root]
+        sessions.subscribe(first, set())
+        assert not stopped.is_set()
+        sessions.subscribe(second, set())
+        assert stopped.is_set()
+        assert not sessions.workers
+        await sessions.stop()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("with_roots", [True, False])
+def test_managed_cli_and_mcp_init_refresh_is_scoped(tmp_path, monkeypatch, with_roots):
+    import os
+    from typer.testing import CliRunner
+    from fastmcp import Client
+    from llama_index.core.embeddings import MockEmbedding
+    from indexed.cli.app import app
+    from indexed.config import reload
+    from indexed.config.checkout_generations import resolve_checkout
+    from indexed.mcp.server import mcp
+    from scripts.developer_eval_workflows import _seed, _source
+
+    home = tmp_path / "home"
+    home.mkdir()
+    repo = tmp_path / "repo"
+    _seed(repo, dict(os.environ))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("INDEXED__MCP__WATCH_ENABLED", "true")
+    monkeypatch.setenv("INDEXED__MCP__WATCH_POLL_INTERVAL_SECONDS", "0.05")
+    monkeypatch.setenv("INDEXED__MCP__WATCH_DEBOUNCE_SECONDS", "0.15")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setenv("TRANSFORMERS_OFFLINE", "1")
+    monkeypatch.setattr(
+        "indexed.core.v2.embedding.local.build_embed_model",
+        lambda *a, **k: MockEmbedding(embed_dim=8),
+    )
+    monkeypatch.setattr("indexed.parsing._model_window.prewarm_tokenizer", lambda: True)
+    monkeypatch.setattr("indexed.mcp.watch.warm_shared_stack", lambda: None)
+    monkeypatch.chdir(repo)
+    (repo / "indexed.toml").write_text(
+        'version = 1\n[collections]\nuse = ["checkout"]\n'
+    )
+    reload()
+
+    def cli(*args):
+        result = CliRunner().invoke(app, ["--simple-output", "index", *args])
+        assert result.exit_code == 0, (result.stdout, result.stderr, result.exception)
+
+    cli(
+        "create",
+        "files",
+        "--path",
+        str(repo),
+        "--collection",
+        "checkout",
+        "--checkout-index",
+        "--include",
+        "api[.]py",
+        "--no-cache",
+    )
+    coll = home / ".indexed/data/collections/checkout"
+    (repo / "api.py").write_text(_source("cli"))
+    cli("watch", "checkout", "--once")
+    state = resolve_checkout(repo, coll)
+    assert state and state.freshness == "active"
+    (repo / "api.py").write_text(_source("mcp"))
+    if with_roots:
+        monkeypatch.chdir(home)
+
+    async def scenario():
+        # Roots and disconnect callbacks require a connection-scoped handshake.
+        roots = [repo.as_uri()] if with_roots else None
+        async with Client(mcp, roots=roots, mode="legacy") as client:
+            assert client.is_connected()
+            async with asyncio.timeout(12):
+                while True:
+                    state = await asyncio.to_thread(resolve_checkout, repo, coll)
+                    if state and state.freshness == "active":
+                        return
+                    await asyncio.sleep(0.1)
+
+    asyncio.run(scenario())
+
+
+def test_bad_managed_collection_isolated_at_startup_and_poll(tmp_path, monkeypatch):
+    from indexed.mcp.watch import ManagedSubscriptions, _plan_targets
+
+    source = tmp_path / "source"
+    source.mkdir()
+    for name in ("broken", "ordinary", "healthy"):
+        _manifest(tmp_path, name, source)
+    (tmp_path / "broken/.checkout-index").symlink_to(source)
+    (tmp_path / "healthy/.checkout-index").mkdir()
+    statuses = [
+        SimpleNamespace(name=name, source_type="localFiles", indexers=["v2"])
+        for name in ("broken", "ordinary", "healthy")
+    ]
+    monkeypatch.setattr("indexed.core.engine.status", lambda **_: statuses)
+    assert [target.collection for target, _ in _plan_targets(tmp_path, None)] == [
+        "ordinary"
+    ]
+    scope = SimpleNamespace(
+        collections_path=tmp_path,
+        selection=SimpleNamespace(names=["broken", "healthy"]),
+    )
+    monkeypatch.setattr("indexed.mcp.scope._scope_from_definition", lambda *_: scope)
+    worker = MagicMock()
+    monkeypatch.setattr(
+        "indexed.cli.knowledge.commands.watch_service.checkout_watch", lambda *_: worker
+    )
+    sessions = ManagedSubscriptions(MCPConfig(watch_enabled=True), None)
+    watches = {}
+    for _ in range(2):
+        sessions._step(tmp_path / "indexed.toml", threading.Event(), watches)
+    assert worker.step.call_count == 2

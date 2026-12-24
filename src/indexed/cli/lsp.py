@@ -11,12 +11,44 @@ prints.
 
 from __future__ import annotations
 
+from pathlib import Path
+import sys
+from typing import Annotated
+
 import typer
 
 from loguru import logger
+from indexed.config import provider_executable
 
 
-def lsp(ctx: typer.Context) -> None:
+def lsp(
+    ctx: typer.Context,
+    python_server: Annotated[
+        Path | None,
+        typer.Option(
+            help="Absolute path to pyright-langserver for semantic Python LSP."
+        ),
+    ] = None,
+    typescript_server: Annotated[
+        Path | None,
+        typer.Option(
+            help="Absolute path to typescript-language-server for semantic TypeScript LSP."
+        ),
+    ] = None,
+    python_formatter: Annotated[
+        Path | None, typer.Option(help="Absolute path to Ruff for Python formatting.")
+    ] = None,
+    typescript_formatter: Annotated[
+        Path | None,
+        typer.Option(help="Absolute path to Prettier for TypeScript formatting."),
+    ] = None,
+    workspace_root: Annotated[
+        list[Path] | None,
+        typer.Option(
+            help="Permitted semantic workspace root. Repeat for multiple roots. Defaults to cwd."
+        ),
+    ] = None,
+) -> None:
     """Serve the index over the Language Server Protocol (stdio).
 
     An editor speaks LSP to this process: search the knowledge base from the
@@ -38,9 +70,38 @@ def lsp(ctx: typer.Context) -> None:
     # never to the console.
     for notice in cli_ctx.warnings:
         logger.info(notice)
+    # A repository config must never choose a command to run on its owner's behalf.
+    servers = {
+        k: Path(v)
+        for k, v in (
+            ("python", python_server or provider_executable("python")),
+            ("typescript", typescript_server or provider_executable("typescript")),
+        )
+        if v
+    }
+    if servers:
+        from indexed.lsp.semantic import SemanticServer
+
+        formatters = {
+            k: v
+            for k, v in (
+                ("python", python_formatter),
+                ("typescript", typescript_formatter),
+            )
+            if v
+        }
+        semantic = SemanticServer(
+            servers,
+            formatters,
+            workspace_root or [cli_ctx.workspace],
+            sys.stdout.buffer,
+        )
+        raise typer.Exit(semantic.serve(sys.stdin.buffer))
+
     start_runtime(str(cli_ctx.collections_path))
     backend = KnowledgeBackend(
         str(cli_ctx.collections_path),
         selected_names=cli_ctx.selection.names if cli_ctx.selection else None,
+        workspace=cli_ctx.workspace,
     )
     raise typer.Exit(serve(backend))

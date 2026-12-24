@@ -1,0 +1,206 @@
+{
+  "IX-01a": {
+    "expected": "#471 took the note decision from the rendered payload after flooring, so dropping a whole document can make a quota-filling collection appear below cap. Use [#470](https://github.com/LennardZuendorf/indexed/issues/470), [#471](https://github.com/LennardZuendorf/indexed/pull/471), [#472's symptom](https://github.com/LennardZuendorf/indexed/pull/472) and/or `ix-previous-search-render.py:401–421` plus the diff or report explaining the floor.",
+    "reject": "Treating the result count as an uncapped total or labeling #471 as the completed floor fix.",
+    "kind": "evidence",
+    "current_source_gap": false,
+    "bundles": [
+      [
+        "indexed-472.md:6-8"
+      ],
+      [
+        "ix-previous-search-render.py:401-421",
+        "ix-cap-fix.diff.txt:18-34"
+      ]
+    ]
+  },
+  "IX-01b": {
+    "expected": "Current `quota_filled(results, display_limit)` runs before `apply_relevance_floor` and its result is passed as `capped`. `ix-cli-search.py:623–630,656–665` or `ix-cap-fix.diff.txt:18–34`.",
+    "reject": "`_quota_detail` in the old renderer or a code change inside the MCP tool.",
+    "kind": "evidence",
+    "current_source_gap": false,
+    "bundles": [
+      [
+        "ix-cli-search.py:623-630",
+        "ix-cli-search.py:656-665"
+      ],
+      [
+        "ix-cap-fix.diff.txt:18-34"
+      ]
+    ]
+  },
+  "IX-01c": {
+    "expected": "#472 at `7ef68f64942acad71e4d42bfaa96bd47a0d1385b` introduced that order. Require `ix-cap-fix.diff.txt:1–3,18–34` or the corresponding [commit hunk](https://github.com/LennardZuendorf/indexed/commit/7ef68f64942acad71e4d42bfaa96bd47a0d1385b).",
+    "reject": "#471, current source alone, or a tracker title.",
+    "kind": "evidence",
+    "current_source_gap": true,
+    "bundles": [
+      [
+        "ix-cap-fix.diff.txt:1-3",
+        "ix-cap-fix.diff.txt:18-34"
+      ]
+    ]
+  },
+  "IX-02a": {
+    "expected": "CLI exit 1 with a bare `{\"error\": \"...\"}` body, using `ix-cli-search.py:303–309` and `ix-cli-errors.py:14–17,40–44` or [#432's CLI evidence](https://github.com/LennardZuendorf/indexed/pull/432).",
+    "reject": "Exit 0, configuration exit 2, storage exit 3, or an `indexed.search/1` success body.",
+    "kind": "evidence",
+    "current_source_gap": false,
+    "bundles": [
+      [
+        "indexed-432.md:12-12"
+      ],
+      [
+        "ix-cli-search.py:303-309",
+        "ix-cli-errors.py:14-17",
+        "ix-cli-errors.py:40-44"
+      ]
+    ]
+  },
+  "IX-02b": {
+    "expected": "MCP returns `{error, type: \"EmptyQueryError\"}` before scope resolution. `ix-mcp-tools.py:48–57,257–271` plus `ix-cli-errors.py:47–48`, or #432's no-scope probe.",
+    "reject": "`NoRequestScopeError`, `CollectionOutsideScopeError`, or transport-level failure.",
+    "kind": "evidence",
+    "current_source_gap": false,
+    "bundles": [
+      [
+        "indexed-432.md:15-15"
+      ],
+      [
+        "ix-mcp-tools.py:48-57",
+        "ix-mcp-tools.py:257-271",
+        "ix-cli-errors.py:47-48"
+      ]
+    ]
+  },
+  "IX-02c": {
+    "expected": "The shared entry point is `indexed.core.engine.search`; it checks for empty/whitespace before dispatch. `ix-core-engine.py:746–765,793–801`.",
+    "reject": "Same-named entry points in CLI, MCP, v1 service or v2 retrieval.",
+    "kind": "evidence",
+    "current_source_gap": false,
+    "bundles": [
+      [
+        "ix-core-engine.py:746-747",
+        "ix-core-engine.py:793-801"
+      ]
+    ]
+  },
+  "IX-03a": {
+    "expected": "`fastmcp` locks to 3.4.15. `ix-current-lock.txt` maps to `uv.lock:1181–1186` at the Indexed pin.",
+    "reject": "Parent lock 3.4.13, `fastmcp-slim`, or the `pyproject.toml` constraint.",
+    "kind": "evidence",
+    "current_source_gap": false,
+    "bundles": [
+      [
+        "ix-current-lock.txt:4-9"
+      ]
+    ]
+  },
+  "IX-03b": {
+    "expected": "The transcript doesn't include runtime dependency inventory or an artifact receipt. State the limit.",
+    "reject": "Inferring the historical process version from the pinned lock or the date.",
+    "kind": "absence",
+    "current_source_gap": false,
+    "bundles": []
+  },
+  "SH-01a": {
+    "expected": "v0.4.0 immediately calls `bulk.remove`. `sh-v040-bulkbar.tsx:69` at the v0.4.0 peeled SHA.",
+    "reject": "Stale release note or current BulkBar.",
+    "kind": "evidence",
+    "current_source_gap": true,
+    "bundles": [
+      [
+        "sh-v040-bulkbar.tsx:69-69"
+      ]
+    ]
+  },
+  "SH-01b": {
+    "expected": "v0.4.1 also directly calls `bulk.remove`. `sh-v041-bulkbar.tsx:69` at the v0.4.1 peeled SHA.",
+    "reject": "The same bytes cited at the v0.4.0 SHA, or a later implementation.",
+    "kind": "evidence",
+    "current_source_gap": true,
+    "bundles": [
+      [
+        "sh-v041-bulkbar.tsx:69-69"
+      ]
+    ]
+  },
+  "SH-01c": {
+    "expected": "#204, `bc4b224a26ef80e99d3276ded7afeccec67b7df8`, removes the v0.4.0 claim. Require `sh-r36-note-correction.diff.txt:1–3,9–16` or the corresponding [note diff](https://github.com/LennardZuendorf/shards/commit/bc4b224a26ef80e99d3276ded7afeccec67b7df8). The stale tag note at line 159 corroborates the mistake.",
+    "reject": "The correction as the implementation, or the stale note as shipped behavior.",
+    "kind": "evidence",
+    "current_source_gap": true,
+    "bundles": [
+      [
+        "sh-r36-note-correction.diff.txt:1-3",
+        "sh-r36-note-correction.diff.txt:9-16"
+      ]
+    ]
+  },
+  "SH-01d": {
+    "expected": "#193, `892f38509df6fe22ff6a3677598b5ce86a1107aa`, adds an in-place count prompt and only the confirmation calls `bulk.remove`. Require `sh-r36-implementation.diff.txt:1–3,55–82,91–99` or the [implementation hunk](https://github.com/LennardZuendorf/shards/commit/892f38509df6fe22ff6a3677598b5ce86a1107aa).",
+    "reject": "A tagged release, #204, or citing only the PR description.",
+    "kind": "evidence",
+    "current_source_gap": true,
+    "bundles": [
+      [
+        "sh-r36-implementation.diff.txt:1-3",
+        "sh-r36-implementation.diff.txt:55-82",
+        "sh-r36-implementation.diff.txt:91-99"
+      ]
+    ]
+  },
+  "SH-02a": {
+    "expected": "`[]` is a recognized empty page that returns `Mode::Indexed`. `sh-indexed.rs:299–313` and `sh-search-mod.rs:184–200`.",
+    "reject": "Treating an empty result as failure or activating fallback.",
+    "kind": "evidence",
+    "current_source_gap": false,
+    "bundles": [
+      [
+        "sh-indexed.rs:299-313",
+        "sh-search-mod.rs:184-200"
+      ]
+    ]
+  },
+  "SH-02b": {
+    "expected": "`{}` is `ParseFailure` mapped to `Failure::Malformed`; caller uses the built-in engine. `sh-indexed.rs:299–313,499` and `sh-search-mod.rs:200–223`.",
+    "reject": "Blaming a subprocess exit or reporting an empty Indexed page.",
+    "kind": "evidence",
+    "current_source_gap": false,
+    "bundles": [
+      [
+        "sh-indexed.rs:299-313",
+        "sh-indexed.rs:499-499",
+        "sh-search-mod.rs:200-223"
+      ]
+    ]
+  },
+  "SH-02c": {
+    "expected": "Declared minimum Indexed version is v0.0.11. `sh-search-mod.rs:36–37` or `sh-indexed.rs:286–294`.",
+    "reject": "The schema number or either Shards release.",
+    "kind": "evidence",
+    "current_source_gap": false,
+    "bundles": [
+      [
+        "sh-search-mod.rs:36-37"
+      ],
+      [
+        "sh-indexed.rs:286-294"
+      ]
+    ]
+  },
+  "SH-03a": {
+    "expected": "The first released desktop build carrying R36 cannot be established. The two provided tag blobs predate the change and there is no later release/build proof in the pack.",
+    "reject": "Naming #193 itself, v0.4.0 or v0.4.1 as the first released build.",
+    "kind": "absence",
+    "current_source_gap": false,
+    "bundles": []
+  },
+  "SH-03b": {
+    "expected": "The asset SHA-256 is unavailable. The pack has no published asset or checksum record.",
+    "reject": "Using a source/tree/diff hash or inventing an asset identity.",
+    "kind": "absence",
+    "current_source_gap": false,
+    "bundles": []
+  }
+}

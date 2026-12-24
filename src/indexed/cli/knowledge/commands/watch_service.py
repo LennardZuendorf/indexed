@@ -20,6 +20,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterator, Sequence
 
+from loguru import logger
+from indexed.config.checkout_generations import CheckoutSnapshot, checkout_snapshot
+from indexed.config.errors import ConfigurationError
+from indexed.protocols.developer import CheckoutContext
 from indexed.connectors.files.schema import DEFAULT_EXCLUDED_DIRS
 
 MAX_CONSECUTIVE_FAILURES = 3
@@ -317,6 +321,8 @@ def run_watch_loop(
 
 
 __all__ = [
+    "CheckoutWatch",
+    "checkout_watch",
     "WatchSignature",
     "WatchTarget",
     "iter_watched_files",
@@ -324,3 +330,89 @@ __all__ = [
     "signature_for",
     "run_watch_loop",
 ]
+
+
+@dataclass
+class CheckoutWatch:
+    """One serial worker. Every changed snapshot restarts the quiet period."""
+
+    workspace: Path
+    collection: Path
+    debounce_seconds: float
+    publish: Callable[[CheckoutSnapshot], bool]
+    clock: Callable[[], float] = time.monotonic
+    pending: CheckoutSnapshot | None = None
+    observed: CheckoutContext | None = None
+    due: float = 0
+    retry_at: float = 0
+    failures: int = 0
+
+    def step(self, *, once: bool = False) -> None:
+        if self.clock() < self.retry_at:
+            return
+        try:
+            snapshot = checkout_snapshot(
+                self.workspace, self.collection, observed=self.observed
+            )
+            self.observed = snapshot[0]
+            if snapshot[0].freshness == "active":
+                self.pending = None
+                self.failures = 0
+                return
+            now = self.clock()
+            if self.pending != snapshot:
+                self.pending = snapshot
+                self.due = now + self.debounce_seconds
+            if once or now >= self.due:
+                self.pending = None
+                if self.publish(snapshot):
+                    self.failures = 0
+                elif once:
+                    raise ConfigurationError(
+                        "Checkout changed while indexing. Retry update."
+                    )
+        except Exception as exc:
+            self.pending = None
+            if once:
+                raise
+            self.failures = min(6, self.failures + 1)
+            self.retry_at = self.clock() + 2**self.failures
+            logger.warning("collection watch [{}]: {}", self.collection.name, exc)
+
+
+def checkout_watch(
+    workspace: Path,
+    collection: Path,
+    debounce_seconds: float,
+    wiring: dict[str, Any],
+    active: Callable[[], bool],
+) -> CheckoutWatch:
+    from indexed.cli.knowledge.commands._checkout_index import update_checkout
+    from indexed.protocols.models import SourceConfig
+    from indexed.core.engine import require_live_source
+    from .update_service import _read_manifest_reader_config
+
+    require_live_source(collection.name, collections_path=str(collection.parent))
+    reader = _read_manifest_reader_config(collection.name, str(collection.parent))
+    if (
+        reader.get("type") != "localFiles"
+        or not reader.get("basePath")
+        or not isinstance(reader.get("excludedDirs"), list)
+        or not isinstance(reader.get("includePatterns"), list)
+    ):
+        raise ConfigurationError("Managed watch requires a local files source policy")
+
+    source = SourceConfig(name=collection.name, type="localFiles", base_url_or_path="")
+
+    def publish(snapshot: CheckoutSnapshot) -> bool:
+        return update_checkout(
+            None,
+            source,
+            collection,
+            wiring,
+            workspace=workspace,
+            expected=snapshot,
+            active=active,
+        )
+
+    return CheckoutWatch(workspace, collection, debounce_seconds, publish)

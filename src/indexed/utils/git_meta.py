@@ -10,6 +10,7 @@ degrades to ``None``/empty, so a git problem never breaks a search.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -33,6 +34,7 @@ def _env() -> dict[str, str]:
     """Child env: scrubbed of leaked GIT_* pointers, never promptable, C locale."""
     env = {k: v for k, v in os.environ.items() if k not in _STRIPPED_ENV}
     env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_NO_LAZY_FETCH"] = "1"
     env["LC_ALL"] = "C"
     return env
 
@@ -596,3 +598,34 @@ __all__ = [
     "rerank_skip_message",
     "resolve_range",
 ]
+
+
+def redact_email(value: str) -> str:
+    return re.sub(r"[^\s<>@]+@[^\s<>@]+", "[redacted]", value)
+
+
+def porcelain_origins(data: bytes):
+    """Yield original revision, path and line alongside each pinned source line."""
+    fields = {}
+    for raw in data.split(b"\n"):
+        if raw.startswith(b"\t"):
+            yield fields, raw[1:]
+            fields = {}
+        elif raw:
+            if not fields:
+                sha, original, final, *_ = raw.decode("ascii").split()
+                if len(sha) not in (40, 64) or any(
+                    c not in "0123456789abcdef" for c in sha
+                ):
+                    raise ValueError("Malformed blame revision")
+                fields = {"commit": sha, "original": original, "final": final}
+            else:
+                key, _, content = raw.partition(b" ")
+                if key in (
+                    b"author",
+                    b"summary",
+                    b"filename",
+                    b"author-time",
+                    b"boundary",
+                ):
+                    fields[key.decode()] = content.decode("utf-8")

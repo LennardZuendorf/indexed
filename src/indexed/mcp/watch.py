@@ -1,22 +1,8 @@
-"""Opt-in freshness for ``localFiles`` collections served by ``indexed-mcp run``.
+"""Ordinary local collections retain their opt-in startup watchers.
 
-The server otherwise serves whatever was on disk at the last ``index update``.
-With ``[mcp] watch_enabled = true`` it also keeps the local collections that
-existed at startup fresh: one reused ``run_watch_loop`` per collection, each on
-its own thread (``asyncio.to_thread``) so a blocking update never stalls the
-event loop. The update path's cold stack (LlamaIndex, the embedder) is imported
-once, synchronously, before the first watcher thread exists — so neither another
-watcher nor the search handler on its own thread can see it half-built (#358).
-
-Scope is fixed at startup on purpose. A collection created while the server
-runs is picked up on the next restart — the set is never re-planned behind the
-user, and a collection removed underneath simply fails its update pass and is
-logged, exactly like the CLI watcher.
-
-Nothing here runs unless the lifespan asks for it: the module itself imports
-only stdlib and ``loguru``, and every engine/connector import happens inside the
-thread body, so a server with the gate off pays nothing beyond reading one
-config field.
+Managed checkout subscriptions start at session initialization and follow
+client roots. Warm the shared stack once off the protocol thread before
+serving requests or starting concurrent workers (#358).
 """
 
 from __future__ import annotations
@@ -34,6 +20,7 @@ from loguru import logger
 class WatcherHandle:
     """The watcher tasks of one running server, and their shared signals."""
 
+    managed: ManagedSubscriptions | None = None
     stop_event: threading.Event = field(default_factory=threading.Event)
     tasks: list[asyncio.Task[None]] = field(default_factory=list)
 
@@ -46,6 +33,8 @@ class WatcherHandle:
         never a hard kill that would abandon a half-written collection.
         """
         self.stop_event.set()
+        if self.managed is not None:
+            await self.managed.stop()
         if self.tasks:
             await asyncio.gather(*self.tasks, return_exceptions=True)
 
@@ -62,8 +51,10 @@ def _plan_targets(
     """
     from indexed.cli.knowledge.commands import watch_service
     from indexed.core.engine import SourceConfig, require_live_source
+    from indexed.config.checkout_generations import is_managed
     from indexed.core.engine import status as svc_status
     from indexed.core.errors import CoreError
+    from indexed.config.errors import ConfigurationError
 
     try:
         statuses = svc_status(collections_path=str(collections_path))
@@ -80,8 +71,10 @@ def _plan_targets(
         if source_type != "localFiles":
             continue
         try:
+            if is_managed(Path(collections_path) / name):
+                continue
             require_live_source(name, collections_path=str(collections_path))
-        except CoreError as exc:
+        except (CoreError, ConfigurationError, OSError) as exc:
             logger.warning("collection watch: {}", exc)
             continue
         indexers = getattr(coll, "indexers", None) or ()
@@ -112,22 +105,7 @@ def _plan_targets(
 
 
 def warm_shared_stack() -> None:
-    """Import the update path's cold stack on the caller's thread (#358).
-
-    Nothing about a collection decides this import: the opening catch-up pass of
-    every watcher needs it, and whichever pass runs first happens to pay it. So
-    it is paid by ``start_watchers_if_enabled`` instead — on the thread that
-    creates the watcher threads, before any of them (or the search handler that
-    FastMCP runs on its own thread) exists. The import is then a single
-    ``sys.modules`` population with no second importer alive to observe a
-    half-initialised module.
-
-    ``llama_index.embeddings.huggingface`` is the module that reported the
-    partially initialized ``BaseEmbedding`` import, and importing it pulls
-    ``llama_index.core``, ``transformers`` and ``sentence-transformers`` — the
-    cold stack of both engines. Function-local for the same reason the rest of
-    this module keeps its engine imports inside the thread body.
-    """
+    """Import the shared cold stack before watcher and search threads race."""
     from llama_index.embeddings.huggingface import HuggingFaceEmbedding  # noqa: F401
 
 
@@ -189,29 +167,14 @@ async def start_watchers_if_enabled(
     config_service: Any,
     manifest_factory: Any,
 ) -> WatcherHandle | None:
-    """Start one watcher per existing local collection when the gate is on.
-
-    Returns ``None`` when the gate is off — no import, no thread, no task — so a
-    default server's startup and behaviour are exactly what they were before.
-
-    The cold stack is imported here, synchronously, before the first watcher
-    thread exists (#358). That is the whole fix: an import only races when
-    something else can import the same modules at the same time, and after this
-    call there is nothing left to import — the catch-up passes find ``sys.modules``
-    populated, and the search handler FastMCP will run on its own thread cannot
-    observe a half-built ``llama_index`` because it is not served until startup
-    returns.
-    """
+    """When enabled, await shared warm-up before allowing any worker to run."""
     if not getattr(mcp_config, "watch_enabled", False):
         return None
 
-    targets = _plan_targets(collections_path, config_service)
-    if not targets:
-        logger.info("collection watch: enabled but no watchable local collection")
-        return None
+    targets = await asyncio.to_thread(_plan_targets, collections_path, config_service)
 
     try:
-        warm_shared_stack()
+        await asyncio.to_thread(warm_shared_stack)
     except Exception as exc:  # noqa: BLE001 — the pass reports it
         # The warm-up is an optimisation, never a new failure mode: each pass
         # below imports the same stack itself and is where a broken install has
@@ -221,7 +184,7 @@ async def start_watchers_if_enabled(
             "each catch-up pass will import it itself"
         )
 
-    handle = WatcherHandle()
+    handle = WatcherHandle(managed=ManagedSubscriptions(mcp_config, manifest_factory))
     for target, source_config in targets:
         handle.tasks.append(
             asyncio.create_task(
@@ -246,3 +209,137 @@ async def start_watchers_if_enabled(
 
 
 __all__ = ["WatcherHandle", "start_watchers_if_enabled"]
+
+
+@dataclass
+class ManagedSubscriptions:
+    """The event loop owns membership. Workers only read cancellation events."""
+
+    config: Any
+    manifest_factory: Any
+    subscriptions: dict[object, set[Path]] = field(default_factory=dict)
+    workers: dict[Path, threading.Event] = field(default_factory=dict)
+    tasks: set[asyncio.Task[None]] = field(default_factory=set)
+    discovery: set[asyncio.Task[None]] = field(default_factory=set)
+    shutdown: asyncio.Event = field(default_factory=asyncio.Event)
+
+    def _track(self, task: asyncio.Task[None]) -> None:
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+
+    def connect(self, ctx: Any) -> None:
+        # MCP 2 sessions are per request. Cleanup belongs to the connection.
+        connection = getattr(ctx.session, "_connection", None)
+        stack = getattr(connection, "exit_stack", None)
+        if stack is None:
+            logger.warning("collection watch: missing MCP session cleanup")
+            return
+        token = object()
+        task = asyncio.create_task(self._discover(token, ctx, connection))
+        self.discovery.add(task)
+        task.add_done_callback(self.discovery.discard)
+        stack.callback(self.subscribe, token, set())
+        stack.callback(task.cancel)
+
+    async def _discover(self, token: object, ctx: Any, connection: Any) -> None:
+        from .scope import (
+            watch_definitions,
+            _client_advertises_roots,
+            _explicit_workspace,
+        )
+
+        # A roots request is valid only after notifications/initialized.
+        await connection.initialized.wait()
+        while True:
+            try:
+                definitions = await watch_definitions(ctx)
+            except Exception as exc:
+                logger.warning("collection watch: scope unavailable ({})", exc)
+                definitions = set()
+            self.subscribe(token, definitions)
+            if definitions and (
+                _explicit_workspace is not None
+                or not _client_advertises_roots(ctx.session)
+            ):
+                return
+            await asyncio.sleep(self.config.watch_poll_interval_seconds)
+
+    def subscribe(self, token: object, definitions: set[Path]) -> None:
+        if definitions:
+            self.subscriptions[token] = definitions
+        else:
+            self.subscriptions.pop(token, None)
+        selected = set().union(*self.subscriptions.values())
+        for path in self.workers.keys() - selected:
+            self.workers.pop(path).set()
+        for path in selected - self.workers.keys():
+            stop = self.workers[path] = threading.Event()
+            self._track(asyncio.create_task(self._run(path, stop)))
+
+    async def _run(self, definition: Path, stop: threading.Event) -> None:
+        watches: dict[Path, Any] = {}
+        while not stop.is_set():
+            try:
+                await asyncio.to_thread(self._step, definition, stop, watches)
+            except Exception as exc:
+                watches.clear()
+                logger.warning("collection watch: {} unavailable ({})", definition, exc)
+            if not stop.is_set():
+                try:
+                    await asyncio.wait_for(
+                        self.shutdown.wait(), self.config.watch_poll_interval_seconds
+                    )
+                except TimeoutError:
+                    pass
+
+    def _step(
+        self, definition: Path, stop: threading.Event, watches: dict[Path, Any]
+    ) -> None:
+        from indexed.cli.knowledge.commands.watch_service import checkout_watch
+        from indexed.config.checkout_generations import is_managed
+        from .scope import _scope_from_definition
+
+        def selected() -> set[Path]:
+            scope = _scope_from_definition(definition, (definition.parent,))
+            return {scope.collections_path / name for name in scope.selection.names}
+
+        collections = selected()
+        for collection in watches.keys() - collections:
+            del watches[collection]
+        for collection in collections:
+            if stop.is_set():
+                return
+            try:
+                if not is_managed(collection):
+                    watches.pop(collection, None)
+                    continue
+                if collection not in watches:
+
+                    def active(path: Path = collection) -> bool:
+                        return (
+                            not stop.is_set()
+                            and path in selected()
+                            and not stop.is_set()
+                        )
+
+                    watches[collection] = checkout_watch(
+                        definition.parent,
+                        collection,
+                        self.config.managed_debounce_seconds,
+                        {"manifest_factory": self.manifest_factory},
+                        active,
+                    )
+                watches[collection].step()
+            except Exception as exc:
+                watches.pop(collection, None)
+                logger.warning("collection watch: {} unavailable ({})", collection, exc)
+
+    async def stop(self) -> None:
+        for stop in self.workers.values():
+            stop.set()
+        self.shutdown.set()
+        for task in self.discovery:
+            task.cancel()
+        await asyncio.gather(*self.discovery, *self.tasks, return_exceptions=True)
+        self.subscriptions.clear()
+        self.workers.clear()

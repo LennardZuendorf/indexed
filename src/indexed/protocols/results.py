@@ -26,6 +26,8 @@ are expected to branch on it rather than guess from the key set.
 
 from typing import Any, Dict, List, Literal, NotRequired, TypedDict
 
+from indexed.protocols.history import HistoryLink
+
 #: Schema id emitted in every payload; consumers branch on this.
 SEARCH_SCHEMA = "indexed.search/1"
 
@@ -71,6 +73,9 @@ class Hit(TypedDict):
 
     locator: Locator
     text: str
+    history: NotRequired[List[HistoryLink]]
+    """Historical evidence mapped to this passage in the same checkout."""
+
     chunk: NotRequired[int]
     """This chunk's 0-based position in the document; additive."""
 

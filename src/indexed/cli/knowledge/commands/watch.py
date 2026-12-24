@@ -42,7 +42,7 @@ def watch(
             "-d",
             help=(
                 "Seconds of quiet after the last change before one update runs. "
-                "Default: watch.debounce_seconds (2.0)."
+                "Default: watch.debounce_seconds (5.0 for managed code, otherwise 2.0)."
             ),
         ),
     ] = None,
@@ -148,6 +148,55 @@ def watch(
         print_error(f"Collection '{collection}' not found")
         raise typer.Exit(1)
     coll_status = statuses[0]
+    from indexed.config.checkout_generations import is_managed
+    from pathlib import Path
+    import time
+
+    directory = Path(collections_path) / collection
+    if is_managed(directory):
+        from indexed.config.errors import ConfigurationError
+
+        def selected() -> bool:
+            fresh = resolve_collections_context(
+                workspace=cli_ctx.workspace,
+                mode_override=mode_override,
+                strict_selection=False,
+            )
+            return (
+                fresh.selection is not None
+                and collection in fresh.selection
+                and fresh.collections_path == cli_ctx.collections_path
+            )
+
+        if not selected():
+            print_error(
+                "Select this managed collection in indexed.toml before watching it."
+            )
+            raise typer.Exit(2)
+        wiring = wiring_kwargs_for_update(cli_ctx)
+        if engine_flag is not None:
+            wiring["engine"] = engine_flag
+        quiet = debounce if debounce is not None else settings.managed_debounce_seconds
+        try:
+            watcher = watch_service.checkout_watch(
+                cli_ctx.workspace, directory, quiet, wiring, selected
+            )
+            if once:
+                watcher.step(once=True)
+                console.print("Update pass finished.")
+                return
+            console.print(
+                f"Watching {collection} (debounce {quiet:g}s, poll {poll_seconds:g}s) — Ctrl-C to stop."
+            )
+            while selected():
+                watcher.step()
+                time.sleep(poll_seconds)
+        except KeyboardInterrupt:
+            console.print("Stopped watching.")
+        except (ConfigurationError, CoreError) as exc:
+            print_error(str(exc))
+            raise typer.Exit(2) from exc
+        return
     try:
         require_live_source(collection, collections_path=collections_path)
     except CoreError as exc:
