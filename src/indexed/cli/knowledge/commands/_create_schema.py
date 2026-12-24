@@ -123,6 +123,10 @@ def _outline_cloud_url() -> str:
     return str(_load("indexed.connectors.outline.schema", "OUTLINE_CLOUD_URL"))
 
 
+def _notion_config() -> Type[BaseModel]:
+    return _load_config("indexed.connectors.notion.schema", "NotionConfig")
+
+
 def _github_config() -> Type[BaseModel]:
     return _load_config("indexed.connectors.github.schema", "GitHubConfig")
 
@@ -215,6 +219,10 @@ def _outline_reader_opts(present: Dict[str, Any]) -> Dict[str, Any]:
         "includeAttachments": present.get("include_attachments", True),
         "ocrEnabled": present.get("ocr_enabled", True),
     }
+
+
+def _notion_reader_opts(present: Dict[str, Any]) -> Dict[str, Any]:
+    return {}  # The connector reads its whole config from ConfigService.
 
 
 def _jira_verbose_log(present: Dict[str, Any]) -> None:
@@ -359,6 +367,17 @@ SOURCE_SPECS: Dict[str, SourceSpec] = {
         verbose_log=_outline_verbose_log,
         progress_uses_url=True,
     ),
+    "notion": SourceSpec(
+        key="notion",
+        namespace="sources.notion",
+        display_name="Notion",
+        success_suffix="from Notion",
+        source_path_key="",  # no base URL to configure
+        fields_by_name={},
+        reader_opts=_notion_reader_opts,
+        default_source_type="notion",
+        default_config=_notion_config,
+    ),
     "github": SourceSpec(
         key="github",
         namespace="sources.github",
@@ -404,7 +423,7 @@ def make_build_source_config(
         kwargs: Dict[str, Any] = {
             "name": coll_name,
             "type": source_type,
-            "base_url_or_path": present[spec.source_path_key],
+            "base_url_or_path": present.get(spec.source_path_key, ""),
             "reader_opts": spec.reader_opts(present),
         }
         if spec.has_query:

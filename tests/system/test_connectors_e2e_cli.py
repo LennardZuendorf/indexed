@@ -25,6 +25,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 from typing import Iterator
 
@@ -34,9 +35,12 @@ from typer.testing import CliRunner
 
 from indexed.cli.app import app
 from indexed.config.service import reload as reload_config
+from indexed.connectors.notion import connector as notion_connector
+from indexed.connectors.notion.notion_document_reader import NotionDocumentReader
 
 from tests.fixtures.connectors import payloads, stub_routes
 from tests.system._v2_storage import stored_chunks
+from tests.unit.indexed.connectors.notion.fake_notion import FakeNotion
 
 pytestmark = [
     pytest.mark.connectors,
@@ -651,3 +655,39 @@ def test_confluence_server_e2e_default_read_all_comments(
     )
     assert search_result.exit_code == 0, search_result.stdout
     assert page["id"] in search_result.stdout
+
+
+# --------------------------------------------------------------------------- #
+# Notion (no base URL: the stub replaces the SDK's HTTP transport)             #
+# --------------------------------------------------------------------------- #
+def test_notion_e2e_create_search_update(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeNotion()
+    page = fake.add_page("Runbook", markdown="Always rotate the vault token monthly.")
+    monkeypatch.setenv("NOTION_TOKEN", _STUB_TOKEN)
+    monkeypatch.setattr(
+        notion_connector,
+        "NotionDocumentReader",
+        partial(NotionDocumentReader, transport=fake.transport),
+    )
+    runner = CliRunner()
+
+    def run(*args: str) -> str:
+        result = runner.invoke(app, ["index", *args], catch_exceptions=False)
+        assert result.exit_code == 0, result.stdout
+        return result.stdout
+
+    run("create", "notion", "--collection", "nt-e2e", "--no-cache", "--force")
+    coll = _collection_dir(isolated_home, "nt-e2e")
+    _assert_pipeline_artifacts(
+        coll, expected_doc_id=page, seed_phrase="rotate the vault token"
+    )
+    assert _STUB_TOKEN not in (coll / "manifest.json").read_text()
+    search = ("search", "vault token", "--collection", "nt-e2e", "--compact")
+    assert page in run(*search, "--verbose")
+
+    fake.edit(page, markdown="The deploy window opens on Tuesdays.")
+    run("update", "nt-e2e")
+
+    _assert_pipeline_artifacts(coll, expected_doc_id=page, seed_phrase="Tuesdays")

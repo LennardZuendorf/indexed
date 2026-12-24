@@ -975,3 +975,44 @@ class TestPromptCredentialFieldOutlineBranch:
 
         assert result == "secret-value"
         mock_prompt.ask.assert_called_once()
+
+
+class TestEnsureNotionCredentials:
+    """Test ensure_notion_credentials and its dispatch."""
+
+    @patch("indexed.cli.utils.credentials.Prompt.ask", return_value="ntn_new")
+    @patch("indexed.cli.utils.credentials.console")
+    def test_missing_notion_token_prompts_and_saves_to_env(self, _console, _ask):
+        mock_config = Mock()
+        mock_config.get.return_value = None
+
+        with patch.dict(os.environ, {}, clear=True):
+            ensure_credentials_for_source("notion", mock_config)
+            assert os.environ["NOTION_TOKEN"] == "ntn_new"
+
+        mock_config.set_value.assert_called_once_with(
+            "sources.notion.token",
+            "ntn_new",
+            field_info={"sensitive": True, "env_var": "NOTION_TOKEN"},
+        )
+
+    @patch("indexed.cli.utils.credentials.Prompt.ask")
+    def test_existing_token_does_not_prompt(self, mock_ask):
+        mock_config = Mock()
+        mock_config.get.return_value = None
+
+        with patch.dict(os.environ, {"NOTION_TOKEN": "ntn_env"}):
+            ensure_credentials_for_source("notion", mock_config)
+
+        mock_ask.assert_not_called()
+        mock_config.set_value.assert_not_called()
+
+    @patch("indexed.cli.utils.credentials.Prompt.ask", return_value="")
+    @patch("indexed.cli.utils.credentials.console")
+    def test_empty_token_exits(self, _console, _ask):
+        mock_config = Mock()
+        mock_config.get.return_value = None
+
+        with patch.dict(os.environ, {}, clear=True):
+            with pytest.raises(typer.Exit):
+                ensure_credentials_for_source("notion", mock_config)

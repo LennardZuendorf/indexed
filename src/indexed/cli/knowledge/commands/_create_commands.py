@@ -2,7 +2,7 @@
 
 Each shell only maps its own CLI options into ``cli_overrides`` and delegates to
 the shared, schema-driven handler ``create._create``. The interface
-(``indexed index create files|jira|confluence|outline``) is unchanged. These
+(``indexed index create files|jira|confluence|outline|notion``) is unchanged. These
 shells reference none of the interactive-prompt seams the create tests patch, so
 they live outside ``create.py`` and are re-exported from it via ``__getattr__``.
 """
@@ -209,6 +209,47 @@ def create_outline(
         "outline",
         collection=collection,
         url=url,
+        cli_overrides=cli_overrides,
+        use_cache=use_cache,
+        force=force,
+        verbose=verbose,
+        json_logs=json_logs,
+        log_level=log_level,
+        local=local,
+        engine=engine,
+    )
+
+
+@app.command("notion", help="Create a new collection from a Notion workspace.")
+def create_notion(
+    collection: _opt.CollectionNotionOpt = "notion",
+    token: _opt.NotionTokenOpt = None,
+    page_id: _opt.NotionPageIdOpt = None,
+    database_id: _opt.NotionDatabaseIdOpt = None,
+    exclude_id: _opt.NotionExcludeIdOpt = None,
+    use_cache: _opt.UseCacheOutlineOpt = True,
+    force: _opt.ForceOpt = False,
+    verbose: _opt.VerboseOpt = False,
+    json_logs: _opt.JsonLogsOpt = False,
+    log_level: _opt.LogLevelOpt = None,
+    local: _opt.LocalOpt = False,
+    engine: _opt.EngineOpt = None,
+) -> None:
+    """Create a Notion collection: everything shared, or the selected subtrees."""
+    cli_overrides: Dict[str, Any] = {}
+    if token:
+        cli_overrides["token"] = token
+    if page_id:
+        cli_overrides["pages"] = list(page_id)
+    if database_id:
+        cli_overrides["databases"] = list(database_id)
+    if exclude_id:
+        cli_overrides["exclude"] = list(exclude_id)
+
+    _create(
+        "notion",
+        collection=collection,
+        url=None,
         cli_overrides=cli_overrides,
         use_cache=use_cache,
         force=force,
