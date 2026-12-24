@@ -281,7 +281,9 @@ class Provider:
         self._process.wait()
         self._reader.join(timeout=1)
         if self._process.stdin:
-            self._process.stdin.close()
+            # A dead provider leaves unsent bytes that close() cannot flush.
+            with suppress(BrokenPipeError):
+                self._process.stdin.close()
         if self._process.stdout:
             self._process.stdout.close()
 

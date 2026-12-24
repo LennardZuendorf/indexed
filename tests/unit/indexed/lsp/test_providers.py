@@ -138,6 +138,15 @@ def test_eof_fails_pending_request(peer, tmp_path):
             provider.request("crash", {})
 
 
+def test_close_survives_bytes_a_dead_provider_never_read(peer, tmp_path):
+    executable, children = peer
+    provider = Provider(executable, tmp_path)
+    children[0].kill()
+    children[0].wait()
+    children[0].stdin.write(b"unsent")
+    provider.close()
+
+
 def test_navigation_opens_disk_document_and_checks_capabilities(peer, tmp_path):
     executable, _ = peer
     source = tmp_path / "app.py"
