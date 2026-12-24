@@ -35,5 +35,9 @@ def test_init_recognises_every_stored_type_of_a_declared_source() -> None:
 
 
 def test_init_can_build_every_declarable_type() -> None:
-    assert set(_NAMESPACES) == set(SOURCE_KEYS)
     assert set(SOURCE_KEYS) <= set(SOURCE_SPECS)
+
+
+def test_init_hides_every_registered_table_while_building_another() -> None:
+    # Declarable or not: a partial table of any connector fails the validation.
+    assert set(_NAMESPACES) == {_declared_type(kind) for kind in CONNECTOR_REGISTRY}
