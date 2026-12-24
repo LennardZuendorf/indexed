@@ -562,12 +562,16 @@ def test_omp_and_pi_never_overwrite_each_other_in_a_shared_dir(
     extension = shared / "extensions/indexed-nudge.ts"
     before = extension.read_bytes()
 
+    servers = (shared / "mcp.json").read_bytes()
+
     output = _run(second, "--force").output
     assert extension.read_bytes() == before
+    assert (shared / "mcp.json").read_bytes() == servers
     assert f"indexed install {first} --remove" in " ".join(output.split())
 
     _run(second, "--remove")
     assert extension.read_bytes() == before
+    assert (shared / "mcp.json").read_bytes() == servers
     _run(first, "--remove")
     assert not extension.exists()
 
@@ -657,3 +661,48 @@ def test_codex_removal_backs_up_the_config_as_it_was(home: Path):
     _run("codex", "--remove")
 
     assert config.with_name("config.toml.bak").read_bytes() == original
+
+
+@pytest.mark.parametrize("remove", (False, True))
+def test_an_interrupted_upgrade_is_still_ours(remove: bool, home: Path, monkeypatch):
+    _run("droid")
+    current = _files(home)
+    record = plugin.manifest_path("droid")
+    manifest = json.loads(record.read_text("utf-8"))
+    for name in manifest["files"]:
+        older = Path(name).read_text("utf-8") + "# older release\n"
+        Path(name).write_text(older, encoding="utf-8")
+        manifest["files"][name] = plugin._digest(older)
+    record.write_text(base.dump_config(manifest), encoding="utf-8")
+    write = base.write_text_raw_atomic
+
+    def full_disk(path: Path, text: str) -> None:
+        if path.name == "SKILL.md":
+            raise OSError("disk full")
+        write(path, text)
+
+    from indexed.cli.app import app
+
+    with monkeypatch.context() as patch:
+        patch.setattr(base, "write_text_raw_atomic", full_disk)
+        assert runner.invoke(app, ["install", "droid"]).exit_code == 1
+
+    if remove:
+        _run("droid", "--remove")
+        assert _files(home) == {}
+    else:
+        assert "skipped" not in _run("droid").output
+        assert _files(home) == current
+
+
+def test_approving_on_a_rerun_backs_up_the_edited_config(home: Path, monkeypatch):
+    _run("codex")
+    config = home / ".codex/config.toml"
+    with config.open("a", encoding="utf-8") as handle:
+        handle.write("# mine\n")
+    edited = config.read_bytes()
+    monkeypatch.setattr(install_codex, "harvest_hook_hash", lambda *a, **k: "sha256:aa")
+
+    _run("codex", "--approve-hooks")
+
+    assert config.with_name("config.toml.bak").read_bytes() == edited

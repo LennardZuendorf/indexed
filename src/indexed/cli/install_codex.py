@@ -1397,9 +1397,10 @@ def _record_hook_trust(
         text = read_text_raw(config_path)
         updated = merge_trust_block(text, key, trusted_hash, config_path)
         document = _manifest_with_trust(manifest, manifest_path, key)
-        # No second .bak here: `apply_changes` already backed up the file the
-        # user had, and a second copy would overwrite that with our own write.
-        write_text_raw_atomic(config_path, updated)
+        if updated != text:
+            # One .bak per command: a no-op if `_apply_changes` already took it.
+            base.backup_file(config_path)
+            write_text_raw_atomic(config_path, updated)
         base.write_text_atomic(manifest_path, base.dump_config(document))
     except (OSError, base.ConfigFileError, CodexConfigError):
         return "failed"

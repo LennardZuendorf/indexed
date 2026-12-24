@@ -284,7 +284,7 @@ HOSTS: dict[str, HostSpec] = {
         server_key=("mcp", "servers", "indexed"),
         entry_shape="command+transport",
         docs="https://github.com/openclaw/openclaw/blob/main/docs/cli/mcp/transports.md",
-        verified="config written and validated; app not present to confirm it is read",
+        verified="openclaw 2026.9.2: real turn",
         notes=(
             "Operator-managed servers live under `mcp.servers` "
             "(docs/gateway/config-channels/commands.md). The file accepts "
@@ -313,7 +313,7 @@ HOSTS: dict[str, HostSpec] = {
         server_key=("mcpServers", "indexed"),
         entry_shape="command+type",
         docs="https://github.com/can1357/oh-my-pi/blob/main/docs/mcp-config.md",
-        verified="config written and validated; app not present to confirm it is read",
+        verified="omp 19.8.14: real turn",
         notes=(
             "`PI_CONFIG_DIR` names the config directory under HOME and "
             "`PI_CODING_AGENT_DIR` the default-profile agent directory. A "
@@ -328,7 +328,7 @@ HOSTS: dict[str, HostSpec] = {
         server_key=("mcpServers", "indexed"),
         entry_shape="command+exposure",
         docs="https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/mcp.md",
-        verified="config written and validated; app not present to confirm it is read",
+        verified="pi 1.11.0: real turn",
         notes=(
             "`exposure: direct` declares the tools to the model; pi's default "
             "does not. `PI_CODING_AGENT_DIR` moves the directory. Project-level `.pi/mcp.json` is "

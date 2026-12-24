@@ -124,7 +124,10 @@ def with_plugin(host: str, command: Callable[..., None]) -> Callable[..., None]:
             "workspace": options.get("workspace"),
         }
         base.reset_backups()
-        if extra["remove"]:
+        if plugin.other_owner(host):
+            # The MCP entry in a shared directory is the owner's too.
+            run_plugin(host, **extra)
+        elif extra["remove"]:
             run_plugin(host, **extra)
             command(**options)
         else:

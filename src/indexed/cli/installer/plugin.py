@@ -245,6 +245,15 @@ def manifest_path(host: str) -> Path:
     return PLUGINS[host].base() / MANIFEST_NAME
 
 
+def other_owner(host: str) -> Optional[str]:
+    """The other host whose plugin already holds this host's directory."""
+    try:
+        owner = base.read_config(manifest_path(host)).get("host")
+    except base.ConfigFileError:
+        return None
+    return owner if owner != host else None
+
+
 def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -645,9 +654,11 @@ def plan_host(
     record_path = manifest_path(host)
     record = base.read_config(record_path)
     hashes: dict[str, str] = dict(record.get("files") or {})
+    # An interrupted upgrade leaves some files at their `previous` text.
+    earlier: dict[str, str] = dict(record.get("previous") or {})
     created: list[str] = list(record.get("created") or [])
-    owner = record.get("host")
-    if owner and owner != host:
+    owner = other_owner(host)
+    if owner:
         # omp and pi can share a directory but not an extension API.
         plan.owner = owner
         plan.changes.append(base.Change("Manifest", record_path, "skipped"))
@@ -667,7 +678,8 @@ def plan_host(
             current = _read(path)
             if current is None:
                 continue
-            action = "removed" if _digest(current) == digest else "skipped"
+            ours = _digest(current) in (digest, earlier.get(name))
+            action = "removed" if ours else "skipped"
             plan.changes.append(
                 base.Change("File", path, action, None, keep_backup=False)
             )
@@ -678,7 +690,8 @@ def plan_host(
         for label, path, text, executable in _owned_files(host, home, pin):
             current = _read(path)
             ours = current is None or current == text
-            ours = ours or _digest(current) == hashes.get(str(path))
+            accepted = (hashes.get(str(path)), earlier.get(str(path)))
+            ours = ours or _digest(current) in accepted
             if not ours and not force:
                 plan.changes.append(base.Change(label, path, "skipped"))
                 if str(path) in hashes:
@@ -741,13 +754,24 @@ def _prune(directory: Path, stop: Path) -> None:
 
 def apply(plan: Plan) -> None:
     root = PLUGINS[plan.host].base()
-    # An install records what it is about to write first, so a failure halfway
-    # through still leaves `--remove` able to find every file.
-    for change in sorted(
-        plan.changes,
-        key=lambda c: not (c.label == "Manifest" and c.action != "removed"),
-    ):
-        if change.action not in ("created", "updated", "removed"):
+    # An install records what it is about to write first, with the hashes of the
+    # text being replaced, so a failure halfway leaves every file still ours.
+    record = next(
+        (c for c in plan.changes if c.label == "Manifest" and c.action != "removed"),
+        None,
+    )
+    pending = None
+    if record is not None:
+        previous = {
+            str(c.path): _digest(base.read_text_raw(c.path))
+            for c in plan.changes
+            if c.action == "updated" and str(c.path) in plan.manifest["files"]
+        }
+        if previous or record.action != "unchanged":
+            pending = base.dump_config({**plan.manifest, "previous": previous})
+            base.write_text_raw_atomic(record.path, pending)
+    for change in plan.changes:
+        if change is record or change.action not in ("created", "updated", "removed"):
             continue
         if change.keep_backup:
             base.backup_file(change.path)
@@ -761,6 +785,8 @@ def apply(plan: Plan) -> None:
         base.write_text_raw_atomic(change.path, change.text)
         if change.executable:
             os.chmod(change.path, 0o755)
+    if record is not None and pending is not None and record.text is not None:
+        base.write_text_raw_atomic(record.path, record.text)
 
 
 def untrust_codex(plan: Plan) -> None:
@@ -818,6 +844,7 @@ def trust_codex(plan: Plan) -> str:
     text = base.read_text_raw(config) if config.is_file() else ""
     updated = install_codex.merge_trust_block(text, key, digest, config)
     if updated != text:
+        base.backup_file(config)
         base.write_text_raw_atomic(config, updated)
     base.write_text_atomic(
         manifest_path("codex"), base.dump_config({**plan.manifest, "trust_state": key})
