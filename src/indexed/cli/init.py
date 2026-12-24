@@ -5,11 +5,13 @@ data directory structure, and validates configuration.
 Idempotent — safe to run multiple times.
 """
 
+from pathlib import Path
 from typing import Optional
 
 import typer
 from rich.text import Text
 
+from indexed.cli.init_definition import check_writable, offer_definition
 from indexed.cli.init_sources import SourcesOutcome, build_sources
 from indexed.cli.utils.banner import print_indexed_banner, should_print_banner
 from indexed.cli.utils.components import (
@@ -54,6 +56,12 @@ def init(
         "--skip-sources",
         help="Do not build the sources declared in indexed.toml.",
     ),
+    write_definition: bool = typer.Option(
+        False,
+        "--write-definition",
+        help="Create indexed.toml at the Git root without asking, with this "
+        "repository's files as a source. An existing file is left alone.",
+    ),
     rebuild_changed: bool = typer.Option(
         False,
         "--rebuild-changed",
@@ -69,8 +77,8 @@ def init(
 ) -> None:
     """Initialize Indexed: prepare the model and build the declared sources.
 
-    Run this once after installation, and in each repository with an
-    indexed.toml. Safe to run again: it builds only what is missing.
+    Run this once after installation, and in each repository. Where no
+    indexed.toml applies, a terminal run offers to create one. Safe to run again: it builds only what is missing.
 
     \b
     Examples:
@@ -79,15 +87,26 @@ def init(
         indexed init --force                      # Re-download model
         indexed init --skip-model                 # No model download
         indexed init --skip-sources               # Model and directories only
+        indexed init --write-definition           # Create indexed.toml and build it
         indexed init --trust-host wiki.corp.com   # Approve a self-hosted source
     """
     trusted = _trusted_origins(trust_host or [])
+    if write_definition:
+        check_writable(Path.cwd())
     simple = is_simple_output()
     was_quiet = console.quiet
     # Stdout carries one JSON object under --simple-output.
     console.quiet = was_quiet or simple
     try:
-        outcome = _run(model, force, skip_model, skip_sources, rebuild_changed, trusted)
+        outcome = _run(
+            model,
+            force,
+            skip_model,
+            skip_sources,
+            rebuild_changed,
+            trusted,
+            write_definition,
+        )
     finally:
         console.quiet = was_quiet
     if simple:
@@ -115,6 +134,7 @@ def _run(
     skip_sources: bool,
     rebuild_changed: bool,
     trusted: set[str],
+    write_definition: bool,
 ) -> SourcesOutcome:
     from indexed.core.facade_config import (
         DEFAULT_MODEL,
@@ -170,6 +190,19 @@ def _run(
             ensure_model(model_name, force=force)
             progress.finish_phase(phase_name, transient=True)
             print_success(f"Model {model_name} downloaded")
+
+    # --skip-sources asks nothing; the flag still writes.
+    if write_definition or (context.selection is None and not skip_sources):
+        if offer_definition(Path.cwd(), write=write_definition):
+            before = context.collections_path
+            context = resolve_collections_context(
+                mode_override=mode, strict_selection=False
+            )
+            # A definition moves this repository to the global store.
+            if context.collections_path != before:
+                if not is_simple_output():
+                    print_resolved_storage_mode(console, context, mode_override=mode)
+                report_selection_notices(context, include_unresolved=False)
 
     outcome = build_sources(
         context,

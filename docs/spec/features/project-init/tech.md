@@ -55,18 +55,19 @@ downstream (CLI, MCP request scope, LSP) keeps reading `WorkspaceSelection`, so 
 else learns about sources. A declared collection that is not built yet is an
 `UnresolvedEntry`; its remedy is `indexed init`.
 
-No command writes the file. `storage migrate` did until 2026-12-23
-([decision](../../decisions/remove-migrate-commands.md)); slice 4 lets `init` create it.
+Only `init` writes the file, and only to create it
+([below](#the-first-file)). `storage migrate` wrote it until 2026-12-23
+([decision](../../decisions/remove-migrate-commands.md)).
 
 ## `indexed init`
 
 `cli/init_sources.py` holds comparing and reporting, `cli/init_remote.py` building the
-remote types; `cli/init.py` stays thin.
+remote types, `cli/init_definition.py` creating the first file; `cli/init.py` stays thin.
 
 1. Resolve the definition without failing on unbuilt entries, then prepare directories
    and the model.
-2. No definition: finish. Slice 4 adds the offer to write one with a `files` source named
-   after the repository.
+2. No definition: offer to write [the first file](#the-first-file). Unless one is written,
+   finish.
 3. Name every missing `use` entry. Compare each declared source with the store:
 
 | State | Condition | Action |
@@ -153,6 +154,33 @@ names the variables. On a terminal the `ensure_*` prompts of `index create` run 
 credential prompt, `index create` included, names the variable. A 401 or 403 adds the
 variable to check.
 
+## The first file
+
+In a Git repository where no definition applies, a terminal run asks (default no) whether
+to create `indexed.toml` at the Git root:
+
+```toml
+version = 2
+
+[sources.<name>]
+type = "files"
+path = "."
+```
+
+The same run then builds it. `<name>` is the Git root's directory name with each run of
+characters outside `A-Za-z0-9_-` turned into `-`, cut to 64 and trimmed of `-` and `_`.
+Nothing left gives `repository`; the form of a stable id gets the prefix `repo-`. So the
+name is a valid collection name and a bare TOML key, and needs no escaping.
+
+- `--write-definition` creates the file without asking, also with `--simple-output`,
+  without a terminal and with `--skip-sources` (which then builds nothing). Otherwise
+  those three write nothing, and `--skip-sources` does not ask.
+- The file is created exclusively: nothing is edited, replaced or followed.
+- A definition that already applies is left alone; the flag says so.
+- Nothing is offered outside a Git repository, when the Git root is `$HOME` or above it
+  seen from inside `$HOME` (discovery would not read the file), or when `indexed.toml` is
+  something other than a file. There the flag fails before any model download.
+
 ## Token and host trust
 
 `indexed.toml` is committed, so its author chooses the host that gets the user's token.
@@ -176,11 +204,12 @@ corrupt or unreadable file trusts nothing. An approval is per origin, not per so
 The gate covers `init` only: `index create` takes its URL from the user, and `index
 update` reads the URL the collection was built with.
 
-**Not on a terminal** nothing prompts: no file is written, a missing credential fails that
-source, a changed source is only reported. `--simple-output` emits one JSON object with the
-state of every source.
+**Not on a terminal** nothing prompts: no file is written without `--write-definition`, a
+missing credential fails that source, a changed source is only reported. `--simple-output`
+emits one JSON object with the state of every source.
 
-**Flags:** `--skip-sources` prepares only model and directories. `--rebuild-changed`
+**Flags:** `--skip-sources` prepares only model and directories. `--write-definition`
+creates the first file. `--rebuild-changed`
 replaces the confirmation, `--trust-host` approves a host. Existing flags are unchanged.
 
 ## `indexed index update`

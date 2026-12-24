@@ -10,8 +10,9 @@ updated: 2026-12-24
 
 **Tech:** [tech.md](tech.md) · **Plan:** [plan.md](plan.md)
 
-**Status:** IN PROGRESS. Slices 1 to 3 of 6 are done: `init` builds every declared
-source, `files` in one version per checkout ([plan.md](plan.md)).
+**Status:** IN PROGRESS. Slices 1 to 5 of 6 are done: `init` builds every declared
+source, `files` in one version per checkout, and offers to write the first file; a bare
+`index update` follows the repository ([plan.md](plan.md)).
 
 **Issue:** [#476](https://github.com/LennardZuendorf/indexed/issues/476) ·
 builds on [workspace-selection](../workspace-selection/product.md) and
@@ -90,7 +91,8 @@ they should say which project they belong to: `acme-api`, not `code`.
   there.)*
 - **R9 — A first file without hand-writing it.** In a repository without a definition,
   the command offers to create one with the local files as its first source. It never
-  edits an existing file, and never writes without confirmation or an explicit flag.
+  edits an existing file, and never writes without confirmation or an explicit flag
+  (`--write-definition`).
 - **R10 — Today's use of `init` still works.** Outside a repository it prepares the model
   and directories only. Building can be skipped with a flag, like `--skip-model`. Because
   indexing can take minutes, `init` lists what it will build before it starts.
