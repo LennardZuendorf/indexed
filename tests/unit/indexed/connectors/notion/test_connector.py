@@ -507,6 +507,54 @@ def test_attachments_and_comments_can_be_turned_off(fake):
     assert not [r for r in fake.requests if r.url.host == "files.notion.test"]
 
 
+def test_token_of_another_workspace_aborts_the_update(fake, collection):
+    page = fake.add_page("a", markdown="first words")
+    collection.create()
+    state = collection.state()
+
+    fake.unshare(page)
+    fake.add_page("foreign")
+    fake.workspace_id = "00000000-0000-0000-0000-0000000000cc"
+    fake.requests.clear()
+    with pytest.raises(Exception, match="another workspace"):
+        collection.update()
+
+    assert collection.state() == state
+    assert "first words" in collection.texts()[page]
+    assert [r.url.path for r in fake.requests] == ["/v1/users/me"]
+
+
+@pytest.mark.parametrize("at_create", [True, False])
+def test_unknown_workspace_id_is_not_compared(fake, collection, at_create):
+    real = fake.workspace_id
+    fake.add_page("a", markdown="words")
+    fake.workspace_id = None if at_create else real
+    collection.create()
+    fake.workspace_id = real if at_create else None
+
+    collection.update()
+
+    # A known id is not lost to a run that could not read it.
+    assert collection.state()["workspace"] == real
+
+
+@pytest.mark.parametrize(
+    "failure", [httpx.ConnectError("down"), httpx.ReadTimeout("slow")]
+)
+def test_lasting_network_failure_aborts_the_run(fake, collection, failure):
+    page = fake.add_page("a", markdown="first words")
+    collection.create()
+    state = collection.state()
+
+    fake.edit(page, markdown="second words")
+    fake.fail(f"{page}/markdown", exc=failure, times=6)
+    with pytest.raises(Exception, match="Notion request"):
+        collection.update()
+
+    assert collection.state() == state
+    assert "first words" in collection.texts()[page]
+
+
 def test_from_manifest_replays_selection_and_options(fake, tmp_path):
     keep = fake.add_page("Keep", markdown="kept")
     drop = fake.add_page("Drop", parent=keep, markdown="dropped")

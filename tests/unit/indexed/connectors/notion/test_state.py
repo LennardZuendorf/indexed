@@ -568,7 +568,7 @@ def test_listed_page_under_an_unshared_parent_is_indexed_with_exclude(fake):
     assert set(inventory.pages) == {root, child}
 
 
-def test_trashed_data_source_does_not_pass_its_filter(fake):
+def test_trashed_data_source_takes_its_rows(fake):
     database, _, (first,) = add_rows(fake, "Done")
     second = fake._add("data_source", fake._new_id(), database, title=[])
     fake.objects[database]["data_sources"].append({"id": second, "name": "two"})
@@ -581,8 +581,8 @@ def test_trashed_data_source_does_not_pass_its_filter(fake):
     inventory = take(fake, state, **options)
 
     assert set(inventory.pages) == {first}
-    assert inventory.unsure == {row}
-    assert diff(inventory, state) == ([], [])
+    assert inventory.unsure == set()
+    assert diff(inventory, state) == ([], [row])
 
 
 @pytest.mark.parametrize("child", ["new", "moved in"])
@@ -610,3 +610,52 @@ def test_empty_filter_is_allowed(fake):
     database, _, rows = add_rows(fake, "Done", "Draft")
 
     assert set(take(fake, database_filters={database: {}}).pages) == set(rows)
+
+
+@pytest.mark.parametrize("gone", ["page", "database", "data source"])
+def test_trashed_ancestor_takes_its_descendants(fake, gone):
+    tree = fake.add_page("tree")
+    middle = fake.add_page("middle", parent=tree)
+    database, source, (row,) = add_rows(fake, "Done", parent=middle)
+    sub = fake.add_page("sub", parent=row)
+    state = state_of(take(fake))
+    trashed = {"page": middle, "database": database, "data source": source}[gone]
+    fake.trash(trashed)  # the descendants still say in_trash false
+    for id in [row, sub, source]:
+        fake.hide_from_search(id)
+
+    inventory = take(fake, state)
+
+    lost = [middle, row, sub] if gone == "page" else [row, sub]
+    assert sorted(diff(inventory, state)[1]) == sorted(lost)
+    assert inventory.unsure == set()
+    assert not set(take(fake).pages) & set(lost)
+
+
+@pytest.mark.parametrize("option", ["pages", "databases"])
+def test_listed_id_under_a_trashed_page_aborts(fake, option):
+    parent = fake.add_page("parent")
+    database, _, (row,) = add_rows(fake, "Done", parent=parent)
+    listed = row if option == "pages" else database
+    fake.trash(parent)
+
+    with pytest.raises(ConfigurationError, match=listed):
+        take(fake, **{option: [listed]})
+
+
+@pytest.mark.parametrize("flag", ["archived", "is_archived"])
+@pytest.mark.parametrize("filtered", [False, True])
+def test_archived_rows_and_pages_are_out_of_scope(fake, flag, filtered):
+    database, _, (first, second) = add_rows(fake, "Done", "Done")
+    page = fake.add_page("page")
+    child = fake.add_page("child", parent=page)
+    options = {"database_filters": {database: _FILTER}} if filtered else {}
+    state = state_of(take(fake, **options))
+    fake.archive(second, flag)
+    fake.archive(page, flag)
+
+    assert set(take(fake, **options).pages) == {first}
+    inventory = take(fake, state, **options)
+    assert sorted(diff(inventory, state)[1]) == sorted([second, page, child])
+    with pytest.raises(ConfigurationError, match=page):
+        take(fake, pages=[page])

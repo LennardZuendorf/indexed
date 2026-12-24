@@ -17,6 +17,7 @@ from urllib.parse import unquote, urlsplit
 import httpx
 from loguru import logger
 
+from indexed.config import ConfigurationError
 from indexed.parsing.router import DOCLING_EXTENSIONS
 from indexed.utils.retry import execute_with_retry, is_transient_http_error
 
@@ -32,9 +33,10 @@ from .schema import normalize_id
 
 _NOTION_VERSION = "2026-03-11"
 _ATTEMPTS = 6
+_BOT = "bot:"  # marks a workspace() answer that is no workspace id
 _WINDOW = 100  # pages fetched before the first of them is yielded
 _REDIRECTS = 5
-# No page is skipped for these: a bad token or a rate limit would skip them all.
+# No page is skipped for these, nor for a lost network: all would be skipped.
 _ABORT = (401, 403, 429, 529)
 # Manifest key -> reader attribute (and config field), written and replayed.
 MANIFEST_OPTIONS = {
@@ -117,9 +119,9 @@ class NotionDocumentReader:
         self.failed: set[str] = set()
 
     def workspace(self) -> str:
-        """Return the workspace id of the token, else the bot's own id."""
+        """Return the workspace id of the token, else ``bot:<bot id>``."""
         me = self._request("GET", "users/me")
-        return me.get("bot", {}).get("workspace_id") or me["id"]
+        return me.get("bot", {}).get("workspace_id") or f"{_BOT}{me['id']}"
 
     def take_inventory(self, known: Optional[NotionState]) -> Inventory:
         """Return the selected pages that exist now; see ``notion_state``."""
@@ -130,6 +132,14 @@ class NotionDocumentReader:
         self.known = known
         self.synced_at = datetime.now(timezone.utc).isoformat()
         self.workspace_id = self.workspace()
+        if known and not known.workspace.startswith(_BOT):
+            if self.workspace_id.startswith(_BOT):
+                self.workspace_id = known.workspace  # keep what can be compared
+            elif self.workspace_id != known.workspace:
+                raise ConfigurationError(
+                    "NOTION_TOKEN belongs to another workspace than this collection; "
+                    "use its token, or create the collection again"
+                )
         self.inventory = self.take_inventory(known)
         return self.inventory
 
@@ -169,7 +179,8 @@ class NotionDocumentReader:
         try:
             return self._fetch(id, self.inventory)
         except Exception as error:
-            if getattr(error, "status_code", None) in _ABORT:
+            lost = isinstance(error, (ConnectionError, TimeoutError))
+            if lost or getattr(error, "status_code", None) in _ABORT:
                 raise
             self.failed.add(id)
             logger.warning(

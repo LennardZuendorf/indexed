@@ -82,8 +82,10 @@ def title_of(obj: dict) -> str:
     return "".join(item.get("plain_text", "") for item in rich or [])
 
 
-def _live(obj: Optional[dict]) -> bool:
-    return bool(obj) and not obj.get("in_trash")
+def _gone(obj: Optional[dict]) -> bool:
+    """In the trash or archived; an unreadable object is not known to be."""
+    flags = ("in_trash", "archived", "is_archived")
+    return bool(obj) and any(obj.get(flag) for flag in flags)
 
 
 class _Walk:
@@ -98,12 +100,14 @@ class _Walk:
         self.links: dict[str, Optional[str]] = {}
         self.broken: set[str] = set()  # parent cannot be read, not top level
         self.from_search: set[str] = set()  # may be out of date
+        self.stubs: set[str] = set()  # data sources only their database named
         self.pages: dict[str, None] = {}  # candidates, in the order found
         self.sources: dict[str, None] = {}
 
     def store(self, id: str, obj: Optional[dict]) -> None:
         self.nodes[id] = obj
         self.links.pop(id, None)
+        self.stubs.discard(id)
         self.broken.discard(id)
         kind = obj["object"] if obj else None
         if kind == "data_source":
@@ -114,11 +118,17 @@ class _Walk:
                 self.sources[source] = None
                 parent = {"type": "database_id", "database_id": id}
                 stub = {"object": "data_source", "id": source, "parent": parent}
-                self.nodes.setdefault(source, stub)
+                if source not in self.nodes:
+                    self.nodes[source] = stub
+                    self.stubs.add(source)
 
     def load(self, id: str, *kinds: str) -> Optional[dict]:
         if id not in self.nodes:
             self.store(id, self.reader.lookup(id, *kinds))
+        elif id in self.stubs and kinds == ("data_source",):
+            self.stubs.discard(id)  # a row hangs under it: is it in the trash?
+            if found := self.reader.lookup(id, *kinds):
+                self.store(id, found)
         return self.nodes[id]
 
     def add(self, obj: dict) -> str:
@@ -151,6 +161,10 @@ class _Walk:
         """``id`` and its ancestors as the last run saw them."""
         record = self.records.get(id)
         return [id, *record.ancestors] if record else [id]
+
+    def gone(self, id: str) -> bool:
+        """Is ``id`` or anything known to be above it in the trash or archived."""
+        return any(_gone(self.nodes.get(node)) for node in self.chain(id))
 
     def refresh(self, ids: list[str]) -> bool:
         """Read again whatever search alone says about ``ids`` and above."""
@@ -204,10 +218,10 @@ class _Selection:
         ):
             for id in ids or []:
                 obj = self.walk.load(id, *kinds)
-                if not obj or obj.get("in_trash"):
+                if not obj or self.walk.gone(id):
                     raise ConfigurationError(
-                        f"Notion id {id} is missing, in the trash or not shared "
-                        "with the integration"
+                        f"Notion id {id} is missing, in the trash, archived or not "
+                        "shared with the integration"
                     )
                 self.roots.add(id)
                 if obj["object"] == "page":
@@ -233,9 +247,7 @@ class _Selection:
         return not self.roots or bool(self.roots & set(chain))
 
     def _wanted(self, source: str) -> bool:
-        chain = self.walk.chain(source)
-        trashed = any((self.walk.nodes.get(n) or {}).get("in_trash") for n in chain)
-        return not trashed and self._in_scope(chain)
+        return not self.walk.gone(source) and self._in_scope(self.walk.chain(source))
 
     def query_sources(self) -> None:
         """Add the rows of every data source in scope not yet asked."""
@@ -257,8 +269,7 @@ class _Selection:
                     ids = {normalize_id(row["id"]) for row in rows}
                     self.passing[source] = (ids, complete)
                 for row in rows:
-                    if not row.get("in_trash"):
-                        walk.from_search.discard(walk.add(row))
+                    walk.from_search.discard(walk.add(row))
 
     def check_filters(self) -> None:
         for key, sources in self.filtered.items():
@@ -289,7 +300,7 @@ class _Selection:
         for id in self.walk.pages:
             obj = self.walk.nodes.get(id)
             chain = self.walk.chain(id)
-            if not obj or obj.get("in_trash") or self.exclude & set(chain):
+            if not obj or self.walk.gone(id) or self.exclude & set(chain):
                 continue
             if self.roots and not self.roots & set(chain):
                 if chain[-1] in self.walk.broken and id in self.walk.records:
@@ -314,7 +325,7 @@ def take_inventory(
 
     for obj in reader.search_objects():
         id = normalize_id(obj["id"])
-        if obj.get("in_trash"):
+        if _gone(obj):
             walk.store(id, obj)
         else:
             walk.add(obj)
@@ -327,7 +338,7 @@ def take_inventory(
         walk.chain(id)
         for child in map(normalize_id, record.children):
             obj = walk.load(child, *_ANY_KIND)
-            if obj and obj["object"] == "page" and not obj.get("in_trash"):
+            if obj and obj["object"] == "page" and not _gone(obj):
                 walk.add(obj)
 
     while True:
@@ -339,7 +350,8 @@ def take_inventory(
     selection.check_filters()
 
     if walk.records and not selected:
-        if not any(_live(walk.nodes.get(id)) for id in walk.records):
+        nodes = (walk.nodes.get(id) for id in walk.records)
+        if all(not node or _gone(node) for node in nodes):
             raise ConfigurationError(
                 "Every indexed Notion page is gone and nothing else was found. Check "
                 "the token, or remove the collection if that is intended."

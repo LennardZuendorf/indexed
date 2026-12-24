@@ -100,6 +100,9 @@ class FakeNotion:
     def trash(self, id) -> None:
         self.objects[id]["in_trash"] = True
 
+    def archive(self, id, flag="is_archived") -> None:
+        self.objects[id][flag] = True
+
     def unshare(self, id) -> None:
         self._unshared.add(id)
 
