@@ -10,6 +10,7 @@ Heavy imports stay inside functions, so ``indexed init --help`` stays fast.
 from __future__ import annotations
 
 import sys
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -25,6 +26,7 @@ from indexed.cli.utils.simple_output import is_simple_output
 if TYPE_CHECKING:
     from indexed.cli.composition import CliContext
     from indexed.config.source_declarations import SourceDeclaration
+    from indexed.core.engine import SourceConfig
 
 #: Source types ``init`` builds; the others are slice 3 of #476.
 _BUILDS = frozenset({"files"})
@@ -56,6 +58,8 @@ class SourceReport:
     state: str
     result: str = ""
     detail: str = ""
+    #: This checkout has no version of a managed collection to fall back on.
+    unbuilt: bool = False
 
 
 @dataclass
@@ -152,6 +156,12 @@ def _wanted(
             )
         ):
             return True
+        elif report.unbuilt:
+            report.result = "failed"
+            report.detail += (
+                "; this checkout has no version yet. `indexed init --rebuild-changed` "
+                "builds it and changes the options for every checkout"
+            )
         else:
             report.detail += "; rebuild with `indexed init --rebuild-changed`"
     else:
@@ -174,6 +184,8 @@ def _summary(report: SourceReport) -> str:
         "unsupported": "not built",
     }
     head = words.get(report.result, report.result)
+    if report.unbuilt and report.result == "failed":
+        head = "not built"
     if report.state == "conflict":
         head = "conflict"
     return f"{head}. {report.detail}" if report.detail else head
@@ -197,14 +209,27 @@ def _cause(name: str, exc: Exception) -> str:
 def _assess(
     source: SourceDeclaration, base: Path, collections_path: str
 ) -> SourceReport:
-    from indexed.core.engine import source_reader
+    from indexed.config.checkout_generations import CheckoutRepositoryError
+    from indexed.core.engine import checkout_source, source_reader
 
     report = SourceReport(source.name, source.type, state="missing")
     try:
         reader = source_reader(source.name, collections_path=collections_path)
         if reader is None:
             return report
-        same, changed = _compare(source, base, reader)
+        checkout = None
+        if source.type == "files":
+            checkout = checkout_source(
+                source.name, collections_path=collections_path, workspace=base
+            )
+        if checkout is None:
+            same, changed = _compare(source, base, reader)
+        else:
+            reader = checkout["reader"]
+            same = checkout["source_path"] == _repo_relative(source, base)
+            changed = _changed_files_options(source, reader) if same else []
+    except CheckoutRepositoryError:
+        same, changed, checkout = False, [], None
     except Exception as exc:  # one unreadable collection must not stop the others
         report.state, report.detail = "unusable", _cause(source.name, exc)
         return report
@@ -218,9 +243,16 @@ def _assess(
         )
     elif changed:
         report.state, report.detail = "changed", f"{', '.join(changed)} differs"
-    else:
+        report.unbuilt = checkout is not None and checkout["state"] == "missing"
+    elif checkout is None or checkout["state"] == "active":
         report.state = "ready"
-    return report
+    elif checkout["state"] == "stale":
+        report.state = "ready"
+        report.detail = (
+            "Files changed since it was built; refresh it with "
+            f"`indexed index update {source.name}`."
+        )
+    return report  # otherwise "missing": this checkout has no version yet
 
 
 def _compare(
@@ -234,13 +266,7 @@ def _compare(
         stored = reader.get("basePath")
         if not stored or Path(stored).resolve() != _files_path(source, base):
             return False, []
-        built = {
-            "include": reader.get("includePatterns") or ["*"],
-            "exclude": reader.get("excludePatterns") or [],
-            "respect_gitignore": reader.get("respectGitignore", True),
-        }
-        want = _files_options(source)
-        return True, [key for key in built if built[key] != want[key]]
+        return True, _changed_files_options(source, reader)
     if source.type == "github":
         same = str(reader.get("host", "")).lower() == _github_host(source).lower()
         repos = {str(repo).lower() for repo in reader.get("repos") or ()}
@@ -252,6 +278,29 @@ def _compare(
     if query and source.type == "confluence":
         query = _page_query(query)
     return True, ["query"] if query and reader.get("query") != query else []
+
+
+def _changed_files_options(
+    source: SourceDeclaration, reader: dict[str, Any]
+) -> list[str]:
+    built = {
+        "include": reader.get("includePatterns") or ["*"],
+        "exclude": reader.get("excludePatterns") or [],
+        "respect_gitignore": reader.get("respectGitignore", True),
+    }
+    want = _files_options(source)
+    return [key for key in built if built[key] != want[key]]
+
+
+def _repo_relative(source: SourceDeclaration, base: Path) -> str | None:
+    """The declared path inside its repository, as a managed collection records it."""
+    from indexed.config.workspace_selection import find_git_root
+
+    root = find_git_root(base)
+    path = _files_path(source, base)
+    if root is None or not path.is_relative_to(root):
+        return None
+    return str(path.relative_to(root))
 
 
 def _files_path(source: SourceDeclaration, base: Path) -> Path:
@@ -330,7 +379,7 @@ def _build(
     rebuild = report.state == "changed"
     report.detail = ""
     try:
-        documents = _create(ctx, source, path, force=rebuild)
+        documents = _create(ctx, source, base, path, rebuild=rebuild)
     except Exception as exc:  # sources fail one at a time
         report.result, report.detail = "failed", _cause(source.name, exc)
         return
@@ -339,16 +388,22 @@ def _build(
 
 
 def _create(
-    ctx: CliContext, source: SourceDeclaration, path: Path, *, force: bool
+    ctx: CliContext,
+    source: SourceDeclaration,
+    base: Path,
+    path: Path,
+    *,
+    rebuild: bool,
 ) -> int:
-    from indexed.cli.composition import wiring_kwargs_for_create
-    from indexed.core.engine import SourceConfig, create, status
+    """Create, rebuild or add this checkout's version; returns its document count."""
+    from indexed.core.engine import SourceConfig, checkout_source, status
 
     options = _files_options(source)
     config = SourceConfig(
         name=source.name, type="localFiles", base_url_or_path=str(path)
     )
     collections_path = str(ctx.collections_path)
+    managed = checkout_source(source.name, collections_path, workspace=base)
     # In memory only, and undone before the next source.
     with ctx.config_service.temporary_overlay(
         {
@@ -364,15 +419,82 @@ def _create(
             else locator_heading(source.name)
         )
         with create_phased_progress(title=title) as progress:
-            create(
-                [config],
-                use_cache=False,
-                force=force,
-                phased_progress=progress,
-                collections_path=collections_path,
-                caches_path=str(ctx.caches_path),
-                **wiring_kwargs_for_create(ctx),
-            )
+            if managed is None:
+                _create_collection(ctx, config, base, progress, force=rebuild)
+            else:
+                changes = options if rebuild else None
+                _refresh_checkout(ctx, config, base, progress, changes=changes)
+    built = checkout_source(source.name, collections_path, workspace=base)
+    if built is not None:
+        return built["documents"]
     return status([source.name], collections_path=collections_path)[
         0
     ].number_of_documents
+
+
+def _create_collection(
+    ctx: CliContext,
+    config: SourceConfig,
+    base: Path,
+    progress: Any,
+    *,
+    force: bool,
+) -> None:
+    from functools import partial
+
+    from indexed.cli.composition import wiring_kwargs_for_create
+    from indexed.cli.knowledge.commands._checkout_index import (
+        checkout_enabled,
+        create_checkout,
+    )
+    from indexed.config.workspace_selection import find_git_root
+    from indexed.core.engine import create
+    from indexed.utils.git_meta import head_commit
+
+    build = create
+    root = find_git_root(base)
+    # Managed like `index create` would, once the repository has a commit to bind to.
+    if not force and checkout_enabled(ctx, config, False) and head_commit(str(root)):
+        build = partial(create_checkout, create=create)
+    build(
+        [config],
+        use_cache=False,
+        force=force,
+        phased_progress=progress,
+        collections_path=str(ctx.collections_path),
+        caches_path=str(ctx.caches_path),
+        **wiring_kwargs_for_create(ctx),
+    )
+
+
+def _refresh_checkout(
+    ctx: CliContext,
+    config: SourceConfig,
+    base: Path,
+    progress: Any,
+    *,
+    changes: dict[str, Any] | None,
+) -> None:
+    """Build this checkout's version of a managed collection, with new options if set."""
+    from indexed.cli.composition import wiring_kwargs_for_update
+    from indexed.cli.knowledge.commands._checkout_index import update_checkout
+    from indexed.core.engine import changed_reader
+
+    collections_path = str(ctx.collections_path)
+    changed: Any = nullcontext()
+    if changes:
+        reader = {
+            "includePatterns": changes["include"],
+            "excludePatterns": changes["exclude"],
+            "respectGitignore": changes["respect_gitignore"],
+        }
+        changed = changed_reader(config.name, collections_path, reader)
+    with changed:
+        update_checkout(
+            None,
+            config,
+            Path(collections_path) / config.name,
+            wiring_kwargs_for_update(ctx),
+            progress,
+            workspace=base,
+        )

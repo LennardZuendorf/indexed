@@ -85,7 +85,6 @@ def test_init_in_a_fresh_clone_answers(tmp_path: Path, isolated_home: Path) -> N
 
     first = _init(clone, env)
     assert [s["result"] for s in first["sources"]] == ["built"]
-    built = manifest.read_text("utf-8")
 
     payload = asyncio.run(_search(clone, env))
     assert [doc["collection"] for doc in payload["documents"]] == [NAME], payload
@@ -93,9 +92,15 @@ def test_init_in_a_fresh_clone_answers(tmp_path: Path, isolated_home: Path) -> N
     second = _init(clone, env)
     assert [s["state"] for s in second["sources"]] == ["ready"]
 
-    # Until #494 gives each checkout its own version, a worktree is refused.
+    # A worktree builds its own version and answers from its own files (#494).
     worktree = tmp_path / "worktree"
     _git(clone, "worktree", "add", "-q", str(worktree))
-    third = _init(worktree, env, exit_code=1)
-    assert [s["state"] for s in third["sources"]] == ["conflict"]
-    assert manifest.read_text("utf-8") == built
+    (worktree / "survey.md").write_text(
+        f"# Survey\n\n{NEEDLE}, counted again on the branch\n", encoding="utf-8"
+    )
+    third = _init(worktree, env)
+    assert [(s["state"], s["result"]) for s in third["sources"]] == [
+        ("missing", "built")
+    ]
+    assert "on the branch" in json.dumps(asyncio.run(_search(worktree, env)))
+    assert "on the branch" not in json.dumps(asyncio.run(_search(clone, env)))

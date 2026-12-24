@@ -341,7 +341,9 @@ def run_update_loop(
     """
     outcome = UpdateOutcome()
 
+    from pathlib import Path
     from indexed.core.engine import require_live_source
+    from ._checkout_index import update_checkout, inspect_active
 
     for coll_name in collections:
         # Start each collection with a clean in-memory overlay (R3): the shared
@@ -390,7 +392,12 @@ def run_update_loop(
             # Simple output / verbose mode: no progress display
             try:
                 with noop_context():
-                    cmd.update_service([source_config], **update_wiring)
+                    update_checkout(
+                        cmd,
+                        source_config,
+                        Path(collections_path) / coll_name,
+                        update_wiring,
+                    )
                 outcome.successfully_updated.append(coll_name)
             except CoreError:
                 # An engine-routing precondition failure (mismatch / unknown
@@ -414,8 +421,12 @@ def run_update_loop(
 
             try:
                 with create_phased_progress(title=None) as phased:
-                    cmd.update_service(
-                        [source_config], phased_progress=phased, **update_wiring
+                    update_checkout(
+                        cmd,
+                        source_config,
+                        Path(collections_path) / coll_name,
+                        update_wiring,
+                        phased,
                     )
             except CoreError:
                 raise
@@ -426,7 +437,7 @@ def run_update_loop(
 
             outcome.successfully_updated.append(coll_name)
             cmd.console.print()
-            after_result = cmd.inspect([coll_name], collections_path=collections_path)
+            after_result = inspect_active(cmd, coll_name, collections_path)
             print_success(f"Collection '{coll_name}' checked")
             if after_result:
                 after_info = after_result[0]
@@ -475,7 +486,9 @@ def aggregate_simple_outcome(
     computed here by re-inspecting, mirroring the pre-refactor command body.
     """
     for coll_name in outcome.successfully_updated:
-        inspect_result = cmd.inspect([coll_name], collections_path=collections_path)
+        from ._checkout_index import inspect_active
+
+        inspect_result = inspect_active(cmd, coll_name, collections_path)
         if inspect_result:
             after_info = inspect_result[0]
             before_info = before_data[coll_name]

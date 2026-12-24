@@ -7,6 +7,7 @@ out-of-process clone-to-MCP gate is in ``test_init_out_of_process.py``.
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -426,3 +427,181 @@ def test_a_stored_confluence_query_matches_its_declaration(tmp_path: Path):
     assert init_sources._compare(source, tmp_path, stored) == (True, [])
     stored["query"] = "type=page AND (space = OPS)"
     assert init_sources._compare(source, tmp_path, stored) == (True, ["query"])
+
+
+# --- checkouts (#494) -----------------------------------------------------------
+
+
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        check=True,
+        capture_output=True,
+    )
+
+
+def _committed(path: Path) -> Path:
+    path.mkdir(parents=True)
+    _git(path, "init", "-q")
+    _write(path / "docs" / "guide.md")
+    _define(path, _files(DOCS, "docs"))
+    _git(path, "add", ".")
+    _git(path, "commit", "-qm", "seed")
+    return path
+
+
+def _worktree(repo: Path, path: Path) -> Path:
+    _git(repo, "worktree", "add", "-q", str(path))
+    return path
+
+
+def _versions(name: str) -> dict[str, dict[str, Any]]:
+    """The checkout bindings of a managed collection, by worktree root."""
+    index = _store() / name / ".checkout-index" / "bindings.json"
+    rows = json.loads(index.read_text("utf-8"))["bindings"].values()
+    return {f"{row['root']}@{row['ref']}": row for row in rows}
+
+
+def _generation_reader(name: str, row: dict[str, Any]) -> dict[str, Any]:
+    path = _store() / name / ".checkout-index" / row["generation"] / name
+    return json.loads((path / "manifest.json").read_text("utf-8"))["reader"]
+
+
+def _search(monkeypatch: pytest.MonkeyPatch, cwd: Path) -> dict[str, Any]:
+    monkeypatch.chdir(cwd)
+    result = runner.invoke(
+        app, ["--log-level", "ERROR", "--simple-output", "search", "penguin"]
+    )
+    reset_simple_output()  # the flag outlives the invocation in-process
+    assert result.exit_code == 0, _out(result)
+    return json.loads(result.stdout)
+
+
+def test_each_worktree_builds_its_own_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _committed(tmp_path / "repo")
+    _ok(_init(monkeypatch, repo))
+    first = _versions(DOCS)
+    linked = _worktree(repo, tmp_path / "linked")
+
+    out = _ok(_init(monkeypatch, linked))
+
+    versions = _versions(DOCS)
+    assert len(first) == 1 and len(versions) == 2
+    assert first.items() <= versions.items()
+    assert "built" in out
+    assert _search(monkeypatch, linked)["documents"]
+    assert _search(monkeypatch, repo)["documents"]
+    assert "up to date" in _ok(_init(monkeypatch, linked))
+    assert _versions(DOCS) == versions
+
+
+def test_a_switched_branch_is_built_on_the_next_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _committed(tmp_path / "repo")
+    _ok(_init(monkeypatch, repo))
+    _git(repo, "checkout", "-qb", "topic")
+
+    _ok(_init(monkeypatch, repo))
+
+    assert len(_versions(DOCS)) == 2
+
+
+def test_a_stale_version_is_left_for_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _committed(tmp_path / "repo")
+    _ok(_init(monkeypatch, repo))
+    before = _versions(DOCS)
+    _write(repo / "docs" / "more.md")
+
+    out = _ok(_init(monkeypatch, repo))
+
+    assert f"indexed index update {DOCS}" in out
+    assert _versions(DOCS) == before
+
+
+def test_a_changed_managed_source_is_rebuilt_on_the_flag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _committed(tmp_path / "repo")
+    _write(repo / "docs" / "draft.md")
+    _ok(_init(monkeypatch, repo))
+    before = _versions(DOCS)
+    _define(repo, _files(DOCS, "docs", 'exclude = ["draft"]'))
+
+    assert "--rebuild-changed" in _ok(_init(monkeypatch, repo))
+    assert _versions(DOCS) == before
+    _ok(_init(monkeypatch, repo, "--rebuild-changed"))
+
+    (row,) = _versions(DOCS).values()
+    assert _generation_reader(DOCS, row)["excludePatterns"] == ["draft"]
+    assert _manifest(DOCS)["reader"]["excludePatterns"] == ["draft"]
+    assert "up to date" in _ok(_init(monkeypatch, repo))
+
+
+def test_a_failed_managed_rebuild_changes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _committed(tmp_path / "repo")
+    _ok(_init(monkeypatch, repo))
+    before = _versions(DOCS), _manifest(DOCS)
+    _define(repo, _files(DOCS, "docs", 'exclude = ["guide"]'))
+
+    def broken(config: object) -> None:
+        raise RuntimeError("embedding broke")
+
+    monkeypatch.setattr("indexed.core.v2.embedding.local.build_embed_model", broken)
+
+    result = _init(monkeypatch, repo, "--rebuild-changed")
+
+    assert result.exit_code == 1 and "embedding broke" in _out(result)
+    assert (_versions(DOCS), _manifest(DOCS)) == before
+
+
+def test_a_clone_of_the_same_remote_builds_its_own_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    origin = _committed(tmp_path / "origin")
+    for name in ("a", "b"):
+        _git(tmp_path, "clone", "-q", str(origin), str(tmp_path / name))
+    _ok(_init(monkeypatch, tmp_path / "a"))
+
+    _ok(_init(monkeypatch, tmp_path / "b"))
+
+    assert len(_versions(DOCS)) == 2
+
+
+def test_an_unrelated_repository_cannot_take_a_managed_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    _ok(_init(monkeypatch, _committed(tmp_path / "one")))
+    before = _versions(DOCS)
+
+    result = _init(monkeypatch, _committed(tmp_path / "two"), "--rebuild-changed")
+
+    assert result.exit_code == 1 and "conflict" in _out(result)
+    assert _versions(DOCS) == before
+
+
+def test_a_checkout_without_a_version_is_not_reported_as_fine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _committed(tmp_path / "repo")
+    _write(repo / "docs" / "draft.md")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "draft")
+    _ok(_init(monkeypatch, repo))
+    before = _versions(DOCS)
+    linked = _worktree(repo, tmp_path / "linked")
+    _define(linked, _files(DOCS, "docs", 'exclude = ["draft"]'))
+
+    result = _init(monkeypatch, linked)
+
+    assert result.exit_code == 1
+    assert "no version" in _out(result) and "--rebuild-changed" in _out(result)
+    assert _versions(DOCS) == before
+    _ok(_init(monkeypatch, linked, "--rebuild-changed"))
+    assert len(_versions(DOCS)) == 2

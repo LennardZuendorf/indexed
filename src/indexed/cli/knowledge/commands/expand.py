@@ -107,6 +107,17 @@ def expand(
         resolved = resolve_collections_context(
             mode_override=mode_override, strict_selection=False
         )
+        selection = getattr(resolved, "selection", None)
+        if selection is not None:
+            from indexed.protocols.reference import decode_reference
+            from indexed.config.errors import ConfigurationError
+
+            try:
+                ref = decode_reference(reference)
+            except ValueError:
+                ref = None  # The facade renders malformed references.
+            if ref and ref.generation and ref.collection not in selection:
+                raise ConfigurationError("Checkout collection outside workspace scope.")
         payload = svc_expand(
             reference,
             before=before,
@@ -114,6 +125,7 @@ def expand(
             max_chunks=max_chunks,
             max_chars=max_chars,
             collections_path=str(resolved.collections_path),
+            workspace=getattr(resolved, "workspace", None),
         )
     except IndexedError as exc:
         if json_output:

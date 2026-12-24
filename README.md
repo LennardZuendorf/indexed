@@ -636,7 +636,8 @@ use = ["acme-web"]   # built elsewhere
 | `outline` | | `url` |
 
 A declared collection is in scope without being listed under `use`, and `use` is optional.
-`indexed init` builds every declared `files` source that is missing. Running it again
+`indexed init` builds every declared `files` source that is missing. In a Git repository,
+each worktree, clone or branch gets its own version of a folder source. Running it again
 leaves what is built alone; a source whose declaration changed is rebuilt only after you
 confirm, or with `--rebuild-changed`. `--skip-sources` prepares the model and directories
 only. `init` does not build the other types yet. Build each of those with

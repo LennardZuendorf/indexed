@@ -50,8 +50,16 @@ def measure(
     harness_revision: str,
     engine_revision: str,
     config: Any = None,
+    *,
+    cases_path: Path | None = None,
+    corpus_dir: Path | None = None,
+    corpus_manifest: Path | None = None,
 ) -> dict[str, Any]:
     """Use the existing factory injection API, including on pre-policy runners."""
+    inputs = cases_path, corpus_dir, corpus_manifest
+    if any(inputs) and not all(inputs):
+        raise ValueError("Supply cases, corpus and corpus manifest together")
+    corpus_dir = (corpus_dir or root / "eval/corpus").resolve()
     provenance = side_provenance(root)
     if provenance["engine_revision"] != engine_revision:
         raise ValueError("measured engine revision differs from captured revision")
@@ -65,11 +73,11 @@ def measure(
         raise ValueError("common evaluator helper is unavailable")
     helper = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(helper)
-    factory = helper.CanonicalFactory(root / "eval/corpus")
+    factory = helper.CanonicalFactory(corpus_dir)
     report = runner.run_eval(
-        cases_path=root / "eval/cases.json",
-        corpus_dir=root / "eval/corpus",
-        corpus_manifest=root / "eval/corpus.json",
+        cases_path=cases_path or root / "eval/cases.json",
+        corpus_dir=corpus_dir,
+        corpus_manifest=corpus_manifest or root / "eval/corpus.json",
         connector_factory=factory,
         config=config,
     )
@@ -162,6 +170,8 @@ def main() -> None:
             "recorded in this report; the same-code half of a configuration A/B"
         ),
     )
+    for option in ("--cases", "--corpus", "--corpus-manifest"):
+        parser.add_argument(option, type=Path)
     args = parser.parse_args()
     config = None
     recorded = None
@@ -170,8 +180,17 @@ def main() -> None:
 
         recorded = json.loads(args.config_from.read_text())["config"]
         config = replay_config(recorded)
+    fixture = dict(
+        cases_path=args.cases,
+        corpus_dir=args.corpus,
+        corpus_manifest=args.corpus_manifest,
+    )
     report = measure(
-        args.root.resolve(), args.harness_revision, args.engine_revision, config
+        args.root.resolve(),
+        args.harness_revision,
+        args.engine_revision,
+        config,
+        **(fixture if any(fixture.values()) else {}),
     )
     if recorded is not None:
         missed = unreproduced(recorded, report["config"])

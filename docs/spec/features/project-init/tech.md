@@ -88,12 +88,22 @@ checks `create` runs before replacing a collection.
 stores type, location and options. Location is the resolved path for `files`, host and
 repositories for GitHub, base URL for the others.
 
-**Another checkout** of one repository builds its own version of a `files` source in the
-same collection, with the checkout-managed indexes of
-[#494](https://github.com/LennardZuendorf/indexed/pull/494): `init` builds declared
-`files` sources as managed, and a checkout without a version of its own is *missing*.
-Until #494 lands, `init` builds unmanaged collections and another checkout is a
-*conflict*, which touches nothing.
+**Checkouts.** A declared `files` source that is a folder in the definition's own Git
+repository is built as a checkout-managed collection
+([#494](https://github.com/LennardZuendorf/indexed/pull/494)), once the repository has a
+commit. Each worktree, clone or branch then has its own version:
+
+- No version for this checkout: *missing*; `init` adds one and leaves the others. If
+  its declaration also differs from the recorded options it is *changed*, and not
+  building it exits 1.
+- A version whose files changed: *ready*, and `init` names `indexed index update`.
+- Another repository: *conflict*. #494 compares remote URLs exactly, so an SSH and an
+  HTTPS clone of one repository also conflict.
+- A rebuild changes the collection's recorded options, then builds this checkout's
+  version. A failure restores the options and keeps the old version.
+
+Other `files` sources (no repository, no commit, a single file) are unmanaged: ready from
+the same path, a conflict from any other.
 
 **Building** calls the core `create` facade with the composition wiring, not the
 interactive `create` command, so nothing prompts or overwrites by accident. Every option a

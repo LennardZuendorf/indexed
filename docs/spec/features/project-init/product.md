@@ -10,8 +10,8 @@ updated: 2026-12-24
 
 **Tech:** [tech.md](tech.md) · **Plan:** [plan.md](plan.md)
 
-**Status:** IN PROGRESS. Slice 1 of 6 is done. In slice 2, `init` builds declared `files`
-sources; per-checkout versions wait for #494. Remote types are slice 3 ([plan.md](plan.md)).
+**Status:** IN PROGRESS. Slices 1 and 2 of 6 are done: `init` builds declared `files`
+sources, one version per checkout. Remote types are slice 3 ([plan.md](plan.md)).
 
 **Issue:** [#476](https://github.com/LennardZuendorf/indexed/issues/476) ·
 builds on [workspace-selection](../workspace-selection/product.md) and
