@@ -20,7 +20,7 @@ A question answered only in Notion returns that page with a working link. A seco
 the index.
 
 **Not in scope:** inline (block) comments, database descriptions, OAuth, background
-refresh (#481), building declared sources (#476 slice 2), resolving links into a graph
+refresh (#481), building declared sources (#476 slice 3), resolving links into a graph
 (#148).
 
 ## Choosing what is indexed
@@ -176,9 +176,17 @@ optional `pages`, `databases`, `exclude` and `database_filters`, and refuse cred
 - **When** the workspace selection is read
 - **Then** the name is in scope as not built, with `indexed index create notion` as remedy.
 
-The declared keys are **not** applied by `index create`: building declared sources is
-[project-init](../project-init/product.md) slice 2 (#476). Until then, put the selection in
-`config.toml`.
+Neither `index create` nor `indexed init` reads the declared keys: `init` building Notion
+sources is [project-init](../project-init/product.md) slice 3 (#476). For a missing one,
+`init` prints the `index create notion` command with the declared ids as flags; filters go
+in `config.toml`.
+
+#### Scenario: A built collection and its declaration
+
+- **Given** a Notion collection and a declared Notion source of the same name
+- **When** `indexed init` compares them
+- **Then** the same `pages`, `databases`, `exclude` and `database_filters` leave it alone,
+  and any difference is a conflict.
 
 ## Context
 

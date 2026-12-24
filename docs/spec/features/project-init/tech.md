@@ -87,7 +87,8 @@ checks `create` runs before replacing a collection.
 
 **Same source** is decided from the collection manifest's `reader` block, which already
 stores type, location and options. Location is the resolved path for `files`, host and
-repositories for GitHub, base URL for the others.
+repositories for GitHub, the selection (`pages`, `databases`, `exclude` and
+`database_filters`, ids normalized) for Notion, base URL for the others.
 
 **Checkouts.** A declared `files` source that is a folder in the definition's own Git
 repository is built as a checkout-managed collection

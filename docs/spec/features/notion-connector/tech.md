@@ -152,7 +152,7 @@ cutoff, which cannot see a removed page; the issue requires removals.
 
 Shared files get one entry each: registry and package export, `SourceConfig.type`, config
 registration in `cli/composition.py` (two lines), the `create` subcommand and its options,
-credentials, source label, `SOURCE_KEYS` and `CREDENTIAL_ENV_VARS`, the eval mock and
+credentials, source label, the declared-source comparison in `cli/init_sources.py`, `SOURCE_KEYS` and `CREDENTIAL_ENV_VARS`, the eval mock and
 cases, `notion-client` in `pyproject.toml` and `uv.lock`. The size gate allows 2,500
 source and 3,300 test lines over `main`.
 
