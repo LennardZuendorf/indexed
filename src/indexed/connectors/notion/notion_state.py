@@ -10,8 +10,6 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
-from loguru import logger
-
 from indexed.config import ConfigurationError
 
 from .schema import normalize_id
@@ -277,33 +275,25 @@ class _Selection:
                     failed.append(complete)
         return failed
 
-    def select(self) -> tuple[dict[str, dict], set[str], list[str]]:
-        """Return the selected pages, those in doubt and new ones left out."""
+    def select(self) -> tuple[dict[str, dict], set[str]]:
+        """Return the selected pages and those left out on doubt."""
         selected: dict[str, dict] = {}
         unsure: set[str] = set()
-        blind: list[str] = []
         for id in self.walk.pages:
             obj = self.walk.nodes.get(id)
             chain = self.walk.chain(id)
             if not obj or obj.get("in_trash") or self.exclude & set(chain):
                 continue
-            broken = chain[-1] in self.walk.broken
-            known = id in self.walk.records
-            rooted = bool(self.roots & set(chain))
-            if self.roots and not rooted:
-                if broken and known:
+            if self.roots and not self.roots & set(chain):
+                if chain[-1] in self.walk.broken and id in self.walk.records:
                     unsure.add(id)
-                continue
-            # An excluded page could be above the part that cannot be read.
-            if broken and self.exclude and not rooted and not known:
-                blind.append(id)
                 continue
             failed = self._failed(chain)
             if not failed:
                 selected[id] = obj
             elif not any(failed):
                 unsure.add(id)
-        return selected, unsure, blind
+        return selected, unsure
 
 
 def take_inventory(
@@ -335,7 +325,7 @@ def take_inventory(
 
     while True:
         selection.query_sources()
-        selected, unsure, blind = selection.select()
+        selected, unsure = selection.select()
         dropped = [i for i in walk.records if i not in selected and i not in unsure]
         if not walk.refresh(dropped):  # no deletion rests on search alone
             break
@@ -347,14 +337,6 @@ def take_inventory(
                 "Every indexed Notion page is gone and nothing else was found. Check "
                 "the token, or remove the collection if that is intended."
             )
-    if blind:
-        logger.warning(
-            "Not indexing {} new Notion page(s) whose parents cannot be read, "
-            "as they may be excluded: {}",
-            len(blind),
-            ", ".join(blind),
-        )
-
     # A relation target can be anywhere; its current title decides a refetch.
     for id in selected:
         record = walk.records.get(id)

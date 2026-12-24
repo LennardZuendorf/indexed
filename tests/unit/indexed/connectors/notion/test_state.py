@@ -2,7 +2,6 @@ import copy
 
 import httpx
 import pytest
-from loguru import logger
 
 from indexed.config import ConfigurationError
 from indexed.connectors.notion.notion_document_reader import (
@@ -541,25 +540,20 @@ def test_stale_parent_in_search_is_checked(fake, moved):
     assert moved == "row" or child in inventory.pages
 
 
-@pytest.fixture
-def warnings():
-    messages: list[str] = []
-    sink = logger.add(lambda m: messages.append(m.record["message"]), level="WARNING")
-    yield messages
-    logger.remove(sink)
-
-
-def test_new_page_of_unknown_scope_is_not_indexed_with_exclude(fake, warnings):
-    tree = fake.add_page("tree")
-    private = fake.add_page("private", parent=tree)
-    middle = fake.add_page("middle", parent=private)
+def test_exclude_alone_indexes_new_pages_of_a_shared_subtree(fake):
+    parent = fake.add_page("parent")
+    top = fake.add_page("top", parent=parent)
+    private = fake.add_page("private", parent=top)
+    fake.unshare(parent)
     state = state_of(take(fake, exclude=[private]))
-    child = fake.add_page("child", parent=middle)
-    fake.unshare(middle)
+    child = fake.add_page("child", parent=top)
+    fake.add_page("secret", parent=private)
 
-    assert child not in take(fake, state, exclude=[private]).pages
-    assert any(child in message for message in warnings)
-    assert child in take(fake, state).pages
+    inventory = take(fake, state, exclude=[private])
+
+    assert set(inventory.pages) == {top, child}
+    assert diff(inventory, state) == ([child], [])
+    assert take(fake, exclude=[parent]).pages == {}
 
 
 def test_listed_page_under_an_unshared_parent_is_indexed_with_exclude(fake):
