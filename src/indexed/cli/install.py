@@ -259,6 +259,17 @@ def dump_config(data: dict[str, Any]) -> str:
     return json.dumps(data, indent=2) + "\n"
 
 
+def replace_keeping_target(tmp_name: str, path: Path) -> None:
+    """Move `tmp_name` over `path`, writing through a symlink and keeping the mode.
+
+    A config linked into a dotfiles repository stays a link to it.
+    """
+    target = path.resolve() if path.is_symlink() else path
+    if target.is_file():
+        os.chmod(tmp_name, target.stat().st_mode & 0o7777)
+    os.replace(tmp_name, target)
+
+
 def write_text_atomic(path: Path, text: str) -> None:
     """Write a file atomically (temp file in the same dir, then os.replace)."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -268,7 +279,7 @@ def write_text_atomic(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
-        os.replace(tmp_name, path)
+        replace_keeping_target(tmp_name, path)
     except BaseException:
         with contextlib.suppress(OSError):
             Path(tmp_name).unlink()
@@ -295,7 +306,7 @@ def write_text_raw_atomic(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
             handle.write(text)
-        os.replace(tmp_name, path)
+        replace_keeping_target(tmp_name, path)
     except BaseException:
         with contextlib.suppress(OSError):
             Path(tmp_name).unlink()
@@ -517,12 +528,24 @@ def _deletion(label: str, path: Path, *, keep_backup: bool = True) -> Change:
     return Change(label, path, "removed", None, keep_backup=keep_backup)
 
 
+# Files already backed up by the running command: a second write to one must not
+# replace the user's original in the `.bak` with our own first write.
+_backed_up: set[Path] = set()
+
+
+def reset_backups() -> None:
+    """Start a new command: the next write of each file takes a fresh backup."""
+    _backed_up.clear()
+
+
 def backup_file(path: Path) -> Optional[Path]:
     """Copy `path` beside itself as `<name>.bak` before it is overwritten."""
     if not path.exists():
         return None
     backup = path.with_name(path.name + ".bak")
-    shutil.copy2(path, backup)
+    if path not in _backed_up:
+        shutil.copy2(path, backup)
+        _backed_up.add(path)
     return backup
 
 
@@ -708,6 +731,7 @@ def claude_code(
     Writes the user-scope MCP registration into ~/.claude.json, the index-use
     skill into ~/.claude/skills, and a PreToolUse nudge hook into
     ~/.claude/settings.json (other servers, hooks and settings are preserved).
+    The index-create and index-update skills and a session nudge come with it.
     Safe to run again: an existing install is upgraded in place, never
     duplicated. --remove undoes exactly what was installed.
 

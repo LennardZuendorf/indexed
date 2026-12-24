@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-06
+updated: 2026-12-24
 applies: "src/indexed/cli/**"
 ---
 
@@ -19,6 +19,8 @@ spec.py      the registry: nine HostSpec values, each with its citation
 formats.py   splice one entry into JSON / JSONC / YAML, leaving the rest alone
 engine.py    the one installer, uninstaller, --dry-run and change planner
 cli.py       descriptor → Typer command (help text cites the descriptor's source)
+plugin.py    the rest of each host's plugin: skills, session nudge, manifest
+agents.py    wraps each command with its plugin; bare `indexed install`
 ```
 
 | Host | Config path | Format | Entry at | How far it was proven |
@@ -28,10 +30,37 @@ cli.py       descriptor → Typer command (help text cites the descriptor's sour
 | opencode | `$OPENCODE_CONFIG_DIR/opencode.json{,c}` | jsonc | `mcp.indexed` | installed; `opencode debug paths` confirms the config dir (its CLI needs a service port) |
 | claude-desktop | per-OS `claude_desktop_config.json` | json | `mcpServers.indexed` | config written + validated; app not present |
 | hermes | `$HERMES_HOME/config.yaml` | yaml | `mcp_servers.indexed` | installed; `hermes mcp list` → *✓ enabled* |
-| openclaw | `$OPENCLAW_STATE_DIR/openclaw.json` | jsonc | `mcp.servers.indexed` | config written + validated; app not present |
+| openclaw | `$OPENCLAW_STATE_DIR/openclaw.json` | jsonc | `mcp.servers.indexed` | openclaw 2026.9.2: `mcp probe` → 6 tools |
 | droid | `~/.factory/mcp.json` | json | `mcpServers.indexed` | installed; `droid mcp list` → *connected* |
-| omp | `$PI_CODING_AGENT_DIR/mcp.json` | json | `mcpServers.indexed` | config written + validated; app not present |
-| pi | `$PI_CONFIG_DIR/agent/mcp.json` | json | `mcpServers.indexed` | config written + validated; app not present |
+| omp | `$PI_CODING_AGENT_DIR/mcp.json`, else `~/$PI_CONFIG_DIR/agent/` | json | `mcpServers.indexed` | omp 19.8.14: real turn |
+| pi | `$PI_CODING_AGENT_DIR/mcp.json`, else `~/.pi/agent/` | json | `mcpServers.indexed` (+`exposure: direct`) | pi 1.11.0: real turn |
+
+## The whole plugin
+
+Every install adds the MCP entry, the `index-use`, `index-create` and
+`index-update` skills, and a session nudge. `indexed install` with no host does
+this for every *detected* agent (program on PATH, or a config directory); a
+host that fails is reported and the rest continue. `--remove` reverses it.
+
+| Host | Skills dir | Session nudge | Consent the install gives |
+|---|---|---|---|
+| claude-code | `~/.claude/skills` | `SessionStart` in `settings.json` | none needed |
+| codex | `$CODEX_HOME/skills` | `SessionStart` in `hooks.json` | hook trust hash |
+| opencode | `<config>/skills` | `server()` system transform, every request | none needed |
+| hermes | `$HERMES_HOME/skills` | `pre_llm_call`, first turn (`on_session_start` output is dropped) | shell-hook allowlist |
+| openclaw | `$OPENCLAW_STATE_DIR/skills` | `before_prompt_build` plugin | `allowConversationAccess` |
+| droid | `~/.factory/skills` | `SessionStart` in `settings.json`; in `hooks.json` if that already has one, because it hides the other | none needed |
+| pi, omp | `<agent dir>/skills` | `before_agent_start` extension (the two APIs differ) | none needed |
+| claude-desktop | — | — | has neither |
+
+The nudge is silent when nothing is indexed. `<base>/indexed-plugin.json` holds
+a hash of each file written: an edited file is kept and reported, `--force`
+replaces it. Each command takes one `.bak` per file, of the user's original.
+
+Verified on real binaries in temporary HOMEs against a fake model server:
+claude 2.1.358, codex 0.180.0, opencode 1.19.6, droid 1.41.0, Hermes 0.19.0,
+openclaw 2026.9.2, pi 1.11.0, omp 19.8.14. Not verified: interactive TUIs, the
+Hermes and OpenClaw gateways, Windows, Claude Desktop.
 
 "Not present" means exactly that: the file is written and re-parsed, and the
 schema matches the host's own documentation, but no binary on the dev box could

@@ -101,13 +101,27 @@ function hasCollections() {
 function nudge() {
   if (!hasCollections()) return ""
   return [
-    "This machine has indexed collections: for questions about behaviour, ownership or intent, call indexed semantic search before shell search — inside the `execute` tool write `await tools.indexed.search({ query: \"...\" })` or `tools.indexed.search_collection({ collection: \"...\", query: \"...\" })` (on a `codemode: false` install the flat tool is `indexed_search`).",
+    "This machine has indexed collections: for questions about behaviour, ownership or intent, call indexed semantic search before shell search — the `indexed_search` tool, or with Code Mode, inside `execute`, `await tools.indexed.search({ query: \"...\" })`.",
     "Follow a hit's `line_span` to the real file:line before answering or editing; shell grep/rg stays right for exact strings and non-indexed paths.",
   ].join(" ")
 }
 
 export default {
   id: "indexed-nudge",
+  // Released 1.x loads only `server()` and rejects a module without it.
+  async server() {
+    return {
+      "experimental.chat.system.transform": async (_input, output) => {
+        try {
+          const text = nudge()
+          if (text && Array.isArray(output?.system)) output.system.push(text)
+          trace("system.transform", { cwd: safeCwd(), injected: Boolean(text) })
+        } catch (_) {
+          // A nudge must never break a request.
+        }
+      },
+    }
+  },
   async setup(ctx) {
     try {
       if (!ctx || !ctx.session || typeof ctx.session.hook !== "function") return

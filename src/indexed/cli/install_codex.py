@@ -169,7 +169,7 @@ def write_text_raw_atomic(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
             handle.write(text)
-        os.replace(tmp_name, path)
+        base.replace_keeping_target(tmp_name, path)
     except BaseException:
         with contextlib.suppress(OSError):
             Path(tmp_name).unlink()
@@ -830,7 +830,8 @@ def _plan_install(
         tail = _tail_state(config_text)
     else:
         tail = None
-    manifest = _manifest(config_path, hooks_path, skill_path, hook_path, None, tail)
+    trust = (previous_manifest or {}).get("trust_state")
+    manifest = _manifest(config_path, hooks_path, skill_path, hook_path, trust, tail)
     if not config_path.is_file():
         config_action = "created"
     elif merged_config != config_text:
@@ -980,6 +981,7 @@ def codex(
     Writes the user-scope MCP registration into ~/.codex/config.toml, the
     index-use skill into ~/.codex/skills, and a PreToolUse nudge hook into
     ~/.codex/hooks.json (other servers, hooks and comments are preserved).
+    The index-create and index-update skills and a session nudge come with it.
     Safe to run again: an existing install is upgraded in place, never
     duplicated. --remove undoes exactly what was installed.
 

@@ -1,0 +1,396 @@
+"""The skills and session nudge each host gets, and the bare `indexed install`."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from indexed.cli import install as base
+from indexed.cli import install_codex
+from indexed.cli.installer import formats, plugin, spec
+
+runner = CliRunner()
+
+SKILLS = ("index-use", "index-create", "index-update")
+HOSTS_WITH_PLUGIN = tuple(h for h in spec.names() if h != "claude-desktop")
+ENV_OVERRIDES = (
+    "HERMES_HOME",
+    "CODEX_HOME",
+    "OPENCLAW_STATE_DIR",
+    "OPENCODE_CONFIG_DIR",
+    "PI_CONFIG_DIR",
+    "PI_CODING_AGENT_DIR",
+    "XDG_CONFIG_HOME",
+    "APPDATA",
+    "INDEXED_WORKSPACE",
+    "INDEXED_COLLECTIONS_HOME",
+    "CLAUDE_PROJECT_DIR",
+)
+
+
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A throwaway HOME on a machine with no agent programs at all."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.chdir(home)
+    for name in ENV_OVERRIDES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(plugin.shutil, "which", lambda name: None)
+    monkeypatch.setattr(install_codex, "harvest_hook_hash", lambda *a, **k: None)
+    return home
+
+
+def _run(*args: str) -> Any:
+    from indexed.cli.app import app
+
+    result = runner.invoke(app, ["install", *args])
+    assert result.exit_code == 0, result.output
+    return result
+
+
+def _files(root: Path) -> dict[str, bytes]:
+    return {
+        str(p.relative_to(root)): p.read_bytes()
+        for p in root.rglob("*")
+        if p.is_file() and not p.name.endswith(".bak")
+    }
+
+
+def _skill_dir(host: str) -> Path:
+    return plugin.PLUGINS[host].base() / "skills"
+
+
+@pytest.mark.parametrize("host", HOSTS_WITH_PLUGIN)
+def test_lifecycle_in_an_empty_home(host: str, home: Path):
+    _run(host)
+    for name in SKILLS:
+        assert (_skill_dir(host) / name / "SKILL.md").is_file(), name
+    first = _files(home)
+
+    _run(host)
+    assert _files(home) == first, "a second run must change nothing"
+
+    _run(host, "--remove")
+    assert _files(home) == {}, "removal leaves only .bak copies"
+
+
+@pytest.mark.parametrize("host", HOSTS_WITH_PLUGIN)
+def test_dry_run_writes_nothing(host: str, home: Path):
+    output = _run(host, "--dry-run").output
+    assert "would create" in output
+    assert _files(home) == {}
+
+
+@pytest.mark.parametrize("host", HOSTS_WITH_PLUGIN)
+def test_an_edited_skill_is_kept(host: str, home: Path):
+    _run(host)
+    skill = _skill_dir(host) / "index-create" / "SKILL.md"
+    skill.write_text("my own notes\n", encoding="utf-8")
+
+    assert "skipped" in _run(host).output
+    assert skill.read_text(encoding="utf-8") == "my own notes\n"
+    _run(host, "--remove")
+    assert skill.read_text(encoding="utf-8") == "my own notes\n"
+
+
+def test_force_replaces_a_foreign_skill_and_backs_it_up(home: Path):
+    skill = home / ".factory/skills/index-use/SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text("mine\n", encoding="utf-8")
+
+    _run("droid", "--force")
+
+    assert "index-use" in skill.read_text(encoding="utf-8")
+    assert skill.with_name("SKILL.md.bak").read_text(encoding="utf-8") == "mine\n"
+
+
+@pytest.mark.parametrize(
+    ("host", "settings"),
+    [
+        ("claude-code", ".claude/settings.json"),
+        ("codex", ".codex/hooks.json"),
+        ("droid", ".factory/settings.json"),
+    ],
+)
+def test_session_hook_keeps_the_users_hooks(host: str, settings: str, home: Path):
+    theirs = {"hooks": [{"type": "command", "command": "mine.sh"}]}
+    seed = {"theme": "dark", "hooks": {"SessionStart": [theirs]}}
+    path = home / settings
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(seed, indent=2) + "\n", encoding="utf-8")
+
+    _run(host)
+    document = json.loads(path.read_text(encoding="utf-8"))
+    groups = document["hooks"]["SessionStart"]
+    assert document["theme"] == "dark"
+    assert groups[0] == theirs and len(groups) == 2
+    assert groups[1]["matcher"] == plugin.SESSION_MATCHER
+    # The backup holds the file as the user had it, not an intermediate write.
+    backup = path.with_name(path.name + ".bak")
+    assert json.loads(backup.read_text(encoding="utf-8")) == seed
+
+    _run(host, "--remove")
+    assert json.loads(path.read_text(encoding="utf-8")) == seed
+
+
+def test_droid_uses_hooks_json_when_it_already_hides_settings(home: Path):
+    hooks = home / ".factory/hooks.json"
+    hooks.parent.mkdir(parents=True)
+    theirs = {"hooks": [{"type": "command", "command": "mine.sh"}]}
+    hooks.write_text(json.dumps({"SessionStart": [theirs]}), encoding="utf-8")
+
+    _run("droid")
+
+    assert len(json.loads(hooks.read_text(encoding="utf-8"))["SessionStart"]) == 2
+    assert not (home / ".factory/settings.json").exists()
+
+
+def test_codex_trusts_and_untrusts_the_session_hook(home: Path, monkeypatch):
+    digest = "sha256:" + "cd" * 32
+    monkeypatch.setattr(install_codex, "harvest_hook_hash", lambda *a, **k: digest)
+    config = home / ".codex/config.toml"
+
+    _run("codex")
+    assert "session_start:0:0" in config.read_text(encoding="utf-8")
+
+    _run("codex", "--remove")
+    assert not config.exists() or "hooks.state" not in config.read_text("utf-8")
+
+
+HERMES_SEEDS = {
+    "no hooks": "# mine\nmodel: x\n",
+    "empty hooks": "# mine\nhooks: {}\nmodel: x\n",
+    "other event": "hooks:\n  on_session_end:\n    - command: theirs\nmodel: x\n",
+    "same event": "hooks:\n  pre_llm_call:\n    - command: theirs  # keep\nmodel: x\n",
+    "flush list": "hooks:\n  pre_llm_call:\n  - command: theirs\nmodel: x\n",
+}
+
+
+@pytest.mark.parametrize("seed", HERMES_SEEDS.values(), ids=HERMES_SEEDS.keys())
+def test_hermes_yaml_round_trips_byte_for_byte(seed: str, tmp_path: Path):
+    path = tmp_path / "config.yaml"
+    added = plugin.yaml_hook(seed, "/x/hook.sh", path, remove=False)
+
+    commands = [h["command"] for h in yaml.safe_load(added)["hooks"]["pre_llm_call"]]
+    assert commands[-1] == "/x/hook.sh"
+    assert plugin.yaml_hook(added, "/x/hook.sh", path, remove=False) == added
+    assert (
+        plugin.yaml_hook(
+            added, "/x/hook.sh", path, remove=True, keep_empty="hooks: {}" in seed
+        )
+        == seed
+    )
+
+
+def test_hermes_refuses_a_hook_list_it_cannot_edit(tmp_path: Path):
+    with pytest.raises(formats.FormatError):
+        plugin.yaml_hook(
+            "hooks:\n  pre_llm_call: [{command: a}]\n",
+            "/x/hook.sh",
+            tmp_path / "config.yaml",
+            remove=False,
+        )
+
+
+def test_hermes_keeps_other_approvals(home: Path):
+    allow = home / ".hermes/shell-hooks-allowlist.json"
+    allow.parent.mkdir(parents=True)
+    theirs = {"approvals": [{"event": "pre_llm_call", "command": "theirs"}]}
+    allow.write_text(base.dump_config(theirs), encoding="utf-8")
+
+    _run("hermes")
+    assert len(json.loads(allow.read_text("utf-8"))["approvals"]) == 2
+    _run("hermes", "--remove")
+    assert json.loads(allow.read_text("utf-8")) == theirs
+
+
+def test_openclaw_leaves_a_users_plugin_entry_alone(home: Path):
+    config = home / ".openclaw/openclaw.json"
+    config.parent.mkdir(parents=True)
+    config.write_text(
+        '{"plugins": {"entries": {"indexed-nudge": {"enabled": false}}}}',
+        encoding="utf-8",
+    )
+
+    _run("openclaw")
+    _run("openclaw", "--remove")
+
+    entries = json.loads(config.read_text("utf-8"))["plugins"]["entries"]
+    assert entries == {"indexed-nudge": {"enabled": False}}
+
+
+def test_bare_install_covers_every_detected_agent_and_only_those(home: Path):
+    (home / ".factory").mkdir()
+    (home / ".pi").mkdir()
+
+    output = _run().output
+
+    assert "Detected: Droid (Factory), pi" in output
+    assert (home / ".factory/mcp.json").is_file()
+    assert (home / ".pi/agent/mcp.json").is_file()
+    assert not (home / ".codex").exists()
+
+    _run("--remove")
+    assert _files(home) == {}
+
+
+def test_bare_install_reports_a_failed_host_and_continues(home: Path):
+    (home / ".factory").mkdir()
+    (home / ".pi").mkdir()
+    (home / ".factory/mcp.json").write_text("not json", encoding="utf-8")
+
+    from indexed.cli.app import app
+
+    result = runner.invoke(app, ["install"])
+
+    assert result.exit_code == 1
+    assert "Not completed: Droid" in result.output
+    assert (home / ".pi/agent/mcp.json").is_file()
+
+
+def test_bare_install_with_no_agent_says_how_to_name_one(home: Path):
+    from indexed.cli.app import app
+
+    result = runner.invoke(app, ["install"])
+
+    assert result.exit_code == 1
+    assert "No supported agent" in result.output
+
+
+def test_options_before_a_host_name_are_refused(home: Path):
+    from indexed.cli.app import app
+
+    result = runner.invoke(app, ["install", "--remove", "droid"])
+
+    assert result.exit_code == 2
+
+
+@pytest.mark.parametrize("host", spec.names())
+def test_detection_by_program(host: str, home: Path, monkeypatch):
+    binaries = plugin.PLUGINS[host].binaries
+    if not binaries:
+        assert not plugin.detected(host)
+        return
+    monkeypatch.setattr(plugin.shutil, "which", lambda name: "/bin/" + name)
+    assert plugin.detected(host)
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.parametrize("host", ("claude-code", "hermes"))
+def test_session_script_speaks_only_when_something_is_indexed(
+    host: str, home: Path, tmp_path: Path
+):
+    script = tmp_path / "hook.sh"
+    script.write_text(plugin.session_script(host, None), encoding="utf-8")
+
+    def run(payload: str) -> str:
+        return subprocess.run(
+            ["bash", str(script)],
+            input=payload,
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=home,
+            env={"PATH": "/usr/bin:/bin"},
+        ).stdout
+
+    first_turn = '{"is_first_turn": true}'
+    assert run(first_turn) == ""
+    (home / ".indexed/data/collections/demo").mkdir(parents=True)
+    output = json.loads(run(first_turn))
+    if host == "hermes":
+        assert "indexed semantic search" in output["context"]
+        assert run('{"is_first_turn": false}') == ""
+    else:
+        assert output["hookSpecificOutput"]["hookEventName"] == "SessionStart"
+
+
+@pytest.mark.parametrize(
+    ("host", "script", "registry"),
+    [
+        ("droid", ".factory/hooks/indexed-session-start.sh", ".factory/settings.json"),
+        (
+            "hermes",
+            ".hermes/agent-hooks/indexed-session-start.sh",
+            ".hermes/shell-hooks-allowlist.json",
+        ),
+    ],
+)
+def test_a_foreign_hook_program_is_never_registered(
+    host: str, script: str, registry: str, home: Path
+):
+    path = home / script
+    path.parent.mkdir(parents=True)
+    path.write_text("theirs\n", encoding="utf-8")
+
+    output = _run(host).output
+
+    assert "not registered" in output
+    assert path.read_text(encoding="utf-8") == "theirs\n"
+    assert not (home / registry).exists()
+
+
+def test_a_foreign_openclaw_plugin_is_never_enabled(home: Path):
+    path = home / ".openclaw/extensions/indexed-nudge/index.js"
+    path.parent.mkdir(parents=True)
+    path.write_text("theirs\n", encoding="utf-8")
+
+    _run("openclaw")
+
+    config = (home / ".openclaw/openclaw.json").read_text(encoding="utf-8")
+    assert "allowConversationAccess" not in config
+
+
+def test_a_half_finished_install_can_still_be_removed(home: Path):
+    blocker = home / ".factory/skills/index-update"
+    blocker.parent.mkdir(parents=True)
+    blocker.write_text("a file where a directory belongs", encoding="utf-8")
+
+    from indexed.cli.app import app
+
+    assert runner.invoke(app, ["install", "droid"]).exit_code == 1
+    _run("droid", "--remove")
+
+    assert set(_files(home)) == {".factory/skills/index-update"}
+
+
+def test_a_symlinked_config_stays_a_link(home: Path):
+    target = home / "dotfiles/settings.json"
+    target.parent.mkdir()
+    target.write_text('{"theme": "dark"}\n', encoding="utf-8")
+    link = home / ".factory/settings.json"
+    link.parent.mkdir()
+    link.symlink_to(target)
+
+    _run("droid")
+
+    assert link.is_symlink()
+    assert "SessionStart" in target.read_text(encoding="utf-8")
+
+
+def test_a_reindented_config_is_left_alone(home: Path):
+    _run("droid")
+    config = home / ".factory/mcp.json"
+    compact = json.dumps(json.loads(config.read_text(encoding="utf-8")))
+    config.write_text(compact, encoding="utf-8")
+
+    _run("droid")
+
+    assert config.read_text(encoding="utf-8") == compact
+
+
+def test_hermes_removes_a_hook_a_tool_reformatted(tmp_path: Path):
+    path = tmp_path / "config.yaml"
+    text = "hooks:\n  pre_llm_call:\n  - command: /x/hook.sh\nmodel: x\n"
+
+    assert plugin.yaml_hook(text, "/x/hook.sh", path, remove=True) == "model: x\n"

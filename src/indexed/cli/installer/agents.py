@@ -1,0 +1,153 @@
+"""`indexed install` for every detected agent, and the whole-plugin wrapper."""
+
+from __future__ import annotations
+
+import functools
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+import click
+import typer
+
+from indexed.cli import install as base
+from indexed.cli.installer import formats, plugin
+from indexed.cli.installer.spec import HOSTS
+from indexed.cli.utils.components import (
+    get_dim_style,
+    print_error,
+    print_success,
+    print_warning,
+)
+from indexed.cli.utils.console import console
+
+
+def run_plugin(
+    host: str,
+    *,
+    home: Optional[str] = None,
+    dry_run: bool = False,
+    remove: bool = False,
+    force: bool = False,
+) -> None:
+    """Install or remove one host's skills and session nudge, printing each file."""
+    home_path = Path(home).expanduser().resolve() if home else None
+    try:
+        plan = plugin.plan_host(host, home=home_path, remove=remove, force=force)
+        if not plan.changes:
+            return
+        title = HOSTS[host].title
+        console.print()
+        verb = "remove" if remove else "write"
+        heading = f"Would {verb}" if dry_run else "Skills and session nudge"
+        console.print(f"[{get_dim_style()}]{heading}:[/{get_dim_style()}]")
+        base.print_change_plan(plan.changes, preview=dry_run)
+        if host in ("codex", "hermes") and not remove and plan.hooked:
+            console.print(
+                f"[{get_dim_style()}]{title} runs only approved hooks: this "
+                f"approves the indexed session hook for you (--remove revokes it)."
+                f"[/{get_dim_style()}]"
+            )
+        if dry_run:
+            return
+        if not remove and not plan.hooked and plugin.PLUGINS[host].hook:
+            print_warning(
+                "Session nudge not registered: a file at its path is not ours "
+                "(--force replaces it)."
+            )
+        if remove and host == "codex":
+            plugin.untrust_codex(plan)
+        plugin.apply(plan)
+        approve = host == "codex" and not remove and plan.hooked
+        if approve and plugin.trust_codex(plan) != "trusted":
+            print_warning("Approve the indexed session hook once in Codex (/hooks).")
+    except (formats.FormatError, base.ConfigFileError) as exc:
+        print_error(f"{exc.path.name} {exc.headline}")
+        base.print_install_fact("File", exc.path)
+        base.print_install_fact("Reason", exc.reason)
+        raise typer.Exit(1) from exc
+    except (OSError, ValueError) as exc:
+        print_error(f"Could not update {HOSTS[host].title}: {exc}")
+        raise typer.Exit(1) from exc
+
+
+def with_plugin(host: str, command: Callable[..., None]) -> Callable[..., None]:
+    """`command` (the MCP installer) followed by the rest of the host's plugin.
+
+    Removal runs the plugin first: Codex restores its config byte for byte only
+    once the tables appended after the server block are gone.
+    """
+
+    @functools.wraps(command)
+    def wrapped(**options: Any) -> None:
+        extra = {
+            "home": options.get("home"),
+            "dry_run": options.get("dry_run", False),
+            "remove": options.get("remove", False),
+            "force": options.get("force", False),
+        }
+        base.reset_backups()
+        if extra["remove"]:
+            run_plugin(host, **extra)
+            command(**options)
+        else:
+            command(**options)
+            run_plugin(host, **extra)
+
+    return wrapped
+
+
+def install_all(commands: dict[str, Callable[..., None]]) -> Callable[..., None]:
+    """The callback behind a bare `indexed install`."""
+
+    def callback(
+        ctx: typer.Context,
+        dry_run: bool = typer.Option(
+            False, "--dry-run", help="Show what would change and change nothing."
+        ),
+        remove: bool = typer.Option(
+            False, "--remove", help="Remove the indexed plugin from every agent."
+        ),
+        force: bool = typer.Option(
+            False, "--force", help="Replace entries and files that are not ours."
+        ),
+        home: Optional[str] = typer.Option(
+            None, "--home", help="HOME the MCP server runs with."
+        ),
+        workspace: Optional[str] = typer.Option(
+            None, "--workspace", "-w", help="Repository to scope the server to."
+        ),
+    ) -> None:
+        if ctx.invoked_subcommand is not None:
+            if dry_run or remove or force or home or workspace:
+                print_error("Put options after the agent name.")
+                raise typer.Exit(2)
+            return
+        hosts = [host for host in commands if plugin.detected(host)]
+        if not hosts:
+            print_warning("No supported agent found on this machine.")
+            console.print(f"Name one instead: indexed install <{'|'.join(commands)}>")
+            raise typer.Exit(1)
+        console.print("Detected: " + ", ".join(HOSTS[host].title for host in hosts))
+        failed: list[str] = []
+        for host in hosts:
+            console.print()
+            try:
+                commands[host](
+                    dry_run=dry_run,
+                    home=home,
+                    force=force,
+                    remove=remove,
+                    workspace=workspace,
+                )
+            except (typer.Exit, click.exceptions.Exit) as exc:
+                if exc.exit_code:
+                    failed.append(HOSTS[host].title)
+        console.print()
+        if failed:
+            print_error("Not completed: " + ", ".join(failed))
+            raise typer.Exit(1)
+        if not dry_run:
+            done = "Removed from" if remove else "Installed for"
+            print_success(f"{done} {len(hosts)} agent(s)")
+
+    return callback

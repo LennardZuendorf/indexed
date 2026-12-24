@@ -80,7 +80,10 @@ def make_command(spec: HostSpec) -> InstallCommand:
 def _docstring(spec: HostSpec) -> str:
     file_hint = spec.config_paths[0] if not spec.platforms else "the per-platform file"
     extras = (
-        "\n    Also installs: " + ", ".join(spec.extras) + "." if spec.extras else ""
+        ""
+        if spec.name == "claude-desktop"
+        else "\n    Also installs the indexed skills and, where the host supports it, a"
+        "\n    session-start nudge; --remove takes them out again."
     )
     return f"""Register the indexed MCP server with {spec.title}.
 

@@ -236,12 +236,13 @@ class TestInstall:
         assert result.exit_code == 0, _strip_ansi(result.output)
         config = tomllib.loads(_config_text(seeded_home))
         state = config["hooks"]["state"]
-        assert len(state) == 1
-        key, value = next(iter(state.items()))
+        # One trust entry per hook: the search nudge and the session nudge.
+        assert len(state) == 2
+        key, value = next((k, v) for k, v in state.items() if ":pre_tool_use:" in k)
         # The foreign group stays first, so ours is handler group 1.
         assert key == f"{seeded_home}/.codex/hooks.json:pre_tool_use:1:0"
         assert value == {"trusted_hash": "sha256:" + "ab" * 32}
-        assert stub_trust == [key]
+        assert key in stub_trust
         manifest = json.loads(
             (seeded_home / ".codex/indexed-install.json").read_text(encoding="utf-8")
         )

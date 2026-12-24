@@ -116,7 +116,7 @@ def _dump_json(document: dict[str, Any]) -> str:
     return json.dumps(document, indent=2) + "\n"
 
 
-def _merge_json(text: str, path: tuple[str, ...], entry: dict, file: Path) -> str:
+def _merge_json(text: str, path: tuple[str, ...], entry: Any, file: Path) -> str:
     return _dump_json(_set_in(_read_json(text, file), path, entry))
 
 
@@ -158,7 +158,7 @@ def _member(document: Any, object_path: tuple[str, ...], key: str) -> bool:
     return obj is not None and any(member.key == key for member in obj.members)
 
 
-def _merge_jsonc(text: str, path: tuple[str, ...], entry: dict, file: Path) -> str:
+def _merge_jsonc(text: str, path: tuple[str, ...], entry: Any, file: Path) -> str:
     """Insert or replace `path`, creating the containers it needs.
 
     Walking down to the deepest object that already exists means a file with
@@ -321,7 +321,7 @@ def _render_yaml_entry(entry: dict[str, Any], indent: int) -> list[str]:
     return lines
 
 
-def _merge_yaml(text: str, path: tuple[str, ...], entry: dict, file: Path) -> str:
+def _merge_yaml(text: str, path: tuple[str, ...], entry: Any, file: Path) -> str:
     """Set `path` to `entry`, creating the parent block when the file lacks it."""
     if len(path) != 2:  # pragma: no cover - every descriptor names two levels
         raise ValueError("the YAML writer handles one parent block and one key")
@@ -437,7 +437,7 @@ def read(config_format: str, text: str, file: Path) -> dict[str, Any]:
 
 
 def merge(
-    config_format: str, text: str, path: tuple[str, ...], entry: dict, file: Path
+    config_format: str, text: str, path: tuple[str, ...], entry: Any, file: Path
 ) -> str:
     """`text` with `path` set to `entry`, everything else preserved."""
     if config_format == "json":

@@ -44,6 +44,7 @@ SHAPES = (
     "command+type",  # {"type": "stdio", "command", "args"[, "env"]}
     "command+enabled",  # {"command", "args"[, "env"], "enabled": true}
     "command+transport",  # {"transport": "stdio", "command", "args"[, "env"]}
+    "command+exposure",  # {"command", "args", "exposure": "direct"[, "env"]}
     "opencode-local",  # {"type": "local", "command": [...], "enabled": true}
 )
 
@@ -306,7 +307,7 @@ HOSTS: dict[str, HostSpec] = {
         name="omp",
         title="Oh My Pi (omp)",
         config_paths=(
-            "${PI_CODING_AGENT_DIR:-${PI_CONFIG_DIR:-~/.omp}/agent}/mcp.json",
+            "${PI_CODING_AGENT_DIR:-~/${PI_CONFIG_DIR:-.omp}/agent}/mcp.json",
         ),
         config_format="json",
         server_key=("mcpServers", "indexed"),
@@ -314,23 +315,23 @@ HOSTS: dict[str, HostSpec] = {
         docs="https://github.com/can1357/oh-my-pi/blob/main/docs/mcp-config.md",
         verified="config written and validated; app not present to confirm it is read",
         notes=(
-            "`PI_CONFIG_DIR` moves the config root and `PI_CODING_AGENT_DIR` "
-            "the default-profile agent directory; both are honoured here. A "
+            "`PI_CONFIG_DIR` names the config directory under HOME and "
+            "`PI_CODING_AGENT_DIR` the default-profile agent directory. A "
             "named profile keeps its own file and is not written to."
         ),
     ),
     "pi": HostSpec(
         name="pi",
         title="pi",
-        config_paths=("${PI_CONFIG_DIR:-~/.pi}/agent/mcp.json",),
+        config_paths=("${PI_CODING_AGENT_DIR:-~/.pi/agent}/mcp.json",),
         config_format="json",
         server_key=("mcpServers", "indexed"),
-        entry_shape="command",
+        entry_shape="command+exposure",
         docs="https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/mcp.md",
         verified="config written and validated; app not present to confirm it is read",
         notes=(
-            "pi keeps unknown fields at load time, so the entry is written with "
-            "only the documented stdio fields. Project-level `.pi/mcp.json` is "
+            "`exposure: direct` declares the tools to the model; pi's default "
+            "does not. `PI_CODING_AGENT_DIR` moves the directory. Project-level `.pi/mcp.json` is "
             "read only in trusted projects and is never written to."
         ),
     ),

@@ -200,6 +200,21 @@ Indexed pre-computes a semantic search index over your code, docs, and project t
 - **Not cloud-dependent.** Runs entirely on your machine with local embedding models and LlamaIndex-managed vector storage. No API keys required.
 - **Not one-shot.** Incremental updates via `indexed index update` keep your index fresh as your sources evolve.
 
+## Connect every agent at once
+
+```bash
+indexed install              # every agent found on this machine
+indexed install --dry-run    # show each file that would change
+indexed install --remove     # take it all out again
+```
+
+Each agent gets the MCP server, the `index-use`, `index-create` and
+`index-update` skills, and a short nudge at session start that stays silent
+until something is indexed. Claude Desktop gets the server only. Codex, Hermes
+and OpenClaw gate hooks behind an approval: the install grants it for this one
+hook and says so where it can. Name one agent instead with
+`indexed install <host>` (`indexed install --help` lists them).
+
 ## MCP Integration
 
 Indexed exposes a Model Context Protocol server for AI agent integration.

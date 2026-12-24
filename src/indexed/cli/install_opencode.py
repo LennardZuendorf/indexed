@@ -186,7 +186,7 @@ def write_text_raw_atomic(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
             handle.write(text)
-        os.replace(tmp_name, path)
+        base.replace_keeping_target(tmp_name, path)
     except BaseException:
         with contextlib.suppress(OSError):
             Path(tmp_name).unlink()
@@ -1355,6 +1355,7 @@ def opencode(
     Writes the user-scope MCP registration into the OpenCode config file
     (``mcp.indexed``), the index-use skill into ``skills/`` and a context nudge
     plugin into ``plugins/`` (comments, key order and other servers preserved).
+    The index-create and index-update skills and a session nudge come with it.
     Safe to run again: an existing install is upgraded in place, never
     duplicated. --remove undoes exactly what was installed.
 

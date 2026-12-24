@@ -98,6 +98,8 @@ def build_server_entry(
         entry = {"type": "stdio", **entry}
     elif spec.entry_shape == "command+transport":
         entry = {"transport": "stdio", **entry}
+    elif spec.entry_shape == "command+exposure":
+        entry = {**entry, "exposure": "direct"}
     elif spec.entry_shape == "command+enabled":
         entry = {**entry, "enabled": True}
     if env is not None:
@@ -160,7 +162,14 @@ def _plan_install(
     if not text.strip():
         merged = formats.fresh(spec.config_format, spec.server_key, entry)
     else:
-        merged = formats.merge(spec.config_format, text, spec.server_key, entry, path)
+        document = formats.read(spec.config_format, text, path)
+        # A host that re-indented its own file has not changed our entry.
+        if formats.entry_of(document, spec.server_key) == entry:
+            merged = text
+        else:
+            merged = formats.merge(
+                spec.config_format, text, spec.server_key, entry, path
+            )
     if not path.is_file():
         action = "created"
     elif merged != text:
