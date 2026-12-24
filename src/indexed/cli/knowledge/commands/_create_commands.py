@@ -1,8 +1,8 @@
-"""The four ``create`` subcommand shells.
+"""The six ``create`` subcommand shells.
 
 Each shell only maps its own CLI options into ``cli_overrides`` and delegates to
 the shared, schema-driven handler ``create._create``. The interface
-(``indexed index create files|jira|confluence|outline|notion``) is unchanged. These
+(``indexed index create files|jira|confluence|outline|notion|github``) is unchanged. These
 shells reference none of the interactive-prompt seams the create tests patch, so
 they live outside ``create.py`` and are re-exported from it via ``__getattr__``.
 """
