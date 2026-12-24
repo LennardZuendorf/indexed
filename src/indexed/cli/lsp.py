@@ -28,6 +28,7 @@ def lsp(ctx: typer.Context) -> None:
         indexed --local lsp             # the workspace's .indexed storage
     """
     from indexed.cli.composition import resolve_collections_context
+    from indexed.core.engine import start_runtime
     from indexed.lsp.backend import KnowledgeBackend
     from indexed.lsp.server import serve
 
@@ -37,6 +38,7 @@ def lsp(ctx: typer.Context) -> None:
     # never to the console.
     for notice in cli_ctx.warnings:
         logger.info(notice)
+    start_runtime(str(cli_ctx.collections_path))
     backend = KnowledgeBackend(
         str(cli_ctx.collections_path),
         selected_names=cli_ctx.selection.names if cli_ctx.selection else None,

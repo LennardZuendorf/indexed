@@ -22,8 +22,9 @@ from indexed.cli.utils.console import console, render_user_text
 from indexed.cli.utils.progress_bar import create_phased_progress
 from indexed.cli.utils.simple_output import is_simple_output
 from indexed.cli.utils.storage_info import (
-    display_storage_mode_for_command,
+    get_context_mode_override,
     get_context_value,
+    print_resolved_storage_mode,
 )
 
 
@@ -32,7 +33,7 @@ def init(
         None,
         "--model",
         "-m",
-        help="Embedding model to download (default: all-MiniLM-L6-v2).",
+        help="Override the configured embedding model (default: all-MiniLM-L6-v2).",
     ),
     force: bool = typer.Option(
         False,
@@ -65,18 +66,23 @@ def init(
         get_cache_info,
         is_model_cached,
     )
-    from indexed.config import get_config, ensure_storage_dirs, get_global_root
-
-    model_name = model or DEFAULT_MODEL
+    from indexed.config import ensure_storage_dirs, get_global_root
+    from indexed.cli.composition import resolve_collections_context
 
     if get_context_value("first_init") and should_print_banner(
         json_mode=is_simple_output()
     ):
         print_indexed_banner()
 
-    get_config()
-    display_storage_mode_for_command(console)
+    mode = get_context_mode_override()
+    context = resolve_collections_context(mode_override=mode)
+    print_resolved_storage_mode(console, context, mode_override=mode)
     root = get_global_root()
+    model_name = model or DEFAULT_MODEL
+    if not skip_model and model is None:
+        configured = context.config_service.get("core.v2.embedding.model_name")
+        if isinstance(configured, str) and configured:
+            model_name = configured
 
     with create_phased_progress(
         title=locator_heading("Initializing Indexed")
@@ -103,6 +109,11 @@ def init(
             ensure_model(model_name, force=force)
             progress.finish_phase(phase_name, transient=True)
             print_success(f"Model {model_name} downloaded")
+
+    if not skip_model:
+        from indexed.core.engine import start_runtime
+
+        start_runtime(str(context.collections_path), model=model_name)
 
     # Summary
     info = get_cache_info()

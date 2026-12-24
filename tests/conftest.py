@@ -39,6 +39,8 @@ def isolate_config_paths(tmp_path_factory: pytest.TempPathFactory):
     """
 
     mp = MonkeyPatch()
+    # Only lifecycle tests should leave a process running between invocations.
+    mp.setenv("INDEXED__RUNTIME__ENABLED", "false")
 
     sandbox_root = tmp_path_factory.mktemp("indexed_config_sandbox")
 

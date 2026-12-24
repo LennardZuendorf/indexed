@@ -80,6 +80,42 @@ def test_explicit_empty_scope_cannot_widen(tmp_path, seed_v2_collection):
     assert engine.engine_descriptors([], collections_path=base) == []
 
 
+@pytest.mark.parametrize("enabled", [True, False])
+def test_shared_search_preserves_partition_and_fallback(tmp_path, monkeypatch, enabled):
+    from indexed.cli.composition import register_app_config
+    from indexed.config import get_config
+    from indexed.core import runtime_search
+    from indexed.core.v2 import services
+
+    monkeypatch.setenv("INDEXED__RUNTIME__ENABLED", str(enabled))
+    register_app_config(get_config())
+    _write(tmp_path, "legacy")
+    _write(tmp_path, "current", version="2")
+    calls = []
+
+    def remote(root, model, query, **options):
+        assert root == tmp_path
+        assert model == "sentence-transformers/all-MiniLM-L6-v2"
+        assert [c.name for c in options["configs"]] == ["current"]
+        calls.append(("remote", query, options))
+        return None
+
+    def local(query, **options):
+        calls.append(("local", query, options))
+        return {"current": {"documents": []}}
+
+    monkeypatch.setattr(runtime_search, "try_search", remote)
+    monkeypatch.setattr(services, "search", local)
+    result = engine.search("needle", collections_path=str(tmp_path), shared=True)
+    assert "error" in result["legacy"]
+    assert result["current"] == {"documents": []}
+    assert [c[0] for c in calls] == (["remote", "local"] if enabled else ["local"])
+    assert calls[0][1:] == calls[-1][1:]
+    calls.clear()
+    engine.search("needle", collections_path=str(tmp_path))
+    assert [c[0] for c in calls] == ["local"]
+
+
 def test_snapshot_search_and_inventory_leave_unverified_source_unread(
     tmp_path, seed_v2_collection, stub_v2_embedding, monkeypatch
 ):
