@@ -50,11 +50,57 @@ branch switch, detached HEAD, rebase, deleted ref, failing git (collection uncha
 merged side branch and a commit dated 1970; shallow clone, `fetch --depth` in a full clone,
 unshallow; partial clone with no fetch; a signed commit with `gpg.program` set runs
 nothing; a credentialed remote URL is not stored; a kill between swap and state; a
-converter version bump rewrites metadata; `_document_hash` unchanged for other sources;
+converter version bump rewrites metadata, also with retained commits absent; a ref moving
+with nothing to add or delete updates tips and counts; `_document_hash` unchanged for other sources;
 hits carry subject, author, date and sha; `update` and `inspect` report coverage.
 
 **Verification:** `uv run pytest tests/unit/indexed/connectors/git tests/unit/indexed/eval`;
 on this repository a search for a known fix returns its commit.
+
+**Interfaces:**
+
+- Produces `utils/references.extract_references(subject, body) -> list[Reference]`.
+- Produces in `protocols/`: `Reference`, `ChangedPath`, `CommitLinks`, `CommitRevision`, and
+  `ConnectorRun.stage_state: Callable[[str], None] | None = None` (last field, defaulted).
+- Produces in `connectors/git/`: `GitConfig(path, refs, max_commits=1000, since)`,
+  `run_git(repo, *args, stdin=None) -> bytes`, `GitState.load(dir)` / `write(dir)`,
+  `select(repo, config, state) -> Selection(new, deletions, retained, cut, tips, shallow)`,
+  `GitDocumentConverter.convert(commit)`.
+- `include_diffs` and `excludePatterns` arrive with git-history/2, not here: no accepted
+  option without a consumer.
+
+**Steps** (each: failing test first, run it, implement, pass, commit citing git-history/1):
+
+- [ ] **References.** `tests/unit/indexed/utils/test_references.py`: one case per kind and
+      per field, closing keywords, `o/r#12` not also read as `#12`, a URL's `#` anchor not
+      read as a number. Then `utils/references.py` and the types in `protocols/`.
+- [ ] **Git runner.** `connectors/git/test_runner.py` over temporary repositories: signed
+      commit with `gpg.program` runs nothing, a partial clone fetches nothing, replace refs
+      ignored, timeout raises. Then `run_git` with the flags and environment in tech.md.
+- [ ] **Selection.** `test_selection.py`: create bound and `cut`, `since`, merged side
+      branch, 1970 date, rebase, rewrite below the window, deleted ref raises, detached
+      HEAD, shallow, `fetch --depth`, unshallow. Then `select` and `GitState`.
+- [ ] **Documents.** `test_converter.py`: chunk order and metadata, every chunk at most 200
+      tokens with a huge body and 1000 paths, rename, deletion, merge, boundary commit, no
+      email or credential leak in `repository`. Then the reader and converter.
+- [ ] **Engine.** `core/v2/test_ingestion.py`: fingerprint changes the hash, documents
+      without one hash as before, `stage_state` runs before the swap and on the no-change
+      path, a kill between swap and `post_run` leaves correct state. Then `ingestion.py`.
+- [ ] **Connector and CLI.** `test_connector.py`: `from_config`, `from_manifest` replays
+      every reader key, create then update end to end. Then register `git` in
+      `connectors/registry.py` and `protocols/models.py`, config in `cli/composition.py`,
+      and `index create git` (`_create_schema.py`, `_create_commands.py`,
+      `_create_options.py`).
+- [ ] **Results and coverage.** Tests for `revision` on every hit, the subject as
+      `document_label`, unchanged payloads for other sources, and coverage counts in
+      `update` and `inspect`. Then `core/v2/retrieval.py`, `mcp/formatting.py`,
+      `search_render.py`, `core/engine.py`.
+- [ ] **Eval and docs.** A git fixture built at test time, `git` in
+      `eval/connector_suite.SOURCES` with dev and holdout cases, answerable and not; README
+      and public docs note; spec notes under `tech/connectors/` and `tech/core/`.
+- [ ] **Gate.** `uv run pytest`, `uv run ty check`, `uv run ruff check`,
+      `scripts/check_imports.py`, `scripts/check_sizes.py --baseline-ref origin/main`,
+      then the search on this repository.
 
 ### git-history/2 — Bounded diffs
 
@@ -67,7 +113,8 @@ on this repository a search for a known fix returns its commit.
 **Dependencies:** git-history/1
 
 **Test scenarios:** each limit and omission reason, visible in text and results; excluded
-and binary files leave no content, also after `.env` is renamed; configured textconv and
+and binary files leave no content, also after `.env` is renamed, and in later commits that
+edit or delete the renamed file; configured textconv and
 external diff never run; missing blobs cause no fetch; no chunk exceeds 200 tokens;
 removed lines of a deleted file are found.
 

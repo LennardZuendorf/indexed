@@ -70,6 +70,9 @@ empty on disk; links are made at search time.
 | paths | changed paths, at most 5 chunks | `commit`, `repository` |
 | diff | `path`, `@@ function context @@`, patch window | `commit`, `repository`, `diff_path`, `old_path`, `old_lines`, `new_lines`, `headings: [path, context]` |
 
+Every chunk also carries `subject`, `author` and `authored_at`, so any hit can name its
+commit without a second lookup.
+
 Every chunk is at most 200 tokens, below the embedding model's 256, counted with the
 parsing package's token counter. Windows are cut explicitly, so no parser failure can
 lift the bound. Line ranges are never in chunk text. The embedding text drops the leading
@@ -112,6 +115,10 @@ Skipped: binary, merges (first-parent paths only), shallow boundaries (no paths 
 and `.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*` and
 `excludePatterns`. Patterns match the basename at any depth, on both old and new path.
 
+Exclusion follows renames: every path an excluded file was renamed or copied to, over the
+whole reachable history and not only the indexed window, is excluded in every commit. The
+set is kept in `state.json`; when it grows, commits touching those paths are re-read.
+
 ## Update and state
 
 `state.json`: indexed ids with their parents, tips, `cut`, shallow boundaries, converter
@@ -120,14 +127,17 @@ version and the last run's added, removed, retained and partial counts.
 <!-- merge -->
 - A connector may implement `stage_state(dir)` (`ConnectorRun` gains it as an optional
   field). The engine calls it on the staging directory before the swap, so state and index
-  change together. `post_run`, which runs after the swap, stays as it is for files.
+  change together. `post_run`, which runs after the swap, stays as it is for files. On a
+  run with no documents and no deletions there is no swap: the engine calls `stage_state`
+  on the live directory and the connector replaces `state.json` atomically.
 - `_document_hash` covers chunk text only. It additionally mixes in an optional
   `fingerprint` on the converted document; documents without one hash as today.
 <!-- /merge -->
 
 - `fingerprint` = hash of all chunk metadata and the converter version.
 - Re-read: new commits, former shallow boundaries that now have parents, and everything
-  when the converter version changed.
+  when the converter version changed. A commit whose object is gone (retained) is never
+  re-read; it keeps its chunks, is counted as retained and does not fail the update.
 - Deletions, complete repository: indexed commits not reachable from the recorded refs.
   Shallow repository: none; unreachable ones are counted as retained. A cut-off commit
   cannot be told from a rewritten one there.
