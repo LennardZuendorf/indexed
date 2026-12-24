@@ -1,12 +1,24 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## Measure MCP startup through the first answer (2026-12-24)
+
+**Pattern:** Starting the search worker in the MCP lifespan made model loading wait
+for FastMCP imports. Timing only the first search hid the cost of server startup.
+
+**Rule:** Validate the transport, then start warming the worker before importing
+FastMCP so the two can overlap. Time each launch through initialization, tool
+listing and the first answer. Separate fresh and resident workers, verify reuse
+with the PID and search count, and check repeated and varied query p95 separately.
+
+**Tags:** mcp, startup, performance, testing
 
 ## Test a data move by killing it at every step (2026-12-23)
 

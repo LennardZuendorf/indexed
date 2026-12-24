@@ -82,10 +82,13 @@ class TestUIDesignConsistency:
     def test_commands_show_storage_mode_indicator(self, cmd_name):
         """All storage-interacting commands must display the storage mode."""
         source = _read_source(_COMMAND_FILES[cmd_name])
-        assert "display_storage_mode_for_command" in source, (
-            f"{cmd_name} command must call display_storage_mode_for_command(console) "
-            f"to show which storage mode (global/local) is active"
-        )
+        indicators = {"display_storage_mode_for_command", "print_resolved_storage_mode"}
+        assert any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in indicators
+            for node in ast.walk(ast.parse(source))
+        ), f"{cmd_name} must call a shared storage mode indicator"
 
     @pytest.mark.parametrize("cmd_name", _ALERT_COMMANDS)
     def test_commands_use_alert_panels(self, cmd_name):

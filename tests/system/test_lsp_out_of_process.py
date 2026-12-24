@@ -66,10 +66,16 @@ Penguin migration survey along the Antarctic coastline.
 class LspSession:
     """Minimal LSP client: frames over a subprocess's stdin/stdout."""
 
-    def __init__(self, cwd: Path) -> None:
+    def __init__(self, cwd: Path, *, local: bool = True) -> None:
         self.transcript: list[Dict[str, Any]] = []
         self.process = subprocess.Popen(
-            [sys.executable, "-m", "indexed.cli.app", "--local", "lsp"],
+            [
+                sys.executable,
+                "-m",
+                "indexed.cli.app",
+                *(["--local"] if local else []),
+                "lsp",
+            ],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

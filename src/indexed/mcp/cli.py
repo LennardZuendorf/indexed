@@ -163,10 +163,16 @@ def run_impl(
     """
     from indexed.core.facade_config import MCPConfig
     from indexed.cli.composition import register_app_config
-    from indexed.config import get_config
+    from indexed.config import get_collections_path, get_config, get_global_root
+    from indexed.core.engine import start_runtime
 
     from .scope import set_explicit_workspace
-    from .server import mcp
+
+    if transport != "stdio" and transport not in _HTTP_LIKE_TRANSPORTS:
+        raise typer.BadParameter(
+            f"Invalid transport {transport!r}; expected one of "
+            f"'stdio', {', '.join(repr(t) for t in _HTTP_LIKE_TRANSPORTS)}"
+        )
 
     set_explicit_workspace(Path(workspace).expanduser() if workspace else None)
 
@@ -188,16 +194,15 @@ def run_impl(
     effective_port: int = port if port is not None else cfg_port
     effective_log_level: str = log_level if log_level is not None else cfg_log_level
 
+    # Overlap worker warm-up with the FastMCP import.
+    start_runtime(str(get_collections_path(get_global_root())))
+    from .server import mcp
+
     if transport == "stdio":
         mcp.run(
             transport="stdio", show_banner=show_banner, log_level=effective_log_level
         )
     else:
-        if transport not in _HTTP_LIKE_TRANSPORTS:
-            raise typer.BadParameter(
-                f"Invalid transport {transport!r}; expected one of "
-                f"'stdio', {', '.join(repr(t) for t in _HTTP_LIKE_TRANSPORTS)}"
-            )
         mcp.run(
             transport=cast(Literal["http", "sse", "streamable-http"], transport),
             show_banner=show_banner,
