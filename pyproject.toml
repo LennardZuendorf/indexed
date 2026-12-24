@@ -69,7 +69,13 @@ dependencies = [
     # parsing (docling + tree-sitter)
     "docling>=2.129.0",
     "docling-core[chunking]>=2.91.0",
-    "tree-sitter>=0.26.0",
+    # docling-core[chunking] caps tree-sitter at <0.27.0, and the 2.104+ line is
+    # the only one that accepts our pillow>=13.0.0 floor (CVE-2026-144963 /
+    # CVE-2026-144966). An open-ended ">=0.26.0" let the weekly Dependabot job
+    # try 0.27.0, fail to resolve, and abort the whole run — so no dependency
+    # update landed between 2025-10-28 and 2026-12-23. Declare the real ceiling
+    # here; raise it when docling-core admits 0.27.
+    "tree-sitter>=0.26.0,<0.27.0",
     "tree-sitter-python>=0.25.0",
     "tree-sitter-javascript>=0.25.0",
     "tree-sitter-typescript>=0.23.2",
