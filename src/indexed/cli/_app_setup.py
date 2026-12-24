@@ -22,7 +22,7 @@ RESOURCES_PANEL = "Resources"
 def register_commands(app: typer.Typer) -> None:
     """Register every subcommand and sub-Typer onto ``app`` (idempotent-ish;
     call exactly once at ``app.py`` import time)."""
-    from . import info, knowledge
+    from . import info, knowledge, runtime
     from . import install as install_cmd
     from . import install_codex as install_codex_cmd
     from . import install_opencode as install_opencode_cmd
@@ -149,6 +149,8 @@ def register_commands(app: typer.Typer) -> None:
     app.command(
         "config validate", rich_help_panel=CONFIG_PANEL, help="Validate Configuration"
     )(config.validate)
+
+    app.add_typer(runtime.app, name="runtime", rich_help_panel=CONFIG_PANEL)
 
     app.add_typer(
         mcp.app,

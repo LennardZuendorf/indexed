@@ -113,6 +113,7 @@ def _run_search(
     try:
         raw_results = svc_search(
             query,
+            shared=True,
             configs=configs,
             max_docs=search_cfg.max_docs,
             max_chunks=search_cfg.max_chunks,

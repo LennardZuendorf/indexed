@@ -30,6 +30,7 @@ from indexed.core.errors import (
     UnknownEngineVersionError,
 )
 from indexed.core.expand import build_expand_payload
+from indexed.core.runtime import runtime_status, start_runtime, stop_runtime
 from indexed.core.versioning import detect_engine_version, read_collection_manifest
 from indexed.protocols.models import PhasedProgressCallback, SourceConfig
 from indexed.protocols.reference import decode_reference
@@ -45,8 +46,11 @@ __all__ = [
     "create",
     "expand",
     "inspect",
+    "runtime_status",
     "search",
+    "start_runtime",
     "status",
+    "stop_runtime",
     "update",
 ]
 
@@ -615,6 +619,7 @@ def search(
     git_line_blame: Optional[bool] = None,
     git_rerank: Optional[bool] = None,
     include_freshness: bool = False,
+    shared: bool = False,
 ) -> Dict[str, Any]:
     """Search eligible collections once and report unavailable sources by name."""
     from indexed.core.v2 import services
@@ -640,8 +645,7 @@ def search(
         active_configs = [cfg for cfg in configs if getattr(cfg, "name", cfg) in wanted]
     result = {}
     if active_configs:
-        result = services.search(
-            query,
+        options: Dict[str, Any] = dict(
             configs=active_configs,
             max_chunks=max_chunks,
             max_docs=max_docs,
@@ -657,6 +661,16 @@ def search(
             git_line_blame=git_line_blame,
             git_rerank=_git_rerank_options(git_rerank),
         )
+        response = None
+        if shared:
+            from indexed.core.runtime import runtime_model
+
+            model = runtime_model()
+            if model:
+                from indexed.core.runtime_search import try_search
+
+                response = try_search(base.absolute(), model, query, **options)
+        result = services.search(query, **options) if response is None else response
     result.update({name: {"error": message} for name, message in failures.items()})
     _surface_preserved(base, result, names if configs is not None else None)
     if include_freshness:
