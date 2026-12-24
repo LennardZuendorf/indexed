@@ -10,7 +10,8 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-from typing import Generator
+from collections.abc import Generator
+
 from unicodedata import normalize
 
 from indexed.config.collection_names import is_valid_collection_name

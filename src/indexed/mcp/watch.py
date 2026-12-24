@@ -8,6 +8,7 @@ serving requests or starting concurrent workers (#358).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -296,7 +297,8 @@ class ManagedSubscriptions:
         self, definition: Path, stop: threading.Event, watches: dict[Path, Any]
     ) -> None:
         from indexed.cli.knowledge.commands.watch_service import checkout_watch
-        from indexed.config.checkout_generations import is_managed
+        from indexed.config.checkout_generations import is_managed, reads_foreign
+        from indexed.config.errors import ConfigurationError
         from .scope import _scope_from_definition
 
         def selected() -> set[Path]:
@@ -314,6 +316,12 @@ class ManagedSubscriptions:
                     watches.pop(collection, None)
                     continue
                 if collection not in watches:
+                    foreign = False
+                    # An unreadable store is reported by the watch itself.
+                    with contextlib.suppress(ConfigurationError, OSError):
+                        foreign = reads_foreign(definition.parent, collection)
+                    if foreign:
+                        continue
 
                     def active(path: Path = collection) -> bool:
                         return (

@@ -396,8 +396,8 @@ def inspect_collections(
 
         directory = Path(collections_path) / name
         variants = inspect_checkouts(Path.cwd(), directory)
-        if any(row["status"] == "active" for row in variants):
-            with lease_checkout(None, directory) as (active, _):
+        if any(row["status"] in ("active", "read-only") for row in variants):
+            with lease_checkout(None, directory, read_foreign=True) as (active, _):
                 collections = inspect_svc(
                     [name], collections_path=str(active.parent), **engine_kwargs
                 )

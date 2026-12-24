@@ -1,11 +1,15 @@
 """Checkout isolation and retirement with disposable Git worktrees."""
 
 import json
+import shutil
 import subprocess
 
 import pytest
 
 from indexed.config.checkout_generations import (
+    CheckoutRepositoryError,
+    checkout_snapshot,
+    generation_directory,
     initialize_checkout,
     inspect_checkouts,
     lease_checkout,
@@ -402,3 +406,76 @@ def test_watcher_cancels_pending_on_missing_source_and_restarts(managed):
     now = 10
     restarted.step()
     assert bindings.read_bytes() != previous
+
+
+def test_a_reader_takes_the_newest_build_of_a_live_checkout(managed, tmp_path):
+    repo, coll = managed
+    reader = tmp_path / "reader"
+    reader.mkdir()
+    index = coll / ".checkout-index" / "bindings.json"
+    data = json.loads(index.read_text())
+    (first,) = data["bindings"].values()
+
+    def add(key, when, pending):
+        generation = key * 32
+        directory = generation_directory(coll, generation)
+        shutil.copytree(generation_directory(coll, first["generation"]), directory)
+        (directory.parent / "owner.json").write_text(json.dumps({"id": generation}))
+        manifest = json.loads((directory / "manifest.json").read_text())
+        (directory / "manifest.json").write_text(
+            json.dumps({**manifest, "updatedTime": when})
+        )
+        data["bindings"][key] = {**first, "generation": generation, "pending": pending}
+        index.write_text(json.dumps(data))
+
+    # A build whose manifest says nothing about time is not a candidate.
+    with pytest.raises(ConfigurationError, match="no built version"):
+        with lease_checkout(reader, coll, read_foreign=True):
+            pass
+    add("a", "2030-01-01T00:00:00+00:00", False)
+    add("b", "2040-01-01T00:00:00+00:00", True)
+    add("c", "2020-01-01T00:00:00+00:00", False)
+
+    with lease_checkout(reader, coll, read_foreign=True) as (_, context):
+        assert context.generation == "a" * 32
+        assert context.freshness == "foreign"
+
+
+def test_another_repository_without_the_source_folder_is_foreign(tmp_path, git_repo):
+    owner = tmp_path / "owner"
+    git(git_repo, "clone", "--local", git_repo, owner)
+    git(owner, "remote", "remove", "origin")
+    (owner / "docs").mkdir()
+    collection = tmp_path / "store" / "code"
+    collection.mkdir(parents=True)
+    (collection / "manifest.json").write_text(
+        json.dumps({"reader": {"basePath": str(owner / "docs")}})
+    )
+
+    def build_empty(context, target, previous):
+        target.mkdir(parents=True)
+        (target / "manifest.json").write_text("{}")
+        return {}
+
+    initialize_checkout(owner, collection, build_empty)
+    other = tmp_path / "other"
+    other.mkdir()
+    git(other, "init", "-q")
+    git(
+        other,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "--allow-empty",
+        "-qm",
+        "x",
+    )
+
+    with pytest.raises(CheckoutRepositoryError, match="different repository"):
+        checkout_snapshot(other, collection)
+    # The owner's own missing folder is still reported as such.
+    shutil.rmtree(owner / "docs")
+    with pytest.raises(ConfigurationError, match="Missing or escaping"):
+        checkout_snapshot(owner, collection)

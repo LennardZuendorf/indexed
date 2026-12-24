@@ -21,7 +21,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, Optional, Sequence
+from typing import Collection, Optional, Sequence
 
 from .collection_names import (
     STABLE_ID,
@@ -344,7 +344,7 @@ def resolve_entries(
     registry: CollectionRegistry,
     collections_path: Path,
     strict: bool = True,
-    declared: Mapping[str, str] = {},
+    declared: Collection[str] = (),
 ) -> tuple[tuple[SelectedCollection, ...], tuple[UnresolvedEntry, ...]]:
     """Turn raw entries into collections, or raise naming the offending entry.
 
@@ -355,7 +355,7 @@ def resolve_entries(
     returned as an :class:`UnresolvedEntry`, which a search names per source
     while the others answer (#340 R4) and a store command prints as one notice
     line while it runs the command that can create the collection.
-    ``declared`` maps a ``[sources]`` name to its type, to word its remedy.
+    ``declared`` holds the ``[sources]`` names, whose remedy is ``indexed init``.
     """
     available = _available_names(collections_path)
     resolved: list[SelectedCollection] = []
@@ -401,21 +401,17 @@ def resolve_entries(
         seen.add(name)
 
         if name not in available:
+            verb, remedy = (
+                "selects",
+                f"`indexed index create <source> --collection {name}`",
+            )
             if name in declared:
-                verb, source, settings = (
-                    "declares",
-                    declared[name],
-                    f" using the settings under [sources.{name}] in that file",
-                )
-            else:
-                verb, source, settings = "selects", "<source>", ""
-            command = f"`indexed index create {source} --collection {name}`{settings}"
-            if source == "files":  # the one type `indexed init` builds so far
-                command = f"`indexed init`, which builds what [sources.{name}] declares"
+                verb = "declares"
+                remedy = f"`indexed init`, which builds what [sources.{name}] declares"
             reason = (
                 f"Workspace definition '{path}' {verb} collection '{name}', which is "
                 f"not in the store at '{collections_path}' yet. Create it with "
-                f"{command}, then re-run; `indexed index inspect` lists what this "
+                f"{remedy}, then re-run; `indexed index inspect` lists what this "
                 "store already holds."
             )
             if strict:
@@ -452,7 +448,7 @@ def load_selection(
         registry=registry,
         collections_path=collections_path,
         strict=strict,
-        declared={source.name: source.type for source in definition.sources},
+        declared={source.name for source in definition.sources},
     )
     return WorkspaceSelection(
         path=path,

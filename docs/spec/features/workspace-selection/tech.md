@@ -103,12 +103,12 @@ because silently dropping it would narrow the scope without saying so:
 |---|---|
 | `index search`, `index expand`, MCP tools | per source in the payload, `sources[].status = "missing"` (#340 R4) |
 | `index create`/`update`/`remove`/`watch`/`inspect` | one `report_selection_notices` line naming the entry and its remedy |
-| `indexed init` | builds a missing declared `files` source; names every other missing entry ([project-init](../project-init/tech.md#indexed-init)) |
+| `indexed init` | builds a missing declared source; names every other missing entry ([project-init](../project-init/tech.md#indexed-init)) |
 | `index lsp` | the fatal `WorkspaceSelectionError` above — it has no per-entry notice channel |
 
 Every message names the definition file, the offending entry, and the remedy
-(`indexed index create <source> --collection <name>` first, with the type filled in
-for a declared source, then
+(`indexed init` for a declared source, else
+`indexed index create <source> --collection <name>`, then
 `indexed index inspect` for the store's real names and ids — there is no
 `indexed collection list`). Errors propagate: there is no fallback to an
 unfiltered store and no fallback to an empty result. A malformed definition

@@ -33,6 +33,7 @@ from ...utils.progress_bar import create_phased_progress, build_progress_title
 from ...utils.simple_output import is_simple_output
 from ...utils.credentials import (
     apply_cli_credential_overrides,
+    auth_hint,
     ensure_credentials_for_source,
     is_credential_field,
 )
@@ -378,12 +379,17 @@ def execute_create_command(
         if creation_error:
             if is_verbose_mode():
                 logger.opt(exception=creation_error).error("Full error details:")
+            hint = auth_hint(source_type, creation_error)
             if isinstance(creation_error, IndexedError):
                 # Typed project errors (e.g. model acquisition) carry their own
                 # single actionable diagnostic; let the top-level handler print
                 # it verbatim and map the exit code.
+                if hint:
+                    print_warning(hint)
                 raise creation_error
-            print_error(f"Failed to create collection: {str(creation_error)}")
+            print_error(
+                f"Failed to create collection: {creation_error} {hint}".rstrip()
+            )
             raise typer.Exit(1)
 
         # Phase 3: Verify collection was created by checking if manifest exists

@@ -10,8 +10,9 @@ updated: 2026-12-24
 
 **Tech:** [tech.md](tech.md) · **Plan:** [plan.md](plan.md)
 
-**Status:** IN PROGRESS. Slices 1 and 2 of 6 are done: `init` builds declared `files`
-sources, one version per checkout. Remote types are slice 3 ([plan.md](plan.md)).
+**Status:** DONE. All six slices are built, and the acceptance run below passed from the
+wheel on Python 3.13 against mocked remote APIs. One gap it found is still open, listed in
+[plan.md](plan.md#acceptance-run-2026-12-24).
 
 **Issue:** [#476](https://github.com/LennardZuendorf/indexed/issues/476) ·
 builds on [workspace-selection](../workspace-selection/product.md) and
@@ -90,15 +91,23 @@ they should say which project they belong to: `acme-api`, not `code`.
   there.)*
 - **R9 — A first file without hand-writing it.** In a repository without a definition,
   the command offers to create one with the local files as its first source. It never
-  edits an existing file, and never writes without confirmation or an explicit flag.
+  edits an existing file, and never writes without confirmation or an explicit flag
+  (`--write-definition`).
 - **R10 — Today's use of `init` still works.** Outside a repository it prepares the model
   and directories only. Building can be skipped with a flag, like `--skip-model`. Because
   indexing can take minutes, `init` lists what it will build before it starts.
 - **R11 — `update` stays in the repository.** Where an `indexed.toml` applies,
   `indexed index update` without a name refreshes the collections in scope, declared and
   used ones alike, and says how many others it left alone. `--all` refreshes the whole
-  store. Without a definition it refreshes everything, as today. A named collection is
+  store, except checkout-built collections another repository owns. Without a definition it refreshes everything, as today. A named collection is
   always updated.
+
+- **R12 — A repository cannot choose who gets your token.** A committed `indexed.toml`
+  names the host a token is sent to. Before `init` builds or rebuilds from a host that is
+  new and not a public cloud service, it asks once, defaulting to no, and names the host,
+  the variables and the source. Not on a terminal the source fails with the
+  `--trust-host <host>` command to run. Approvals are remembered per host, outside any
+  repository.
 
 ## Non-goals
 
@@ -124,6 +133,14 @@ they should say which project they belong to: `acme-api`, not `code`.
 5. **A checkout answers from its own files** (2026-12-24). Reusing one index across
    worktrees would show an agent another checkout's paths and content, so #494's
    per-checkout versions win over reuse.
+
+6. **Ask once per new host** (2026-12-24). A token leaves the machine for a host the
+   repository picked only after the user agreed to that host once. See R12.
+
+7. **Another repository reads the owner's latest version** (2026-12-24). A repository that
+   names a checkout-built collection under `use` searches, read-only, the version its owner
+   built most recently. Only the owner updates it. A repository that declares the same name
+   itself is still a conflict.
 
 ## Acceptance
 

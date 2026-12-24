@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Product overview
@@ -19,9 +19,7 @@ Multiple projects can use the same index data.
 requests, Projects) through CLI and MCP, one ranked result list across them, Git
 provenance, local watching, editor navigation and installers for nine agent hosts.
 
-**Next:** set a project up with one command
-([project-init](../features/project-init/product.md)), give every new project the v2 engine,
-keep remote sources current, follow recorded links between tickets, pull requests, commits
+**Next:** keep remote sources current, follow recorded links between tickets, pull requests, commits
 and files ([knowledge graph](knowledge-graph.md)), then add Notion and Slack.
 
 **Readiness target:** shared global collections with a repo definition, measured

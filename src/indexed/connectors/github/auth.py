@@ -37,8 +37,8 @@ def resolve_token(explicit: str | None, host: str | None = None) -> str:
         return gh_token
 
     raise ConfigurationError(
-        "No GitHub token found. Set INDEXED__sources__github__token (or "
-        f"{_GH_TOKEN_ENV}) in your .env file, or run `gh auth login`."
+        f"No GitHub token found. Set {_GH_TOKEN_ENV} in your shell or .env file, "
+        "or run `gh auth login`."
     )
 
 

@@ -10,9 +10,9 @@ Heavy imports stay inside functions, so ``indexed init --help`` stays fast.
 from __future__ import annotations
 
 import json
-import shlex
 import sys
-from collections.abc import Mapping
+import traceback
+from collections.abc import Collection, Mapping
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 import typer
 from loguru import logger
 
+from indexed.cli import init_remote
 from indexed.cli.utils.components.theme import locator_heading
 from indexed.cli.utils.console import console, render_user_text
 from indexed.cli.utils.progress_bar import build_progress_title, create_phased_progress
@@ -30,9 +31,6 @@ if TYPE_CHECKING:
     from indexed.cli.composition import CliContext
     from indexed.config.source_declarations import SourceDeclaration
     from indexed.core.engine import SourceConfig
-
-#: Source types ``init`` builds; the others are slice 3 of #476.
-_BUILDS = frozenset({"files"})
 
 #: Declared type -> manifest ``reader.type`` values that are the same source.
 _READERS = {
@@ -44,15 +42,12 @@ _READERS = {
     "notion": ("notion",),
 }
 
-#: Notion selection: declaration key -> manifest reader key, ``index create`` flag.
+#: Notion selection: declaration key -> manifest reader key.
 _NOTION_SELECTION = {
-    "pages": ("pageIds", "--page-id"),
-    "databases": ("databaseIds", "--database-id"),
-    "exclude": ("excludeIds", "--exclude-id"),
+    "pages": "pageIds",
+    "databases": "databaseIds",
+    "exclude": "excludeIds",
 }
-
-#: Results that make ``init`` exit non-zero.
-_FAILURES = frozenset({"failed", "unsupported"})
 
 
 @dataclass
@@ -60,8 +55,8 @@ class SourceReport:
     """One declared source.
 
     ``state`` is what the store held: missing, ready, changed, conflict or
-    unusable. ``result`` is what this run did: built, rebuilt, unchanged, kept,
-    failed or unsupported.
+    unusable. ``result`` is what this run did: built, rebuilt, unchanged, kept
+    or failed.
     """
 
     name: str
@@ -82,14 +77,18 @@ class SourcesOutcome:
 
     @property
     def failed(self) -> bool:
-        return any(report.result in _FAILURES for report in self.sources)
+        return any(report.result == "failed" for report in self.sources)
 
     def payload(self) -> dict[str, Any]:
         return asdict(self)
 
 
 def build_sources(
-    ctx: CliContext, *, rebuild_changed: bool, skip: bool = False
+    ctx: CliContext,
+    *,
+    rebuild_changed: bool,
+    skip: bool = False,
+    trust_hosts: Collection[str] = (),
 ) -> SourcesOutcome:
     """Build what the workspace definition declares and the store lacks."""
     selection = ctx.selection
@@ -132,8 +131,9 @@ def build_sources(
         console.print("Sources to build:")
         for source, _ in builds:
             _line(f"  {source.name}  {source.type}  {_declared_location(source)}")
+    gate = init_remote.TrustGate(trust_hosts, interactive=_interactive())
     for source, report in builds:
-        _build(ctx, source, base, report)
+        _build(ctx, source, base, report, gate)
         _line(f"{report.name}: {_summary(report)}")
     return outcome
 
@@ -143,22 +143,12 @@ def _wanted(
 ) -> bool:
     """Whether to build ``source``; fills in the result of one that is left alone."""
     if report.state == "missing":
-        if source.type in _BUILDS:
-            return True
-        report.result = "unsupported"
-        report.detail = (
-            f"`indexed init` does not build {source.type} sources yet. Create it "
-            f"with {_create_hint(source)}"
-        )
-    elif report.state == "ready":
+        return True
+    if report.state == "ready":
         report.result = "unchanged"
     elif report.state == "changed":
         report.result = "kept"
-        if source.type not in _BUILDS:
-            report.detail += f"; `indexed init` does not rebuild {source.type} yet"
-            if rebuild_changed:
-                report.result = "unsupported"
-        elif rebuild_changed or (
+        if rebuild_changed or (
             _interactive()
             and typer.confirm(
                 f"'{source.name}' changed ({report.detail}). Rebuild it?",
@@ -166,7 +156,7 @@ def _wanted(
             )
         ):
             return True
-        elif report.unbuilt:
+        if report.unbuilt:
             report.result = "failed"
             report.detail += (
                 "; this checkout has no version yet. `indexed init --rebuild-changed` "
@@ -188,11 +178,7 @@ def _line(text: str) -> None:
 
 
 def _summary(report: SourceReport) -> str:
-    words = {
-        "unchanged": "up to date",
-        "kept": "changed, left as it is",
-        "unsupported": "not built",
-    }
+    words = {"unchanged": "up to date", "kept": "changed, left as it is"}
     head = words.get(report.result, report.result)
     if report.unbuilt and report.result == "failed":
         head = "not built"
@@ -202,7 +188,9 @@ def _summary(report: SourceReport) -> str:
 
 
 def _cause(name: str, exc: Exception) -> str:
-    logger.opt(exception=exc).debug("Declared source {!r} failed", name)
+    # Formatted here: loguru's own traceback prints local values, tokens included.
+    trace = "".join(traceback.format_exception(exc))
+    logger.debug("Declared source {!r} failed\n{}", name, trace)
     message = str(exc).strip()
     if message and not message.endswith(":"):
         return message
@@ -211,23 +199,6 @@ def _cause(name: str, exc: Exception) -> str:
     while root.__cause__ is not None:
         root = root.__cause__
     return f"{message} {type(root).__name__}".strip()
-
-
-def _create_hint(source: SourceDeclaration) -> str:
-    """The ``index create`` call that builds what ``source`` declares."""
-    command = f"indexed index create {source.type} --collection {source.name}"
-    if source.type != "notion":
-        return f"`{command}` using the settings under [sources.{source.name}]."
-    selection = _declared_notion(source)
-    for key, (_, flag) in _NOTION_SELECTION.items():
-        command += "".join(f" {flag} {shlex.quote(id)}" for id in selection[key])
-    hint = f"`{command}`."
-    if selection["database_filters"]:
-        hint += (
-            f" First copy [sources.{source.name}.database_filters] to "
-            "sources.notion.database_filters in config.toml."
-        )
-    return f"{hint} config.toml must not select more under sources.notion."
 
 
 # --- notion selection ----------------------------------------------------------
@@ -261,7 +232,7 @@ def _declared_notion(source: SourceDeclaration) -> dict[str, Any]:
 
 
 def _built_notion(reader: dict[str, Any]) -> dict[str, Any]:
-    ids = {key: reader.get(stored) for key, (stored, _) in _NOTION_SELECTION.items()}
+    ids = {key: reader.get(stored) for key, stored in _NOTION_SELECTION.items()}
     return _notion_selection(ids, reader.get("databaseFilters"))
 
 
@@ -344,18 +315,30 @@ def _compare(
             return False, []
         return True, _changed_files_options(source, reader)
     if source.type == "github":
-        same = str(reader.get("host", "")).lower() == _github_host(source).lower()
+        same = str(reader.get("host", "")).lower() == (
+            init_remote.github_host(source).lower()
+        )
         repos = {str(repo).lower() for repo in reader.get("repos") or ()}
         return same and repos == {repo.lower() for repo in options["repos"]}, []
     if source.type == "notion":
         return _built_notion(reader) == _declared_notion(source), []
-    url = options.get("url") or _outline_url()
-    if str(reader.get("baseUrl", "")).rstrip("/") != url.rstrip("/"):
+    stored_url = str(reader.get("baseUrl", ""))
+    if _site(source, stored_url) != _site(source, init_remote.source_url(source)):
         return False, []
     query = options.get("query")
     if query and source.type == "confluence":
         query = _page_query(query)
     return True, ["query"] if query and reader.get("query") != query else []
+
+
+def _site(source: SourceDeclaration, url: str) -> str:
+    """A base URL as compared: Confluence Cloud is the same with or without /wiki."""
+    url = url.rstrip("/")
+    if source.type != "confluence":
+        return url
+    from indexed.cli.knowledge.commands._create_schema import _is_cloud
+
+    return url.removesuffix("/wiki") if _is_cloud(url) else url
 
 
 def _changed_files_options(
@@ -395,17 +378,6 @@ def _files_options(source: SourceDeclaration) -> dict[str, Any]:
     }
 
 
-def _github_host(source: SourceDeclaration) -> str:
-    url = source.options.get("url") or "github.com"
-    return url.removeprefix("https://").removeprefix("http://").strip("/")
-
-
-def _outline_url() -> str:
-    from indexed.connectors.outline.schema import OUTLINE_CLOUD_URL
-
-    return OUTLINE_CLOUD_URL
-
-
 def _page_query(query: str) -> str:
     """The query as the Confluence readers store it."""
     from indexed.connectors.confluence.confluence_document_reader import (
@@ -420,10 +392,10 @@ def _declared_location(source: SourceDeclaration, base: Path | None = None) -> s
     if source.type == "files":
         return str(_files_path(source, base) if base else options["path"])
     if source.type == "github":
-        return f"{_github_host(source)} {', '.join(options['repos'])}"
+        return f"{init_remote.github_host(source)} {', '.join(options['repos'])}"
     if source.type == "notion":
         return _notion_location(_declared_notion(source))
-    return options.get("url") or _outline_url()
+    return init_remote.source_url(source)
 
 
 def _built_location(reader: dict[str, Any]) -> str:
@@ -439,15 +411,22 @@ def _built_location(reader: dict[str, Any]) -> str:
 
 
 def _build(
-    ctx: CliContext, source: SourceDeclaration, base: Path, report: SourceReport
+    ctx: CliContext,
+    source: SourceDeclaration,
+    base: Path,
+    report: SourceReport,
+    gate: init_remote.TrustGate,
 ) -> None:
-    """Build one ``files`` source into ``report``; never raises."""
+    """Build one source into ``report``; never raises."""
     collections_path = str(ctx.collections_path)
     # Another run may have built or changed it since the list was printed.
     now = _assess(source, base, collections_path)
     if now.state != report.state:
         report.state, report.detail = now.state, now.detail
         report.result = "unchanged" if now.state == "ready" else "failed"
+        return
+    if source.type != "files":
+        _build_remote(ctx, source, report, gate)
         return
     path = _files_path(source, base)
     if not path.exists():
@@ -469,6 +448,34 @@ def _build(
     report.detail = f"{documents} documents from {path}"
 
 
+def _build_remote(
+    ctx: CliContext,
+    source: SourceDeclaration,
+    report: SourceReport,
+    gate: init_remote.TrustGate,
+) -> None:
+    rebuild = report.state == "changed"
+    report.detail = ""
+    try:
+        documents = init_remote.build(
+            ctx, source, rebuild=rebuild, gate=gate, interactive=_interactive()
+        )
+    except typer.Abort:
+        raise
+    except init_remote.BuildRefused as exc:
+        report.result, report.detail = "failed", str(exc)
+        return
+    except Exception as exc:  # sources fail one at a time
+        from indexed.cli.utils.credentials import auth_hint
+
+        hint = auth_hint(init_remote.connector_type(source), exc)
+        report.result = "failed"
+        report.detail = f"{_cause(source.name, exc)} {hint}".rstrip()
+        return
+    report.result = "rebuilt" if rebuild else "built"
+    report.detail = f"{documents} documents from {_declared_location(source)}"
+
+
 def _create(
     ctx: CliContext,
     source: SourceDeclaration,
@@ -488,7 +495,8 @@ def _create(
     managed = checkout_source(source.name, collections_path, workspace=base)
     # In memory only, and undone before the next source.
     with ctx.config_service.temporary_overlay(
-        {
+        init_remote.isolation("files")
+        | {
             "sources.files.path": str(path),
             "sources.files.include_patterns": options["include"],
             "sources.files.exclude_patterns": options["exclude"],

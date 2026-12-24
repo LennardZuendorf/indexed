@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Generator
 from contextlib import contextmanager, ExitStack
 from dataclasses import replace
+from datetime import datetime
 from hashlib import file_digest, sha256
 import json
 import os
@@ -18,7 +19,7 @@ from indexed.protocols.developer import CheckoutContext
 from indexed.utils import git_meta
 
 from .errors import ConfigurationError
-from .workspace_selection import find_git_root
+from .workspace_selection import find_definition, find_git_root, load_definition
 
 _BUILD = Callable[[CheckoutContext, Path, Path | None], dict[str, Any]]
 _STORE = ".checkout-index"
@@ -231,13 +232,16 @@ def _snapshot(
     ):
         ctx = replace(observed, generation="", freshness="unavailable")
     else:
-        ctx = _identity(workspace, collection.name, data["source"])
-    if ctx.repository_id != data["repository"] and not (
-        data["remote"] and _remote(ctx.root) == data["remote"]
-    ):
-        raise CheckoutRepositoryError(
-            f"Collection {collection.name} belongs to a different repository"
-        )
+        try:
+            ctx = _identity(workspace, collection.name, data["source"])
+        except ConfigurationError:
+            # Another repository may not have the source folder at all.
+            root = find_git_root(workspace)
+            if root and not _owns_checkout(data, root):
+                raise _foreign_error(collection) from None
+            raise
+    if not _owns(data, ctx.repository_id, ctx.root):
+        raise _foreign_error(collection)
     row = data["bindings"].get(_key(ctx))
     digest = _digest(ctx, collection)
     if not row:
@@ -252,6 +256,70 @@ def _snapshot(
     return replace(ctx, generation=row["generation"], freshness=state), digest
 
 
+def _owns(data: dict[str, Any], repository_id: str, root: Path) -> bool:
+    return repository_id == data["repository"] or bool(
+        data["remote"] and _remote(root) == data["remote"]
+    )
+
+
+def _owns_checkout(data: dict[str, Any], root: Path) -> bool:
+    common = _git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return _owns(data, _hash(str(Path(common).resolve())), root)
+
+
+def _foreign_error(collection: Path) -> CheckoutRepositoryError:
+    return CheckoutRepositoryError(
+        f"Collection {collection.name} belongs to a different repository. "
+        "Only that repository can update it or use its history and navigation."
+    )
+
+
+def reads_foreign(workspace: Path | None, collection: Path) -> bool:
+    """Whether ``workspace`` may only read ``collection``, built by another repository.
+
+    A workspace that declares the name itself is in conflict, not a reader.
+    """
+    if not is_managed(collection):
+        return False
+    workspace = workspace or Path.cwd()
+    data = _read(collection / _STORE / _INDEX)
+    if (root := find_git_root(workspace)) and _owns_checkout(data, root):
+        return False
+    definition = find_definition(workspace)
+    return definition is None or collection.name not in {
+        source.name for source in load_definition(definition).sources
+    }
+
+
+def _latest(collection: Path, data: dict[str, Any]) -> CheckoutContext:
+    """The owner's most recent build, preferring checkouts that still exist."""
+    built = []
+    for row in data["bindings"].values():
+        manifest = _generation(collection, row["generation"]) / "manifest.json"
+        try:
+            when = datetime.fromisoformat(_read(manifest)["updatedTime"])
+        except (ConfigurationError, KeyError, TypeError, ValueError):
+            continue
+        built.append((not row["pending"], when, row["generation"], row))
+    if not built:
+        raise ConfigurationError(
+            f"Collection {collection.name} has no built version. "
+            "Update it in the repository that built it."
+        )
+    row = max(built, key=lambda item: item[:3])[3]
+    return CheckoutContext(
+        collection.name,
+        row["repository"],
+        row["worktree"],
+        row["ref"],
+        row["head"],
+        data["source"],
+        row["generation"],
+        "foreign",
+        Path(row["root"]),
+    )
+
+
 def resolve_checkout(
     workspace: Path | None, collection: Path
 ) -> CheckoutContext | None:
@@ -262,13 +330,26 @@ def resolve_checkout(
 
 @contextmanager
 def lease_checkout(
-    workspace: Path | None, collection: Path
+    workspace: Path | None, collection: Path, *, read_foreign: bool = False
 ) -> Generator[tuple[Path, CheckoutContext | None]]:
-    ctx = resolve_checkout(workspace, collection)
+    """Hold this checkout's version of ``collection``.
+
+    ``read_foreign`` lets another repository hold the owner's latest version; its
+    context is ``foreign`` and its ``root`` is the owner's, not the caller's.
+    """
+    try:
+        ctx = resolve_checkout(workspace, collection)
+    except ConfigurationError as exc:
+        # Asked only on failure, so the owner pays nothing for it.
+        if not reads_foreign(workspace, collection):
+            raise
+        if not read_foreign:
+            raise _foreign_error(collection) from exc
+        ctx = _latest(collection, _read(collection / _STORE / _INDEX))
     if ctx is None:
         yield collection, None
         return
-    if ctx.freshness != "active":
+    if ctx.freshness not in ("active", "foreign"):
         raise ConfigurationError(
             f"Checkout index {collection.name} is {ctx.freshness}. Run indexed index update {collection.name}."
         )
@@ -472,6 +553,17 @@ def inspect_checkouts(workspace: Path, collection: Path) -> list[dict[str, Any]]
         ctx, _ = _snapshot(workspace, collection, data)
     except ConfigurationError:
         ctx = None
+        if reads_foreign(workspace, collection):
+            latest = _latest(collection, data).generation
+            return [
+                {
+                    **row,
+                    "status": "read-only"
+                    if row["generation"] == latest
+                    else "inactive",
+                }
+                for row in data["bindings"].values()
+            ]
     rows = []
     for row in data["bindings"].values():
         status = "inactive"

@@ -81,7 +81,8 @@ class KnowledgeBackend:
             from functools import partial
             from indexed.core.engine import search as engine_search
 
-            self._search_fn = partial(engine_search, shared=True)
+            # Symbols point into live files, so another repository's are refused.
+            self._search_fn = partial(engine_search, shared=True, read_foreign=False)
         return self._search_fn
 
     @property

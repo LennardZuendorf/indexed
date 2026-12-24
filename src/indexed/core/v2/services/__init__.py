@@ -11,7 +11,8 @@ import json
 import os
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, Generator, List, Optional
+from collections.abc import Generator
+from typing import Any, Dict, List, Optional
 
 from loguru import logger
 
@@ -86,6 +87,7 @@ def search(
     git_line_blame: Optional[bool] = None,
     git_rerank: Any = None,
     generation_bases: dict[str, Path] | None = None,
+    detached: frozenset[str] = frozenset(),
 ) -> Dict[str, Any]:
     """Search v2 collections; ``rerank`` overrides ``[core.v2.rerank]`` per call.
 
@@ -114,6 +116,7 @@ def search(
             git_line_blame=git_line_blame,
             git_rerank=git_rerank,
             generation_bases=generation_bases,
+            detached=detached,
         )
 
 
