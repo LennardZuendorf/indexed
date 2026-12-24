@@ -27,6 +27,7 @@ One engine, freshness, linked evidence and more sources
 
 | Feature | Spec |
 |---|---|
+| agent-plugins | [product](features/agent-plugins/product.md), [plan](features/agent-plugins/plan.md) |
 | collection-registry | [product](features/collection-registry/product.md), [plan](features/collection-registry/plan.md) |
 | expand-context | [product](features/expand-context/product.md), [plan](features/expand-context/plan.md) |
 | file-watcher | [product](features/file-watcher/product.md), [plan](features/file-watcher/plan.md) |

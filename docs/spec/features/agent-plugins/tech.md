@@ -10,8 +10,8 @@ status: approved
 # Feature: Agent Plugins — Tech
 
 Constrained by [app-agent-installers](../../tech/app/app-agent-installers.md): read before
-write, splice, removal takes one entry, idempotent, hooks only add context. That spec holds the
-per-host table.
+write, splice, removal takes one entry, idempotent, hooks only add context. Per-host detail:
+[app-agent-plugins](../../tech/app/app-agent-plugins.md).
 
 ## Approaches
 

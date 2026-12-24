@@ -35,40 +35,8 @@ agents.py    wraps each command with its plugin; bare `indexed install`
 | omp | `$PI_CODING_AGENT_DIR/mcp.json`, else `~/$PI_CONFIG_DIR/agent/` | json | `mcpServers.indexed` | omp 19.8.14: real turn |
 | pi | `$PI_CODING_AGENT_DIR/mcp.json`, else `~/.pi/agent/` | json | `mcpServers.indexed` (+`exposure: direct`) | pi 1.11.0: real turn |
 
-## The whole plugin
-
-Every install adds the MCP entry, the `index-use`, `index-create` and
-`index-update` skills, and a session nudge. `indexed install` with no host does
-this for every *detected* agent (program on PATH, or a config directory); a
-host that fails is reported and the rest continue. `--remove` reverses it.
-
-| Host | Skills dir | Session nudge | Approval the host asks for |
-|---|---|---|---|
-| claude-code | `~/.claude/skills` | `SessionStart` in `settings.json` | none needed |
-| codex | `$CODEX_HOME/skills` | `SessionStart` in `hooks.json` | hook trust hash (`/hooks`) |
-| opencode | `<config>/skills` | `server()` system transform, every request | none needed |
-| hermes | `$HERMES_HOME/skills` | `pre_llm_call`, first turn (`on_session_start` output is dropped) | shell-hook allowlist |
-| openclaw | `$OPENCLAW_STATE_DIR/skills` | `before_prompt_build` plugin | `allowConversationAccess` |
-| droid | `~/.factory/skills` | `SessionStart` in `settings.json`; in `hooks.json` if that already has one, because it hides the other | none needed |
-| pi, omp | `<agent dir>/skills` | `before_agent_start` extension (the two APIs differ) | none needed |
-| claude-desktop | — | — | has neither |
-
-**No hook is approved for the user by default.** `--approve-hooks` records Codex's
-trust hashes (both hooks), Hermes' allowlist entry and OpenClaw's
-`allowConversationAccess`; without it the install says how to approve. Approval
-already given is left in place on a re-run.
-
-A re-run keeps the environment already on the `indexed` entry. Claude Code's and
-Codex's `index-use` skill is replaced or removed only if its hash is one we wrote.
-
-The nudge is silent when nothing is indexed. `<base>/indexed-plugin.json` holds
-a hash of each file written: an edited file is kept and reported, `--force`
-replaces it. Each command takes one `.bak` per file, of the user's original.
-
-Verified on real binaries in temporary HOMEs against a fake model server:
-claude 2.1.358, codex 0.180.0, opencode 1.19.6, droid 1.41.0, Hermes 0.19.0,
-openclaw 2026.9.2, pi 1.11.0, omp 19.8.14. Not verified: interactive TUIs, the
-Hermes and OpenClaw gateways, Windows, Claude Desktop.
+Skills, the session nudge and bare `indexed install` are in
+[app-agent-plugins](app-agent-plugins.md).
 
 "Not present" means exactly that: the file is written and re-parsed, and the
 schema matches the host's own documentation, but no binary on the dev box could
@@ -84,6 +52,14 @@ confirm the host reads it. Do not advertise those as verified.
 - **Guard the result.** Every edit is re-parsed and compared with the document
   it was meant to produce, so a mis-computed offset can stop the command but
   never drop a user's setting.
+- **Our entry is edited, not rebuilt.** A re-run over our own entry changes what
+  the installer owns (command, args, env) and keeps every other key, comment and
+  sub-table. A disabled server stays disabled.
+- **Ownership is a hash.** A file we wrote and the user edited is kept and
+  reported; `--force` replaces it. Manifests from older releases accept only
+  content a release shipped.
+- **Writes follow symlinks**, keep the file mode, and take one `.bak` per file per
+  command.
 - **Removal takes one entry.** `--remove` deletes the key path we own; a file
   left holding nothing at all (not even a comment) is deleted, otherwise it
   stays. A `.bak` copy is kept of any file that was overwritten.
@@ -112,8 +88,7 @@ confirm the host reads it. Do not advertise those as verified.
   (unquoted keys, single quotes) is refused rather than rewritten.
 
 Both Claude-Code-family hooks only ever emit `additionalContext` — no
-`permissionDecision` — and are silent when indexed has no collections, so they
-cannot change a user's permission flow. Payloads ship in the wheel via
+`permissionDecision` — so they cannot change a user's permission flow. Payloads ship in the wheel via
 `pyproject.toml` `force-include`; the CI `Installer smoke` steps exercise
 install → upgrade → remove against a config that already holds another tool's
 keys.
