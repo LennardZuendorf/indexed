@@ -78,9 +78,10 @@ class KnowledgeBackend:
     @property
     def search_fn(self) -> Callable[..., Dict[str, Any]]:
         if self._search_fn is None:
+            from functools import partial
             from indexed.core.engine import search as engine_search
 
-            self._search_fn = engine_search
+            self._search_fn = partial(engine_search, shared=True)
         return self._search_fn
 
     @property

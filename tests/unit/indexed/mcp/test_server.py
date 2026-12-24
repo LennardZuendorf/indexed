@@ -820,6 +820,7 @@ class TestContextHandling:
         assert [config.name for config in kwargs["configs"]] == ["alpha-docs"]
         expected_store = home / ".indexed" / "data" / "collections"
         assert kwargs["collections_path"] == str(expected_store)
+        assert kwargs["shared"] is True
         assert kwargs["collections_path"] != str(decoy_store)
 
     @patch.object(tools_module, "svc_status")

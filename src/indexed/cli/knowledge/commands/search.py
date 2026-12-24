@@ -663,9 +663,10 @@ def search(
 def __getattr__(name: str):
     """Lazy load heavy dependencies for tests and performance."""
     if name == "svc_search":
+        from functools import partial
         from indexed.core.engine import search
 
-        return search
+        return partial(search, shared=True)
     elif name == "SourceConfig":
         from indexed.core.engine import SourceConfig
 

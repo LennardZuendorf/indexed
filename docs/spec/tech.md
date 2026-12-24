@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Tech
@@ -22,6 +22,24 @@ High-level architecture summary: cross-cutting concerns plus one spec per `src/i
 - [Tech stack](tech/tech-stack.md)
 - [Package structure](tech/package-structure.md)
 - [Data flow](tech/data-flow.md): indexing and search pipelines.
+
+## Shared search runtime
+
+- On macOS and Linux, CLI, MCP and LSP share a local worker by default. `indexed init`
+  prepares the model and starts warming it asynchronously. `--skip-model` skips both.
+  MCP and LSP startup and eligible searches can start the worker from a cached ONNX
+  snapshot. The worker runs offline and stays up across clients. There is no login service.
+- A private Unix socket serves one user, home, Python executable, collection store and
+  model cache. The worker holds one model. A search with a changed model or snapshot
+  replaces the worker. Failed warm-up delays retries for that generation by 60 seconds.
+- Callers resolve scope and pass readable file descriptors. The worker verifies the
+  files and serializes dense and hybrid searches. Requests cover up to 40 collections
+  and messages up to 16 MiB. Git features, reranking, unsupported environments,
+  oversized requests and unavailable workers use the caller's normal search path.
+- `indexed runtime status --json` reports readiness, PID and search count.
+  `indexed runtime stop` stops the worker until the next eligible invocation.
+  Set `enabled = false` under `[runtime]` or `INDEXED__RUNTIME__ENABLED=false`
+  to disable sharing. Stop an existing worker separately.
 
 ## Rules
 
