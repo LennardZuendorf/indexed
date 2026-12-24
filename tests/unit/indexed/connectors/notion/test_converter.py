@@ -1,0 +1,294 @@
+"""NotionDocumentConverter against the real parser."""
+
+import base64
+import json
+from unittest.mock import patch
+
+import pytest
+
+from indexed.connectors.notion.notion_document_converter import (
+    NotionDocumentConverter,
+    extract_links,
+    page_url,
+    rewrite_tags,
+)
+from indexed.parsing import ParsingModule
+
+PAGE_ID = "11111111-1111-1111-1111-111111111111"
+OTHER_ID = "22222222-2222-2222-2222-222222222222"
+OTHER_URL = "https://www.notion.so/22222222222222222222222222222222"
+ISSUE = "https://github.com/acme/api/issues/12"
+SIGNED = "https://files.notion.test/{}?signature=secret"
+
+
+def _rich(text, href=None):
+    return [{"type": "text", "plain_text": text, "href": href}]
+
+
+def _prop(kind, value):
+    return {"type": kind, kind: value}
+
+
+def _doc(markdown="", *, title="Roadmap", properties=None, **extra):
+    page = {
+        "id": PAGE_ID,
+        "url": page_url(PAGE_ID),
+        "last_edited_time": "2026-01-01T00:00:00.000Z",
+        "parent": {"type": "workspace", "workspace": True},
+        "properties": {"Name": _prop("title", _rich(title)), **(properties or {})},
+    }
+    return {
+        "page": page,
+        "markdown": markdown,
+        "parent_path": [],
+        "parent_id": None,
+        "relations": {},
+        "comments": [],
+        "attachments": [],
+        **extra,
+    }
+
+
+def _convert(doc, **kwargs):
+    [result] = NotionDocumentConverter(ocr=False, **kwargs).convert(doc)
+    return result
+
+
+def _indexed(result):
+    return "\n".join(c["indexedData"] for c in result["chunks"])
+
+
+def _links(result):
+    return result["chunks"][0]["metadata"].get("links", [])
+
+
+def test_header_has_path_parent_properties_and_relations():
+    doc = _doc(
+        "Body text.",
+        parent_path=["Home", "Plans"],
+        parent_id=OTHER_ID,
+        relations={"Blocks": [(OTHER_ID, "Launch")]},
+        properties={
+            "Status": _prop("status", {"name": "Done"}),
+            "Tags": _prop("multi_select", [{"name": "a"}, {"name": "b"}]),
+            "Due": _prop("date", {"start": "2026-02-01", "end": "2026-02-03"}),
+            "Done": _prop("checkbox", False),
+            "Ticket": _prop("unique_id", {"prefix": "ENG", "number": 7}),
+            "Total": _prop("formula", {"type": "number", "number": 0}),
+            "Owners": _prop(
+                "rollup",
+                {"type": "array", "array": [_prop("people", [{"name": "Al"}])]},
+            ),
+            "Blocks": _prop("relation", [{"id": OTHER_ID}]),
+            "Empty": _prop("select", None),
+        },
+    )
+
+    result = _convert(doc)
+
+    assert result["chunks"][0]["indexedData"].splitlines() == [
+        "# Roadmap",
+        "Parent path: Home / Plans",
+        f"Parent: [Plans]({OTHER_URL})",
+        "Status: Done",
+        "Tags: a, b",
+        "Due: 2026-02-01 → 2026-02-03",
+        "Done: no",
+        "Ticket: ENG-7",
+        "Total: 0",
+        "Owners: Al",
+        f"Blocks: [Launch]({OTHER_URL})",
+    ]
+    assert result["id"] == PAGE_ID
+    assert result["url"] == page_url(PAGE_ID)
+    assert result["modifiedTime"] == "2026-01-01T00:00:00.000Z"
+    assert "Body text." in result["text"] and "Status: Done" in result["text"]
+
+
+@pytest.mark.parametrize(
+    "markdown",
+    [
+        f'<page url="{OTHER_URL}">\nChild\n</page>',
+        f'<database url="{OTHER_URL}" data-source-url="collection://x">\nDB\n</database>',
+        f'<mention url="{OTHER_URL}">Them</mention>',
+        f'<mention url="{OTHER_URL}" />',
+        f'<mention-page url="{OTHER_URL}"/>',
+        f'<bookmark source="{OTHER_URL}" />',
+        f'<embed source="{OTHER_URL}"/>',
+        f'<link-preview url="{OTHER_URL}" source="x" />',
+        f'<unknown url="{OTHER_URL}" alt="link_preview"/>',
+        f'<file source="{OTHER_URL}">doc</file>',
+        f"![shot]({OTHER_URL})",
+    ],
+)
+def test_tags_survive_chunking_as_urls(markdown):
+    result = _convert(_doc(markdown))
+
+    body = [c["indexedData"] for c in result["chunks"][1:]]
+    assert any(OTHER_URL in text for text in body), body
+
+
+def test_rewrite_tags_labels_and_code():
+    titles = {OTHER_ID: "Launch [v2]"}
+    assert rewrite_tags(f'<mention url="{OTHER_URL}"/>', titles) == (
+        f"[Launch v2]({OTHER_URL})"
+    )
+    assert rewrite_tags('<mention-user url="user://abc">Al</mention-user>', {}) == "Al"
+    code = f'```\n<bookmark source="{OTHER_URL}"/>\n```'
+    assert rewrite_tags(code, {}) == code
+
+
+def test_signed_url_never_indexed():
+    markdown = "\n\n".join(
+        [
+            f'<file source="{SIGNED.format("a.zip")}">Archive</file>',
+            f'<image source="{SIGNED.format("b.png")}"></image>',
+            f'<pdf src="{SIGNED.format("c.pdf")}">Paper</pdf>',
+            f'<video source="{SIGNED.format("d.mp4")}"/>',
+            f'<audio source="{SIGNED.format("e.mp3")}">Song</audio>',
+            f"![Diagram]({SIGNED.format('f.png')})",
+        ]
+    )
+    files = [
+        {"name": "g.txt", "type": "file", "file": {"url": SIGNED.format("g.txt")}},
+        {
+            "name": "h",
+            "type": "external",
+            "external": {"url": SIGNED.format("h")},
+        },
+        {"name": "Site", "type": "external", "external": {"url": "https://x.test/i"}},
+    ]
+
+    result = _convert(_doc(markdown, properties={"Files": _prop("files", files)}))
+
+    assert "signature" not in json.dumps(result)
+    for name in ["Archive", "b.png", "Paper", "d.mp4", "Song", "Diagram", "g.txt"]:
+        assert name in _indexed(result)
+    assert [link["url"] for link in _links(result)] == ["https://x.test/i"]
+
+
+def test_link_kinds():
+    database = "https://www.notion.so/" + "3" * 32
+    links = extract_links(
+        f"[i]({ISSUE}) https://github.com/acme/api/pull/12/files, "
+        f"[n]({OTHER_URL}) {database}?v=abc <https://x.test/a_(b)>.",
+        page_url(PAGE_ID),
+        {"Spec": [ISSUE]},
+    )
+
+    assert [(x["via"], x["kind"], x.get("ref")) for x in links] == [
+        ("parent", "notion_page", PAGE_ID),
+        ("property:Spec", "github_issue", "acme/api#12"),
+        ("body", "github_issue", "acme/api#12"),
+        ("body", "github_pr", "acme/api#12"),
+        ("body", "notion_page", OTHER_ID),
+        ("body", "notion_database", "33333333-3333-3333-3333-333333333333"),
+        ("body", "url", None),
+    ]
+    assert links[-1]["url"] == "https://x.test/a_(b)"
+    assert "ref" not in links[-1]
+
+
+def test_database_parent_and_tag_are_databases():
+    doc = _doc(f'<database url="{OTHER_URL}">DB</database>', parent_id=PAGE_ID)
+    doc["page"]["parent"] = {"type": "data_source_id", "data_source_id": PAGE_ID}
+
+    links = _links(_convert(doc))
+
+    assert [(x["via"], x["kind"]) for x in links] == [
+        ("parent", "notion_database"),
+        ("body", "notion_database"),
+    ]
+
+
+def test_every_link_is_in_indexed_text():
+    doc = _doc(
+        "## [Heading](https://head.test/h)\n\ntext\n\n"
+        "## [Trailing](https://tail.test/t)",
+        properties={
+            "Spec": _prop("url", ISSUE),
+            "Note": _prop("rich_text", _rich("design", "https://d.test/x")),
+        },
+        parent_id=OTHER_ID,
+        comments=[{"rich_text": _rich("see", "https://c.test/y")}],
+    )
+
+    result = _convert(doc)
+
+    urls = {link["url"] for link in _links(result)}
+    assert urls == {
+        ISSUE,
+        "https://d.test/x",
+        OTHER_URL,
+        "https://c.test/y",
+        "https://head.test/h",
+        "https://tail.test/t",
+    }
+    assert all(url in _indexed(result) for url in urls)
+
+
+def test_links_only_on_header_chunk():
+    result = _convert(
+        _doc(f"[n]({OTHER_URL})", comments=[{"rich_text": _rich(ISSUE)}]),
+    )
+
+    assert _links(result)
+    assert all("links" not in c["metadata"] for c in result["chunks"][1:])
+
+
+def test_comments_are_chunks():
+    comment = {"rich_text": _rich("Ship it"), "created_time": "2026-01-02T00:00:00Z"}
+
+    result = _convert(_doc(comments=[comment, {"rich_text": []}]))
+
+    [chunk] = result["chunks"][1:]
+    assert "Ship it" in chunk["indexedData"]
+    assert chunk["metadata"]["commentCreatedAt"] == "2026-01-02T00:00:00Z"
+    assert "Ship it" in result["text"]
+
+
+def test_attachment_is_chunked_with_filename():
+    attachment = {
+        "filename": "notes.txt",
+        "bytes": base64.b64encode(b"quarterly numbers").decode(),
+        "mimeType": "text/plain",
+        "id": "a1",
+    }
+    doc = _doc(attachments=[attachment])
+
+    result = _convert(doc)
+
+    [chunk] = result["chunks"][1:]
+    assert "quarterly numbers" in chunk["indexedData"]
+    assert chunk["metadata"]["attachment"] == "notes.txt"
+    assert chunk["metadata"]["sourceId"] == PAGE_ID
+    assert len(_convert(doc, include_attachments=False)["chunks"]) == 1
+
+
+def test_unknown_property_type_is_skipped():
+    result = _convert(_doc(properties={"New": _prop("hologram", {"x": 1})}))
+
+    assert result["chunks"][0]["indexedData"] == "# Roadmap"
+
+
+def test_untitled_empty_page():
+    result = _convert(_doc(title=""))
+
+    assert [c["indexedData"] for c in result["chunks"]] == ["# Untitled"]
+
+
+def test_parser_failure_stays_bounded():
+    body = "word " * 400 + "x" * 600
+    doc = _doc(
+        body,
+        properties={"Long": _prop("rich_text", _rich("note " * 200))},
+        comments=[{"rich_text": _rich("remark " * 100)}],
+    )
+
+    with patch.object(ParsingModule, "parse_bytes", side_effect=RuntimeError):
+        result = _convert(doc, max_chunk_tokens=64)
+
+    assert max(len(c["indexedData"]) for c in result["chunks"]) <= 64 * 4
+    joined = "".join(c["indexedData"] for c in result["chunks"])
+    assert body in joined
+    assert "remark " * 99 in joined and "note " * 199 in joined
