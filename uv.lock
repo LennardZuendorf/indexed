@@ -1738,7 +1738,7 @@ requires-dist = [
     { name = "safetensors", specifier = ">=0.8.0" },
     { name = "sentence-transformers", specifier = ">=5.7.0" },
     { name = "tomlkit", specifier = ">=0.15.1" },
-    { name = "tree-sitter", specifier = ">=0.26.0" },
+    { name = "tree-sitter", specifier = ">=0.26.0,<0.27.0" },
     { name = "tree-sitter-c", specifier = ">=0.24.2" },
     { name = "tree-sitter-cpp", specifier = ">=0.23.4" },
     { name = "tree-sitter-go", specifier = ">=0.25.0" },
