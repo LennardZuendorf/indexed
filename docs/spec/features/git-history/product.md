@@ -33,7 +33,7 @@ for current code.
 |---|---|
 | **Owns** | A `git` source type over one local repository: ref and bound selection, commit and bounded diff evidence, its update, the fields #148 reads, how a historical hit is identified and opened |
 | **Does not own** | Cloning or fetching remotes ([#92](https://github.com/LennardZuendorf/indexed/issues/92)); ref-range or PR-scoped search ([#145](https://github.com/LennardZuendorf/indexed/issues/145)); searching the tree as it was ([#147](https://github.com/LennardZuendorf/indexed/issues/147)); building or following links ([#148](https://github.com/LennardZuendorf/indexed/issues/148)); files-source Git search options |
-| **Deferred** | Indexing tags as their own documents, submodule history, secret scanning of patch text |
+| **Deferred** | Declaring history in `indexed.toml` (a follow-up once [project-init](../project-init/product.md) is done), indexing tags as their own documents, submodule history, secret scanning of patch text |
 
 ## Requirements
 

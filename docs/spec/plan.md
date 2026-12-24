@@ -20,7 +20,7 @@ sources. Reasons and issues are in [current focus](concepts/current-focus/curren
 
 ## Sequence
 
-- [Feature sequence](concepts/feature-sequence.md): binary whole-feature gates, features 1 to 26.
+- [Feature sequence](concepts/feature-sequence.md): binary whole-feature gates, features 1 to 27.
 - [Delivered-feature detail](concepts/feature-sequence-detail.md): notes behind the rows.
 - [Readiness milestones](concepts/readiness/README.md): six product-readiness milestones, their acceptance and their GitHub state.
 - Feature folders (fallback layer; each needs a row here):

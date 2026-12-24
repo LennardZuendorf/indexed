@@ -8,10 +8,13 @@ updated: 2026-12-24
 
 # Feature: Git History — Implementation Plan
 
-Four slices, one pull request each, in order. Each is usable when merged and fits the
+Three slices, one pull request each, in order. Each is usable when merged and fits the
 size gate (`scripts/check_sizes.py`).
 
-**Requirements:** [product.md](product.md) · **Architecture:** [tech.md](tech.md)
+**Parent:** [../../plan.md](../../plan.md) · **Requirements:** [product.md](product.md) ·
+**Architecture:** [tech.md](tech.md)
+
+**Feature gate:** starts when the design is approved; no upstream feature.
 
 ## Requirements Trace
 
@@ -34,6 +37,11 @@ size gate (`scripts/check_sizes.py`).
 **Goal:** `index create git` and `index update` over messages, authors, changed paths and
 references. Unblocks #148's history edges.
 
+**Requirements:** R1, R2, R3, R5, R6, R7, R8, R11
+
+**Files:** `connectors/git/`, `utils/references.py`, `utils/git_meta.py`, `core/v2/ingestion.py`,
+`connectors/registry.py`, `protocols/`, `cli/`
+
 **Dependencies:** —
 
 **Test scenarios:** link fields survive create, reload and update; rename, deletion, merge;
@@ -47,6 +55,10 @@ search for a known fix returns its commit.
 ### git-history/2 — Bounded diffs
 
 **Goal:** patch text becomes searchable evidence.
+
+**Requirements:** R4, R7, R11
+
+**Files:** `connectors/git/`
 
 **Dependencies:** git-history/1
 
@@ -62,6 +74,10 @@ history collection in scope. A drop goes to the owner before merge.
 
 **Goal:** `revision`, links, availability and freshness across CLI and MCP.
 
+**Requirements:** R8, R9, R10
+
+**Files:** `utils/git_meta.py`, `utils/freshness.py`, `protocols/results.py`, `mcp/formatting.py`, `cli/`
+
 **Dependencies:** git-history/2
 
 **Test scenarios:** pushed and local-only commits; unknown forge; pruned commit and moved
@@ -69,15 +85,3 @@ repository; no current-file line span; freshness `fresh`, `stale`, `unknown`.
 
 **Verification:** #355's acceptance walk: query, commit and diff, open the link and
 `git show`. Contract test on the search payload schema.
-
-### git-history/4 — Declare it in `indexed.toml`
-
-**Goal:** `type = "git"` in `[sources]`, so `indexed init` builds history with the rest.
-
-**Dependencies:** git-history/1; also waits for the whole `project-init` feature.
-
-**Test scenarios:** declared keys match the connector schema; a path outside the
-repository is refused.
-
-**Verification:** `indexed init` on a fixture repository builds a files and a git
-collection.

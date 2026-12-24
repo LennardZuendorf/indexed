@@ -14,6 +14,9 @@ hash input.
 
 **Requirements:** [product.md](product.md) · **Plan:** [plan.md](plan.md)
 
+Reused, not rebuilt: the v2 create, upsert, delete and swap paths, result references and
+`expand`, `utils/provenance.build_locator`, and `utils/git_meta`'s environment scrubbing.
+
 ## Files
 
 ```
@@ -101,9 +104,12 @@ partial and retained counts. It is written from the snapshot the reader used.
 - Deletions = indexed − selected. In a shallow repository, delete only commits whose
   object is present and unreachable; keep absent ones and count them as retained.
 - Any failed Git call or unresolved ref raises before the engine swaps anything.
+
+<!-- merge -->
 - `_document_hash` covers chunk text only, so a metadata-only change (new link pattern,
   unshallowed parents) would be skipped. It additionally mixes in an optional
   `fingerprint` key on the converted document; documents without it hash as today.
+<!-- /merge -->
 
 ## Results and navigation
 
