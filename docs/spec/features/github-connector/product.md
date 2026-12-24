@@ -106,7 +106,7 @@ adding them is a `fieldValues` fragment change (tech.md § GraphQL reader).
 The system SHALL resolve an access token in priority order: explicit config/`.env`
 token first; otherwise the token reported by the local GitHub CLI (`gh auth token`);
 otherwise it MUST raise a clear error instructing the user to set
-`INDEXED__sources__github__token` or run `gh auth login`.
+`GITHUB_TOKEN` or run `gh auth login`.
 
 #### Scenario: Falls back to gh CLI
 

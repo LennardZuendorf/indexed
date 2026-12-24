@@ -47,7 +47,7 @@ def test_gh_not_installed_raises_configuration_error(monkeypatch):
         raise FileNotFoundError("gh not found")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    with pytest.raises(ConfigurationError, match="INDEXED__sources__github__token"):
+    with pytest.raises(ConfigurationError, match="Set GITHUB_TOKEN"):
         auth.resolve_token(None)
 
 
