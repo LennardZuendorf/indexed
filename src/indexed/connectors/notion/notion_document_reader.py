@@ -3,10 +3,13 @@
 import asyncio
 import base64
 import html
+import ipaddress
 import logging
 import mimetypes
+import socket
 import threading
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import PurePosixPath
 from typing import Any, Iterator, Optional
 from urllib.parse import unquote, urlsplit
@@ -15,7 +18,7 @@ import httpx
 from loguru import logger
 
 from indexed.parsing.router import DOCLING_EXTENSIONS
-from indexed.utils.retry import execute_with_retry
+from indexed.utils.retry import execute_with_retry, is_transient_http_error
 
 from .notion_document_converter import child_ids, media_urls, replace_unknown
 from .notion_state import (
@@ -30,6 +33,7 @@ from .schema import normalize_id
 _NOTION_VERSION = "2026-03-11"
 _ATTEMPTS = 6
 _WINDOW = 100  # pages fetched before the first of them is yielded
+_REDIRECTS = 5
 # No page is skipped for these: a bad token or a rate limit would skip them all.
 _ABORT = (401, 403, 429, 529)
 # Manifest key -> reader attribute (and config field), written and replayed.
@@ -103,9 +107,7 @@ class NotionDocumentReader:
             log_level=logging.ERROR,  # failures are reported by us
         )
         # Its own client: a file URL must never see the Notion token.
-        self._files = httpx.Client(
-            transport=transport, follow_redirects=True, timeout=60
-        )
+        self._files = httpx.Client(transport=transport, timeout=60)
         self.known: Optional[NotionState] = None
         self.inventory: Optional[Inventory] = None
         self.synced_at = ""
@@ -183,7 +185,7 @@ class NotionDocumentReader:
         response = self.markdown(id)
         if response is None:
             raise LookupError("its content is no longer readable")
-        markdown = self._full_markdown(response)
+        markdown = self._full_markdown(id, response)
         relations = self._relations(id, page, inventory)
         above: list[str] = []
         parent = inventory.parents.get(id)
@@ -192,6 +194,9 @@ class NotionDocumentReader:
             parent = inventory.parents.get(parent)
         shown = {other: inventory.titles.get(other, "") for other in above}
         shown.update(pair for pairs in relations.values() for pair in pairs)
+        attachments, complete = [], True
+        if self.include_attachments:
+            attachments, complete = self._attachments(markdown)
         doc = {
             "page": page,
             "markdown": markdown,
@@ -199,13 +204,12 @@ class NotionDocumentReader:
             "parent_path": [shown[other] or "Untitled" for other in reversed(above)],
             "parent_id": inventory.parents.get(id),
             "comments": self.comments(id) if self.include_comments else [],
-            "attachments": self._attachments(markdown)
-            if self.include_attachments
-            else [],
+            "attachments": attachments,
         }
         self.fetched[id] = PageRecord(
             id,
-            page["last_edited_time"],
+            # No edit stamp matches "": a lost download is tried again.
+            page["last_edited_time"] if complete else "",
             inventory.parents.get(id),
             child_ids(markdown),
             shown,
@@ -234,9 +238,16 @@ class NotionDocumentReader:
             relations[name] = pairs
         return relations
 
-    def _full_markdown(self, response: dict) -> str:
+    def _full_markdown(self, page_id: str, response: dict) -> str:
         """Put cut-off subtrees and link preview URLs where their tags stand."""
-        pending = list(response.get("unknown_block_ids") or [])
+
+        def cut_short(part: dict) -> list[str]:
+            ids = part.get("unknown_block_ids") or []
+            if part.get("truncated") and not ids:
+                _warn_incomplete(page_id)
+            return ids
+
+        pending = list(cut_short(response))
         subtrees: dict[str, str] = {}
         seen: set[str] = set()
         while pending:
@@ -249,10 +260,11 @@ class NotionDocumentReader:
             except NotionAPIError as error:
                 if error.code != "validation_error":  # a block with no Markdown
                     raise
+                _warn_incomplete(page_id)
                 continue
             if part:  # else not shared with the integration
                 subtrees[id] = part.get("markdown") or ""
-                pending += part.get("unknown_block_ids") or []
+                pending += cut_short(part)
 
         def expand(url: str) -> Optional[str]:
             try:
@@ -271,40 +283,59 @@ class NotionDocumentReader:
             text += "\n\n" + replace_unknown(rest, expand)
         return text
 
-    def _attachments(self, markdown: str) -> list[dict]:
-        found = (self._download(url) for url in media_urls(markdown))
-        return [attachment for attachment in found if attachment]
+    def _attachments(self, markdown: str) -> tuple[list[dict], bool]:
+        """Return the files and whether none is missing for a passing reason."""
+        found, complete = [], True
+        for url in media_urls(markdown):
+            if not url.lower().startswith(("http://", "https://")):
+                continue
+            # Never log the URL itself: its query signs it.
+            name = "attachment"
+            try:
+                name = unquote(urlsplit(url).path).rsplit("/", 1)[-1] or name
+                attachment = execute_with_retry(
+                    partial(self._download, url, name), f"attachment {name}"
+                )
+            except Exception as error:
+                complete = complete and not is_transient_http_error(error)
+                reason = (
+                    str(error) if isinstance(error, _Refused) else type(error).__name__
+                )
+                logger.warning("Skipping Notion attachment {}: {}", name, reason)
+                continue
+            if attachment:
+                found.append(attachment)
+        return found, complete
 
-    def _download(self, url: str) -> Optional[dict]:
-        """Return a file as the converter takes it; ``None`` when skipped."""
-        if not url.lower().startswith(("http://", "https://")):
-            return None
-        name = "attachment"
+    def _download(self, url: str, name: str) -> Optional[dict]:
+        """Return a file as the converter takes it; raised errors hold no URL."""
         limit = self.max_attachment_size_mb * 1024 * 1024
         data = bytearray()
+        target = httpx.URL(url)
         try:
-            name = unquote(urlsplit(url).path).rsplit("/", 1)[-1] or name
-            with self._files.stream("GET", url) as response:
-                response.raise_for_status()
-                size = int(response.headers.get("content-length") or 0)
-                for piece in response.iter_bytes() if size <= limit else ():
-                    data += piece
-                    if len(data) > limit:
-                        break
-                kind = response.headers.get("content-type", "").split(";")[0]
-        except Exception as error:
-            # The type only: the message quotes the signed URL.
-            logger.warning(
-                "Skipping Notion attachment {}: {}", name, type(error).__name__
-            )
-            return None
+            for _ in range(_REDIRECTS + 1):
+                _require_public(target)
+                with self._files.stream("GET", target) as response:
+                    if response.has_redirect_location:
+                        target = target.join(response.headers["location"])
+                        continue
+                    if not response.is_success:
+                        raise NotionAPIError(
+                            response.status_code, "attachment", response
+                        )
+                    size = int(response.headers.get("content-length") or 0)
+                    for piece in response.iter_bytes() if size <= limit else ():
+                        data += piece
+                        if len(data) > limit:
+                            break
+                    kind = response.headers.get("content-type", "").split(";")[0]
+                break
+            else:
+                raise _Refused("too many redirects")
+        except httpx.TransportError as error:
+            raise ConnectionError(type(error).__name__) from None
         if max(size, len(data)) > limit:
-            logger.warning(
-                "Skipping Notion attachment {}: over {} MB",
-                name,
-                self.max_attachment_size_mb,
-            )
-            return None
+            raise _Refused(f"over {self.max_attachment_size_mb} MB")
         if not PurePosixPath(name).suffix:
             name += mimetypes.guess_extension(kind) or ""
         # Audio, video and archives would be indexed as noise.
@@ -459,6 +490,31 @@ class NotionDocumentReader:
                 ) from None
 
         return execute_with_retry(send, f"{method} {path}", retries=_ATTEMPTS)
+
+
+class _Refused(Exception):
+    """An attachment we will not take, now or on a later run."""
+
+
+def _require_public(url: httpx.URL) -> None:
+    """Refuse a URL that could reach this machine or its network."""
+    if url.scheme not in ("http", "https") or not url.host:
+        raise _Refused("not an http(s) URL")
+    try:
+        found = socket.getaddrinfo(url.host, url.port, type=socket.SOCK_STREAM)
+    except socket.gaierror as error:
+        if error.errno == socket.EAI_AGAIN:
+            raise ConnectionError("name resolution failed") from None
+        raise _Refused("unknown host") from None
+    for *_, address in found:
+        ip = ipaddress.ip_address(str(address[0]).split("%")[0])
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if not ip.is_global or ip.is_multicast:
+            raise _Refused("not a public address")
+
+
+def _warn_incomplete(page_id: str) -> None:
+    logger.warning("Notion page {} is incomplete: content was cut off", page_id)
 
 
 def _is_incomplete(response: dict) -> bool:

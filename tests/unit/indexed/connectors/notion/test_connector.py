@@ -1,9 +1,11 @@
 import functools
 import json
+import socket
 from pathlib import Path
 
 import httpx
 import pytest
+from loguru import logger
 
 from indexed.cli.composition import (
     build_connector,
@@ -25,6 +27,36 @@ from tests.unit.indexed.core.v2._engine_helpers import mock_embedding
 from .fake_notion import FakeNotion
 
 _TOKEN = "secret-token"
+
+
+_HOSTS = {
+    "localhost": "127.0.0.1",
+    "internal.test": "10.0.0.5",
+    "metadata.test": "169.254.169.254",
+    "mapped.test": "::ffff:127.0.0.1",
+}
+
+
+@pytest.fixture(autouse=True)
+def resolver(monkeypatch):
+    """No real DNS: unlisted names are public, addresses stand for themselves."""
+
+    def getaddrinfo(host, port, *args, **kwargs):
+        if host == "gone.test":
+            raise socket.gaierror(socket.EAI_NONAME, "unknown")
+        fallback = host if host[-1].isdigit() or ":" in host else "93.184.216.34"
+        address = _HOSTS.get(host, fallback)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+
+
+@pytest.fixture
+def warnings():
+    found: list[str] = []
+    handle = logger.add(found.append, level="WARNING", format="{message}")
+    yield found
+    logger.remove(handle)
 
 
 @pytest.fixture
@@ -328,6 +360,128 @@ def test_attachment_redirect_followed_and_failure_skipped(fake):
     [doc] = reader.read_all_documents()
 
     assert [a["filename"] for a in doc["attachments"]] == ["moved.txt"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1/a.txt",
+        "http://localhost:8080/a.txt",
+        "http://[::1]/a.txt",
+        "http://internal.test/a.txt",
+        "http://mapped.test/a.txt",
+        "http://224.0.0.1/a.txt",
+        "https://cdn.test/to-metadata",
+        "https://cdn.test/to-file",
+        "https://cdn.test/loop",
+    ],
+)
+def test_attachments_are_only_fetched_from_public_hosts(fake, warnings, url):
+    targets = {
+        "/to-metadata": "http://metadata.test/latest/a.txt",
+        "/to-file": "file:///etc/passwd",
+        "/loop": "/loop",
+    }
+    asked = []
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.notion.com":
+            return fake.transport.handler(request)
+        asked.append(str(request.url))
+        if target := targets.get(request.url.path):
+            return httpx.Response(302, headers={"location": target})
+        return httpx.Response(200, content=b"internal secrets")
+
+    fake.add_page("a", markdown=f'<file source="{url}">A</file>')
+    reader = NotionDocumentReader(_TOKEN, transport=httpx.MockTransport(serve))
+
+    [doc] = reader.read_all_documents()
+
+    assert doc["attachments"] == []
+    assert all(a.startswith("https://cdn.test/") for a in asked)
+    assert len(asked) <= 6
+    assert any("Skipping Notion attachment" in line for line in warnings)
+    assert reader.fetched[doc["page"]["id"]].last_edited_time  # not retried
+
+
+@pytest.mark.parametrize("failure", [503, 429, httpx.ReadTimeout])
+def test_transient_attachment_failure_is_retried(fake, warnings, failure):
+    outcomes = [failure] * 2
+    url = fake.add_file("notes.txt", b"attached words")
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        if request.url.host != "files.notion.test" or not outcomes:
+            return fake.transport.handler(request)
+        outcome = outcomes.pop()
+        if isinstance(outcome, int):
+            return httpx.Response(outcome)
+        raise outcome(f"timed out: {request.url}")
+
+    page = fake.add_page("a", markdown=f'<file source="{url}">n</file>')
+    reader = NotionDocumentReader(_TOKEN, transport=httpx.MockTransport(serve))
+
+    [doc] = reader.read_all_documents()
+
+    assert [a["filename"] for a in doc["attachments"]] == ["notes.txt"]
+    assert reader.fetched[page].last_edited_time
+    assert warnings and not [line for line in warnings if "signature" in line]
+
+
+@pytest.mark.parametrize("status,retried", [(503, True), (404, False)])
+def test_failed_attachment_marks_the_page_for_the_next_update(
+    fake, warnings, status, retried
+):
+    url = fake.add_file("notes.txt", b"attached words")
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        if request.url.host != "files.notion.test":
+            return fake.transport.handler(request)
+        return httpx.Response(status)
+
+    page = fake.add_page("a", markdown=f'<file source="{url}">n</file>')
+    reader = NotionDocumentReader(_TOKEN, transport=httpx.MockTransport(serve))
+
+    [doc] = reader.read_all_documents()
+
+    assert doc["attachments"] == []
+    assert (reader.fetched[page].last_edited_time == "") is retried
+    assert not [line for line in warnings if "signature" in line]
+
+
+def test_unresolvable_attachment_host_is_skipped(fake):
+    page = fake.add_page(
+        "a", markdown='<file source="https://gone.test/a.txt">n</file>'
+    )
+    reader = NotionDocumentReader(_TOKEN, transport=fake.transport)
+
+    [doc] = reader.read_all_documents()
+
+    assert doc["attachments"] == []
+    assert reader.fetched[page].last_edited_time
+
+
+@pytest.mark.parametrize("case", ["no ids", "subtree error"])
+def test_incomplete_markdown_is_reported(fake, warnings, case):
+    page = fake.add_page("a", markdown="start")
+    block = fake.add_block("toggle", parent=page)
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        response = fake.transport.handler(request)
+        if request.url.path.endswith(f"{page}/markdown"):
+            ids = [] if case == "no ids" else [block]
+            body = {**response.json(), "truncated": True, "unknown_block_ids": ids}
+            return httpx.Response(200, json=body)
+        if request.url.path.endswith(f"{block}/markdown"):
+            body = {"code": "validation_error", "message": "no"}
+            return httpx.Response(400, json=body)
+        return response
+
+    reader = NotionDocumentReader(_TOKEN, transport=httpx.MockTransport(serve))
+
+    [doc] = reader.read_all_documents()
+
+    assert doc["markdown"].startswith("start")
+    assert any(page in line and "incomplete" in line for line in warnings)
 
 
 def test_attachments_and_comments_can_be_turned_off(fake):
