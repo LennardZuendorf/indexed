@@ -53,6 +53,8 @@ again before publishing. With `mcp.watch_enabled` on, session initialization sta
 discovery. Managed updates wait for five quiet seconds by default after each change.
 Set `developer.history` and update the collection to index up to 100 first-parent
 commits, 20 paths per commit and 8 KiB of diff per path. Inspect coverage for gaps.
-Use `index history search` or MCP `search_history` to find Git evidence.
+With `developer.semantic_history` also enabled, a separate local index embeds author
+names, subjects and code from blamed ranges. Uncommitted lines have no attribution.
+Use `index history search --semantic` or MCP `search_history` with `semantic=true`.
 Open the handle with `index history open` or `open_history` in the same checkout.
 A stale handle cannot substitute a newer revision. Code ranking stays unchanged.

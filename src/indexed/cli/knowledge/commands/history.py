@@ -25,6 +25,7 @@ def _run(
     query: str | None = None,
     limit: int = 10,
     handle: str = "",
+    semantic: bool = False,
 ) -> None:
     from indexed.cli.composition import resolve_collections_context
 
@@ -36,6 +37,10 @@ def _run(
         if not settings.history:
             raise ConfigurationError(
                 "Enable developer.history and update the code index first."
+            )
+        if (semantic or handle.startswith("blame:")) and not settings.semantic_history:
+            raise ConfigurationError(
+                "Enable developer.semantic_history and update the code index first."
             )
         engine.validate_collection_name(collection)
         if resolved.selection is not None and collection not in resolved.selection:
@@ -50,7 +55,9 @@ def _run(
             if query is None:
                 payload = dict(engine.open_history(context, directory, handle))
             else:
-                payload = engine.search_history(context, directory, query, limit)
+                payload = engine.search_history(
+                    context, directory, query, limit, semantic=semantic
+                )
     except (IndexedError, ValueError, OSError) as exc:
         payload = {"status": "error", "error": str(exc)}
     if json_output:
@@ -81,10 +88,15 @@ def search(
     query: str,
     collection: str = typer.Option(..., "--collection", "-c"),
     limit: int = typer.Option(10, "--limit", min=1, max=100),
+    semantic: bool = typer.Option(
+        False,
+        "--semantic",
+        help="Search local blame vectors by author, change and code.",
+    ),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
     """Find commits by message, author, path or diff terms."""
-    _run(ctx, collection, json_output, query=query, limit=limit)
+    _run(ctx, collection, json_output, query=query, limit=limit, semantic=semantic)
 
 
 @app.command(name="open")
@@ -94,5 +106,5 @@ def open_change(
     collection: str = typer.Option(..., "--collection", "-c"),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
-    """Read the exact revision and hunk identified by a history handle."""
+    """Read the exact revision and hunk or attributed lines identified by a history handle."""
     _run(ctx, collection, json_output, handle=handle)

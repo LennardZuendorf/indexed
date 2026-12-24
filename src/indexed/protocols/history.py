@@ -59,3 +59,28 @@ class OpenOutcome(TypedDict, total=False):
     commit: str
     parent: str | None
     metadata: dict[str, Any]
+
+
+class BlameRange(BaseModel):
+    """One contiguous, attributed part of a code chunk. Lines are 1-based inclusive."""
+
+    author: str
+    author_time: int
+    message: str
+    commit: str
+    parent: str | None
+    blob: str
+    old_path: str
+    new_path: str
+    original_start: int
+    original_end: int
+    start_line: int
+    end_line: int
+    excerpt: str
+
+
+class Attribution(BaseModel):
+    rows: list[BlameRange] = []
+    omissions: list[str] = []
+    fingerprints: dict[str, tuple[str, str]] = {}
+    uncommitted: list[str] = []

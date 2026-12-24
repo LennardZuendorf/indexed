@@ -12,6 +12,7 @@ from indexed.mcp import tools
 @pytest.mark.parametrize(
     ("name", "args"),
     [
+        ("navigate", ["a.py", 0, 1, "definition"]),
         ("open_history", ["handle"]),
         ("search_history", ["query"]),
     ],
@@ -25,6 +26,14 @@ def test_reject_foreign_collection(monkeypatch, tmp_path, name, args):
     assert isinstance(tool, FunctionTool)
     result = asyncio.run(tool.fn("other", *args))
     assert result["type"] == "CollectionOutsideScopeError"
+
+
+def test_reject_untrusted_provider(monkeypatch, tmp_path):
+    from indexed.cli.knowledge.commands.navigate import navigate_scoped
+
+    monkeypatch.delenv("INDEXED__DEVELOPER__PYTHON_SERVER", raising=False)
+    with pytest.raises(ValueError, match="absolute"):
+        navigate_scoped(tmp_path, tmp_path, "code", "a.py", 0, 1, "definition", 1, 50)
 
 
 def test_disabled_and_legacy_history(monkeypatch, tmp_path):
@@ -74,3 +83,16 @@ def test_history_lease(monkeypatch, tmp_path):
         assert isinstance(tool, FunctionTool)
         result = asyncio.run(tool.fn("code", *args))
         assert result["args"] == ("ctx", tmp_path / "generation", *args)
+
+    monkeypatch.setattr(
+        config,
+        "get_developer_config",
+        lambda: SimpleNamespace(history=True, semantic_history=True),
+    )
+    monkeypatch.setattr(
+        engine, "search_history", lambda *values, semantic: {"semantic": semantic}
+    )
+    tool = asyncio.run(mcp.get_tool("search_history"))
+    assert isinstance(tool, FunctionTool)
+    assert tool and "semantic" in tool.parameters["properties"]
+    assert asyncio.run(tool.fn("code", "query", semantic=True)) == {"semantic": True}

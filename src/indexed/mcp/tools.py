@@ -532,15 +532,46 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             return mcp_error_envelope(MCPError("Developer evidence unavailable"))
 
     @mcp.tool
+    async def navigate(
+        collection: str,
+        path: str,
+        line: int,
+        character: int,
+        relation: str = "definition",
+        depth: int = 1,
+        results: int = 50,
+        ctx: Optional[Context] = None,
+        workspace: _Workspace = None,
+    ) -> dict:
+        """Follow semantic edges in a checkout. Use a repository-relative path and zero-based UTF-16 line and character. Relations include definition, references, declaration, implementation, typeDefinition, import, containment, incomingCalls and outgoingCalls."""
+        from indexed.cli.knowledge.commands.navigate import navigate_scoped
+
+        return await scoped(
+            ctx,
+            workspace,
+            collection,
+            navigate_scoped,
+            path,
+            line,
+            character,
+            relation,
+            depth,
+            results,
+        )
+
+    @mcp.tool
     async def search_history(
         collection: str,
         query: str,
         limit: int = 10,
         ctx: Optional[Context] = None,
         workspace: _Workspace = None,
+        semantic: bool = False,
     ) -> dict:
-        """Search Git messages and diffs. Check coverage for missing evidence."""
-        return await scoped(ctx, workspace, collection, _history, query, limit, None)
+        """Search Git messages and diffs. Set semantic to search local blame vectors by author, change and code. Check coverage for missing evidence."""
+        return await scoped(
+            ctx, workspace, collection, _history, query, limit, None, semantic
+        )
 
     @mcp.tool
     async def open_history(
@@ -549,7 +580,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
         ctx: Optional[Context] = None,
         workspace: _Workspace = None,
     ) -> dict:
-        """Open a pinned diff from a search_history handle."""
+        """Open a pinned diff or attributed lines from a search_history handle."""
         return await scoped(ctx, workspace, collection, _history, None, 0, handle)
 
 
@@ -560,6 +591,7 @@ def _history(
     query: str | None,
     limit: int,
     handle: str | None,
+    semantic: bool = False,
 ) -> dict:
     from indexed.config.checkout_generations import lease_checkout
     from indexed.config.developer import get_developer_config
@@ -568,6 +600,12 @@ def _history(
     settings = get_developer_config()
     if not settings.history:
         raise ValueError("Enable developer.history and update the code index first")
+    if (
+        semantic or (handle and handle.startswith("blame:"))
+    ) and not settings.semantic_history:
+        raise ValueError(
+            "Enable developer.semantic_history and update the code index first"
+        )
     engine.validate_collection_name(collection)
     store = collections / collection
     if store.is_symlink():
@@ -577,4 +615,8 @@ def _history(
             raise ValueError("History requires a managed checkout")
         if handle is not None:
             return dict(engine.open_history(context, directory, handle))
+        if semantic:
+            return engine.search_history(
+                context, directory, query or "", limit, semantic=True
+            )
         return engine.search_history(context, directory, query or "", limit)

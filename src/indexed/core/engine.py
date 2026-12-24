@@ -37,6 +37,7 @@ from indexed.core.history import (
     open_history,
     search_history,
 )
+from indexed.core.navigation import navigate
 from indexed.protocols.developer import CheckoutContext
 from indexed.core.versioning import detect_engine_version, read_collection_manifest
 from indexed.protocols.models import PhasedProgressCallback, SourceConfig
@@ -52,6 +53,7 @@ __all__ = [
     "links_for_hits",
     "open_history",
     "search_history",
+    "navigate",
     "validate_collection_name",
     "initialize_logical_storage",
     "clear",

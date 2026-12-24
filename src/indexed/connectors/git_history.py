@@ -8,7 +8,7 @@ import subprocess
 
 from indexed.connectors.files.files_document_reader import FilesDocumentReader
 from indexed.protocols.developer import CheckoutContext
-from indexed.protocols.history import Change, History, Revision
+from indexed.protocols.history import Attribution, BlameRange, Change, History, Revision
 from indexed.utils.git_meta import _env, redact_email
 
 LIMITS = {"commits": 100, "paths": 20, "bytes": 8192}
@@ -225,4 +225,240 @@ def read_history(
                 row.changes.clear()
                 row.omissions.append("diff_unavailable")
         result.commits.append(row)
+    return result
+
+
+def _dirty_ranges(ctx: CheckoutContext, path: str) -> list[tuple[int, int, int]]:
+    """New hunk start, inserted count and removed count relative to HEAD."""
+    patch = _git(
+        ctx,
+        "diff",
+        "-U0",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        ctx.head,
+        "--",
+        path,
+    )
+    changes = []
+    for match in re.finditer(
+        rb"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", patch, re.MULTILINE
+    ):
+        removed = int(match[1] or 1)
+        added = int(match[3] or 1)
+        changes.append((int(match[2]) + (added == 0), added, removed))
+    return changes
+
+
+def read_blame(
+    ctx: CheckoutContext,
+    manifest: Path,
+    spans: dict[str, list[tuple[int, int]]],
+    prior: Attribution | None = None,
+) -> Attribution:
+    """Blame one pinned file at a time, excluding locally changed lines."""
+    from indexed.utils.git_meta import porcelain_origins
+
+    opts = json.loads(manifest.read_bytes())["reader"]
+    reader = _reader(ctx, opts)
+    shallow = _git(ctx, "rev-parse", "--is-shallow-repository").strip() == b"true"
+    result = Attribution()
+    reasons = set()
+    if shallow:
+        reasons.add("shallow")
+        prior = None
+    cached: dict[str, list[BlameRange]] = {}
+    if prior:
+        for record in prior.rows:
+            cached.setdefault(record.new_path, []).append(record)
+    dirty = set(
+        _git(ctx, "diff", "--name-only", "--no-renames", "-z", ctx.head, "--")
+        .decode()
+        .split("\0")
+    )
+    committed = set(
+        _git(
+            ctx, "ls-tree", "-r", "-z", "--name-only", ctx.head, "--", ctx.source_path
+        ).split(b"\0")
+    )
+    authors: dict[str, str] = {}
+    parents: dict[str, str | None] = {}
+    blobs: dict[tuple[str, str], str] = {}
+    paths = {
+        (Path(ctx.source_path) / name).as_posix(): sorted(chunks)
+        for name, chunks in spans.items()
+    }
+    checked: dict[str, bool] = {}
+
+    def check(names: set[str]) -> None:
+        selected = {
+            name
+            for name in names
+            if not Path(name).is_absolute()
+            and ".." not in Path(name).parts
+            and not name.startswith('"')
+            and _allowed(reader, ctx, name)
+        }
+        if reader._respect_gitignore and selected:
+            ignored = _git(
+                ctx,
+                "check-ignore",
+                "--no-index",
+                "--stdin",
+                "-z",
+                paths=b"".join(name.encode() + b"\0" for name in selected),
+            )
+            selected.difference_update(ignored.decode().split("\0"))
+        checked.update((name, name in selected) for name in names)
+
+    def eligible(name: str) -> bool:
+        if name not in checked:
+            check({name})
+        return checked[name]
+
+    check(set(paths) | {r.old_path for records in cached.values() for r in records})
+    rows = result.rows
+    for path, chunks in sorted(paths.items()):
+        source = ctx.root / path
+        omissions = set()
+        start_index = len(rows)
+        try:
+            if not eligible(path) or source.resolve() != source or not source.is_file():
+                omissions.add("excluded")
+                continue
+            if path.encode() not in committed:
+                omissions.add("uncommitted")
+                continue
+            content = source.read_bytes()
+            content_hash = hashlib.sha256(content).hexdigest()
+            mapping = hashlib.sha256(
+                repr((ctx.head, chunks, path in dirty)).encode()
+            ).hexdigest()
+            stamp = content_hash, mapping
+            records = cached.get(path, [])
+            if (
+                prior
+                and prior.fingerprints.get(path) == stamp
+                and all(eligible(record.old_path) for record in records)
+            ):
+                rows.extend(records)
+                result.fingerprints[path] = stamp
+                if path in prior.uncommitted:
+                    omissions.add("uncommitted")
+                continue
+            current = content.replace(b"\r\n", b"\n").split(b"\n")
+            raw = _git(
+                ctx,
+                "-c",
+                "core.quotePath=false",
+                "blame",
+                "--no-textconv",
+                "--line-porcelain",
+                ctx.head,
+                "--",
+                path,
+            )
+            origins = {
+                int(row["final"]): (row, text)
+                for row, text in porcelain_origins(raw.replace(b"\r\n", b"\n"))
+            }
+            changes = _dirty_ranges(ctx, path) if path in dirty else []
+            if changes:
+                omissions.add("uncommitted")
+            for lo, hi in chunks:
+                previous = None
+                for n in range(lo, min(hi, len(current)) + 1):
+                    offset = 0
+                    for start, added, removed in changes:
+                        if n < start:
+                            break
+                        if n < start + added:
+                            offset = None
+                            break
+                        offset += removed - added
+                    if offset is None:
+                        continue
+                    item = origins.get(n + offset)
+                    if not item or item[1] != current[n - 1]:
+                        omissions.add("uncommitted")
+                        continue
+                    row, _ = item
+                    if shallow and "boundary" in row:
+                        continue
+                    name = row["filename"]
+                    if not eligible(name):
+                        omissions.add("excluded")
+                        continue
+                    original = int(row["original"])
+                    sha = row["commit"]
+                    if sha not in parents:
+                        # Blame honors the working tree's .mailmap. Read the raw author instead.
+                        lineage, author = (
+                            _git(
+                                ctx,
+                                "log",
+                                "-1",
+                                "--no-show-signature",
+                                "--format=%P%x00%an",
+                                sha,
+                                "--",
+                            )
+                            .decode()
+                            .rstrip("\n")
+                            .split("\0")
+                        )
+                        authors[sha] = redact_email(author)[:256]
+                        parents[sha] = lineage.partition(" ")[0] or None
+                    if (sha, name) not in blobs:
+                        blobs[sha, name] = (
+                            _git(ctx, "rev-parse", "--verify", f"{sha}:{name}")
+                            .decode()
+                            .strip()
+                        )
+                    if (
+                        previous
+                        and previous.commit == sha
+                        and previous.old_path == name
+                        and previous.original_end + 1 == original
+                        and previous.end_line + 1 == n
+                    ):
+                        previous.end_line = n
+                        previous.original_end = original
+                    else:
+                        previous = BlameRange(
+                            author=authors[sha],
+                            author_time=int(row["author-time"]),
+                            message=redact_email(row["summary"])[:256],
+                            commit=sha,
+                            parent=parents[sha],
+                            blob=blobs[sha, name],
+                            old_path=name,
+                            new_path=path,
+                            original_start=original,
+                            original_end=original,
+                            start_line=n,
+                            end_line=n,
+                            excerpt="",
+                        )
+                        rows.append(previous)
+                    if len(previous.excerpt) < 512:
+                        previous.excerpt = (
+                            previous.excerpt
+                            + ("\n" if n > previous.start_line else "")
+                            + current[n - 1].decode("utf-8")
+                        )[:512]
+        except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+            del rows[start_index:]
+            omissions.add("blame_unavailable")
+        else:
+            result.fingerprints[path] = (
+                (content_hash, "") if "excluded" in omissions else stamp
+            )
+        finally:
+            if "uncommitted" in omissions:
+                result.uncommitted.append(path)
+            reasons.update(omissions)
+    result.omissions = sorted(reasons)
     return result

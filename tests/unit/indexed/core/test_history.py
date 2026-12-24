@@ -189,3 +189,143 @@ def test_uv_local_install_requires_exact_wheel(tmp_path, monkeypatch):
     record["url"] += "0"
     with pytest.raises(ValueError):
         measure_history.verify_install(wheel)
+
+
+def test_semantic_lineage_and_reuse(git_repo, tmp_path, monkeypatch):
+    from indexed.connectors.git_history import read_blame
+    from indexed.core import provenance_index as pi
+    import json
+    from unittest.mock import Mock
+
+    path = git_repo / "before.py"
+    path.write_text("def run():\n    return 7\n")
+    run_git(git_repo, "add", ".")
+    run_git(
+        git_repo,
+        "commit",
+        "--author",
+        "Alice <private@example.com>",
+        "-m",
+        "Build runner Co-authored-by: Alice <private@example.com>",
+    )
+    first = context(git_repo).head
+    path.rename(path := git_repo / "now.py")
+    commit(git_repo, "rename")
+    path.write_text("def run():\n    return 8\n")
+    second = commit(git_repo, "fix return")
+    path.write_text("# local\ndef run():\n    return 8\n")
+    model = Mock()
+    model.get_text_embedding_batch.side_effect = lambda texts: [
+        [1.0, 0.0] if "Alice" in t else [0.0, 1.0] for t in texts
+    ]
+    model.get_query_embedding.return_value = [1.0, 0.0]
+    monkeypatch.setattr(pi, "load_embed_model", lambda name: model)
+    monkeypatch.setattr(pi, "_spans", lambda directory: {"now.py": [(1, 3)]})
+
+    def build(ctx, prev=None):
+        target = tmp_path / ctx.generation
+        target.mkdir()
+        (target / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "reader": {},
+                    "engine": {
+                        "embedding": {
+                            "model": "tiny",
+                            "provider": "local",
+                            "dimension": 2,
+                        }
+                    },
+                }
+            )
+        )
+        build_history(ctx, target, read_history, prev, blame_reader=read_blame)
+        return target
+
+    ctx = context(git_repo)
+    store = build(ctx)
+    result = search_history(ctx, store, "Alice", semantic=True)
+    assert result["coverage"]["embedded"] == 2
+    assert "uncommitted" in result["coverage"]["omissions"]
+    texts = model.get_text_embedding_batch.call_args.args[0]
+    assert "Alice" in texts[0] and "Build runner" in texts[0] and "def run" in texts[0]
+    assert "private@example" not in repr(texts) + repr(result)
+    for artifact in ("history.json", "attribution.json"):
+        assert "private@example" not in (store / artifact).read_text()
+    a, b = result["results"]
+    assert a["old_path"] == "before.py" and a["new_path"] == "now.py"
+    assert (a["commit"], a["original_start"], a["start_line"], a["author"]) == (
+        first,
+        1,
+        2,
+        "Alice",
+    )
+    assert b["commit"] == second and b["start_line"] == 3
+    assert open_history(ctx, store, a["handle"])["diff"] == "def run():"
+    assert (
+        open_history(replace(ctx, worktree_id="other"), store, a["handle"])["status"]
+        == "stale"
+    )
+    newer = replace(ctx, generation="other")
+    updated = build(newer, store)
+    assert (
+        search_history(newer, updated, "Alice", semantic=True)["coverage"]["reused"]
+        == 2
+    )
+    assert model.get_text_embedding_batch.call_count == 1
+    assert open_history(newer, updated, a["handle"])["status"] == "stale"
+    path.write_text("# local\ndef run():\ndef run():\n    return 8\n")
+    assert open_history(ctx, store, a["handle"])["status"] == "stale"
+    path.write_text("unrelated")
+    assert open_history(ctx, store, a["handle"])["status"] == "stale"
+    model.get_text_embedding_batch.side_effect = RuntimeError()
+    commit(git_repo, "new")
+    newctx = context(git_repo, "last")
+    target = build(newctx, updated)
+    result = search_history(newctx, target, "Alice", semantic=True)
+    assert result["status"] == "unavailable" and not result["results"]
+    assert search_history(newctx, target, "new")["results"]
+
+
+def test_semantic_crlf_checkout_preserves_clean_lines(git_repo, tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    from indexed.connectors.git_history import _git, read_blame
+    from indexed.core import provenance_index as pi
+
+    (git_repo / ".gitattributes").write_text("*.py text eol=crlf\n")
+    path = git_repo / "example.py"
+    path.write_bytes(b"a = 1\r\nb = 2\r\n")
+    commit(git_repo, "Add example")
+    ctx = context(git_repo)
+    assert _git(ctx, "show", "HEAD:example.py") == b"a = 1\nb = 2\n"
+    assert not _git(ctx, "diff", "HEAD")
+    model = Mock()
+    model.get_text_embedding_batch.return_value = [[1.0]]
+    model.get_query_embedding.return_value = [1.0]
+    monkeypatch.setattr(pi, "load_embed_model", lambda name: model)
+    monkeypatch.setattr(pi, "_spans", lambda directory: {"example.py": [(1, 2)]})
+
+    def build(target, ctx, previous=None):
+        target.mkdir()
+        (target / "manifest.json").write_text(
+            '{"reader":{},"engine":{"embedding":{"model":"tiny","provider":"local","dimension":1}}}'
+        )
+        build_history(ctx, target, read_history, previous, blame_reader=read_blame)
+        return search_history(ctx, target, "example", semantic=True)
+
+    first = tmp_path / "first"
+    clean = build(first, ctx)
+    assert not clean["coverage"]["partial"]
+    (row,) = clean["results"]
+    assert row["excerpt"] == "a = 1\nb = 2"
+    assert open_history(ctx, first, row["handle"])["diff"] == row["excerpt"]
+
+    path.write_bytes(b"a = 1\r\nb = 3\r\n")
+    assert open_history(ctx, first, row["handle"])["status"] == "stale"
+    updated = replace(ctx, generation="next")
+    second = tmp_path / "second"
+    dirty = build(second, updated, first)
+    assert dirty["coverage"]["omissions"] == ["uncommitted"]
+    (row,) = dirty["results"]
+    assert row["start_line"] == row["end_line"] == 1
+    assert open_history(updated, second, row["handle"])["diff"] == "a = 1"

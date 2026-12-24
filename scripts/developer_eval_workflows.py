@@ -452,6 +452,108 @@ def default_eligible(reports: list) -> bool:
         return False
 
 
+# (author, subject, symbol, body, independent query)
+_HISTORY = [
+    (
+        "Ada Pierce",
+        "Retry expired credentials",
+        "authenticate",
+        "renew_token()",
+        "Ada Pierce",
+    ),
+    (
+        "Tao Carter",
+        "Skip duplicate invoices",
+        "invoice",
+        "unique_receipts()",
+        "Tao Carter",
+    ),
+    (
+        "Noor Meyer",
+        "Mask billing addresses",
+        "redact",
+        "strip_location()",
+        "Mask billing addresses",
+    ),
+    (
+        "Eve Cho",
+        "Reject deactivated users",
+        "sign_in",
+        "deny_inactive()",
+        "block suspended accounts",
+    ),
+    (
+        "Ali Malik",
+        "Extend stale sessions",
+        "refresh",
+        "increase_lifetime()",
+        "Ali Malik login duration",
+    ),
+    (
+        "Zoe Gray",
+        "Restore cancelled bookings",
+        "rebook",
+        "reinstate_reservation()",
+        "recover voided reservations",
+    ),
+    ("Ira Khan", "Limit refunds", "refund", "cap_reimbursement()", "Limit refunds"),
+]
+
+
+def seed_history(repo: Path, env: dict[str, str]) -> list[dict]:
+    """Build deterministic first-parent commits and check Git's line-level ground truth."""
+    repo.mkdir()
+
+    def git(*args, stdin=None):
+        return subprocess.check_output(
+            ["git", *args], cwd=repo, env=env, input=stdin, text=True
+        ).strip()
+
+    git("init", "-q", "--initial-branch=main", "--object-format=sha1")
+    stream = ""
+    code = ""
+    for n, (author, subject, name, body, _) in enumerate(_HISTORY):
+        code += f"def {name}():\n    return {body}\n"
+        stamp = 1700000000 + n
+        stream += (
+            f"commit refs/heads/main\nmark :{n + 1}\n"
+            f"author {author} <author{n}@example.invalid> {stamp} +0000\n"
+            f"committer Builder <robot@example.invalid> {stamp} +0000\n"
+            f"data {len(subject)}\n{subject}\n"
+            + (f"from :{n}\n" if n else "")
+            + f"M 100644 inline api.py\ndata {len(code)}\n{code}\n"
+        )
+    git("fast-import", "--quiet", stdin=stream)
+    git("checkout", "-q", "main", "--", "api.py")
+    blame = git("blame", "--line-porcelain", "HEAD", "--", "api.py").splitlines()
+    lines = [
+        (blame[i - 1].split()[0], line[7:])
+        for i, line in enumerate(blame)
+        if line.startswith("author ")
+    ]
+    rows = []
+    for i, (author, subject, _, _, query) in enumerate(_HISTORY):
+        start = i * 2 + 1
+        commit = lines[start - 1][0]
+        if (
+            lines[start - 1 : start + 1] != [(commit, author)] * 2
+            or git("show", "-s", "--format=%s", commit) != subject
+        ):
+            raise ValueError("Unexpected Git blame fixture")
+        rows.append(
+            dict(
+                query=query,
+                author=author,
+                commit=commit,
+                start=start,
+                end=start + 1,
+                path="api.py",
+                text="\n".join(code.splitlines()[start - 1 : start + 1]),
+            )
+        )
+    return rows
+
+
 def _read(path):
     return json.loads(path.read_bytes())
 
@@ -487,6 +589,142 @@ def _current(collection):
 
 def _bytes(path):
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
+
+
+def _history_sizes(directory: Path):
+    return dict(
+        history_bytes=(directory / "history.json").stat().st_size,
+        attribution_bytes=sum(
+            (directory / f"attribution.{ext}").stat().st_size for ext in ("json", "npy")
+        ),
+        index_bytes=_bytes(directory),
+    )
+
+
+def _history_profile(repo, env, collection, gold):
+    rows: list[dict[str, Any]] = []
+    for i, expected in enumerate(gold):
+        for semantic in [False, True] if i % 2 == 0 else [True, False]:
+            command = [
+                "history",
+                "search",
+                expected["query"],
+                "-c",
+                "checkout",
+                "--limit",
+                "5",
+                "--json",
+            ]
+            if semantic:
+                command.append("--semantic")
+            raw, latency = _index_cli(repo, env, *command)
+            payload = json.loads(raw)
+            if payload["status"] != "ok" or "@example.invalid" in raw:
+                raise ValueError("Unavailable history or unexpected email")
+            results = payload["results"]
+            row = dict(
+                semantic=semantic,
+                query=expected["query"],
+                elapsed_ns=latency,
+                results=results,
+                coverage=payload["coverage"],
+                rank=None,
+                author=False,
+                exact_range=False,
+                opened=False,
+            )
+            for rank, result in enumerate(results, 1):
+                if (
+                    result["commit"] != expected["commit"]
+                    or result["new_path"] != expected["path"]
+                ):
+                    continue
+                row["rank"] = rank
+                row["author"] = result["author"] == expected["author"]
+                if semantic:
+                    lo, hi = result["start_line"], result["end_line"]
+                else:
+                    hunk = result.get("hunk") or {}
+                    lo = hunk.get("new_start", 0)
+                    hi = lo + hunk.get("new_count", 0) - 1
+                row["exact_range"] = (lo, hi) == (expected["start"], expected["end"])
+                opened, row["open_ns"] = _index_cli(
+                    repo,
+                    env,
+                    "history",
+                    "open",
+                    result["handle"],
+                    "-c",
+                    "checkout",
+                    "--json",
+                )
+                obj = json.loads(opened)
+                expected_text = expected["text"]
+                if not semantic:
+                    expected_text = "\n".join(
+                        "+" + s for s in expected_text.splitlines()
+                    )
+                row["opened"] = (
+                    obj["status"] == "ok"
+                    and obj["metadata"]["commit"] == expected["commit"]
+                    and obj["metadata"]["new_path"] == expected["path"]
+                    and obj["metadata"]["author"] == expected["author"]
+                    and row["exact_range"]
+                    and expected_text
+                    == (
+                        obj["diff"] if semantic else obj["diff"].partition("\n")[2]
+                    ).rstrip("\n")
+                    and "@example.invalid" not in opened
+                )
+                break
+            rows.append(row)
+    summary = {}
+    for semantic in (False, True):
+        arm = [r for r in rows if r["semantic"] == semantic]
+        summary["semantic" if semantic else "existing"] = dict(
+            questions=len(arm),
+            hit_at_5=sum(r["rank"] is not None for r in arm),
+            missing=[r["query"] for r in arm if r["rank"] is None],
+            correct_author=sum(r["author"] for r in arm),
+            exact_ranges=sum(r["exact_range"] for r in arm),
+            opened=sum(r["opened"] for r in arm),
+        )
+    before = _history_sizes(_current(collection))
+    # Changing one tracked line to an uncommitted value must not inherit blame.
+    file = repo / "api.py"
+    file.write_text(file.read_text().replace("renew_token()", "request_code()"))
+    _, update_ns = _index_cli(repo, env, "update", "checkout")
+    raw, _ = _index_cli(
+        repo,
+        env,
+        "history",
+        "search",
+        gold[0]["query"],
+        "-c",
+        "checkout",
+        "--semantic",
+        "--json",
+    )
+    after = json.loads(raw)
+    if (
+        after["status"] != "ok"
+        or "uncommitted" not in after["coverage"]["omissions"]
+        or not after["results"]
+        or any(
+            r["new_path"] == "api.py" and r["start_line"] <= 2 <= r["end_line"]
+            for r in after["results"]
+        )
+    ):
+        raise ValueError("Dirty attribution invalid")
+    return dict(
+        gold=gold,
+        measurements=rows,
+        summary=summary,
+        **before,
+        update_ns=update_ns,
+        updated=_history_sizes(_current(collection)),
+        after_update=after["coverage"],
+    )
 
 
 def _cost():
@@ -591,8 +829,7 @@ async def _watch_arm(samples: int):
         start = time.perf_counter_ns()
         # A persistent watcher needs initialize, not stateless server/discover.
         clients = [
-            await stack.enter_async_context(Client(mcp, mode="legacy"))
-            for _ in range(2)
+            await stack.enter_async_context(Client(mcp, mode="legacy")) for _ in range(2)
         ]
         init = time.perf_counter_ns() - start
         config = _get_config(MCPConfig)
@@ -657,6 +894,7 @@ def _profile(root: Path, args, digest: str):
     repo = root / "repo"
     home = root / "home"
     home.mkdir()
+    history = args.profile == "history"
     env = {
         "PATH": os.environ["PATH"],
         "HOME": str(home),
@@ -667,8 +905,11 @@ def _profile(root: Path, args, digest: str):
         "TOKENIZERS_PARALLELISM": "false",
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_CONFIG_NOSYSTEM": "1",
+        "INDEXED__DEVELOPER__HISTORY": str(history).lower(),
+        "INDEXED__DEVELOPER__SEMANTIC_HISTORY": str(history).lower(),
     }
-    refs = _seed(repo, env)
+    gold = seed_history(repo, env) if history else []
+    refs = gold[-1]["commit"] if history else _seed(repo, env)
     if args.profile == "large":
         for i in range(51):
             (repo / f"fields{i}.py").write_text(
@@ -713,60 +954,63 @@ def _profile(root: Path, args, digest: str):
         index_bytes=_bytes(collection),
     )
     path = args.out / "report.json"
-    defaults = """from indexed.mcp.server import _get_config, MCPConfig
+    if history:
+        report.update(_history_profile(repo, env, collection, gold))
+    else:
+        defaults = """from indexed.mcp.server import _get_config, MCPConfig
 from indexed.cli.composition import register_app_config
 from indexed.config import get_config
 import json
 register_app_config(get_config())
 c=_get_config(MCPConfig)
 print(json.dumps(dict(enabled=c.watch_enabled,quiet_seconds=c.managed_debounce_seconds,poll_seconds=c.watch_poll_interval_seconds)))"""
-    report["defaults"] = json.loads(
-        subprocess.check_output(
-            [sys.executable, "-I", "-c", defaults], cwd=repo, env=env, timeout=60
+        report["defaults"] = json.loads(
+            subprocess.check_output(
+                [sys.executable, "-I", "-c", defaults], cwd=repo, env=env, timeout=60
+            )
         )
-    )
-    snapshot = root / "snapshot"
-    collection.rename(snapshot)
-    runs = report["runs"] = []
-    worker = """import asyncio,json,runpy,sys
+        snapshot = root / "snapshot"
+        collection.rename(snapshot)
+        runs = report["runs"] = []
+        worker = """import asyncio,json,runpy,sys
 run=runpy.run_path(sys.argv[1])["_watch_arm"]
 with open(sys.argv[2],"x") as stream:
     json.dump(asyncio.run(run(int(sys.argv[3]))),stream)"""
-    for n in range(1 if args.smoke else 3):
-        pair = []
-        runs.append(pair)
-        for i in range(2):
-            (repo / "api.py").write_text(_source("main"))
-            shutil.copytree(snapshot, collection)
-            arm = args.out / f"arm-{n}-{i}.json"
-            env.update(
-                INDEXED__MCP__WATCH_ENABLED=str(bool((i + n) % 2)).lower(),
+        for n in range(1 if args.smoke else 3):
+            pair = []
+            runs.append(pair)
+            for i in range(2):
+                (repo / "api.py").write_text(_source("main"))
+                shutil.copytree(snapshot, collection)
+                arm = args.out / f"arm-{n}-{i}.json"
+                env.update(
+                    INDEXED__MCP__WATCH_ENABLED=str(bool((i + n) % 2)).lower(),
+                )
+                subprocess.run(
+                    [
+                        sys.executable,
+                        "-I",
+                        "-c",
+                        worker,
+                        str(Path(__file__).resolve()),
+                        str(arm),
+                        "1" if args.smoke else "30",
+                    ],
+                    check=True,
+                    cwd=repo,
+                    env=env,
+                    timeout=3600,
+                )
+                pair.append(_read(arm))
+                path.write_text(json.dumps(report, indent=2))
+                shutil.rmtree(collection)
+        report["warm_p95_ratios"] = [
+            _p95(watch["warm_ns"]) / _p95(control["warm_ns"])
+            for control, watch in (
+                sorted(pair, key=lambda a: a["enabled"]) for pair in runs
             )
-            subprocess.run(
-                [
-                    sys.executable,
-                    "-I",
-                    "-c",
-                    worker,
-                    str(Path(__file__).resolve()),
-                    str(arm),
-                    "1" if args.smoke else "30",
-                ],
-                check=True,
-                cwd=repo,
-                env=env,
-                timeout=3600,
-            )
-            pair.append(_read(arm))
-            path.write_text(json.dumps(report, indent=2))
-            shutil.rmtree(collection)
-    report["warm_p95_ratios"] = [
-        _p95(watch["warm_ns"]) / _p95(control["warm_ns"])
-        for control, watch in (
-            sorted(pair, key=lambda a: a["enabled"]) for pair in runs
-        )
-    ]
-    report["meets_budget"] = watch_budget(runs)
+        ]
+        report["meets_budget"] = watch_budget(runs)
     path.write_text(json.dumps(report, indent=2))
     print(path)
 
@@ -777,7 +1021,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wheel", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--profile", choices=["small", "large"], required=True)
+    parser.add_argument(
+        "--profile", choices=["history", "small", "large"], required=True
+    )
     parser.add_argument(
         "--smoke",
         action="store_true",

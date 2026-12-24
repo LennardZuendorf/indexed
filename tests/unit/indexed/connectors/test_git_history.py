@@ -84,3 +84,84 @@ def test_first_parent_merge_and_path_limit(git_repo):
     assert len(history.commits[0].changes) == 20
     assert "path_limit" in history.commits[0].omissions
     assert "merge" in history.commits[0].omissions
+
+
+def test_blame_ignores_excluded_and_shallow(git_repo, tmp_path):
+    from indexed.connectors.git_history import read_blame
+
+    for name in ("yes.py", "no.py"):
+        (git_repo / name).write_text("code\n")
+    commit(git_repo, "first")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"reader": {"excludePatterns": ["no.py"]}}))
+    spans = {"yes.py": [(1, 1)], "no.py": [(1, 1)]}
+    result = read_blame(context(git_repo), manifest, spans)
+    assert [r.new_path for r in result.rows] == ["yes.py"]
+    clone = tmp_path / "clone"
+    run_git(tmp_path, "clone", "--depth=1", git_repo.as_uri(), str(clone))
+    result = read_blame(context(clone), manifest, spans)
+    assert not result.rows and "shallow" in result.omissions
+
+
+def test_incremental_blame_tracks_edit_and_revert(git_repo, tmp_path, monkeypatch):
+    from indexed.connectors import git_history as git
+
+    spans = {"a.py": [(1, 1)], "b.py": [(1, 1)]}
+    for path in spans:
+        (git_repo / path).write_text("code\n")
+    commit(git_repo, "first")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text('{"reader": {}}')
+    real_git = git._git
+    blamed = []
+
+    def spy(ctx, *args, **kwargs):
+        if "blame" in args:
+            blamed.append(args[-1])
+        return real_git(ctx, *args, **kwargs)
+
+    monkeypatch.setattr(git, "_git", spy)
+    ctx = context(git_repo)
+    initial = git.read_blame(ctx, manifest, spans)
+    assert blamed == ["a.py", "b.py"]
+    blamed.clear()
+    (git_repo / "b.py").write_text("changed\n")
+    dirty = git.read_blame(ctx, manifest, spans, initial)
+    assert blamed == ["b.py"]
+    assert dirty.omissions == ["uncommitted"] and dirty.rows == initial.rows[:1]
+    blamed.clear()
+    assert git.read_blame(ctx, manifest, spans, dirty) == dirty
+    assert blamed == []
+    (git_repo / "b.py").write_text("code\n")
+    assert git.read_blame(ctx, manifest, spans, dirty) == initial
+    assert blamed == ["b.py"]
+
+    blamed.clear()
+    run_git(git_repo, "commit", "--amend", "-m", "rewritten")
+    rewritten = git.read_blame(context(git_repo), manifest, spans, initial)
+    assert blamed == ["a.py", "b.py"]
+    assert {row.commit for row in rewritten.rows} == {context(git_repo).head}
+    run_git(git_repo, "rm", "--cached", "b.py")
+    deleted = git.read_blame(context(git_repo), manifest, spans, rewritten)
+    assert [row.new_path for row in deleted.rows] == ["a.py"]
+    assert "uncommitted" in deleted.omissions
+
+
+def test_blame_pins_raw_author_and_marks_untracked(git_repo, tmp_path):
+    from indexed.connectors.git_history import read_blame
+
+    (git_repo / "committed.py").write_text("code\n")
+    run_git(git_repo, "add", ".")
+    run_git(
+        git_repo, "commit", "--author", "Alice <private@example.com>", "-m", "Build"
+    )
+    (git_repo / ".mailmap").write_text(
+        "Local Author <fake@example.org> <private@example.com>\n"
+    )
+    (git_repo / "untracked.py").write_text("code\n")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text('{"reader": {}}')
+    spans = {"committed.py": [(1, 1)], "untracked.py": [(1, 1)]}
+    result = read_blame(context(git_repo), manifest, spans)
+    assert [r.author for r in result.rows] == ["Alice"]
+    assert result.omissions == ["uncommitted"]
