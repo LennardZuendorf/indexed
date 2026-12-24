@@ -3543,3 +3543,11 @@ watching on and off at each size with the same installed wheel and client count.
 Time from the last save until both clients see fresh results. Count builds and
 stale publications separately. Keep watching opt-in when any fixture fails.
 **Tags:** watcher, checkout, performance, evaluation
+
+### Exercise language server protocol branches in unit tests (2026-12-24)
+
+CI uploads coverage from `uv run pytest tests/unit/ --cov=indexed --cov-branch`.
+On #495, live provider tests under `tests/system/` contributed no coverage to
+the semantic server in Codecov's patch report. Keep deterministic protocol tests
+in `tests/unit/` alongside live integration checks in the system suite.
+**Tags:** testing, coverage, ci, lsp
