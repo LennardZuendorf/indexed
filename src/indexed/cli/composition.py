@@ -54,6 +54,9 @@ def register_app_config(config_service: ConfigService) -> None:
     from indexed.connectors.outline.schema import OutlineConfig
     from indexed.connectors.github.schema import GitHubConfig
     from .watch_config import WatchConfig
+    from indexed.config.developer import DeveloperConfig
+
+    config_service.register(DeveloperConfig, path="developer")
 
     # ``[core] engine`` — default engine for NEW collections (R3). Registered at
     # path ``core``; the model ignores the ``core.v1.*``/``core.v2.*`` extras.
@@ -309,3 +312,56 @@ def wiring_kwargs_for_create(ctx: CliContext) -> dict[str, Any]:
 
 def wiring_kwargs_for_update(ctx: CliContext) -> dict[str, Any]:
     return {"manifest_factory": make_manifest_factory(ctx)}
+
+
+def build_checkout_history(
+    context: Any, directory: Path, previous: Path | None = None
+) -> dict:
+    from functools import partial
+    from indexed.config.developer import get_developer_config
+
+    settings = get_developer_config()
+    if not settings.history:
+        return {}
+    from indexed.connectors.git_history import read_history, read_blame
+    from indexed.core.engine import build_history
+
+    reader = partial(read_history, manifest=directory / "manifest.json")
+    return build_history(
+        context,
+        directory,
+        reader,
+        previous,
+        blame_reader=read_blame if settings.semantic_history else None,
+    )
+
+
+def navigation_policy(context: Any, directory: Path) -> Callable[[Path], bool]:
+    """Reuse the collection's file selection at every navigation hop."""
+    import json
+    from indexed.connectors.files.files_document_reader import FilesDocumentReader
+    from indexed.connectors.git_history import _allowed, _git
+
+    opts = json.loads((directory / "manifest.json").read_bytes())["reader"]
+    reader = FilesDocumentReader(
+        str(context.root / context.source_path),
+        include_patterns=opts.get("includePatterns"),
+        exclude_patterns=opts.get("excludePatterns"),
+        excluded_dirs=opts.get("excludedDirs"),
+        respect_gitignore=opts.get("respectGitignore", True),
+    )
+
+    def allowed(path: Path) -> bool:
+        relative = path.relative_to(context.root).as_posix()
+        if not path.is_file() or not _allowed(reader, context, relative):
+            return False
+        return not reader._respect_gitignore or not _git(
+            context,
+            "check-ignore",
+            "--no-index",
+            "--stdin",
+            "-z",
+            paths=relative.encode() + b"\0",
+        )
+
+    return allowed

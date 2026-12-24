@@ -409,11 +409,14 @@ def resolve_entries(
                 )
             else:
                 verb, source, settings = "selects", "<source>", ""
+            command = f"`indexed index create {source} --collection {name}`{settings}"
+            if source == "files":  # the one type `indexed init` builds so far
+                command = f"`indexed init`, which builds what [sources.{name}] declares"
             reason = (
                 f"Workspace definition '{path}' {verb} collection '{name}', which is "
                 f"not in the store at '{collections_path}' yet. Create it with "
-                f"`indexed index create {source} --collection {name}`{settings}, then "
-                "re-run; `indexed index inspect` lists what this store already holds."
+                f"{command}, then re-run; `indexed index inspect` lists what this "
+                "store already holds."
             )
             if strict:
                 raise WorkspaceSelectionError(reason)

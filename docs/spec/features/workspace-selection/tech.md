@@ -3,7 +3,7 @@ type: feature-tech
 feature: workspace-selection
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Feature: Workspace Selection — Tech
@@ -103,7 +103,8 @@ because silently dropping it would narrow the scope without saying so:
 |---|---|
 | `index search`, `index expand`, MCP tools | per source in the payload, `sources[].status = "missing"` (#340 R4) |
 | `index create`/`update`/`remove`/`watch`/`inspect` | one `report_selection_notices` line naming the entry and its remedy |
-| `index lsp`, `index init` | the fatal `WorkspaceSelectionError` above — neither has a per-entry notice channel (#340 review: `init` must not print "Setup complete" past a broken selection) |
+| `indexed init` | builds a missing declared `files` source; names every other missing entry ([project-init](../project-init/tech.md#indexed-init)) |
+| `index lsp` | the fatal `WorkspaceSelectionError` above — it has no per-entry notice channel |
 
 Every message names the definition file, the offending entry, and the remedy
 (`indexed index create <source> --collection <name>` first, with the type filled in

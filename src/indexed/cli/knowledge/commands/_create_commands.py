@@ -60,6 +60,11 @@ def create_files(
     respect_gitignore: _opt.RespectGitignoreOpt = None,
     local: _opt.LocalOpt = False,
     engine: _opt.EngineOpt = None,
+    checkout_index: bool = typer.Option(
+        False,
+        "--checkout-index",
+        help="Track a separate files index for each Git worktree and branch.",
+    ),
 ) -> None:
     """Create a Files collection with parameter resolution and progress tracking."""
     cli_overrides: Dict[str, Any] = {}
@@ -86,6 +91,7 @@ def create_files(
         log_level=log_level,
         local=local,
         engine=engine,
+        checkout_index=checkout_index is True,
     )
 
 

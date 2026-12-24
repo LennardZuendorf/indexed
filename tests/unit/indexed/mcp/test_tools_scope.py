@@ -15,7 +15,6 @@ from typing import Any, Optional, Sequence
 
 import pytest
 from mcp.shared.exceptions import MCPError
-from mcp.types import ErrorData
 
 import indexed.mcp.resources as resources_module
 import indexed.mcp.tools as tools_module
@@ -46,7 +45,7 @@ class _FakeContext:
 
     async def list_roots(self) -> SimpleNamespace:
         if self._unsupported:
-            raise MCPError(ErrorData(code=0, message="List roots not supported"))
+            raise MCPError(code=0, message="List roots not supported")
         return SimpleNamespace(roots=self._roots)
 
 

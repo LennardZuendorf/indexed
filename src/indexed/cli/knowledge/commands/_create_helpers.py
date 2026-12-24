@@ -123,6 +123,7 @@ def execute_create_command(
     local: bool = False,
     source_path_key: Optional[str] = None,
     engine: Optional[str] = None,
+    checkout_index: bool = False,
 ) -> None:
     """Common execution flow for all create commands.
 
@@ -324,6 +325,14 @@ def execute_create_command(
         from ...composition import wiring_kwargs_for_create
 
         create_wiring = wiring_kwargs_for_create(cli_ctx)
+        from ._checkout_index import checkout_enabled, create_checkout
+
+        if source_type == "localFiles" and checkout_enabled(
+            cli_ctx, cfg, checkout_index
+        ):
+            from functools import partial
+
+            svc_create = partial(create_checkout, create=svc_create)
 
         # Phase 2: Create collection with appropriate UI mode
         creation_error = None

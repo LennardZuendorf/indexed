@@ -20,6 +20,17 @@ cannot be read, and abort on a failure that would hit every item.
 
 **Tags:** connectors, incremental-update, data-safety
 
+## Check open PRs before building a spec's behaviour (2026-12-24)
+
+**Pattern:** a slice required that a second worktree reuse the first one's index while an
+open PR gave every checkout its own version. The clash was found after tests and code for
+reuse had been started.
+
+**Rule:** Before building, list the open PRs that touch the same command or data and read
+how they change the behaviour. Raise a clash as a choice before writing code for it.
+
+**Tags:** planning, specs, git, worktrees
+
 ## Measure MCP startup through the first answer (2026-12-24)
 
 **Pattern:** Starting the search worker in the MCP lifespan made model loading wait
@@ -3558,3 +3569,20 @@ stubbed reply. A test must not depend on clone history: commit the historical by
 fixture and pin them by git blob id.
 **Tags:** git, contract, testing
 **Date:** 2026-12-22
+
+### Measure watcher cost on small and large checkouts (2026-12-24)
+
+Low idle CPU hid a warm-search slowdown on a small checkout. The larger fixture
+exceeded the loaded index cache limit, so reloads dominated both arms. Compare
+watching on and off at each size with the same installed wheel and client count.
+Time from the last save until both clients see fresh results. Count builds and
+stale publications separately. Keep watching opt-in when any fixture fails.
+**Tags:** watcher, checkout, performance, evaluation
+
+### Exercise language server protocol branches in unit tests (2026-12-24)
+
+CI uploads coverage from `uv run pytest tests/unit/ --cov=indexed --cov-branch`.
+On #495, live provider tests under `tests/system/` contributed no coverage to
+the semantic server in Codecov's patch report. Keep deterministic protocol tests
+in `tests/unit/` alongside live integration checks in the system suite.
+**Tags:** testing, coverage, ci, lsp
