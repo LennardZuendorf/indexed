@@ -330,7 +330,7 @@ def test_attachment_download_has_no_token_and_respects_size(fake):
 
     assert doc["page"]["id"] == page
     assert [a["filename"] for a in doc["attachments"]] == ["notes.txt", "shot"]
-    downloads = [r for r in fake.requests if r.url.host == "files.notion.test"]
+    downloads = [r for r in fake.requests if r.headers["host"] == "files.notion.test"]
     assert len(downloads) == 4  # each http URL once
     for request in downloads:
         assert "authorization" not in request.headers
@@ -340,7 +340,7 @@ def test_attachment_download_has_no_token_and_respects_size(fake):
 
 def test_attachment_redirect_followed_and_failure_skipped(fake):
     def serve(request: httpx.Request) -> httpx.Response:
-        if request.url.host != "cdn.test":
+        if request.headers["host"] != "cdn.test":
             return fake.transport.handler(request)
         if request.url.path == "/moved.txt":
             return httpx.Response(302, headers={"location": "https://cdn.test/a.txt"})
@@ -392,7 +392,7 @@ def test_attachments_are_only_fetched_from_public_hosts(fake, warnings, url):
     def serve(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.notion.com":
             return fake.transport.handler(request)
-        asked.append(str(request.url))
+        asked.append(f"{request.url.scheme}://{request.headers['host']}")
         if target := targets.get(request.url.path):
             return httpx.Response(302, headers={"location": target})
         return httpx.Response(200, content=b"internal secrets")
@@ -403,10 +403,92 @@ def test_attachments_are_only_fetched_from_public_hosts(fake, warnings, url):
     [doc] = reader.read_all_documents()
 
     assert doc["attachments"] == []
-    assert all(a.startswith("https://cdn.test/") for a in asked)
+    assert all(a == "https://cdn.test" for a in asked)
     assert len(asked) <= 6
     assert any("Skipping Notion attachment" in line for line in warnings)
     assert reader.fetched[doc["page"]["id"]].last_edited_time  # not retried
+
+
+def test_rebound_name_never_reaches_the_private_address(fake, monkeypatch):
+    answers = ["93.184.216.34", "10.0.0.5"]
+    contacted = []
+
+    def getaddrinfo(host, port, *args, **kwargs):
+        if host[-1].isdigit():
+            address = host
+        else:  # public for the check, private for whoever asks again
+            address = answers.pop(0) if len(answers) > 1 else answers[0]
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port))]
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.notion.com":
+            return fake.transport.handler(request)
+        # As a real transport would: resolve whatever host the URL names.
+        contacted.append(socket.getaddrinfo(request.url.host, 443)[0][4][0])
+        return httpx.Response(200, content=b"words")
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    fake.add_page("a", markdown='<file source="https://rebind.test/a.txt">A</file>')
+    reader = NotionDocumentReader(_TOKEN, transport=httpx.MockTransport(serve))
+
+    [doc] = reader.read_all_documents()
+
+    assert contacted == ["93.184.216.34"]
+    assert [a["filename"] for a in doc["attachments"]] == ["a.txt"]
+
+
+def test_every_hop_is_pinned_and_keeps_its_name(fake, monkeypatch):
+    hosts = {"one.test": ["93.184.216.34"], "two.test": ["2606:2800:220::1", "1.1.1.1"]}
+    asked = []
+
+    def getaddrinfo(host, port, *args, **kwargs):
+        return [(0, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in hosts[host]]
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.notion.com":
+            return fake.transport.handler(request)
+        name = request.headers["host"]
+        sni = request.extensions.get("sni_hostname")
+        asked.append((request.url.host, name, sni))
+        if request.url.host == "2606:2800:220::1":
+            raise httpx.ConnectError("unreachable")
+        if name == "one.test:8443":
+            return httpx.Response(302, headers={"location": "https://two.test/b.txt"})
+        return httpx.Response(200, content=b"words")
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    fake.add_page("a", markdown='<file source="https://one.test:8443/a.txt">A</file>')
+    reader = NotionDocumentReader(_TOKEN, transport=httpx.MockTransport(serve))
+
+    [doc] = reader.read_all_documents()
+
+    assert asked == [
+        ("93.184.216.34", "one.test:8443", "one.test"),
+        ("2606:2800:220::1", "two.test", "two.test"),
+        ("1.1.1.1", "two.test", "two.test"),
+    ]
+    assert len(doc["attachments"]) == 1
+
+
+def test_attachment_behind_a_proxy_is_asked_for_by_name(monkeypatch):
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.test:8080")
+    asked = []
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        return httpx.Response(200, content=b"words")
+
+    reader = NotionDocumentReader(_TOKEN)
+    proxy = httpx.MockTransport(serve)
+    reader._files._mounts = {
+        pattern: transport and proxy
+        for pattern, transport in reader._files._mounts.items()
+    }
+
+    assert reader._download("https://cdn.test/a.txt", "a.txt")
+    assert asked == ["cdn.test"]
 
 
 @pytest.mark.parametrize("failure", [503, 429, httpx.ReadTimeout])
@@ -415,7 +497,7 @@ def test_transient_attachment_failure_is_retried(fake, warnings, failure):
     url = fake.add_file("notes.txt", b"attached words")
 
     def serve(request: httpx.Request) -> httpx.Response:
-        if request.url.host != "files.notion.test" or not outcomes:
+        if request.headers["host"] != "files.notion.test" or not outcomes:
             return fake.transport.handler(request)
         outcome = outcomes.pop()
         if isinstance(outcome, int):
@@ -439,7 +521,7 @@ def test_failed_attachment_marks_the_page_for_the_next_update(
     url = fake.add_file("notes.txt", b"attached words")
 
     def serve(request: httpx.Request) -> httpx.Response:
-        if request.url.host != "files.notion.test":
+        if request.headers["host"] != "files.notion.test":
             return fake.transport.handler(request)
         return httpx.Response(status)
 
@@ -504,7 +586,7 @@ def test_attachments_and_comments_can_be_turned_off(fake):
 
     assert doc["attachments"] == [] and doc["comments"] == []
     assert not [r for r in fake.requests if r.url.path.endswith("/comments")]
-    assert not [r for r in fake.requests if r.url.host == "files.notion.test"]
+    assert not [r for r in fake.requests if r.headers["host"] == "files.notion.test"]
 
 
 def test_token_of_another_workspace_aborts_the_update(fake, collection):

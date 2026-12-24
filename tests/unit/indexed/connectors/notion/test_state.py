@@ -375,6 +375,18 @@ def test_moved_ancestor_changes_descendants(fake):
     assert diff(take(fake, state), state) == ([middle, leaf], [])
 
 
+def test_page_moved_up_to_an_ancestor_refetches_its_subtree(fake):
+    a = fake.add_page("a")
+    b = fake.add_page("b", parent=a)
+    c = fake.add_page("c", parent=b)
+    d = fake.add_page("d", parent=c)
+    state = state_of(take(fake))
+
+    fake.objects[c]["parent"] = {"type": "page_id", "page_id": a}
+
+    assert diff(take(fake, state), state) == ([c, d], [])
+
+
 def test_state_round_trips(fake, tmp_path):
     page = fake.add_page("a")
     fake.add_page("b", parent=page)

@@ -381,16 +381,11 @@ def diff(inventory: Inventory, state: NotionState) -> tuple[list[str], list[str]
         record = state.pages.get(id)
         if record is None:
             return True
-        above: list[str] = []
-        parent = inventory.parents.get(id)
-        while parent and parent not in above:
-            above.append(parent)
-            parent = inventory.parents.get(parent)
         return (
             record.last_edited_time != page["last_edited_time"]
             or datetime.fromisoformat(page["last_edited_time"]) >= recent
-            or record.parent_id != inventory.parents.get(id)
-            or any(a not in record.shown_titles for a in above)
+            # The header's parent path: any move above, even to an ancestor.
+            or record.ancestors != inventory.ancestors[id]
             or any(
                 inventory.titles.get(other, "") != title
                 for other, title in record.shown_titles.items()

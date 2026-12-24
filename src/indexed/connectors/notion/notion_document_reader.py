@@ -8,6 +8,7 @@ import logging
 import mimetypes
 import socket
 import threading
+from contextlib import closing
 from datetime import datetime, timezone
 from functools import partial
 from pathlib import PurePosixPath
@@ -109,7 +110,12 @@ class NotionDocumentReader:
             log_level=logging.ERROR,  # failures are reported by us
         )
         # Its own client: a file URL must never see the Notion token.
-        self._files = httpx.Client(transport=transport, timeout=60)
+        # No keepalive: a connection is keyed by IP but verified for one name.
+        self._files = httpx.Client(
+            transport=transport,
+            timeout=60,
+            limits=httpx.Limits(max_keepalive_connections=0),
+        )
         self.known: Optional[NotionState] = None
         self.inventory: Optional[Inventory] = None
         self.synced_at = ""
@@ -325,8 +331,7 @@ class NotionDocumentReader:
         target = httpx.URL(url)
         try:
             for _ in range(_REDIRECTS + 1):
-                _require_public(target)
-                with self._files.stream("GET", target) as response:
+                with closing(self._open(target)) as response:
                     if response.has_redirect_location:
                         target = target.join(response.headers["location"])
                         continue
@@ -357,6 +362,28 @@ class NotionDocumentReader:
             logger.debug("Skipping binary Notion attachment {}", name)
             return None
         return {"filename": name, "bytes": base64.b64encode(data).decode("ascii")}
+
+    def _open(self, url: httpx.URL) -> httpx.Response:
+        """GET ``url`` from an address that was checked, not from a new lookup."""
+        addresses = _public_addresses(url)
+        # A proxy resolves the name itself, so there is no address to pin.
+        if self._files._transport_for_url(url) is not self._files._transport:
+            return self._files.send(self._files.build_request("GET", url), stream=True)
+        host = url.netloc.decode("ascii")
+        name = url.raw_host.decode("ascii")  # SNI, and what TLS verifies
+        for number, address in enumerate(addresses, 1):
+            request = self._files.build_request(
+                "GET",
+                url.copy_with(host=address),
+                headers={"Host": host},
+                extensions={"sni_hostname": name},
+            )
+            try:
+                return self._files.send(request, stream=True)
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                if number == len(addresses):
+                    raise
+        raise _Refused("unknown host")
 
     def search_objects(self) -> list[dict]:
         """Return every page and data source that search lists."""
@@ -507,21 +534,23 @@ class _Refused(Exception):
     """An attachment we will not take, now or on a later run."""
 
 
-def _require_public(url: httpx.URL) -> None:
-    """Refuse a URL that could reach this machine or its network."""
+def _public_addresses(url: httpx.URL) -> list[str]:
+    """Resolve ``url``; refuse it if it could reach this machine or its network."""
     if url.scheme not in ("http", "https") or not url.host:
         raise _Refused("not an http(s) URL")
     try:
-        found = socket.getaddrinfo(url.host, url.port, type=socket.SOCK_STREAM)
+        host = url.raw_host.decode("ascii")
+        found = socket.getaddrinfo(host, url.port, type=socket.SOCK_STREAM)
     except socket.gaierror as error:
         if error.errno == socket.EAI_AGAIN:
             raise ConnectionError("name resolution failed") from None
         raise _Refused("unknown host") from None
-    for *_, address in found:
-        ip = ipaddress.ip_address(str(address[0]).split("%")[0])
+    addresses = [str(address[0]).split("%")[0] for *_, address in found]
+    for ip in map(ipaddress.ip_address, addresses):
         ip = getattr(ip, "ipv4_mapped", None) or ip
         if not ip.is_global or ip.is_multicast:
             raise _Refused("not a public address")
+    return addresses
 
 
 def _warn_incomplete(page_id: str) -> None:

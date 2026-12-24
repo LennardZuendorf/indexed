@@ -121,7 +121,7 @@ class FakeNotion:
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        if request.url.host == "files.notion.test":
+        if request.headers["host"] == "files.notion.test":
             return httpx.Response(200, content=self.files[request.url.path])
         path = request.url.path.removeprefix("/v1/")
         for failure in self._failures:
