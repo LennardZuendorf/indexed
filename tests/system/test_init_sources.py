@@ -429,6 +429,117 @@ def test_a_stored_confluence_query_matches_its_declaration(tmp_path: Path):
     assert init_sources._compare(source, tmp_path, stored) == (True, ["query"])
 
 
+# --- notion ---------------------------------------------------------------------
+
+PAGE = "11111111-1111-1111-1111-111111111111"
+DATABASE = "22222222-2222-2222-2222-222222222222"
+SKIPPED = "33333333-3333-3333-3333-333333333333"
+WIKI = (
+    '[sources.acme-wiki]\ntype = "notion"\n'
+    f'pages = ["https://www.notion.so/acme/Home-{PAGE.replace("-", "")}?v=1"]\n'
+    f'databases = ["{DATABASE}"]\nexclude = ["{SKIPPED}"]\n'
+    f'[sources.acme-wiki.database_filters."{DATABASE.replace("-", "")}"]\n'
+    'property = "Status"\n'
+)
+
+
+def _seed_notion(**reader: Any) -> None:
+    seed_v2_collection(_store(), "acme-wiki", documents=[{"id": "a", "text": "x"}])
+    path = _store() / "acme-wiki" / "manifest.json"
+    manifest = json.loads(path.read_text("utf-8"))
+    manifest["reader"] = {"type": "notion", **reader}
+    path.write_text(json.dumps(manifest), "utf-8")
+
+
+def test_a_missing_notion_source_names_the_command_that_reproduces_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    result = _init(monkeypatch, _define(tmp_path / "r", WIKI))
+
+    out = " ".join(_out(result).split())
+    assert result.exit_code == 1
+    assert (
+        f"indexed index create notion --collection acme-wiki --page-id {PAGE} "
+        f"--database-id {DATABASE} --exclude-id {SKIPPED}`" in out
+    )
+    assert "sources.notion.database_filters" in out and "config.toml" in out
+
+
+def test_a_notion_collection_of_the_same_selection_is_up_to_date(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    _seed_notion(
+        pageIds=[PAGE],
+        databaseIds=[DATABASE],
+        excludeIds=[SKIPPED],
+        databaseFilters={DATABASE: {"property": "Status"}},
+    )
+
+    out = _ok(_init(monkeypatch, _define(tmp_path / "r", WIKI)))
+
+    assert "acme-wiki: up to date" in out
+
+
+def test_a_notion_collection_of_another_selection_is_a_conflict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    _seed_notion(pageIds=None, databaseIds=None, excludeIds=None)
+    wiki = f'[sources.acme-wiki]\ntype = "notion"\npages = ["{PAGE}"]\n'
+
+    result = _init(monkeypatch, _define(tmp_path / "r", wiki))
+
+    out = " ".join(_out(result).split())
+    assert result.exit_code == 1
+    assert "from notion everything shared with the integration;" in out
+    assert f"declares notion pages {PAGE}." in out
+
+
+@pytest.mark.parametrize(
+    "key, value",
+    [
+        ("pageIds", [SKIPPED]),
+        ("databaseIds", None),
+        ("excludeIds", []),
+        ("databaseFilters", {DATABASE: {"property": "Stage"}}),
+    ],
+)
+def test_every_notion_selection_key_decides_the_source(
+    tmp_path: Path, key: str, value: object
+):
+    source = SourceDeclaration(
+        name="acme-wiki",
+        type="notion",
+        options={
+            "pages": [PAGE.replace("-", ""), PAGE],
+            "databases": [DATABASE],
+            "exclude": [SKIPPED],
+            "database_filters": {DATABASE: {"property": "Status"}},
+        },
+    )
+    stored = {
+        "type": "notion",
+        "pageIds": [PAGE],
+        "databaseIds": [DATABASE],
+        "excludeIds": [SKIPPED],
+        "databaseFilters": {DATABASE: {"property": "Status"}},
+    }
+
+    assert init_sources._compare(source, tmp_path, stored) == (True, [])
+    stored[key] = value
+    assert init_sources._compare(source, tmp_path, stored) == (False, [])
+
+
+def test_a_bad_notion_id_still_gets_a_quoted_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    wiki = '[sources.acme-wiki]\ntype = "notion"\npages = ["not an id"]\n'
+
+    result = _init(monkeypatch, _define(tmp_path / "r", wiki))
+
+    assert result.exit_code == 1
+    assert "--page-id 'not an id'" in " ".join(_out(result).split())
+
+
 # --- checkouts (#494) -----------------------------------------------------------
 
 

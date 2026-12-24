@@ -1,6 +1,6 @@
 """Every connector's content is retrievable through the shipped v2 ranking.
 
-Builds the seven mocked sources once through the real connectors and holds the
+Builds the eight mocked sources once through the real connectors and holds the
 product engine to the committed ``eval/connectors/report.json``. Skips when the
 embedding model is not cached, like the other suites here.
 """

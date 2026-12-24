@@ -26,6 +26,10 @@ SOURCE_KEYS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "jira": (frozenset({"url", "query"}), frozenset()),
     "confluence": (frozenset({"url", "query"}), frozenset()),
     "outline": (frozenset(), frozenset({"url"})),
+    "notion": (
+        frozenset(),
+        frozenset({"pages", "databases", "exclude", "database_filters"}),
+    ),
 }
 
 
@@ -49,6 +53,7 @@ CREDENTIAL_ENV_VARS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
     "jira": _atlassian("JIRA"),
     "confluence": _atlassian("CONF"),
     "outline": {"api_token": (("OUTLINE_API_TOKEN", ""),)},
+    "notion": {"token": (("NOTION_TOKEN", ""),)},
 }
 
 _CREDENTIAL_KEYS = frozenset(
@@ -156,7 +161,11 @@ def _expected(key: str, value: object, *, path: Path, root: Path) -> str | None:
     """What ``value`` should have been, or ``None`` when it is fine."""
     if key == "respect_gitignore":
         return None if isinstance(value, bool) else "true or false"
-    if key in ("include", "exclude"):
+    if key == "database_filters":
+        ok = isinstance(value, dict)
+        ok = ok and all(isinstance(item, dict) for item in value.values())
+        return None if ok else "a table of filter tables"
+    if key in ("include", "exclude", "pages", "databases"):
         ok = isinstance(value, list) and all(map(_text, value))
         return None if ok else "a list of non-empty strings"
     if key == "repos":

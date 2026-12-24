@@ -1,16 +1,17 @@
-"""Mocked Jira / Confluence / Outline / GitHub APIs, answered at the wire.
+"""Mocked Jira / Confluence / Outline / GitHub / Notion APIs, answered at the wire.
 
 The connector suite has to measure what a user's index really contains, so
 nothing inside a connector is stubbed: the readers build their own requests,
 paginate and authenticate, and only the *transport* is replaced. ``requests``
-(``atlassian.Jira`` included) funnels through ``HTTPAdapter.send`` and the
-concurrent readers through ``httpx.AsyncHTTPTransport``, so two patches cover
-every connector and a request nobody mocked raises instead of reaching the
+(``atlassian.Jira`` included) funnels through ``HTTPAdapter.send``, the async
+readers through ``httpx.AsyncHTTPTransport`` and the Notion SDK through
+``httpx.HTTPTransport``, so three patches cover every connector and a request nobody mocked raises instead of reaching the
 network.
 
 Records are authored once in Markdown (``eval/connectors/corpus/<source>.md``)
 and rendered here into each API's own body format: ADF for Jira Cloud, wiki text
-for Jira Server, storage XHTML for Confluence, Markdown for Outline and GitHub.
+for Jira Server, storage XHTML for Confluence, Markdown for Outline, GitHub and
+Notion.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ HOSTS = {
     "confluenceCloud": "harbor-eng.atlassian.net",
     "outline": "outline.harbor.example",
     "github": "api.github.com",
+    "notion": "api.notion.com",
 }
 
 _RECORD = re.compile(r"^=== (?P<id>\S+) \| (?P<title>.+)$", re.MULTILINE)
@@ -374,6 +376,103 @@ def _github(request: WireRequest, records: List[Record]) -> Optional[Dict]:
     return {"data": {"repository": {name: connection}}}
 
 
+_NOTION_DATABASE = "b2000000-0000-4000-8000-0000000000db"
+_NOTION_DATA_SOURCE = "b2000000-0000-4000-8000-0000000000d5"
+
+
+def _rich_text(text: str) -> List[Dict[str, str]]:
+    return [{"type": "text", "plain_text": text}]
+
+
+def _notion_object(kind: str, id: str, parent: Tuple[str, Any], **fields: Any) -> Dict:
+    key, value = parent
+    return {
+        "object": kind,
+        "id": id,
+        "parent": {"type": key, key: value},
+        "url": f"https://www.notion.so/{id.replace('-', '')}",
+        "in_trash": False,
+        **fields,
+    }
+
+
+def _notion_page(record: Record) -> Dict[str, Any]:
+    """A page; ``@database`` makes it a row, ``@parent`` a subpage."""
+    title = {"id": "title", "type": "title", "title": _rich_text(record.title)}
+    properties: Dict[str, Any] = {"Name": title}
+    parent: Tuple[str, Any] = ("workspace", True)
+    if "database" in record.attributes:
+        parent = ("data_source_id", _NOTION_DATA_SOURCE)
+        status = {"name": record.attributes["status"]}
+        category = _rich_text(record.attributes["category"])
+        properties["Status"] = {"id": "st", "type": "status", "status": status}
+        properties["Category"] = {
+            "id": "ca",
+            "type": "rich_text",
+            "rich_text": category,
+        }
+    elif "parent" in record.attributes:
+        parent = ("page_id", record.attributes["parent"])
+    return _notion_object(
+        "page",
+        record.id,
+        parent,
+        last_edited_time=record.updated,
+        properties=properties,
+    )
+
+
+def _notion(request: WireRequest, records: List[Record]) -> Optional[Dict]:
+    def paged(items: List[Any]) -> Dict[str, Any]:
+        start = int(
+            request.body.get("start_cursor") or request.param("start_cursor", "0")
+        )
+        end = start + len(items[start : start + PAGE_SIZE])
+        return {
+            "results": items[start:end],
+            "has_more": end < len(items),
+            "next_cursor": str(end) if end < len(items) else None,
+        }
+
+    name = next(r.attributes["database"] for r in records if "database" in r.attributes)
+    database = _notion_object(
+        "database",
+        _NOTION_DATABASE,
+        ("workspace", True),
+        title=_rich_text(name),
+        data_sources=[{"id": _NOTION_DATA_SOURCE}],
+    )
+    source = _notion_object(
+        "data_source",
+        _NOTION_DATA_SOURCE,
+        ("database_id", _NOTION_DATABASE),
+        title=_rich_text(name),
+    )
+    pages = {r.id: _notion_page(r) for r in records}
+    match request.path.removeprefix("/v1/").split("/"):
+        case ["users", "me"]:
+            return {"object": "user", "id": "harbor-bot", "bot": {}}
+        case ["search"]:
+            return paged([*pages.values(), source])
+        case ["data_sources", id, "query"] if id == _NOTION_DATA_SOURCE:
+            return paged([pages[r.id] for r in records if "database" in r.attributes])
+        case ["data_sources", id] if id == _NOTION_DATA_SOURCE:
+            return source
+        case ["databases", id] if id == _NOTION_DATABASE:
+            return database
+        case ["pages", id]:
+            return pages.get(id)
+        case ["pages", id, "markdown"] if request.param("markdown_version") == "v2":
+            body = next((r.body for r in records if r.id == id), None)
+            return None if body is None else {"markdown": body, "truncated": False}
+        case ["comments"]:
+            record = next(r for r in records if r.id == request.param("block_id"))
+            return paged(
+                [{"rich_text": _rich_text(text)} for _, text in record.comments]
+            )
+    return None
+
+
 _HANDLERS: Dict[str, Callable[[WireRequest, List[Record]], Optional[Dict]]] = {
     "jira": _jira_server,
     "jiraCloud": _jira_cloud,
@@ -381,6 +480,7 @@ _HANDLERS: Dict[str, Callable[[WireRequest, List[Record]], Optional[Dict]]] = {
     "confluenceCloud": _confluence_cloud,
     "outline": _outline,
     "github": _github,
+    "notion": _notion,
 }
 
 
@@ -408,7 +508,7 @@ class MockApis:
 
     @contextmanager
     def installed(self) -> Generator["MockApis"]:
-        """Serve ``requests`` and async ``httpx`` from this corpus while active."""
+        """Serve ``requests`` and ``httpx`` from this corpus while active."""
         from unittest.mock import patch
 
         import httpx
@@ -432,19 +532,26 @@ class MockApis:
             response._content = json.dumps(payload).encode("utf-8")
             return response
 
-        async def handle(_transport: Any, request: httpx.Request) -> httpx.Response:
+        def answer(request: httpx.Request, content: bytes) -> httpx.Response:
             payload = self.respond(
                 WireRequest(
                     method=request.method,
                     url=str(request.url),
                     authorized="Authorization" in request.headers,
-                    body=_json_body(await request.aread()),
+                    body=_json_body(content),
                 )
             )
             return httpx.Response(200, json=payload, request=request)
 
+        def handle_sync(_transport: Any, request: httpx.Request) -> httpx.Response:
+            return answer(request, request.read())
+
+        async def handle(_transport: Any, request: httpx.Request) -> httpx.Response:
+            return answer(request, await request.aread())
+
         with (
             patch.object(HTTPAdapter, "send", send),
+            patch.object(httpx.HTTPTransport, "handle_request", handle_sync),
             patch.object(httpx.AsyncHTTPTransport, "handle_async_request", handle),
         ):
             yield self

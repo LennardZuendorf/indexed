@@ -1,10 +1,20 @@
 """Tests for knowledge create commands."""
 
+import json
 import re
+from functools import partial
+from pathlib import Path
 from unittest.mock import Mock, patch
 import pytest
 import typer
+from typer.testing import CliRunner
 
+from indexed.cli.app import app
+from indexed.config.service import get_config, reload
+from indexed.connectors.notion import connector as notion_connector
+from indexed.connectors.notion.notion_document_reader import NotionDocumentReader
+from tests.unit.indexed.connectors.notion.fake_notion import FakeNotion
+from tests.unit.indexed.core.v2._engine_helpers import mock_embedding
 from indexed.cli.knowledge.commands.create import (
     _is_cloud,
     create_files,
@@ -2313,3 +2323,137 @@ def test_create_default_no_preserves_existing_index(
     assert "replaces its stored index" in result.output
     assert "[y/N]" in result.output
     assert "Cancelled" in result.output
+
+
+@pytest.mark.unit
+class TestCreateNotion:
+    """Test create_notion command."""
+
+    @patch("indexed.cli.knowledge.commands.create.execute_create_command")
+    @patch("indexed.cli.knowledge.commands.create.get_config")
+    @patch("indexed.cli.knowledge.commands.create.console")
+    def test_create_notion_passes_selection(
+        self, mock_console, mock_config_service, mock_execute
+    ):
+        from indexed.cli.knowledge.commands.create import create_notion
+
+        create_notion(
+            token="secret",
+            page_id=["p1", "p2"],
+            database_id=["d1"],
+            exclude_id=["x1"],
+        )
+
+        mock_console.input.assert_not_called()
+        call = mock_execute.call_args.kwargs
+        assert call["collection"] == "notion"
+        assert call["source_type"] == "notion"
+        assert call["namespace"] == "sources.notion"
+        assert call["cli_overrides"] == {
+            "token": "secret",
+            "pages": ["p1", "p2"],
+            "databases": ["d1"],
+            "exclude": ["x1"],
+        }
+        cfg = call["build_source_config"]({}, "wiki")
+        assert (cfg.name, cfg.type, cfg.base_url_or_path) == ("wiki", "notion", "")
+
+    @patch("indexed.cli.knowledge.commands.create.execute_create_command")
+    @patch("indexed.cli.knowledge.commands.create.get_config")
+    def test_create_notion_without_flags_overrides_nothing(
+        self, mock_config_service, mock_execute
+    ):
+        from indexed.cli.knowledge.commands.create import create_notion
+
+        create_notion()
+
+        assert mock_execute.call_args.kwargs["cli_overrides"] == {}
+
+
+@pytest.fixture
+def embedding():
+    with mock_embedding():
+        yield
+
+
+@pytest.mark.usefixtures("embedding")
+def test_filters_from_config_toml_reach_the_reader(tmp_path, monkeypatch):
+    fake, database = _notion_workspace(tmp_path, monkeypatch)
+    config = tmp_path / ".indexed" / "config.toml"
+    config.parent.mkdir()
+    config.write_text(
+        f"[sources.notion.database_filters.{database}]\n"
+        'property = "State"\nstatus = { equals = "Done" }\n'
+    )
+
+    result = CliRunner().invoke(
+        app, ["index", "create", "notion", "--force"], catch_exceptions=False
+    )
+
+    assert result.exit_code == 0, result.output
+    queries = [
+        json.loads(r.content)
+        for r in fake.requests
+        if r.url.path.endswith("/query") and r.content
+    ]
+    assert {"property": "State", "status": {"equals": "Done"}} in [
+        q.get("filter") for q in queries
+    ]
+    manifest = tmp_path / ".indexed/data/collections/notion/manifest.json"
+    assert database in json.loads(manifest.read_text())["reader"]["databaseFilters"]
+
+
+def test_bad_id_exits_with_message(tmp_path, monkeypatch):
+    _notion_workspace(tmp_path, monkeypatch)
+
+    result = CliRunner().invoke(
+        app, ["index", "create", "notion", "--page-id", "not-an-id"]
+    )
+
+    assert result.exit_code != 0
+    assert "Not a Notion id or URL" in result.output + str(result.exception)
+    assert not (tmp_path / ".indexed/data/collections/notion").exists()
+
+
+@pytest.mark.usefixtures("embedding")
+def test_token_flag_wins_over_config(tmp_path, monkeypatch, caplog):
+    fake, _ = _notion_workspace(tmp_path, monkeypatch)
+    monkeypatch.delenv("NOTION_TOKEN")
+    monkeypatch.setenv("INDEXED__sources__notion__token", "ntn_from_config")
+
+    result = CliRunner().invoke(
+        app,
+        ["index", "create", "notion", "--token", "ntn_from_flag", "--verbose"],
+        catch_exceptions=False,
+    )
+
+    assert result.exit_code == 0, result.output
+    sent = {
+        r.headers["authorization"]
+        for r in fake.requests
+        if r.url.host != "files.notion.test"
+    }
+    assert sent == {"Bearer ntn_from_flag"}
+    assert "ntn_from_flag" not in result.output + caplog.text
+    for path in tmp_path.rglob("*"):
+        assert path.is_dir() or b"ntn_from_flag" not in path.read_bytes(), path
+    assert get_config().get("sources.notion.token") == "ntn_from_config"
+
+
+def _notion_workspace(tmp_path, monkeypatch):
+    """A fake workspace with one filterable database, under a throwaway home."""
+    fake = FakeNotion()
+    database, source = fake.add_database("Tasks")
+    for state in ("Done", "Open"):
+        status = {"id": "s", "type": "status", "status": {"name": state}}
+        fake.add_page(state, parent=source, properties={"State": status})
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("NOTION_TOKEN", "secret-token")
+    monkeypatch.setattr(
+        notion_connector,
+        "NotionDocumentReader",
+        partial(NotionDocumentReader, transport=fake.transport),
+    )
+    reload()
+    return fake, database

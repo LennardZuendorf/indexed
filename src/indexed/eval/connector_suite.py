@@ -1,10 +1,10 @@
 """Retrieval suite over every connector: real readers, mocked wire, engine v2.
 
-Seven collections — one per registered connector type — are built through
+Eight collections — one per registered connector type — are built through
 ``indexed.core.engine`` from the authored corpus in ``eval/connectors/``. Each
 judged query is asked twice:
 
-* ``scope`` — against all seven collections, the way a project search runs. The
+* ``scope`` — against all eight collections, the way a project search runs. The
   answer has to beat every other source, so this is the headline number.
 * ``solo`` — against its own source only, which isolates a connector's chunk
   shape from cross-source competition.
@@ -136,6 +136,10 @@ def build_connector(source: str, corpus_dir: Path) -> Any:
         from indexed.connectors.outline.schema import OutlineConfig
 
         return connector(OutlineConfig(url=base, api_token="mock"))
+    if source == "notion":
+        from indexed.connectors.notion.schema import NotionConfig
+
+        return connector(NotionConfig(token="mock"))
     from indexed.connectors.github.schema import GitHubConfig
 
     return connector(
@@ -159,7 +163,7 @@ def _source_configs(sources: Sequence[str]) -> List[Any]:
 def build_collections(
     corpus_dir: Path, collections_path: Path, *, apis: MockApis
 ) -> None:
-    """Index all seven sources into v2 collections over the mocked wire."""
+    """Index all eight sources into v2 collections over the mocked wire."""
     from indexed.core import engine
     from indexed.eval.runner import RunConfig
     from indexed.eval.runtime_config import evaluation_config
@@ -267,7 +271,7 @@ def _slices(observations: Sequence[Mapping[str, Any]], axis: str, *, k: int):
 def run_connector_suite(
     *, cases_path: Path, corpus_dir: Path, collections_path: Path, ranking: str
 ) -> Dict[str, Any]:
-    """Build the seven collections, ask every case, and report per view."""
+    """Build the eight collections, ask every case, and report per view."""
     from indexed.eval.mixed import percentile
     from indexed.eval.runner import _environment
 

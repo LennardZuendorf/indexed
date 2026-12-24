@@ -143,6 +143,26 @@
     {"id": "localFiles-17", "source": "localFiles", "kind": "near-miss", "split": "dev", "query": "how do I run the integration tests in parallel", "relevant": []},
     {"id": "localFiles-18", "source": "localFiles", "kind": "near-miss", "split": "holdout", "query": "function that computes the courier commission", "relevant": []},
     {"id": "localFiles-19", "source": "localFiles", "kind": "near-miss", "split": "dev", "query": "how do I revoke a partner API key", "relevant": []},
-    {"id": "localFiles-20", "source": "localFiles", "kind": "absent-identifier", "split": "dev", "query": "MIN_FREE_DOCKS", "relevant": []}
+    {"id": "localFiles-20", "source": "localFiles", "kind": "absent-identifier", "split": "dev", "query": "MIN_FREE_DOCKS", "relevant": []},
+    {"id": "notion-01", "source": "notion", "kind": "paraphrase", "split": "dev", "query": "can I take a day off to help at a local organisation", "relevant": ["notion:b2000000-0001-4000-8000-000000000001"]},
+    {"id": "notion-02", "source": "notion", "kind": "paraphrase", "split": "holdout", "query": "can my picture be used in an advert without asking me", "relevant": ["notion:b2000000-0008-4000-8000-000000000008"]},
+    {"id": "notion-03", "source": "notion", "kind": "paraphrase", "split": "dev", "query": "how much can my department head sign off", "relevant": ["notion:b2000000-0007-4000-8000-000000000007"]},
+    {"id": "notion-04", "source": "notion", "kind": "paraphrase", "split": "holdout", "query": "why do the battery vehicles do fewer stops in winter", "relevant": ["notion:b2000000-0005-4000-8000-000000000005"]},
+    {"id": "notion-05", "source": "notion", "kind": "keyword", "split": "dev", "query": "rented pallets lost charge portal", "relevant": ["notion:b2000000-0010-4000-8000-000000000010"]},
+    {"id": "notion-06", "source": "notion", "kind": "keyword", "split": "holdout", "query": "logo clear space anchor", "relevant": ["notion:b2000000-0003-4000-8000-000000000003"]},
+    {"id": "notion-07", "source": "notion", "kind": "comment", "split": "dev", "query": "which weekday does the food bank pick up", "relevant": ["notion:b2000000-0001-4000-8000-000000000001"]},
+    {"id": "notion-08", "source": "notion", "kind": "comment", "split": "holdout", "query": "why are we looking for a new security company", "relevant": ["notion:b2000000-0012-4000-8000-000000000012"]},
+    {"id": "notion-09", "source": "notion", "kind": "identifier", "split": "dev", "query": "AED-02", "relevant": ["notion:b2000000-0002-4000-8000-000000000002"]},
+    {"id": "notion-10", "source": "notion", "kind": "identifier", "split": "holdout", "query": "BX-440", "relevant": ["notion:b2000000-0009-4000-8000-000000000009"]},
+    {"id": "notion-11", "source": "notion", "kind": "title", "split": "dev", "query": "Sustainability targets", "relevant": ["notion:b2000000-0004-4000-8000-000000000004"]},
+    {"id": "notion-12", "source": "notion", "kind": "paraphrase", "split": "holdout", "query": "who do I tell when the floor was not mopped", "relevant": ["notion:b2000000-0011-4000-8000-000000000011"]},
+    {"id": "notion-13", "source": "notion", "kind": "quoted", "split": "dev", "query": "when do I need `PO-7`", "relevant": ["notion:b2000000-0006-4000-8000-000000000006"]},
+    {"id": "notion-14", "source": "notion", "kind": "quoted", "split": "holdout", "query": "where do we use `#0B3D5C`", "relevant": ["notion:b2000000-0003-4000-8000-000000000003"]},
+    {"id": "notion-15", "source": "notion", "kind": "unanswerable", "split": "dev", "query": "how do I join the company pension", "relevant": []},
+    {"id": "notion-16", "source": "notion", "kind": "unanswerable", "split": "holdout", "query": "what is on the canteen menu this week", "relevant": []},
+    {"id": "notion-17", "source": "notion", "kind": "near-miss", "split": "dev", "query": "what do we do in case of a chemical spill", "relevant": []},
+    {"id": "notion-18", "source": "notion", "kind": "near-miss", "split": "holdout", "query": "which advertising agency runs our campaigns", "relevant": []},
+    {"id": "notion-19", "source": "notion", "kind": "near-miss", "split": "dev", "query": "leasing terms for company cars", "relevant": []},
+    {"id": "notion-20", "source": "notion", "kind": "absent-identifier", "split": "holdout", "query": "form PO-99", "relevant": []}
   ]
 }

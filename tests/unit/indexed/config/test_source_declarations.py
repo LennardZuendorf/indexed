@@ -29,6 +29,7 @@ from indexed.connectors.confluence.schema import (
 from indexed.connectors.files.schema import FileSystemConfig
 from indexed.connectors.github.schema import GitHubConfig
 from indexed.connectors.jira.schema import JiraCloudConfig, JiraConfig
+from indexed.connectors.notion.schema import NotionConfig
 from indexed.connectors.outline.schema import OutlineConfig
 
 SECRET = "s3ntinel-hunter2"
@@ -102,6 +103,11 @@ def test_the_product_example_parses_in_file_order(tmp_path: Path):
         source('type = "jira"\nurl = "http://jira.local:8080/j"\nquery = "p = A"'),
         source('type = "outline"'),
         source('type = "outline"\nurl = "https://[::1]:3000"'),
+        source('type = "notion"'),
+        source(
+            'type = "notion"\npages = ["a"]\ndatabases = ["b"]\nexclude = ["c"]\n'
+            'database_filters = { d = { property = "Status" } }'
+        ),
     ],
 )
 def test_valid_definitions(tmp_path: Path, body: str):
@@ -178,6 +184,10 @@ JIRA = 'type = "jira"\nurl = "https://j.example.com"\nquery = "q"\n'
         (source('type = "github"\nrepos = ["a/b/c"]'), "'repos'"),
         (source('type = "jira"\nquery = "q"'), "'url'"),
         (source('type = "confluence"\nurl = "https://c.example.com"'), "'query'"),
+        (source('type = "notion"\npages = "a"'), "'pages'"),
+        (source('type = "notion"\ndatabases = [""]'), "'databases'"),
+        (source('type = "notion"\ndatabase_filters = ["a"]'), "'database_filters'"),
+        (source('type = "notion"\ndatabase_filters = { a = 1 }'), "'database_filters'"),
         (source('type = "outline"\nurl = ""'), "'url'"),
         (source('type = "outline"\nurl = "ftp://x.example.com"'), "'url'"),
         (source('type = "outline"\nurl = "https://"'), "'url'"),
@@ -297,6 +307,7 @@ def test_an_integer_too_large_to_print_is_refused(
         (JIRA, "password", "JIRA_PASSWORD (Server)"),
         ('type = "confluence"\n', "token", "CONF_TOKEN (Server)"),
         ('type = "outline"\n', "api_token", "OUTLINE_API_TOKEN"),
+        ('type = "notion"\n', "token", "NOTION_TOKEN"),
         (FILES, "password", "remove it"),
         # checked before every other source rule
         ('type = "nope"\nbogus = 1\n', "token", "GITHUB_TOKEN"),
@@ -448,6 +459,7 @@ _SCHEMAS = {
     "jira": (JiraConfig, JiraCloudConfig),
     "confluence": (ConfluenceConfig, ConfluenceCloudConfig),
     "outline": (OutlineConfig,),
+    "notion": (NotionConfig,),
 }
 _FIELD_NAMES = {
     ("files", "include"): "include_patterns",
