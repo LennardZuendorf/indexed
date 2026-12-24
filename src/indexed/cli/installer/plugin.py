@@ -21,8 +21,15 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from indexed.cli import install as base
-from indexed.cli.installer import formats
-from indexed.cli.installer.spec import HOSTS, config_path, expand_path
+from indexed.cli.installer import engine, formats
+from indexed.cli.installer.spec import (
+    HOSTS,
+    WORKSPACE_ENV,
+    config_path,
+    expand_path,
+    install_workspace,
+    workspace_requested,
+)
 from indexed.utils.version import installed_version
 
 MANIFEST_NAME = "indexed-plugin.json"
@@ -151,8 +158,31 @@ def nudge_text(host: str) -> str:
     return _NUDGE.format(hint=PLUGINS[host].tool_hint)
 
 
-def session_script(host: str, home: Optional[Path]) -> str:
-    """The shell hook, with this host's output format and collections root."""
+def pinned_workspace(host: str, explicit: Optional[str] = None) -> Optional[str]:
+    """The INDEXED_WORKSPACE this host's entry carries, or will once installed."""
+    if not workspace_requested(explicit):
+        entry_spec = HOSTS[host]
+        path = config_path(entry_spec)
+        if entry_spec.config_format == "toml":
+            from indexed.cli import install_codex
+
+            document = install_codex.read_toml(path)
+        else:
+            text = _read(path) or ""
+            document = formats.read(entry_spec.config_format, text, path)
+        entry = formats.entry_of(document, entry_spec.server_key)
+        # An existing entry of ours keeps its pin, or its lack of one.
+        if engine.entry_is_ours(entry_spec, entry):
+            pin = (entry.get("env") or {}).get(WORKSPACE_ENV)
+            return str(pin) if pin else None
+    found = install_workspace(explicit)
+    return str(found) if found else None
+
+
+def session_script(
+    host: str, home: Optional[Path], workspace: Optional[str] = None
+) -> str:
+    """The shell hook, with this host's output format, collections root and pin."""
     text = nudge_text(host)
     gate = ""
     if PLUGINS[host].hook == "hermes":
@@ -172,14 +202,18 @@ def session_script(host: str, home: Optional[Path]) -> str:
         .replace("{{GATE}}", gate)
         .replace("{{OUTPUT}}", shlex.quote(json.dumps(output)))
         .replace("{{COLLECTIONS_ROOT}}", root)
+        .replace("{{WORKSPACE}}", shlex.quote(workspace or ""))
     )
 
 
-def _extension_text(host: str, home: Optional[Path], name: str) -> str:
+def _extension_text(
+    host: str, home: Optional[Path], name: str, workspace: Optional[str]
+) -> str:
     return (
         base.read_payload(f"installers/{host}/{name}")
         .replace("{{COLLECTIONS_ROOT}}", json.dumps(str(base.collections_root(home))))
         .replace("{{NUDGE}}", json.dumps(nudge_text(host)))
+        .replace("{{WORKSPACE}}", json.dumps(workspace or ""))
     )
 
 
@@ -207,7 +241,9 @@ def _read(path: Path) -> Optional[str]:
     return base.read_text_raw(path) if path.is_file() else None
 
 
-def _owned_files(host: str, home: Optional[Path]) -> list[tuple[str, Path, str, bool]]:
+def _owned_files(
+    host: str, home: Optional[Path], workspace: Optional[str]
+) -> list[tuple[str, Path, str, bool]]:
     """(label, path, text, executable) for every file this module writes."""
     plugin = PLUGINS[host]
     root = plugin.base()
@@ -222,13 +258,14 @@ def _owned_files(host: str, home: Optional[Path]) -> list[tuple[str, Path, str, 
     ]
     script = _script_path(host)
     if script is not None:
-        files.append(("Session hook", script, session_script(host, home), True))
+        text = session_script(host, home, workspace)
+        files.append(("Session hook", script, text, True))
     elif plugin.hook in ("pi", "omp"):
         files.append(
             (
                 "Session extension",
                 root / "extensions" / "indexed-nudge.ts",
-                _extension_text(host, home, "indexed-nudge.ts"),
+                _extension_text(host, home, "indexed-nudge.ts", workspace),
                 False,
             )
         )
@@ -237,7 +274,7 @@ def _owned_files(host: str, home: Optional[Path]) -> list[tuple[str, Path, str, 
             (
                 "Plugin file",
                 root / "extensions" / NUDGE_ID / name,
-                _extension_text(host, home, name),
+                _extension_text(host, home, name, workspace),
                 False,
             )
             for name in ("openclaw.plugin.json", "package.json", "index.js")
@@ -545,6 +582,7 @@ def plan_host(
     remove: bool,
     force: bool = False,
     approve: bool = False,
+    workspace: Optional[str] = None,
 ) -> Plan:
     plugin = PLUGINS[host]
     plan = Plan(host)
@@ -572,7 +610,8 @@ def plan_host(
     else:
         kept: dict[str, str] = {}
         runnable = True
-        for label, path, text, executable in _owned_files(host, home):
+        pin = pinned_workspace(host, workspace) if plugin.hook else None
+        for label, path, text, executable in _owned_files(host, home, pin):
             current = _read(path)
             ours = current is None or current == text
             ours = ours or _digest(current) == hashes.get(str(path))

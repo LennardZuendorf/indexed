@@ -291,6 +291,9 @@ def test_session_script_speaks_only_when_something_is_indexed(
     host: str, home: Path, tmp_path: Path
 ):
     script = tmp_path / "hook.sh"
+    project = home / "project"
+    project.mkdir()
+    (project / "indexed.toml").write_text("version = 1\n", encoding="utf-8")
     script.write_text(plugin.session_script(host, None), encoding="utf-8")
 
     def run(payload: str) -> str:
@@ -300,8 +303,8 @@ def test_session_script_speaks_only_when_something_is_indexed(
             capture_output=True,
             text=True,
             check=True,
-            cwd=home,
-            env={"PATH": "/usr/bin:/bin"},
+            cwd=project,
+            env={"PATH": "/usr/bin:/bin", "HOME": str(home)},
         ).stdout
 
     first_turn = '{"is_first_turn": true}'

@@ -148,16 +148,20 @@ def read_skill_text() -> str:
     return base.read_payload(SKILL_PAYLOAD)
 
 
-def installed_plugin_text(home_override: Optional[Path]) -> str:
-    """The plugin as installed, with its collections root baked in.
+def installed_plugin_text(
+    home_override: Optional[Path], workspace: Optional[str] = None
+) -> str:
+    """The plugin as installed, with its collections root and pin baked in.
 
-    The root goes in as a *JSON string literal* (`json.dumps`), which is also a
+    Each goes in as a *JSON string literal* (`json.dumps`), which is also a
     valid JS string literal: a `--home` containing `$`, a backtick or a quote
     stays a literal path instead of something the plugin would evaluate.
     """
     root = base.collections_root(home_override)
-    return base.read_payload(PLUGIN_PAYLOAD).replace(
-        COLLECTIONS_PLACEHOLDER, json.dumps(str(root))
+    return (
+        base.read_payload(PLUGIN_PAYLOAD)
+        .replace(COLLECTIONS_PLACEHOLDER, json.dumps(str(root)))
+        .replace("{{WORKSPACE}}", json.dumps(workspace or ""))
     )
 
 
@@ -1345,8 +1349,9 @@ def opencode(
         "-w",
         help=(
             "Repository to scope this server to (the directory holding "
-            "indexed.toml). Defaults to the repository you run this from; "
-            "written as INDEXED_WORKSPACE so clients without MCP roots work."
+            "indexed.toml). A first install defaults to the repository you run "
+            "this from; a re-run keeps the existing one. Written as "
+            "INDEXED_WORKSPACE so clients without MCP roots work."
         ),
     ),
 ) -> None:
@@ -1470,10 +1475,13 @@ def opencode(
         raise typer.Exit(1)
 
     if not remove and server_entry_is_ours(existing_server):
-        entry = base.keep_env(entry, existing_server, "environment")
-        kept = base.kept_home(home_override, entry, "environment")
-        if kept != home_override:
-            home_override, plugin_text = kept, installed_plugin_text(kept)
+        repin = hosts.workspace_requested(workspace)
+        entry = base.keep_env(entry, existing_server, "environment", repin=repin)
+        home_override = base.kept_home(home_override, entry, "environment")
+
+    # The nudge reads the same pin the server entry carries.
+    pin = (entry.get("environment") or {}).get(hosts.WORKSPACE_ENV)
+    plugin_text = installed_plugin_text(home_override, pin)
 
     if foreign_skill is not None:
         # A user's own skill directory named index-use is theirs, and the host

@@ -368,6 +368,14 @@ def install_workspace(
     return definition.parent if definition is not None else None
 
 
+def workspace_requested(
+    explicit: Optional[str] = None, *, env: Optional[Mapping[str, str]] = None
+) -> bool:
+    """True when the user named a workspace, so an existing pin may move."""
+    source = os.environ if env is None else env
+    return bool(explicit or (source.get(WORKSPACE_ENV) or "").strip())
+
+
 def get(name: str) -> HostSpec:
     """The descriptor called `name`, or KeyError with the list of real names."""
     try:
@@ -393,4 +401,5 @@ __all__ = [
     "get",
     "install_workspace",
     "names",
+    "workspace_requested",
 ]

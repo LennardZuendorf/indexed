@@ -29,7 +29,13 @@ import typer
 
 from indexed.cli import install as base
 from indexed.cli.installer import formats
-from indexed.cli.installer.spec import HostSpec, config_path, install_workspace
+from indexed.cli.installer.spec import (
+    WORKSPACE_ENV,
+    HostSpec,
+    config_path,
+    install_workspace,
+    workspace_requested,
+)
 from indexed.cli.utils.components import (
     get_dim_style,
     print_error,
@@ -154,8 +160,9 @@ def _plan_install(
     command: Sequence[str],
     home: Optional[Path],
     workspace: Optional[Path] = None,
-) -> list[base.Change]:
-    """One planned write: the config with our entry merged in."""
+    repin: bool = False,
+) -> tuple[list[base.Change], dict[str, Any]]:
+    """The planned config write, and the entry it leaves in place."""
     path = config_path(spec)
     text = _read_text(path)
     entry = build_server_entry(spec, command, home, workspace)
@@ -166,7 +173,7 @@ def _plan_install(
         existing = formats.entry_of(document, spec.server_key)
         if entry_is_ours(spec, existing):
             key = "environment" if spec.entry_shape == "opencode-local" else "env"
-            entry = base.keep_env(entry, existing, key)
+            entry = base.keep_env(entry, existing, key, repin=repin)
         # A host that re-indented its own file has not changed our entry.
         if existing == entry:
             merged = text
@@ -180,7 +187,7 @@ def _plan_install(
         action = "updated"
     else:
         action = "unchanged"
-    return [base.Change("Config", path, action, merged)]
+    return [base.Change("Config", path, action, merged)], entry
 
 
 def _plan_removal(spec: HostSpec) -> list[base.Change]:
@@ -279,6 +286,7 @@ def run(
     nearest ``indexed.toml`` at or above the working directory (or an
     ``INDEXED_WORKSPACE`` already exported), so running the install inside a
     repository produces a server that answers clients with no MCP roots.
+    A re-run keeps the existing entry's pin unless one of the two names another.
     """
     base.print_install_heading(spec.title, remove=remove, dry_run=dry_run)
     console.print()
@@ -304,11 +312,12 @@ def run(
                     and not force
                 ):
                     base.refuse_foreign_registration(path, spec.server_key_label)
-            changes = _plan_install(
+            changes, entry = _plan_install(
                 spec,
                 command=command,
                 home=home_override,
                 workspace=workspace_path,
+                repin=workspace_requested(workspace),
             )
     except formats.FormatError as exc:
         raise _fail_format(exc) from exc
@@ -355,8 +364,9 @@ def run(
     print_success(f"{spec.title} is set up for indexed")
     console.print()
     _print_entry(spec, entry)
-    if workspace_path is not None:
-        base.print_install_fact("Workspace", workspace_path)
+    env = entry.get("env") or entry.get("environment") or {}
+    if pin := env.get(WORKSPACE_ENV):
+        base.print_install_fact("Workspace", pin)
     base.print_install_fact(
         "Collections",
         (home_override or Path.home()) / ".indexed" / "data" / "collections",

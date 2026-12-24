@@ -972,8 +972,9 @@ def codex(
         "-w",
         help=(
             "Repository to scope this server to (the directory holding "
-            "indexed.toml). Defaults to the repository you run this from; "
-            "written as INDEXED_WORKSPACE so clients without MCP roots work."
+            "indexed.toml). A first install defaults to the repository you run "
+            "this from; a re-run keeps the existing one. Written as "
+            "INDEXED_WORKSPACE so clients without MCP roots work."
         ),
     ),
     approve_hooks: bool = typer.Option(
@@ -1088,7 +1089,8 @@ def codex(
         base.refuse_foreign_registration(config_path, SERVER_TABLE)
 
     if not remove and base.server_entry_is_ours(existing_server):
-        entry = base.keep_env(entry, existing_server)
+        repin = hosts.workspace_requested(workspace)
+        entry = base.keep_env(entry, existing_server, repin=repin)
         kept = base.kept_home(home_override, entry)
         if kept != home_override:
             home_override, hook_text = kept, installed_hook_text(kept)

@@ -4,7 +4,7 @@ feature: agent-plugins
 sibling: product.md
 parent: ../../tech.md
 updated: 2026-12-24
-status: unapproved
+status: approved
 ---
 
 # Feature: Agent Plugins — Tech

@@ -469,13 +469,21 @@ def remove_hook_group(existing: dict[str, Any]) -> dict[str, Any]:
 
 
 def keep_env(
-    entry: dict[str, Any], existing: object, key: str = "env"
+    entry: dict[str, Any],
+    existing: object,
+    key: str = "env",
+    *,
+    repin: bool = False,
 ) -> dict[str, Any]:
     """`entry` with the env of our existing one: a re-run must not drop settings."""
     old = existing.get(key) if isinstance(existing, dict) else None
-    if not isinstance(old, dict) or not old:
-        return entry
-    return {**entry, key: {**old, **(entry.get(key) or {})}}
+    new = dict(entry.get(key) or {})
+    # A workspace found from the cwd pins a first install only.
+    if not repin:
+        new.pop(hosts.WORKSPACE_ENV, None)
+    env = {**(old if isinstance(old, dict) else {}), **new}
+    rest = {name: value for name, value in entry.items() if name != key}
+    return {**rest, key: env} if env else rest
 
 
 def kept_home(
@@ -659,7 +667,7 @@ def print_install_preview_scope(
     env = entry.get("env") or entry.get("environment") or {}
     if home and (home_path := env.get("HOME")):
         print_install_fact("HOME", home_path)
-    if workspace or os.environ.get(hosts.WORKSPACE_ENV, "").strip():
+    if hosts.workspace_requested(workspace):
         if workspace_path := env.get(hosts.WORKSPACE_ENV):
             print_install_fact(hosts.WORKSPACE_ENV, workspace_path)
 
@@ -772,8 +780,9 @@ def claude_code(
         "-w",
         help=(
             "Repository to scope this server to (the directory holding "
-            "indexed.toml). Defaults to the repository you run this from; "
-            "written as INDEXED_WORKSPACE so clients without MCP roots work."
+            "indexed.toml). A first install defaults to the repository you run "
+            "this from; a re-run keeps the existing one. Written as "
+            "INDEXED_WORKSPACE so clients without MCP roots work."
         ),
     ),
 ) -> None:
@@ -869,7 +878,8 @@ def claude_code(
         refuse_foreign_registration(config_path, f"mcpServers.{SERVER_NAME}")
 
     if not remove and server_entry_is_ours(existing_server):
-        entry = keep_env(entry, existing_server)
+        repin = hosts.workspace_requested(workspace)
+        entry = keep_env(entry, existing_server, repin=repin)
         kept = kept_home(home_override, entry)
         if kept != home_override:
             home_override, hook_text = kept, installed_hook_text(kept)

@@ -42,6 +42,7 @@ def run_plugin(
     remove: bool = False,
     force: bool = False,
     approve: bool = False,
+    workspace: Optional[str] = None,
 ) -> None:
     """Install or remove one host's skills and session nudge, printing each file."""
     home_path = Path(home).expanduser().resolve() if home else None
@@ -52,6 +53,7 @@ def run_plugin(
             remove=remove,
             force=force,
             approve=approve,
+            workspace=workspace,
         )
         if not plan.changes:
             return
@@ -108,6 +110,7 @@ def with_plugin(host: str, command: Callable[..., None]) -> Callable[..., None]:
             "dry_run": options.get("dry_run", False),
             "remove": options.get("remove", False),
             "force": options.get("force", False),
+            "workspace": options.get("workspace"),
         }
         base.reset_backups()
         if extra["remove"]:
