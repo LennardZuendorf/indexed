@@ -21,18 +21,42 @@ and a session-start nudge. `--dry-run` previews, `--remove` reverses.
 
 ## Requirements
 
-- A host is detected by its program on PATH or its config directory.
-- A re-run changes nothing, from any directory: the entry keeps its environment unless
-  `--home`, `--workspace` or `INDEXED_WORKSPACE` says otherwise.
-- A file or setting the user owns is never replaced without `--force`.
-- The session nudge fires only when search can answer: something is indexed and an
-  `indexed.toml` is at or above the project, or the pinned workspace. The grep nudge stays.
-- No hook is approved for the user unless they pass `--approve-hooks`.
-- Claude Desktop has no skills or hooks: MCP only.
+### Requirement: One command for every agent (R1)
+
+`indexed install` MUST give each detected agent (program on PATH, or config directory) the MCP
+server, the three skills and a session-start nudge. `--dry-run` MUST change nothing and
+`--remove` MUST reverse the install. A host that fails MUST be reported and the rest continue.
+Claude Desktop has no skills or hooks: MCP only.
+
+### Requirement: Re-runs change nothing (R2)
+
+A re-run MUST change nothing, from any directory. The `indexed` entry keeps its environment
+and every key the installer does not own, unless `--home`, `--workspace` or
+`INDEXED_WORKSPACE` says otherwise.
+
+### Requirement: The user's files stay the user's (R3)
+
+A file or setting the user owns or edited MUST NOT be replaced or removed without `--force`.
+
+### Requirement: The nudge only where search answers (R4)
+
+The session nudge MUST fire only when something is indexed and an `indexed.toml` is at or above
+the project or in the pinned workspace. The grep nudge stays.
+
+### Requirement: No approval by default (R5)
+
+No hook is approved for the user unless they pass `--approve-hooks`, and `--remove`
+withdraws an approval.
 
 ## Unverified
 
 Windows, interactive TUIs, the Hermes and OpenClaw gateways, Claude Desktop.
+
+## Scope
+
+| Owns | Does not own |
+|---|---|
+| Skills, session nudge, detection, bare install | MCP server behaviour, indexing, search |
 
 ## Not in scope
 

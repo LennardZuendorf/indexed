@@ -524,6 +524,8 @@ def strip_jsonc(text: str) -> str:
 
 def read_document(path: Path) -> dict[str, Any]:
     """Parse an existing config for reading, or return an empty document."""
+    if path.is_dir():
+        raise OpenCodeConfigError(path, "could not be read", "it is a directory")
     if not path.is_file():
         return {}
     try:
@@ -1080,9 +1082,7 @@ def _owned_change(
     if (
         not force
         and path.is_file()
-        and not _file_is_ours(
-            path, path.read_text(encoding="utf-8"), text, manifest, key
-        )
+        and not _file_is_ours(path, base.read_text(path), text, manifest, key)
     ):
         previous = manifest.get(f"{key}_sha256", "")
         return base.Change(label, path, "skipped"), previous

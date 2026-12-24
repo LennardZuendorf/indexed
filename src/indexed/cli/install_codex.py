@@ -50,6 +50,8 @@ import typer
 
 from indexed.cli import install as base
 from indexed.cli.installer import spec as hosts
+from indexed.cli.installer.formats import FormatError
+from indexed.cli.installer.formats import read as read_format
 from indexed.cli.utils.components import (
     get_dim_style,
     print_error,
@@ -150,8 +152,7 @@ def installed_hook_text(home_override: Optional[Path]) -> str:
 
 def read_text_raw(path: Path) -> str:
     """Read a file without newline translation, so CRLF stays CRLF."""
-    with path.open("r", encoding="utf-8", newline="") as handle:
-        return handle.read()
+    return base.read_text_raw(path)
 
 
 def write_text_raw_atomic(path: Path, text: str) -> None:
@@ -165,10 +166,7 @@ def foreign_skill_text(
     """Text of an existing skill file this installer did not write, or None."""
     if not path.is_file():
         return None
-    try:
-        existing = read_text_raw(path)
-    except OSError:
-        return None
+    existing = read_text_raw(path)
     if base.skill_is_ours(path, existing, ours, manifest):
         return None
     return existing
@@ -212,8 +210,8 @@ def read_toml(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError) as exc:
+        data = tomllib.loads(base.read_text(path))
+    except tomllib.TOMLDecodeError as exc:
         raise CodexConfigError(path, "is not valid TOML", str(exc)) from exc
     return data
 
@@ -559,8 +557,15 @@ def merge_trust_block(text: str, key: str, trusted_hash: str, path: Path) -> str
     target = re.sub(r"\s+", "", f"{TRUST_PREFIX}{_toml_string(key)}")
     rendered = render_trust_table(key, trusted_hash)
     span = _table_span(text, target)
+    recorded = (_parses(text) or {}).get("hooks", {}).get("state", {}).get(key, {})
     if span is None:
         updated = _append_block(text, rendered)
+    elif "trusted_hash" in recorded:
+        # Only the hash is ours: `enabled = false` and comments stay.
+        lines = text[span.start : span.end].splitlines(keepends=True)
+        table = next(k for line in lines if (k := _table_key(line)) is not None)
+        _set_value(lines, table, "trusted_hash", trusted_hash, _line_ending(text))
+        updated = text[: span.start] + "".join(lines) + text[span.end :]
     else:
         block = _render_block(rendered, text)
         updated = text[: span.start] + block + text[span.end :]
@@ -594,82 +599,15 @@ def build_hook_group(hook_path: Path) -> dict[str, Any]:
     }
 
 
-def _hook_command(group: object) -> str:
-    """The single command a hook group runs, or "" for anything else."""
-    if not isinstance(group, dict):
-        return ""
-    hooks = group.get("hooks")
-    if not isinstance(hooks, list) or len(hooks) != 1:
-        return ""
-    hook = hooks[0]
-    if not isinstance(hook, dict):
-        return ""
-    command = hook.get("command")
-    return command if isinstance(command, str) else ""
-
-
 def hook_group_is_ours(group: object) -> bool:
     """True when a PreToolUse group runs the script *this* install owns.
 
-    Matched on the full installed path (after unquoting) plus our matcher, so a
-    same-named script somewhere else, or a group the user re-pointed, survives.
+    Matched on the full installed path plus our matcher, so a same-named script
+    somewhere else, or a group the user re-pointed, survives.
     """
     if not isinstance(group, dict) or group.get("matcher") != HOOK_MATCHER:
         return False
-    command = _hook_command(group)
-    if not command:
-        return False
-    try:
-        parts = shlex.split(command)
-    except ValueError:
-        return False
-    if len(parts) != 1:
-        return False
-    return Path(parts[0]).expanduser() == codex_hook_path()
-
-
-def merge_hook_group(existing: dict[str, Any], group: dict[str, Any]) -> dict[str, Any]:
-    """Return `existing` hooks with our group set in place, nothing else lost."""
-    merged = dict(existing)
-    hooks = merged.get("hooks")
-    hooks = dict(hooks) if isinstance(hooks, dict) else {}
-    groups = hooks.get(HOOK_EVENT)
-    groups = list(groups) if isinstance(groups, list) else []
-    out: list[Any] = []
-    replaced = False
-    for candidate in groups:
-        if hook_group_is_ours(candidate):
-            if not replaced:
-                out.append(group)
-                replaced = True
-            continue
-        out.append(candidate)
-    if not replaced:
-        out.append(group)
-    hooks[HOOK_EVENT] = out
-    merged["hooks"] = hooks
-    return merged
-
-
-def remove_hook_group(existing: dict[str, Any]) -> dict[str, Any]:
-    """Return `existing` hooks without our group; empty containers go."""
-    merged = dict(existing)
-    hooks = merged.get("hooks")
-    if not isinstance(hooks, dict):
-        return merged
-    hooks = dict(hooks)
-    groups = hooks.get(HOOK_EVENT)
-    if isinstance(groups, list):
-        kept = [group for group in groups if not hook_group_is_ours(group)]
-        if kept:
-            hooks[HOOK_EVENT] = kept
-        else:
-            hooks.pop(HOOK_EVENT, None)
-    if hooks:
-        merged["hooks"] = hooks
-    else:
-        merged.pop("hooks", None)
-    return merged
+    return bool(base.hook_positions(group, codex_hook_path()))
 
 
 def our_group_index(hooks_doc: dict[str, Any]) -> Optional[int]:
@@ -684,9 +622,19 @@ def our_group_index(hooks_doc: dict[str, Any]) -> Optional[int]:
     return None
 
 
-def trust_key(hooks_path: Path, group_index: int) -> str:
+def trust_key(hooks_path: Path, group_index: int, hook_index: int = 0) -> str:
     """The `hooks.state` key Codex computes for our group and handler."""
-    return f"{hooks_path}:{HOOK_EVENT_KEY}:{group_index}:0"
+    return f"{hooks_path}:{HOOK_EVENT_KEY}:{group_index}:{hook_index}"
+
+
+def our_trust_key(hooks_doc: dict[str, Any], hooks_path: Path) -> Optional[str]:
+    """The key for our hook where it sits now: the user may have added others."""
+    index = our_group_index(hooks_doc)
+    if index is None:
+        return None
+    group = hooks_doc["hooks"][HOOK_EVENT][index]
+    position = base.hook_positions(group, codex_hook_path())[0]
+    return trust_key(hooks_path, index, position)
 
 
 # --------------------------------------------------------------------------- #
@@ -857,19 +805,6 @@ def _apply_changes(changes: Sequence[base.Change]) -> None:
 # --------------------------------------------------------------------------- #
 # Planning
 # --------------------------------------------------------------------------- #
-def _json_change(
-    label: str, path: Path, data: dict[str, Any], existed: bool
-) -> base.Change:
-    text = base.dump_config(data)
-    if existed and path.is_file():
-        try:
-            if base.read_config(path) == data:
-                return base.Change(label, path, "unchanged", text)
-        except base.ConfigFileError:
-            pass
-    return base.Change(label, path, "created" if not existed else "updated", text)
-
-
 def _manifest(
     config_path: Path,
     hooks_path: Path,
@@ -905,7 +840,7 @@ def _plan_install(
     config_text: str,
     config_path: Path,
     hooks_doc: dict[str, Any],
-    hooks_existed: bool,
+    registry: base.Change,
     hooks_path: Path,
     hook_path: Path,
     skill_path: Path,
@@ -918,7 +853,6 @@ def _plan_install(
     edited_skill: bool = False,
 ) -> list[base.Change]:
     """Every artifact an install writes, with what would change about each."""
-    merged_hooks = merge_hook_group(hooks_doc, build_hook_group(hook_path))
     merged_config = merge_server_block(config_text, entry, config_path)
     # The tail is recorded by the run that first appended the block and carried
     # forward by every upgrade, or `--remove` could no longer restore the file.
@@ -954,7 +888,6 @@ def _plan_install(
         hook_sha,
         skill_sha,
     )
-    registry = _json_change("Hook registry", hooks_path, merged_hooks, hooks_existed)
     if edited_hook:
         # Never newly register a script we did not write.
         state = "skipped" if our_group_index(hooks_doc) is None else "unchanged"
@@ -983,6 +916,7 @@ def _plan_removal(
     config_text: str,
     config_path: Path,
     hooks_doc: dict[str, Any],
+    registry: base.Change,
     hooks_path: Path,
     hook_path: Path,
     skill_path: Path,
@@ -1015,13 +949,7 @@ def _plan_removal(
     else:
         changes.append(base.Change("Config", config_path, "updated", remaining))
 
-    merged_hooks = remove_hook_group(hooks_doc)
-    if merged_hooks == hooks_doc:
-        changes.append(base.Change("Hook registry", hooks_path, "unchanged"))
-    elif not merged_hooks:
-        changes.append(base._deletion("Hook registry", hooks_path))
-    else:
-        changes.append(_json_change("Hook registry", hooks_path, merged_hooks, True))
+    changes.append(registry)
 
     changes.append(
         base._owned_file_removal(
@@ -1071,9 +999,8 @@ def _trust_keys_to_remove(
     recorded = manifest.get("trust_state")
     if isinstance(recorded, str) and recorded:
         keys.append(recorded)
-    index = our_group_index(hooks_doc)
-    if index is not None:
-        candidate = trust_key(hooks_path, index)
+    candidate = our_trust_key(hooks_doc, hooks_path)
+    if candidate is not None:
         if candidate not in keys:
             keys.append(candidate)
     # A stale key from an earlier layout still points at our registry.
@@ -1156,10 +1083,21 @@ def codex(
     manifest_path = codex_manifest_path()
 
     try:
-        config_text = read_text_raw(config_path) if config_path.is_file() else ""
+        config_text = base.read_optional(config_path) or ""
         existing = read_toml(config_path)
-        hooks_existed = hooks_path.is_file()
-        hooks_doc = base.read_config(hooks_path)
+        hooks_text = base.read_optional(hooks_path)
+        hooks_doc = read_format("jsonc", hooks_text or "", hooks_path)
+        registry = base.plan_hook_change(
+            "Hook registry",
+            hooks_path,
+            hooks_text,
+            HOOK_EVENT,
+            build_hook_group(hook_path),
+            hook_group_is_ours,
+            hook_path,
+            remove=remove,
+            force=force,
+        )
         manifest = base.read_config(manifest_path)
         skill_text = "" if remove else read_skill_text()
         hook_text = "" if remove else installed_hook_text(home_override)
@@ -1172,7 +1110,7 @@ def codex(
         base.print_install_fact("File", exc.path)
         base.print_install_fact("Reason", exc.reason)
         raise typer.Exit(1) from exc
-    except base.ConfigFileError as exc:
+    except (base.ConfigFileError, FormatError) as exc:
         print_error(f"Codex hooks {exc.headline}")
         base.print_install_fact("File", exc.path)
         base.print_install_fact("Reason", exc.reason)
@@ -1189,6 +1127,7 @@ def codex(
             config_text=config_text,
             config_path=config_path,
             hooks_doc=hooks_doc,
+            registry=registry,
             hooks_path=hooks_path,
             hook_path=hook_path,
             skill_path=skill_path,
@@ -1267,9 +1206,7 @@ def codex(
     edited_hook = (
         not force
         and hook_path.is_file()
-        and not _hook_is_ours(
-            hook_path, hook_path.read_text(encoding="utf-8"), hook_text, manifest
-        )
+        and not _hook_is_ours(hook_path, base.read_text(hook_path), hook_text, manifest)
     )
 
     try:
@@ -1277,7 +1214,7 @@ def codex(
             config_text=config_text,
             config_path=config_path,
             hooks_doc=hooks_doc,
-            hooks_existed=hooks_existed,
+            registry=registry,
             hooks_path=hooks_path,
             hook_path=hook_path,
             skill_path=skill_path,
@@ -1381,11 +1318,11 @@ def _record_hook_trust(
     drop what the plan recorded, ``config_tail`` in particular — that is what
     lets ``--remove`` restore the user's file byte for byte.
     """
-    hooks_doc = base.read_config(hooks_path)
-    index = our_group_index(hooks_doc)
-    if index is None:
+    hooks_text = base.read_optional(hooks_path) or ""
+    hooks_doc = read_format("jsonc", hooks_text, hooks_path)
+    key = our_trust_key(hooks_doc, hooks_path)
+    if key is None:
         return "skipped"
-    key = trust_key(hooks_path, index)
     cwd = Path.cwd() if Path.cwd().is_dir() else Path.home()
     trusted_hash = harvest_hook_hash(hooks_path, key, cwd)
     if trusted_hash is None:

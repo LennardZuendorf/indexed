@@ -132,9 +132,7 @@ def entry_is_ours(spec: HostSpec, entry: object) -> bool:
 # --------------------------------------------------------------------------- #
 def _read_text(path: Path) -> str:
     """The file's exact bytes as text, or "" when it does not exist yet."""
-    if not path.is_file():
-        return ""
-    return base.read_text_raw(path)
+    return base.read_optional(path) or ""
 
 
 def _looks_empty(config_format: str, text: str, path: Path) -> bool:
@@ -364,7 +362,8 @@ def run(
     print_success(f"{spec.title} is set up for indexed")
     console.print()
     _print_entry(spec, entry)
-    env = entry.get("env") or entry.get("environment") or {}
+    env = entry.get("env") or entry.get("environment")
+    env = env if isinstance(env, dict) else {}
     if pin := env.get(WORKSPACE_ENV):
         base.print_install_fact("Workspace", pin)
     env_key = "environment" if spec.entry_shape == "opencode-local" else "env"

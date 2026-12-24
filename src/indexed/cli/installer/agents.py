@@ -11,7 +11,7 @@ import click
 import typer
 
 from indexed.cli import install as base
-from indexed.cli.installer import formats, plugin
+from indexed.cli.installer import plugin
 from indexed.cli.installer.spec import HOSTS
 from indexed.cli.utils.components import (
     get_dim_style,
@@ -93,14 +93,23 @@ def run_plugin(
         trust = approve and host == "codex" and not remove and plan.hooked
         if trust and plugin.trust_codex(plan) != "trusted":
             print_warning("Approve the indexed hooks with /hooks in Codex.")
-    except (formats.FormatError, base.ConfigFileError) as exc:
-        print_error(f"{exc.path.name} {exc.headline}")
-        base.print_install_fact("File", exc.path)
-        base.print_install_fact("Reason", exc.reason)
+    except Exception as exc:
+        report_failure(host, exc)
         raise typer.Exit(1) from exc
-    except (OSError, ValueError) as exc:
-        print_error(f"Could not update {HOSTS[host].title}: {exc}")
-        raise typer.Exit(1) from exc
+
+
+def report_failure(host: str, exc: Exception) -> None:
+    """One error for a host, whatever stopped it, instead of a traceback."""
+    title = HOSTS[host].title
+    path = getattr(exc, "path", None)
+    if path is not None:
+        print_error(f"{path.name} {getattr(exc, 'headline', 'could not be used')}")
+        base.print_install_fact("File", path)
+        base.print_install_fact("Reason", getattr(exc, "reason", exc))
+    elif isinstance(exc, OSError):
+        print_error(f"Could not update {title}: {exc}")
+    else:
+        print_error(f"Could not update {title}: {type(exc).__name__}: {exc}")
 
 
 def with_plugin(host: str, command: Callable[..., None]) -> Callable[..., None]:
@@ -110,8 +119,7 @@ def with_plugin(host: str, command: Callable[..., None]) -> Callable[..., None]:
     once the tables appended after the server block are gone.
     """
 
-    @functools.wraps(command)
-    def wrapped(**options: Any) -> None:
+    def install(**options: Any) -> None:
         approve = options.get("approve_hooks", False)
         if host != "codex":
             options.pop("approve_hooks", None)
@@ -133,6 +141,16 @@ def with_plugin(host: str, command: Callable[..., None]) -> Callable[..., None]:
         else:
             command(**options)
             run_plugin(host, **extra)
+
+    @functools.wraps(command)
+    def wrapped(**options: Any) -> None:
+        try:
+            install(**options)
+        except (typer.Exit, click.ClickException, click.Abort):
+            raise
+        except Exception as exc:
+            report_failure(host, exc)
+            raise typer.Exit(1) from exc
 
     if host in _APPROVAL and host != "codex":
         # Codex's own installer declares the option; add it for the other two.

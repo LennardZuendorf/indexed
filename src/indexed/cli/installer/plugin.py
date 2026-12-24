@@ -107,10 +107,18 @@ PLUGINS: dict[str, Plugin] = {
 
 def detected(host: str) -> bool:
     """True when the agent's program is on PATH or it has a config directory."""
+    try:
+        return _present(host)
+    except OSError:
+        # Unreadable is not absent: let its install report why.
+        return True
+
+
+def _present(host: str) -> bool:
     plugin = PLUGINS[host]
     if any(shutil.which(binary) for binary in plugin.binaries):
         return True
-    if host == "claude-code" and (Path.home() / ".claude.json").is_file():
+    if host == "claude-code" and (Path.home() / ".claude.json").exists():
         return True
     if host in ("omp", "pi"):
         # PI_CODING_AGENT_DIR is shared by both, so it says nothing about either;
@@ -174,7 +182,8 @@ def _our_env(host: str) -> Optional[dict[str, Any]]:
     if not engine.entry_is_ours(entry_spec, entry):
         return None
     key = "environment" if entry_spec.entry_shape == "opencode-local" else "env"
-    return entry.get(key) or {}
+    env = entry.get(key)
+    return env if isinstance(env, dict) else {}
 
 
 def pinned_workspace(host: str, explicit: Optional[str] = None) -> Optional[str]:
@@ -260,7 +269,7 @@ def _digest(text: str) -> str:
 
 
 def _read(path: Path) -> Optional[str]:
-    return base.read_text_raw(path) if path.is_file() else None
+    return base.read_optional(path)
 
 
 def _owned_files(
@@ -349,19 +358,6 @@ def _is_our_group(group: object, command: str) -> bool:
     return bool(_positions(group, command))
 
 
-def _drop_hook(
-    text: str, key: tuple[str, ...], index: int, group: Any, command: str, path: Path
-) -> str:
-    """Remove our hook, and its group when that held nothing else."""
-    positions = _positions(group, command)
-    if len(positions) == len(group["hooks"]):
-        return formats.delete_element(text, key, index, path)
-    for position in reversed(positions):
-        hooks = key + (f"[{index}]", "hooks")
-        text = formats.delete_element(text, hooks, position, path)
-    return text
-
-
 def _groups(path: Path, key: tuple[str, ...]) -> list[Any]:
     data = formats.read("jsonc", _read(path) or "", path)
     value = formats.entry_of(data, key)
@@ -399,9 +395,17 @@ def _plan_json_hook(plan: Plan, created: list[str], remove: bool) -> None:
         text = merged = _read(path) or ""
         if wanted and mine:
             for i in reversed(mine[1:]):
-                merged = _drop_hook(merged, key, i, groups[i], command, path)
+                positions = _positions(groups[i], command)
+                merged = formats.drop_hook(merged, key, i, groups[i], positions, path)
             first, fresh = mine[0], _group(plan.host)
-            if len(groups[first]["hooks"]) == 1 and groups[first] != fresh:
+            if len(groups[first]["hooks"]) > 1:
+                # Rebuild ours beside their hooks, never over them.
+                positions = _positions(groups[first], command)
+                merged = formats.drop_hook(
+                    merged, key, first, groups[first], positions, path
+                )
+                merged = formats.append_element(merged, key, fresh, path)
+            elif groups[first] != fresh:
                 merged = formats.replace_element(merged, key, first, fresh, path)
         elif wanted:
             document = formats.read("jsonc", text, path)
@@ -411,7 +415,8 @@ def _plan_json_hook(plan: Plan, created: list[str], remove: bool) -> None:
                 merged = formats.append_element(text, key, _group(plan.host), path)
         else:
             for i in reversed(mine):
-                merged = _drop_hook(merged, key, i, groups[i], command, path)
+                positions = _positions(groups[i], command)
+                merged = formats.drop_hook(merged, key, i, groups[i], positions, path)
             if formats.array_is_blank(merged, key, path):
                 merged = formats.remove("jsonc", merged, key, path)
                 if str(path) in created and not formats.read("jsonc", merged, path):
@@ -599,7 +604,10 @@ def _plan_hermes(
     allow = root / "shell-hooks-allowlist.json"
     text = _read(allow)
     data = formats.read("json", text or "", allow)
-    approvals = list(data.get("approvals") or [])
+    listed = data.get("approvals")
+    if listed is not None and not isinstance(listed, list):
+        raise formats.FormatError(allow, "was not changed", "`approvals` is not a list")
+    approvals = list(listed or [])
     ours = {"event": "pre_llm_call", "command": command}
     kept = [
         a
@@ -697,11 +705,10 @@ def plan_host(
         plan.owner = owner
         plan.changes.append(base.Change("Manifest", record_path, "skipped"))
         return plan
-    if home is None and record.get("home"):
-        home = Path(record["home"])
-    if home is None and plugin.hook and not remove:
-        # Older manifests have no `home`; the MCP entry still does.
-        pinned = (_our_env(host) or {}).get("HOME")
+    if home is None and not remove:
+        # The server runs with the entry's HOME, so the nudge must look there too.
+        env = _our_env(host) if plugin.hook else None
+        pinned = record.get("home") if env is None else env.get("HOME")
         home = Path(pinned) if pinned else None
 
     if remove:

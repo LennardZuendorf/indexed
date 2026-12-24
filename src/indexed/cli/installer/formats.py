@@ -583,6 +583,22 @@ def _remove_yaml(text: str, path: tuple[str, ...], file: Path) -> str:
 # --------------------------------------------------------------------------- #
 # Entry point
 # --------------------------------------------------------------------------- #
+def drop_hook(
+    text: str,
+    key: tuple[str, ...],
+    index: int,
+    group: Any,
+    positions: list[int],
+    file: Path,
+) -> str:
+    """Remove our hooks from a group, and the group when that held nothing else."""
+    if len(positions) == len(group["hooks"]):
+        return delete_element(text, key, index, file)
+    for position in reversed(positions):
+        text = delete_element(text, key + (f"[{index}]", "hooks"), position, file)
+    return text
+
+
 def read(config_format: str, text: str, file: Path) -> dict[str, Any]:
     """Parse an existing config into data (an empty document when absent)."""
     if config_format == "json":
@@ -611,6 +627,14 @@ def merge(
     config_format: str, text: str, path: tuple[str, ...], entry: Any, file: Path
 ) -> str:
     """`text` with `path` set to `entry`, everything else preserved."""
+    node: Any = read(config_format, text, file)
+    for depth, key in enumerate(path[:-1], 1):
+        node = node.get(key)
+        if node is None:
+            break
+        if not isinstance(node, dict):
+            name = ".".join(path[:depth])
+            raise FormatError(file, "was not changed", f"`{name}` is not an object")
     if config_format == "json":
         return _merge_json(text, path, entry, file)
     if config_format == "jsonc":
