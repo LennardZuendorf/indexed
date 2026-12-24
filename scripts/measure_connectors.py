@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Measure v2 retrieval over every connector type, with the APIs mocked.
 
-Builds seven throwaway v2 collections from ``eval/connectors/corpus`` through
+Builds eight throwaway v2 collections from ``eval/connectors/corpus`` through
 the real connectors and asks the judged cases. Needs the default embedding model
 in the local HuggingFace cache and nothing else:
 
