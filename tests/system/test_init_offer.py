@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from click import unstyle
 from typer.testing import CliRunner
 
 from indexed.cli import init_definition, init_sources
@@ -58,9 +59,8 @@ def _terminal(monkeypatch: pytest.MonkeyPatch, answer: bool) -> list[str]:
 
 def _out(result) -> str:
     # Wrapping and error boxes must not break a phrase in two.
-    return " ".join(
-        re.sub(r"[│╭╮╰╯─]", " ", f"{result.stdout} {result.stderr}").split()
-    )
+    text = unstyle(f"{result.stdout} {result.stderr}")  # CI forces colour
+    return " ".join(re.sub(r"[│╭╮╰╯─]", " ", text).split())
 
 
 def _ok(result) -> str:
