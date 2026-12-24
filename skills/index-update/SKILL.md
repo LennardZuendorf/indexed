@@ -5,7 +5,7 @@ argument-hint: [collection-name]
 allowed-tools: Bash, Read
 ---
 
-Refresh an existing indexed collection to reflect source changes.
+Refresh existing indexed collections to reflect source changes.
 
 ## Current Collections
 
@@ -16,6 +16,12 @@ Refresh an existing indexed collection to reflect source changes.
 ```bash
 indexed index update $ARGUMENTS
 ```
+
+Without a collection name, it updates the collections the repository's `indexed.toml`
+declares or uses, and says how many others it left alone. `indexed index update --all`
+updates the whole store; so does a bare update where no `indexed.toml` applies. A collection
+built from another repository's folders is read-only here and is skipped: update it there.
+To build a declared source that is missing, run `indexed init`; `update` only refreshes.
 
 This will:
 1. Re-read documents from the collection's original source (files / Jira / Confluence)
@@ -39,7 +45,7 @@ indexed index inspect $ARGUMENTS
 
 ## When to Recreate Instead
 
-If the source configuration itself has changed (different path, include/exclude patterns, etc.), recreate with `/index-create` and `--force` rather than updating.
+If the source configuration itself has changed (different path, include/exclude patterns, etc.), `update` does not apply it. For a source declared in `indexed.toml`, run `indexed init --rebuild-changed`; otherwise recreate with `/index-create` and `--force`.
 
 ## Collections From the v1 Engine
 

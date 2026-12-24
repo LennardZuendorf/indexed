@@ -15,8 +15,8 @@ Root roadmap: whole-feature gates only, no unit-level backlog, no long-horizon w
 
 ## Next
 
-[Project init](features/project-init/plan.md), then one engine, freshness, linked evidence and more
-sources. Reasons and issues are in [current focus](concepts/current-focus/current-focus-readiness.md).
+One engine, freshness, linked evidence and more sources
+([project init](features/project-init/plan.md) is built). Reasons and issues are in [current focus](concepts/current-focus/current-focus-readiness.md).
 
 ## Sequence
 

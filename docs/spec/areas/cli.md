@@ -18,7 +18,7 @@ code: [src/indexed/cli]
 | **Install integrations** | ✅ Shipped | `indexed install <host>` for nine hosts (claude-code, codex, opencode, claude-desktop, hermes, openclaw, droid, omp, pi) — one descriptor-driven lifecycle each, with `--dry-run` and `--remove` |
 | **Engine Selection** | ✅ Shipped | v2 is the only engine; `--engine v2` is accepted, `v1` is refused and names `index create` |
 | **Shared Collections** | ✅ Shipped | Collections in the global store, selected per repository by a committed `indexed.toml`; stable ids written by earlier releases still resolve |
-| **Prepare** | ✅ Shipped | `indexed init` — model, directories and the declared `files` sources that are missing |
-| Project setup | 🚧 In progress | `indexed init` builds declared `files` sources; remote types and writing the first file are planned ([project-init](../features/project-init/product.md)) |
+| **Prepare** | ✅ Shipped | `indexed init` — model, directories and the declared sources that are missing |
+| Project setup | ✅ Shipped | `indexed init` writes the first `indexed.toml` and builds every declared source; `index update` follows the repository ([project-init](../features/project-init/product.md)) |
 | Interactive TUI | 📋 Planned | Full-screen interactive mode |
 | Progress Indicators | ✅ Shipped | Spinner for unknown totals, count and meter for measured progress, static lines in CI and pipes |

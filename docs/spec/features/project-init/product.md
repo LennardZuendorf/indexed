@@ -10,9 +10,9 @@ updated: 2026-12-24
 
 **Tech:** [tech.md](tech.md) · **Plan:** [plan.md](plan.md)
 
-**Status:** IN PROGRESS. Slices 1 to 5 of 6 are done: `init` builds every declared
-source, `files` in one version per checkout, and offers to write the first file; a bare
-`index update` follows the repository ([plan.md](plan.md)).
+**Status:** DONE. All six slices are built, and the acceptance run below passed from the
+wheel on Python 3.13 against mocked remote APIs. Two gaps it found are listed in
+[plan.md](plan.md#acceptance-run-2026-12-24).
 
 **Issue:** [#476](https://github.com/LennardZuendorf/indexed/issues/476) ·
 builds on [workspace-selection](../workspace-selection/product.md) and
@@ -99,7 +99,7 @@ they should say which project they belong to: `acme-api`, not `code`.
 - **R11 — `update` stays in the repository.** Where an `indexed.toml` applies,
   `indexed index update` without a name refreshes the collections in scope, declared and
   used ones alike, and says how many others it left alone. `--all` refreshes the whole
-  store. Without a definition it refreshes everything, as today. A named collection is
+  store, except checkout-built collections another repository owns. Without a definition it refreshes everything, as today. A named collection is
   always updated.
 
 - **R12 — A repository cannot choose who gets your token.** A committed `indexed.toml`

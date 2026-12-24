@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Current Focus: Readiness
@@ -15,7 +15,7 @@ Order:
 
 1. **[One Engine](https://github.com/LennardZuendorf/indexed/milestone/18), first half.** Done: v2 is the only engine
    ([#466](https://github.com/LennardZuendorf/indexed/pull/466)).
-2. **[Project Setup](https://github.com/LennardZuendorf/indexed/milestone/17).** Next. Declare sources once and build them with `indexed init`
+2. **[Project Setup](https://github.com/LennardZuendorf/indexed/milestone/17).** Done: declare sources once and build them with `indexed init`
    ([project-init](../../features/project-init/product.md), [#476](https://github.com/LennardZuendorf/indexed/issues/476)).
 3. **[One Engine](https://github.com/LennardZuendorf/indexed/milestone/18), second half.** The names and tickets search still misses
    ([#477](https://github.com/LennardZuendorf/indexed/issues/477)).

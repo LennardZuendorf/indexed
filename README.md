@@ -28,25 +28,110 @@ A local semantic index over code, docs, issues and wikis, served to coding agent
 
 ## Quick Start
 
+From a clone of your repository to an agent that can search it:
+
 ```bash
 # 1. Install indexed globally
 uv tool install indexed-sh
 
-# 2. One-time setup: fetch the embedding model
-indexed init
+# 2. In your repository: write indexed.toml (if there is none) and build what it declares
+cd my-repo
+indexed init --write-definition
 
-# 3. Create a collection from local files
-indexed index create files --collection my-project --path ./src
+# 3. Connect your coding agent (or codex, opencode, claude-desktop)
+indexed install claude-code
 
-# 4. Search your collection
+# 4. Check from the terminal what the agent will see
 indexed index search "your query"
+```
 
-# 5. Or take the machine payload (the MCP tools return the same object)
-indexed index search "your query" --json
+Restart the agent and ask it about your code. Commit `indexed.toml`: it is what
+puts collections in scope for the CLI, the MCP server and the editor, and an MCP
+search in a repository without one fails with `NoRequestScopeError`. `--write-definition`
+needs a Git repository. It writes this and never edits an existing file (on a
+terminal, plain `indexed init` offers the same, default no):
+
+```toml
+version = 2
+
+[sources.my-repo]   # the collection name, taken from the folder name
+type = "files"
+path = "."
+```
+
+Collection names are shared by every project on the machine, so keep them specific.
+
+### Add issues and a wiki
+
+Declare them next to the code and run `indexed init` again. It builds only what is missing:
+
+```toml
+[sources.acme-issues]
+type = "github"
+repos = ["acme/api", "acme/web"]
+
+[sources.acme-wiki]
+type = "confluence"
+url = "https://acme.atlassian.net/wiki"
+query = "space = ENG"
+```
+
+Credentials come from the environment or `.env`, never from `indexed.toml`:
+
+| Source | Variables |
+|---|---|
+| GitHub | `GITHUB_TOKEN` |
+| Jira / Confluence Cloud | `ATLASSIAN_EMAIL`, `ATLASSIAN_TOKEN` |
+| Jira Server / Data Center | `JIRA_TOKEN`, or `JIRA_LOGIN` and `JIRA_PASSWORD` |
+| Confluence Server / Data Center | `CONF_TOKEN`, or `CONF_LOGIN` and `CONF_PASSWORD` |
+| Outline | `OUTLINE_API_TOKEN` |
+| Notion | `NOTION_TOKEN` |
+
+`indexed init` flags for this:
+
+| Flag | Effect |
+|---|---|
+| `--trust-host <host>` | Let declared sources send your token to a self-hosted or Enterprise host (repeatable) |
+| `--skip-sources` | Prepare the model and directories only |
+| `--rebuild-changed` | Rebuild sources whose declaration changed, without asking |
+
+After files or remote content change, refresh from inside the repository:
+
+```bash
+indexed index update          # the collections indexed.toml declares or uses
+indexed index update --all    # the whole store
+```
+
+### Use another repository's collections
+
+Each repository declares only its own sources. To search what another one builds, run
+`indexed init` there once, then list the names here:
+
+```toml
+version = 2
+
+[sources.acme-web]
+type = "files"
+path = "."
+
+[collections]
+use = ["acme-api", "acme-issues"]
+```
+
+A collection built from another repository's folders is read-only here: you search what its
+owner built last, and only the owner updates it (`update --all` skips it too).
+
+### Without a definition file
+
+```bash
+indexed init                                                      # fetch the model only
+indexed index create files --collection my-project --path ./src
+indexed index search "your query"
+indexed index search "your query" --json                          # the payload MCP tools return
 ```
 
 **What the first run downloads.** Indexed fetches the embedding model
-`sentence-transformers/all-MiniLM-L6-v2` — about 88 MB of weights and tokenizer —
+`sentence-transformers/all-MiniLM-L6-v2` — about 178 MB of weights, ONNX export and tokenizer —
 into the HuggingFace cache (`~/.cache/huggingface`, override with `HF_HOME`).
 Skipping `indexed init` only moves that download into the first `index create`;
 after that every command reads from the cache and works offline
@@ -146,7 +231,8 @@ A request that cannot be placed fails closed and says why:
 | `AmbiguousRequestScopeError` | the presented roots resolve to more than one `indexed.toml` |
 | `CollectionOutsideScopeError` | a collection named in a call is outside that selection |
 
-The remedy is a committed definition at the repository root:
+The remedy is a committed definition at the repository root (`indexed init
+--write-definition` creates one):
 
 ```toml
 version = 1
@@ -521,7 +607,7 @@ uv run indexed --help
 
 ```bash
 # Setup
-indexed init                              # one-time model fetch (~88 MB) + data dirs
+indexed init                              # model + data dirs; builds what indexed.toml declares
 
 # Create collections (Jira/Confluence auto-detect Cloud vs Server from --url)
 indexed index create files --collection my-project --path ./src
@@ -547,6 +633,8 @@ indexed index search "auth" --freshness                    # warn if the index i
 indexed index inspect                    # list all collections
 indexed index inspect my-project         # inspect specific collection (+ freshness)
 indexed index update my-project          # update a collection
+indexed index update                     # those indexed.toml selects (all without one)
+indexed index update --all               # the whole store
 indexed index remove my-project          # delete a collection
 
 # Keep a collection fresh while you work (opt-in, foreground)
@@ -591,9 +679,13 @@ several repositories, build it there once, without `--local`:
 indexed index create files --collection indexed-docs --path ./docs
 ```
 
-Then list its name in a committed **`indexed.toml` at the root of each repository**. A
-second clone on the same machine reads the same index instead of rebuilding it. The file
-is the repository's scope, and it is the only thing that travels between clones:
+Then list its name in a committed **`indexed.toml` at the root of each repository**. The
+other repositories read that index instead of rebuilding it. The file is the repository's
+scope, and it is what travels between clones. A `files` collection built from a
+repository's own folder can also be versioned per checkout (a declared source always is,
+once the repository has a commit): each of that repository's worktrees and clones then
+builds its own version with `indexed init`, and other repositories read the owner's latest
+one, read-only.
 
 ```toml
 # indexed.toml — commit this file.
@@ -606,7 +698,7 @@ use = ["indexed-docs"]
 Entries are collection names. Stable ids that an earlier release wrote still resolve on
 the machine that has them. Both resolve against `~/.indexed/data/`, so nothing is copied
 into the repository. A collection in a project's own `./.indexed` is not shared: build it
-again in the shared store. With the file in place `indexed search` searches **only** the listed or
+again in the shared store. With the file in place `indexed index search` searches **only** the listed or
 declared collections, and `indexed lsp` scopes `workspace/symbol`, hover and diagnostics
 the same way; `--collection NAME` still searches outside them, with one
 warning line. Without the file nothing changes: every collection in the store is
@@ -615,9 +707,9 @@ in scope.
 The file is a **declaration**, not a lock: it says what the repository will
 search, and the store says what exists today. So a fresh clone is not deadlocked
 by it — on a machine where the store does not hold the listed collections yet,
-`indexed index create <source> --collection <name>` builds the one you name,
-`indexed index update` refreshes whatever exists, and `indexed index inspect`
-lists what the store serves. Each of them prints one line for an entry the store
+`indexed init` builds the declared ones, `indexed index create <source> --collection <name>`
+builds any one you name, `indexed index update` refreshes the ones in scope that exist, and
+`indexed index inspect` lists what the store serves. Each of them prints one line for an entry the store
 cannot serve yet, naming the entry and the remedy, so the narrower scope is never
 silent. A malformed file or an unsupported `version` is still fatal on every
 command: tolerance is about the store's contents, never about a file that cannot
@@ -665,12 +757,15 @@ A declared collection is in scope without being listed under `use`, and `use` is
 each worktree, clone or branch gets its own version of a folder source. Running it again
 leaves what is built alone; a source whose declaration changed is rebuilt only after you
 confirm, or with `--rebuild-changed`. `--skip-sources` prepares the model and directories
-only. A source that fails does not stop the others, and `init` then exits 1.
+only. A source that fails does not stop the others, and `init` then exits 1. A name that
+already belongs to a collection built from a different source is an error, and nothing is
+overwritten.
 
 Remote sources read their credentials from the environment or `.env`. The file is
 committed, so it chooses the host that receives your token: for a host that is not
-github.com, `*.ghe.com`, `*.atlassian.net` or app.getoutline.com, `init` asks once.
-Without a terminal, approve it with `indexed init --trust-host <host>`.
+github.com, `*.ghe.com`, `*.atlassian.net` or app.getoutline.com, `init` asks once
+(Notion's address is fixed). Without a terminal, approve it with
+`indexed init --trust-host <host>`.
 
 `path` in the file is relative to the folder holding `indexed.toml`.
 

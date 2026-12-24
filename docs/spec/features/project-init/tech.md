@@ -11,6 +11,8 @@ updated: 2026-12-24
 **Product:** [product.md](product.md) · **Plan:** [plan.md](plan.md) ·
 issue [#476](https://github.com/LennardZuendorf/indexed/issues/476)
 
+**Status:** built; see [plan.md](plan.md) for the acceptance run and open gaps.
+
 ## The file
 
 `config/workspace_selection.py` reads both versions;
