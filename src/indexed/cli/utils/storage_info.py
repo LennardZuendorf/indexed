@@ -314,8 +314,8 @@ def display_storage_mode_for_command(
     selected collection per source instead of aborting (#340). A definition
     naming a collection the store does not hold yet is the state those commands
     exist to change, so refusing them is the deadlock this option removes
-    (#344 follow-up). ``init`` and the language server keep the fail-closed
-    default, and a malformed file fails everywhere.
+    (#344 follow-up). The language server keeps the fail-closed default, and a
+    malformed file fails everywhere.
 
     Parameters:
         console (Console): Rich Console to print to.

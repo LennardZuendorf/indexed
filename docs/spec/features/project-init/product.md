@@ -3,15 +3,15 @@ type: feature-product
 feature: project-init
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Feature: Project Init — Product
 
 **Tech:** [tech.md](tech.md) · **Plan:** [plan.md](plan.md)
 
-**Status:** IN PROGRESS. Slice 1 of 6 is done: `version = 2` is read and declared names are
-in scope. `init` does not build sources yet ([plan.md](plan.md)).
+**Status:** IN PROGRESS. Slice 1 of 6 is done. In slice 2, `init` builds declared `files`
+sources; per-checkout versions wait for #494. Remote types are slice 3 ([plan.md](plan.md)).
 
 **Issue:** [#476](https://github.com/LennardZuendorf/indexed/issues/476) ·
 builds on [workspace-selection](../workspace-selection/product.md) and
@@ -78,7 +78,9 @@ they should say which project they belong to: `acme-api`, not `code`.
 - **R5 — Never overwrite someone else's collection.** The store is shared between
   projects. A declared name that already belongs to a collection built from a different
   source is an error that names both. Two projects declaring the same source share one
-  collection.
+  collection. Another worktree or clone of a repository does not read the first checkout's
+  files: it builds its own version of a declared `files` source in the same collection
+  ([#494](https://github.com/LennardZuendorf/indexed/pull/494)).
 - **R6 — Portable and free of secrets.** No credentials, no absolute paths. A missing
   credential error names the variable to set.
 - **R7 — Old files keep working.** A `version = 1` file resolves exactly as today. A
@@ -118,6 +120,10 @@ they should say which project they belong to: `acme-api`, not `code`.
 3. **Removing a declaration keeps the collection.** It leaves scope; the data stays in the
    store because another project may use it. `indexed index remove` deletes it.
 4. **A bare `indexed index update` follows the repository.** See R11.
+
+5. **A checkout answers from its own files** (2026-12-24). Reusing one index across
+   worktrees would show an agent another checkout's paths and content, so #494's
+   per-checkout versions win over reuse.
 
 ## Acceptance
 

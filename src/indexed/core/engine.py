@@ -48,6 +48,7 @@ __all__ = [
     "inspect",
     "runtime_status",
     "search",
+    "source_reader",
     "start_runtime",
     "status",
     "stop_runtime",
@@ -239,6 +240,21 @@ def preflight_create(name: str, collections_path: str | None = None) -> None:
             f"Collection {name!r} has a stranded generation at '{strand}'. "
             "Inspect or recover the existing collection before creating with this name."
         )
+
+
+def source_reader(
+    name: str, collections_path: str | None = None
+) -> Optional[Dict[str, Any]]:
+    """The manifest ``reader`` block of ``name``; ``None`` when the name is free.
+
+    Raises like :func:`preflight_create` for a collection that cannot be replaced.
+    """
+    preflight_create(name, collections_path)
+    path = _collections_base(collections_path) / name
+    if not path_exists(path):
+        return None
+    reader = read_collection_manifest(path).get("reader")
+    return reader if isinstance(reader, dict) else {}
 
 
 def require_live_source(name: str, collections_path: str | None = None) -> None:

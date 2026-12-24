@@ -1,0 +1,428 @@
+"""``indexed init`` builds the missing declared sources (#476 slice 2).
+
+In-process with stub embeddings, one isolated global store per test. The
+out-of-process clone-to-MCP gate is in ``test_init_out_of_process.py``.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+from indexed.cli import init_sources
+from indexed.cli.app import app
+from indexed.config.source_declarations import SourceDeclaration
+from indexed.config.storage import get_collections_path, get_global_root
+from indexed.cli.utils.simple_output import reset_simple_output
+from tests.conftest import seed_v2_collection
+
+pytestmark = pytest.mark.indexed
+
+runner = CliRunner()
+
+CODE = "acme-code"
+DOCS = "acme-docs"
+
+
+@pytest.fixture(autouse=True)
+def _isolated(isolated_home: Path, stub_v2_embedding):
+    reset_simple_output()
+    yield
+    reset_simple_output()
+
+
+def _store() -> Path:
+    return get_collections_path(get_global_root())
+
+
+def _manifest(name: str) -> dict[str, Any]:
+    return json.loads((_store() / name / "manifest.json").read_text("utf-8"))
+
+
+def _files(name: str, path: str, extra: str = "") -> str:
+    return f'[sources.{name}]\ntype = "files"\npath = "{path}"\n{extra}\n'
+
+
+def _define(repo: Path, *tables: str) -> Path:
+    repo.mkdir(parents=True, exist_ok=True)
+    (repo / "indexed.toml").write_text(
+        "version = 2\n\n" + "".join(tables), encoding="utf-8"
+    )
+    return repo
+
+
+def _write(path: Path, text: str = "penguin migration survey") -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"# Note\n\n{text}\n", encoding="utf-8")
+
+
+def _repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    _write(repo / "README.md")
+    _write(repo / "docs" / "guide.md")
+    return _define(repo, _files(CODE, "."), _files(DOCS, "docs"))
+
+
+def _init(monkeypatch: pytest.MonkeyPatch, cwd: Path, *args: str):
+    monkeypatch.chdir(cwd)
+    return runner.invoke(
+        app, ["--log-level", "ERROR", "init", "--skip-model", *args], input=None
+    )
+
+
+def _out(result) -> str:
+    # Terminal wrapping must not break a path or a command in two.
+    return " ".join(f"{result.stdout} {result.stderr}".split())
+
+
+def _ok(result) -> str:
+    assert result.exit_code == 0, f"{_out(result)} {result.exception!r}"
+    return _out(result)
+
+
+def test_init_builds_every_missing_source_and_lists_them_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _repo(tmp_path)
+
+    out = _ok(_init(monkeypatch, repo))
+
+    assert _manifest(CODE)["reader"]["basePath"] == str(repo.resolve())
+    assert _manifest(DOCS)["reader"]["basePath"] == str((repo / "docs").resolve())
+    assert out.index("Sources to build") < out.index(f"Creating collection '{CODE}'")
+    assert CODE in out and DOCS in out
+    assert "indexed index update" in out
+
+
+def test_a_second_run_builds_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    repo = _repo(tmp_path)
+    _ok(_init(monkeypatch, repo))
+    before = {name: _manifest(name) for name in (CODE, DOCS)}
+
+    out = _ok(_init(monkeypatch, repo))
+
+    assert {name: _manifest(name) for name in (CODE, DOCS)} == before
+    assert "Creating collection" not in out
+    assert "indexed index update" in out
+
+
+def test_the_users_files_settings_do_not_change_a_declared_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _repo(tmp_path)
+    config = get_global_root() / "config.toml"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    text = (
+        '[sources.files]\npath = "/elsewhere"\nexclude_patterns = ["README"]\n'
+        "respect_gitignore = false\n"
+    )
+    config.write_text(text, encoding="utf-8")
+
+    _ok(_init(monkeypatch, repo))
+    reader = _manifest(CODE)["reader"]
+
+    assert reader["excludePatterns"] == []
+    assert reader["respectGitignore"] is True
+    assert config.read_text("utf-8") == text
+    assert "changed" not in _ok(_init(monkeypatch, repo))
+
+
+def test_a_path_through_a_symlink_is_built_from_its_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _repo(tmp_path)
+    (repo / "link").symlink_to(repo / "docs", target_is_directory=True)
+    _define(repo, _files(DOCS, "link"))
+
+    _ok(_init(monkeypatch, repo))
+
+    assert _manifest(DOCS)["reader"]["basePath"] == str((repo / "docs").resolve())
+
+
+def test_a_changed_declaration_is_reported_and_left_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _repo(tmp_path)
+    _ok(_init(monkeypatch, repo))
+    before = _manifest(CODE)
+    _define(repo, _files(CODE, ".", 'exclude = ["docs/"]'), _files(DOCS, "docs"))
+
+    out = _ok(_init(monkeypatch, repo))
+
+    assert _manifest(CODE) == before
+    assert "changed" in out and "--rebuild-changed" in out
+
+
+def test_rebuild_changed_rebuilds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    repo = _repo(tmp_path)
+    _ok(_init(monkeypatch, repo))
+    documents = _manifest(CODE)["numberOfDocuments"]
+    _define(repo, _files(CODE, ".", 'exclude = ["docs/"]'), _files(DOCS, "docs"))
+
+    _ok(_init(monkeypatch, repo, "--rebuild-changed"))
+
+    assert _manifest(CODE)["reader"]["excludePatterns"] == ["docs/"]
+    assert _manifest(CODE)["numberOfDocuments"] < documents
+
+
+@pytest.mark.parametrize("answer", [True, False])
+def test_on_a_terminal_a_changed_source_is_confirmed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: bool
+):
+    repo = _repo(tmp_path)
+    _ok(_init(monkeypatch, repo))
+    _define(repo, _files(CODE, ".", 'exclude = ["docs/"]'))
+    asked: list[str] = []
+
+    def confirm(message: str, **kwargs: Any) -> bool:
+        asked.append(message)
+        return answer
+
+    monkeypatch.setattr(init_sources, "_interactive", lambda: True)
+    monkeypatch.setattr(init_sources.typer, "confirm", confirm)
+
+    _ok(_init(monkeypatch, repo))
+
+    assert len(asked) == 1 and CODE in asked[0]
+    assert _manifest(CODE)["reader"]["excludePatterns"] == (["docs/"] if answer else [])
+
+
+def test_a_failed_rebuild_keeps_the_old_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _repo(tmp_path)
+    _ok(_init(monkeypatch, repo))
+    before = _manifest(CODE)
+    _define(repo, _files(CODE, ".", 'exclude = ["docs/"]'))
+
+    def broken(config: object) -> None:
+        raise RuntimeError("embedding broke")
+
+    monkeypatch.setattr("indexed.core.v2.embedding.local.build_embed_model", broken)
+
+    result = _init(monkeypatch, repo, "--rebuild-changed")
+
+    assert result.exit_code == 1
+    assert "embedding broke" in _out(result)
+    assert _manifest(CODE) == before
+
+
+def test_one_failed_source_leaves_the_others_built(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _repo(tmp_path)
+    _define(repo, _files("acme-gone", "not-there"), _files(DOCS, "docs"))
+
+    result = _init(monkeypatch, repo)
+
+    assert result.exit_code == 1
+    out = _out(result)
+    assert "acme-gone" in out and "not-there" in out
+    assert "Setup complete" not in out
+    assert (_store() / DOCS / "manifest.json").is_file()
+    assert not (_store() / "acme-gone").exists()
+
+
+def test_a_name_taken_by_another_source_is_never_overwritten(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    first = _repo(tmp_path / "one")
+    _ok(_init(monkeypatch, first))
+    before = _manifest(CODE)
+    second = tmp_path / "two" / "repo"
+    (second / ".git").mkdir(parents=True)
+    _write(second / "README.md")
+    _define(second, _files(CODE, "."), _files("other-code", "."))
+
+    result = _init(monkeypatch, second, "--rebuild-changed")
+
+    assert result.exit_code == 1
+    out = _out(result)
+    assert str(first.resolve()) in out and str(second.resolve()) in out
+    assert _manifest(CODE) == before
+    assert (_store() / "other-code" / "manifest.json").is_file()
+
+
+def test_two_projects_declaring_the_same_source_share_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _repo(tmp_path)
+    _ok(_init(monkeypatch, repo))
+    before = _manifest(DOCS)
+    nested = _define(repo / "tools", _files(DOCS, "../docs"))
+
+    _ok(_init(monkeypatch, nested))
+
+    assert _manifest(DOCS) == before
+
+
+def test_a_missing_used_collection_is_named_and_the_rest_is_built(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _repo(tmp_path)
+    _define(repo, _files(DOCS, "docs"), '[collections]\nuse = ["acme-web"]\n')
+
+    out = _ok(_init(monkeypatch, repo))
+
+    assert "acme-web" in out
+    assert "`indexed init` in the repository that declares it" in out
+    assert (_store() / DOCS / "manifest.json").is_file()
+
+
+def test_a_missing_entry_of_a_version_1_file_no_longer_stops_init(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = tmp_path / "old"
+    repo.mkdir()
+    (repo / "indexed.toml").write_text(
+        'version = 1\n[collections]\nuse = ["acme-web"]\n', encoding="utf-8"
+    )
+
+    assert "acme-web" in _ok(_init(monkeypatch, repo))
+
+
+def test_skip_sources_builds_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    out = _ok(_init(monkeypatch, _repo(tmp_path), "--skip-sources"))
+
+    assert "Sources to build" not in out
+    assert not (_store() / CODE).exists()
+
+
+def test_without_a_definition_init_only_prepares(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    out = _ok(_init(monkeypatch, tmp_path))
+
+    assert "indexed index create files" in out
+    assert not list(_store().iterdir())
+
+
+def test_a_remote_source_is_left_for_index_create(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _repo(tmp_path)
+    issues = '[sources.acme-issues]\ntype = "github"\nrepos = ["acme/api"]\n'
+    _define(repo, issues, _files(DOCS, "docs"))
+
+    result = _init(monkeypatch, repo)
+
+    assert result.exit_code == 1
+    assert "indexed index create github --collection acme-issues" in _out(result)
+    assert (_store() / DOCS / "manifest.json").is_file()
+
+
+def test_a_remote_declaration_over_a_local_collection_is_a_conflict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    seed_v2_collection(_store(), CODE, documents=[{"id": "a.md", "text": "x"}])
+    repo = _define(
+        tmp_path / "r",
+        f'[sources.{CODE}]\ntype = "github"\nrepos = ["acme/api"]\n',
+    )
+
+    result = _init(monkeypatch, repo)
+
+    assert result.exit_code == 1
+    assert "localFiles" in _out(result) and "acme/api" in _out(result)
+
+
+def test_a_retired_engine_collection_fails_with_its_remedy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _repo(tmp_path)
+    target = _store() / CODE
+    target.mkdir(parents=True)
+    (target / "manifest.json").write_text(
+        json.dumps({"reader": {"type": "localFiles", "basePath": str(repo)}}), "utf-8"
+    )
+
+    result = _init(monkeypatch, repo)
+
+    assert result.exit_code == 1
+    assert "index create" in _out(result)
+    assert (_store() / DOCS / "manifest.json").is_file()
+
+
+def test_simple_output_is_one_json_object(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _repo(tmp_path)
+    _define(
+        repo,
+        _files("acme-gone", "not-there"),
+        _files(DOCS, "docs"),
+        '[collections]\nuse = ["acme-web"]\n',
+    )
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(
+        app, ["--log-level", "ERROR", "--simple-output", "init", "--skip-model"]
+    )
+
+    assert result.exit_code == 1
+    payload = json.loads(result.stdout)
+    states = {s["name"]: (s["state"], s["result"]) for s in payload["sources"]}
+    assert states == {
+        "acme-gone": ("missing", "failed"),
+        DOCS: ("missing", "built"),
+    }
+    assert payload["missing"] == ["acme-web"]
+
+
+def test_skip_sources_still_names_what_the_store_lacks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _repo(tmp_path)
+    _define(repo, _files(DOCS, "docs"), '[collections]\nuse = ["acme-web"]\n')
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(
+        app,
+        ["--simple-output", "init", "--skip-model", "--skip-sources"],
+    )
+
+    assert result.exit_code == 0, _out(result)
+    payload = json.loads(result.stdout)
+    assert payload["definition"] == str((repo / "indexed.toml").resolve())
+    assert payload["missing"] == [DOCS, "acme-web"]
+    out = _ok(_init(monkeypatch, repo, "--skip-sources"))
+    assert "acme-web" in out and "index create files --collection my-docs" not in out
+    assert not (_store() / DOCS).exists()
+
+
+def test_an_error_without_a_message_names_its_type(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _repo(tmp_path)
+
+    def broken(config: object) -> None:
+        raise RuntimeError
+
+    monkeypatch.setattr("indexed.core.v2.embedding.local.build_embed_model", broken)
+
+    result = _init(monkeypatch, repo)
+
+    assert result.exit_code == 1
+    assert "RuntimeError" in _out(result)
+
+
+def test_a_stored_confluence_query_matches_its_declaration(tmp_path: Path):
+    source = SourceDeclaration(
+        name="acme-wiki",
+        type="confluence",
+        options={"url": "https://acme.atlassian.net/wiki", "query": "space = ENG"},
+    )
+    stored = {
+        "type": "confluenceCloud",
+        "baseUrl": "https://acme.atlassian.net/wiki",
+        "query": "type=page AND (space = ENG)",
+    }
+
+    assert init_sources._compare(source, tmp_path, stored) == (True, [])
+    stored["query"] = "type=page AND (space = OPS)"
+    assert init_sources._compare(source, tmp_path, stored) == (True, ["query"])

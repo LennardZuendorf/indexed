@@ -599,8 +599,8 @@ silent. A malformed file or an unsupported `version` is still fatal on every
 command: tolerance is about the store's contents, never about a file that cannot
 be read. `index search` answers from the entries that resolve and names a dead
 one per source in the payload (`sources[].status = "missing"`, with the file and
-the remedy); `indexed lsp` and `indexed init` fail loudly instead, because
-neither can report a per-entry gap. `index create` never edits the file: a
+the remedy); `indexed init` builds it or names it, and `indexed lsp` fails loudly, because
+it cannot report a per-entry gap. `index create` never edits the file: a
 collection created in a repo with a definition warns that it is outside the scope
 until you list it — unless the definition already names it, which is exactly the
 bootstrap. Names are what travel: a stable id binds one machine's registry
@@ -636,7 +636,10 @@ use = ["acme-web"]   # built elsewhere
 | `outline` | | `url` |
 
 A declared collection is in scope without being listed under `use`, and `use` is optional.
-`indexed init` does not build declared sources yet. Build each one with
+`indexed init` builds every declared `files` source that is missing. Running it again
+leaves what is built alone; a source whose declaration changed is rebuilt only after you
+confirm, or with `--rebuild-changed`. `--skip-sources` prepares the model and directories
+only. `init` does not build the other types yet. Build each of those with
 `indexed index create <type> --collection <name>` and pass the settings as options:
 
 | Key | Option |

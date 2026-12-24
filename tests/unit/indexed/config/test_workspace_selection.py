@@ -314,8 +314,7 @@ def test_an_unbuilt_declared_source_names_the_command_that_builds_it(
 
     assert selection is not None
     declared, used = selection.unresolved
-    assert "`indexed index create files --collection ghost`" in declared.reason
-    assert "[sources.ghost]" in declared.reason
+    assert "`indexed init`, which builds what [sources.ghost]" in declared.reason
     # A `use` entry has no declared type to name.
     assert "`indexed index create <source> --collection other`" in used.reason
 

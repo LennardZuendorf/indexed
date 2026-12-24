@@ -1,6 +1,6 @@
 ---
 type: flow
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # First-Time Setup
@@ -21,9 +21,10 @@ version = 1
 use = ["docs"]
 ```
 
-A `version = 2` file can also declare how that collection is built; step 4 is still needed.
+With a `version = 2` file that declares a `files` source, `indexed init` builds it, so
+step 4 is not needed: clone, `indexed init`, search.
 
-[Project init](../features/project-init/product.md) is meant to fold step 4 and the file
-above into `indexed init`.
+[Project init](../features/project-init/product.md) is still to build the remote source
+types and to offer to write the first file.
 
 **Critical:** This must work in <5 minutes.

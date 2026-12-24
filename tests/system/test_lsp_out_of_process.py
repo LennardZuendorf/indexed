@@ -398,7 +398,7 @@ def test_lsp_scopes_to_declared_and_used_collections(
             session.process.kill()
 
     assert session.process.returncode != 0
-    remedy = f"indexed index create files --collection {ghost}"
+    remedy = f"`indexed init`, which builds what [sources.{ghost}] declares"
     assert remedy in " ".join(stderr.decode("utf-8").split())
     assert stdout == b""
 
