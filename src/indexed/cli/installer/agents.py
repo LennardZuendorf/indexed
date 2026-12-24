@@ -82,7 +82,9 @@ def run_plugin(
             plugin.warn_shifted_codex()
         if dry_run:
             return
-        if not remove and not plan.hooked and plugin.PLUGINS[host].hook:
+        if not remove and plan.edited:
+            print_warning("Session nudge kept as you edited it (--force replaces it).")
+        elif not remove and not plan.hooked and plugin.PLUGINS[host].hook:
             print_warning(
                 "Session nudge not registered: a file at its path is not ours "
                 "(--force replaces it)."

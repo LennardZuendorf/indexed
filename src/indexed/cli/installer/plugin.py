@@ -245,6 +245,7 @@ class Plan:
     changes: list[base.Change] = field(default_factory=list)
     manifest: dict[str, Any] = field(default_factory=dict)
     hooked: bool = False
+    edited: bool = False  # our nudge program, changed by the user and kept
     approved: bool = False
     approving: bool = False
     owner: Optional[str] = None
@@ -530,11 +531,17 @@ def yaml_hook(
                 lines[start] = " " * indent + "pre_llm_call:"
             dash = dashes[0] if dashes else indent + 2
             # `- ` items may sit at the key's own indent; the block stops early then.
-            while stop < len(lines) and (
-                lines[stop].lstrip().startswith("- ")
-                and formats._indent_of(lines[stop]) == indent
-            ):
-                dash, stop = indent, stop + 1
+            cursor = stop
+            while cursor < len(lines):
+                line = lines[cursor]
+                if not formats._is_noise(line):
+                    depth = formats._indent_of(line)
+                    listed = line.lstrip().startswith("- ")
+                    if depth < indent or (depth == indent and not listed):
+                        break
+                    dash = indent if depth == indent else dash
+                    stop = cursor + 1
+                cursor += 1
             lines.insert(stop, " " * dash + item)
         if lines:
             updated = eol.join(lines) + eol
@@ -738,7 +745,9 @@ def plan_host(
                 if str(path) in hashes:
                     kept[str(path)] = hashes[str(path)]
                 # Never register or approve a program we did not write.
-                runnable = runnable and label.startswith("Skill")
+                if not label.startswith("Skill"):
+                    runnable = False
+                    plan.edited = plan.edited or str(path) in hashes
                 continue
             change = base._file_change(label, path, text, executable=executable)
             change.keep_backup = not ours

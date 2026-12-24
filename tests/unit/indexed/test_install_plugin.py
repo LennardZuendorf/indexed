@@ -790,3 +790,42 @@ def test_hook_edits_keep_the_comments_in_the_users_array(array: str, home: Path)
 
     _run("droid", "--remove")
     assert path.read_text("utf-8") == original
+
+
+@pytest.mark.parametrize(
+    "seed",
+    [
+        "hooks:\n  pre_llm_call:\n  - command: x\n    timeout: 5\nmodel: x\n",
+        "hooks:\n  pre_llm_call:\n  - command: a\n    timeout: 5\n  - command: b\nmodel: x\n",
+    ],
+    ids=["one item, two keys", "multi-line item first"],
+)
+def test_hermes_appends_after_multiline_items_at_key_indent(seed: str, tmp_path: Path):
+    path = tmp_path / "config.yaml"
+
+    added = plugin.yaml_hook(seed, "/x/hook.sh", path, remove=False)
+
+    items = yaml.safe_load(added)["hooks"]["pre_llm_call"]
+    assert items[-1] == {"command": "/x/hook.sh"}
+    assert plugin.yaml_hook(added, "/x/hook.sh", path, remove=True) == seed
+
+
+@pytest.mark.parametrize(
+    ("host", "program"),
+    [
+        ("droid", ".factory/hooks/indexed-session-start.sh"),
+        ("pi", ".pi/agent/extensions/indexed-nudge.ts"),
+    ],
+)
+def test_an_edited_nudge_is_reported_as_kept_not_foreign(
+    host: str, program: str, home: Path
+):
+    _run(host)
+    path = home / program
+    path.write_text(path.read_text("utf-8") + "\n# mine\n", encoding="utf-8")
+
+    output = " ".join(_run(host).output.split())
+
+    assert "not registered" not in output
+    assert "you edited it" in output
+    assert path.read_text("utf-8").endswith("# mine\n")
