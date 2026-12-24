@@ -25,6 +25,7 @@ in this order:
    (kanban t_df2ea677).
 5. ``NoRequestScopeError`` naming what is missing and the one-line fix.
 
+A tool's optional ``workspace`` selects one of the definitions discovered above.
 The server never guesses *which* repository a request belongs to. No source, a
 definition that cannot be found where a source points, or two definitions that
 disagree is a named error, not an unfiltered store: a client it cannot place
@@ -203,36 +204,48 @@ def _describe(paths: Iterable[Path]) -> str:
     return ", ".join(f"'{path}'" for path in paths) or "none"
 
 
-def _definitions_in(roots: Iterable[Path]) -> dict[Path, Path]:
-    """The distinct definitions a set of root paths carries (definition → root).
+def _definitions_in(roots: Iterable[Path]) -> set[Path]:
+    """The distinct definitions a set of root paths carries.
 
     Roots without a definition contribute nothing: a scratch directory beside a
     repository must not turn a scoped request into an unscoped one. Roots that
     resolve to the *same* definition (a repo root and a subdirectory) are one
     scope, not an ambiguity.
     """
-    definitions: dict[Path, Path] = {}
+    definitions: set[Path] = set()
     for root in roots:
         definition = find_definition(root)
         if definition is not None:
-            definitions.setdefault(definition, root)
+            definitions.add(definition)
     return definitions
 
 
 def _scope_from_definitions(
-    definitions: dict[Path, Path], roots: tuple[Path, ...]
+    definitions: set[Path], roots: tuple[Path, ...], workspace: str | None
 ) -> RequestScope:
-    """One definition is the scope; more than one is a named ambiguity."""
+    """Select among discovered definitions without probing a caller-supplied path."""
+    if workspace is not None:
+        requested = Path(workspace)
+        for definition in definitions:
+            if requested == definition.parent:
+                return _scope_from_definition(definition, roots)
+        raise NoRequestScopeError(
+            "workspace must be the absolute directory containing one of this "
+            f"request's workspace definitions ({_describe(sorted(definitions))})."
+        )
     if len(definitions) > 1:
         raise AmbiguousRequestScopeError(
             "This client's roots resolve to more than one workspace definition "
             f"({_describe(sorted(definitions))}). An indexed MCP request has "
-            "exactly one scope; connect one client per repository."
+            "exactly one scope. Pass workspace to the tool with the absolute "
+            "directory containing the desired indexed.toml, or connect one client per repository."
         )
     return _scope_from_definition(next(iter(definitions)), roots)
 
 
-def scope_from_workspace(workspace: Path, source: str) -> RequestScope:
+def scope_from_workspace(
+    workspace: Path, source: str, *, requested: str | None = None
+) -> RequestScope:
     """Resolve a scope a *configured* source named (``--workspace`` or env).
 
     A configured path that holds no definition is an error about that path: it
@@ -248,7 +261,7 @@ def scope_from_workspace(workspace: Path, source: str) -> RequestScope:
             f"{source} names '{workspace}', but no 'indexed.toml' was found at "
             f"or above it. {NO_SCOPE_FIX}"
         )
-    return _scope_from_definition(definition, (workspace,))
+    return _scope_from_definitions({definition}, (workspace,), requested)
 
 
 def _scope_from_definition(definition: Path, roots: tuple[Path, ...]) -> RequestScope:
@@ -266,7 +279,7 @@ def _scope_from_definition(definition: Path, roots: tuple[Path, ...]) -> Request
     # ``find_definition`` just found this file from this directory; if it is gone
     # already (a branch switch between discovery and resolution), fail closed with
     # the scope error rather than serving an unscoped request.
-    if selection is None:
+    if selection is None or selection.path != definition:
         raise NoRequestScopeError(
             f"Workspace definition '{definition}' disappeared while this request "
             "was being resolved. Retry; if the definition is gone, commit one at "
@@ -332,7 +345,9 @@ async def request_roots(ctx: Any) -> Optional[tuple[Path, ...]]:
     )
 
 
-async def resolve_request_scope(ctx: Any) -> RequestScope:
+async def resolve_request_scope(
+    ctx: Any, *, workspace: str | None = None
+) -> RequestScope:
     """Resolve *this request's* scope from the documented sources, in order.
 
     ``--workspace`` → the client's roots → ``INDEXED_WORKSPACE`` → the
@@ -353,7 +368,9 @@ async def resolve_request_scope(ctx: Any) -> RequestScope:
     """
     # The flag is an instruction, not a default: it wins over the protocol.
     if _explicit_workspace is not None:
-        return scope_from_workspace(_explicit_workspace, "`--workspace`")
+        return scope_from_workspace(
+            _explicit_workspace, "`--workspace`", requested=workspace
+        )
 
     roots_note = (
         "no answer to 'roots/list' (the client does not present roots or did not reply)"
@@ -362,7 +379,7 @@ async def resolve_request_scope(ctx: Any) -> RequestScope:
     if roots is not None:
         definitions = _definitions_in(roots)
         if definitions:
-            return _scope_from_definitions(definitions, roots)
+            return _scope_from_definitions(definitions, roots, workspace)
         # The client answered, but no root carries a definition: the protocol
         # could not name a scope either, so the configured sources get a turn.
         presented = _describe(roots) if roots else "an empty list"
@@ -386,7 +403,9 @@ async def resolve_request_scope(ctx: Any) -> RequestScope:
         )
         raw = ""
     if raw:
-        return scope_from_workspace(Path(raw).expanduser(), WORKSPACE_ENV)
+        return scope_from_workspace(
+            Path(raw).expanduser(), WORKSPACE_ENV, requested=workspace
+        )
 
     # Nothing named a scope: fall back to the repository the server was
     # started in. This is what makes a hand-written config work without an
@@ -406,7 +425,7 @@ async def resolve_request_scope(ctx: Any) -> RequestScope:
         )
     if definition is not None:
         logger.debug("MCP scope fell back to {}", definition)
-        return _scope_from_definition(definition, (working_directory,))
+        return _scope_from_definitions({definition}, (working_directory,), workspace)
 
     raise NoRequestScopeError(
         "No workspace scope could be resolved for this MCP request. Missing: "
@@ -434,3 +453,13 @@ def require_in_scope(scope: RequestScope, name: str) -> None:
         "to that file, or connect the client from a repository whose "
         "definition selects it."
     )
+
+
+async def watch_definitions(ctx: Any) -> set[Path]:
+    """Resolve all roots for this session without broadening a lost scope."""
+    if _explicit_workspace is not None:
+        return {scope_from_workspace(_explicit_workspace, "--workspace").selection.path}
+    if _client_advertises_roots(ctx.session):
+        roots = await request_roots(ctx)
+        return _definitions_in(roots or ())
+    return {(await resolve_request_scope(None)).selection.path}

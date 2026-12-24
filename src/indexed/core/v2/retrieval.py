@@ -229,6 +229,7 @@ def search(
     git_provenance: Optional[bool] = None,
     git_line_blame: Optional[bool] = None,
     git_rerank: Optional[GitRerankOptions] = None,
+    generation_bases: Mapping[str, Path] | None = None,
 ) -> Dict[str, Any]:
     """Search v2 collections; return ``{collection: per-collection-result}``.
 
@@ -280,6 +281,7 @@ def search(
         git_provenance=git_provenance,
         git_line_blame=git_line_blame,
         git_rerank=git_rerank,
+        generation_bases=generation_bases or {},
     )
 
     mode = resolve_ranking_config().mode
@@ -486,6 +488,7 @@ class _SearchOptions:
     git_provenance: Optional[bool]
     git_line_blame: Optional[bool]
     git_rerank: Optional[GitRerankOptions]
+    generation_bases: Mapping[str, Path] = field(default_factory=dict)
 
 
 def _prepare(
@@ -694,7 +697,7 @@ def _search_one(
 ) -> Dict[str, Any]:
     """The dense path: prepare, then finish, with no ranking mode named."""
     prepared = _prepare(
-        base,
+        options.generation_bases.get(name, base),
         name,
         query,
         max_chunks=options.max_chunks,
@@ -855,7 +858,7 @@ def _search_hybrid(
         try:
             prepared.append(
                 _prepare(
-                    base,
+                    options.generation_bases.get(name, base),
                     name,
                     query,
                     max_chunks=options.max_chunks,

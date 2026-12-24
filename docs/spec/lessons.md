@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Lessons Learned
@@ -3534,3 +3534,12 @@ stubbed reply. A test must not depend on clone history: commit the historical by
 fixture and pin them by git blob id.
 **Tags:** git, contract, testing
 **Date:** 2026-12-22
+
+### Measure watcher cost on small and large checkouts (2026-12-24)
+
+Low idle CPU hid a warm-search slowdown on a small checkout. The larger fixture
+exceeded the loaded index cache limit, so reloads dominated both arms. Compare
+watching on and off at each size with the same installed wheel and client count.
+Time from the last save until both clients see fresh results. Count builds and
+stale publications separately. Keep watching opt-in when any fixture fails.
+**Tags:** watcher, checkout, performance, evaluation

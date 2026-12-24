@@ -52,9 +52,11 @@ class KnowledgeBackend:
         search_fn: Optional[Callable[..., Dict[str, Any]]] = None,
         status_fn: Optional[Callable[..., List[Any]]] = None,
         selected_names: Optional[Sequence[str]] = None,
+        workspace: Path | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.collections_path = str(collections_path)
+        self.workspace = workspace
         self._search_fn = search_fn
         self._status_fn = status_fn
         #: A workspace definition's selection: ``None`` means "every collection
@@ -132,6 +134,21 @@ class KnowledgeBackend:
         manifest that appears (or is repointed) after startup must not stay
         invisible until the editor restarts.
         """
+        directory = Path(self.collections_path) / collection
+        if self.workspace:
+            from indexed.config.checkout_generations import resolve_checkout
+            from indexed.config.errors import ConfigurationError
+
+            try:
+                context = resolve_checkout(self.workspace, directory)
+            except ConfigurationError:
+                return None
+            if context:
+                return (
+                    str(context.root / context.source_path)
+                    if context.freshness == "active"
+                    else None
+                )
         now = self._clock()
         cached = self._base_paths.get(collection)
         if cached is not None and now - cached[1] < STATUS_TTL_SECONDS:
@@ -181,7 +198,18 @@ class KnowledgeBackend:
         ``(st_mtime_ns, st_size)`` so a reindex is picked up immediately instead
         of after a timer.
         """
-        state_path = Path(self.collections_path) / collection / "state.json"
+        from indexed.config.checkout_generations import lease_checkout
+        from indexed.config.errors import ConfigurationError
+
+        directory = Path(self.collections_path) / collection
+        try:
+            with lease_checkout(self.workspace, directory) as (active, _):
+                return self._state_hashes(active / "state.json")
+        except ConfigurationError:
+            return None
+
+    def _state_hashes(self, state_path: Path) -> Optional[Dict[str, str]]:
+        collection = str(state_path)
         try:
             stat = state_path.stat()
         except OSError:
@@ -260,6 +288,7 @@ class KnowledgeBackend:
                 return {}
         return self.search_fn(
             query,
+            **({"workspace": self.workspace} if self.workspace is not None else {}),
             configs=configs,
             max_docs=max_docs,
             max_chunks=max_chunks,

@@ -40,5 +40,6 @@ def lsp(ctx: typer.Context) -> None:
     backend = KnowledgeBackend(
         str(cli_ctx.collections_path),
         selected_names=cli_ctx.selection.names if cli_ctx.selection else None,
+        workspace=cli_ctx.workspace,
     )
     raise typer.Exit(serve(backend))

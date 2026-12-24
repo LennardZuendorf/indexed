@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -30,6 +31,13 @@ from indexed.core.errors import (
     UnknownEngineVersionError,
 )
 from indexed.core.expand import build_expand_payload
+from indexed.core.history import (
+    build_history,
+    links_for_hits,
+    open_history,
+    search_history,
+)
+from indexed.protocols.developer import CheckoutContext
 from indexed.core.versioning import detect_engine_version, read_collection_manifest
 from indexed.protocols.models import PhasedProgressCallback, SourceConfig
 from indexed.protocols.reference import decode_reference
@@ -40,6 +48,12 @@ __all__ = [
     "CollectionStatus",
     "PhasedProgressCallback",
     "SourceConfig",
+    "build_history",
+    "links_for_hits",
+    "open_history",
+    "search_history",
+    "validate_collection_name",
+    "initialize_logical_storage",
     "clear",
     "collection_exists",
     "create",
@@ -474,6 +488,12 @@ def create(
     for name in names:
         preflight_create(name, collections_path)
     with collection_guard(*paths):
+        from indexed.config.checkout_generations import is_managed
+
+        if any(is_managed(path) for path in paths):
+            raise ConfigurationError(
+                "Use indexed index update to refresh checkout indexes"
+            )
         for name in names:
             preflight_create(name, collections_path)
         services.create(
@@ -506,6 +526,12 @@ def update(
         if path_exists(path):
             require_live_source(path.name, collections_path)
     with collection_guard(*paths):
+        from indexed.config.checkout_generations import is_managed
+
+        if any(is_managed(path) for path in paths):
+            raise ConfigurationError(
+                "Use indexed index update to refresh checkout indexes"
+            )
         _recover(base, names)
         for name in names:
             require_live_source(name, collections_path)
@@ -515,6 +541,13 @@ def update(
             collections_path=collections_path,
             manifest_factory=manifest_factory,
         )
+
+
+def initialize_logical_storage(path: Path) -> None:
+    """Keep the logical manifest recoverable without retaining a duplicate index."""
+    from indexed.core.v2.stores import new_storage_context, persist
+
+    persist(new_storage_context(), path / "storage")
 
 
 def clear(
@@ -596,6 +629,32 @@ def _git_rerank_options(enabled: bool | None) -> Any:
     )
 
 
+def _attach_history(
+    context: CheckoutContext,
+    directory: Path,
+    entry: dict[str, Any],
+    tracker_urls: list[str],
+) -> None:
+    from indexed.utils.git_meta import repo_relative
+
+    chunks, hits = [], []
+    for doc in entry.get("results", []):
+        path = repo_relative(
+            str(context.root), str(context.root / context.source_path), doc["id"]
+        )
+        for chunk in doc["matchedChunks"]:
+            metadata = chunk.get("content", {}).get("metadata", {})
+            start, end = metadata.get("start_line"), metadata.get("end_line")
+            if type(start) is int and type(end) is int and 0 <= start <= end:
+                # Parser lines are zero-based, unified diff ranges one-based.
+                hits.append((path, start + 1, end + 1))
+                chunks.append(chunk)
+    links = links_for_hits(context, directory, hits, tracker_urls=tracker_urls)
+    for chunk, evidence in zip(chunks, links, strict=True):
+        if evidence:
+            chunk["history"] = evidence
+
+
 def search(
     query: str,
     configs: Optional[List[Any]] = None,
@@ -615,6 +674,7 @@ def search(
     git_line_blame: Optional[bool] = None,
     git_rerank: Optional[bool] = None,
     include_freshness: bool = False,
+    workspace: Path | None = None,
 ) -> Dict[str, Any]:
     """Search eligible collections once and report unavailable sources by name."""
     from indexed.core.v2 import services
@@ -631,36 +691,87 @@ def search(
         if names:
             _recover(base, names)
     active, _, failures = _partition(base, names)
-    active_configs = [
-        SourceConfig(name=name, type="localFiles", base_url_or_path="", indexer=None)
-        for name in active
-    ]
-    if configs is not None:
-        wanted = set(active)
-        active_configs = [cfg for cfg in configs if getattr(cfg, "name", cfg) in wanted]
-    result = {}
-    if active_configs:
-        result = services.search(
-            query,
-            configs=active_configs,
-            max_chunks=max_chunks,
-            max_docs=max_docs,
-            score_threshold=score_threshold,
-            include_full_text=include_full_text,
-            include_all_chunks=include_all_chunks,
-            include_matched_chunks=include_matched_chunks,
-            collections_path=collections_path,
-            rerank=rerank,
-            ranking=ranking,
-            changed_since=changed_since,
-            git_provenance=git_provenance,
-            git_line_blame=git_line_blame,
-            git_rerank=_git_rerank_options(git_rerank),
+    from indexed.config.checkout_generations import lease_checkout
+    from indexed.config.developer import get_developer_config
+
+    leased: dict[str, tuple[Path, CheckoutContext]] = {}
+    with ExitStack() as stack:
+        for name in dict.fromkeys(active):
+            try:
+                directory, context = stack.enter_context(
+                    lease_checkout(workspace, base / name)
+                )
+                if context is not None:
+                    _require_v2(directory)
+                    leased[name] = directory, context
+            except (
+                ConfigurationError,
+                OSError,
+                CoreV2Error,
+                LegacyCollectionError,
+                UnknownEngineVersionError,
+            ) as exc:
+                failures[name] = str(exc)
+        active = [name for name in active if name not in failures]
+        active_configs = [
+            SourceConfig(
+                name=name, type="localFiles", base_url_or_path="", indexer=None
+            )
+            for name in active
+        ]
+        if configs is not None:
+            wanted = set(active)
+            active_configs = [
+                cfg for cfg in configs if getattr(cfg, "name", cfg) in wanted
+            ]
+        result: Dict[str, Any] = {}
+        if active_configs:
+            result = services.search(
+                query,
+                configs=active_configs,
+                max_chunks=max_chunks,
+                max_docs=max_docs,
+                score_threshold=score_threshold,
+                include_full_text=include_full_text,
+                include_all_chunks=include_all_chunks,
+                include_matched_chunks=include_matched_chunks,
+                collections_path=collections_path,
+                generation_bases={
+                    name: path.parent for name, (path, _) in leased.items()
+                },
+                rerank=rerank,
+                ranking=ranking,
+                changed_since=changed_since,
+                git_provenance=git_provenance,
+                git_line_blame=git_line_blame,
+                git_rerank=_git_rerank_options(git_rerank),
+            )
+        history = (
+            bool(leased) and include_matched_chunks and get_developer_config().history
         )
+        tracker_urls = [
+            url
+            for name, entry in result.items()
+            if history and name not in leased
+            for doc in entry.get("results", [])
+            if isinstance((url := doc.get("url")), str)
+        ]
+        for name, (directory, context) in leased.items():
+            entry = result.get(name)
+            if entry is None or "error" in entry:
+                continue
+            entry["generation"] = context.generation
+            if history:
+                _attach_history(context, directory, entry, tracker_urls)
+            if include_freshness:
+                _attach_freshness({name: entry}, str(directory.parent))
     result.update({name: {"error": message} for name, message in failures.items()})
     _surface_preserved(base, result, names if configs is not None else None)
     if include_freshness:
-        _attach_freshness(result, collections_path)
+        _attach_freshness(
+            {name: entry for name, entry in result.items() if name not in leased},
+            collections_path,
+        )
     return result
 
 
@@ -671,6 +782,7 @@ def expand(
     after: int = 1,
     max_chunks: Optional[int] = None,
     max_chars: Optional[int] = None,
+    workspace: Path | None = None,
     collections_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Expand one result reference into a bounded window of its document.
@@ -729,28 +841,57 @@ def expand(
             detail=str(exc),
         ) from exc
 
-    window = services.expand_document(
-        ref.collection, ref.document_id, collections_path=str(base)
-    )
-    if window is None:
-        raise StaleReferenceError(
-            reason="document-missing",
-            collection=ref.collection,
-            reference=reference,
-            document_id=ref.document_id,
-            chunk=ref.chunk,
-            detail=f"document {ref.document_id!r} is not in the collection",
-        )
+    from indexed.config.checkout_generations import lease_checkout
 
-    return build_expand_payload(
-        window,
-        reference=reference,
-        ref=ref,
-        before=before,
-        after=after,
-        max_chunks=max_chunks,
-        max_chars=max_chars,
-    )
+    with ExitStack() as stack:
+        try:
+            directory, context = stack.enter_context(
+                lease_checkout(workspace, collection_dir)
+            )
+            if ref.generation != (context.generation if context else None):
+                raise ConfigurationError("Reference belongs to a different generation")
+            if context is not None:
+                _require_v2(directory)
+        except (
+            ConfigurationError,
+            OSError,
+            CoreV2Error,
+            LegacyCollectionError,
+            UnknownEngineVersionError,
+        ) as exc:
+            raise StaleReferenceError(
+                reason="generation-unavailable",
+                collection=ref.collection,
+                reference=reference,
+                document_id=ref.document_id,
+                chunk=ref.chunk,
+                detail=str(exc),
+            ) from exc
+        window = services.expand_document(
+            ref.collection, ref.document_id, collections_path=str(directory.parent)
+        )
+        if window is None:
+            raise StaleReferenceError(
+                reason="document-missing",
+                collection=ref.collection,
+                reference=reference,
+                document_id=ref.document_id,
+                chunk=ref.chunk,
+                detail=f"document {ref.document_id!r} is not in the collection",
+            )
+
+        payload = build_expand_payload(
+            window,
+            reference=reference,
+            ref=ref,
+            before=before,
+            after=after,
+            max_chunks=max_chunks,
+            max_chars=max_chars,
+        )
+        if ref.generation is not None:
+            payload["reference"]["generation"] = ref.generation
+        return payload
 
 
 def _inventory_names(base: Path, requested: list[str] | None) -> list[str]:

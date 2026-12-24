@@ -211,3 +211,86 @@ def test_clear_on_v2_collection_via_facade(tmp_path: Path) -> None:
     assert (cols / "c1").is_dir()
     facade.clear(["c1"], collections_path=str(cols))
     assert not (cols / "c1").exists()
+
+
+@pytest.mark.parametrize("ranking", ["dense", "hybrid"])
+def test_checkout_search_and_expand_lease(tmp_path, monkeypatch, ranking):
+    from indexed.config import checkout_generations, developer
+    from indexed.core import engine
+    from indexed.core.errors import StaleReferenceError
+    from indexed.protocols.developer import CheckoutContext
+    from indexed.protocols.reference import reference_for_chunk
+
+    base, physical = tmp_path / "cols", tmp_path / "generation"
+    _facade_create_v2(base, "code", [_doc("old", ["wrong"])])
+    _facade_create_v2(base, "docs", [_doc("plain", ["ordinary"])])
+    doc = _doc("file.py", ["needle"])
+    doc["chunks"][0]["metadata"] = {"start_line": 0, "end_line": 4}
+    _facade_create_v2(physical, "code", [doc])
+    generation = "a" * 32
+    leased = False
+
+    @contextmanager
+    def lease(workspace, collection):
+        nonlocal leased
+        assert workspace == tmp_path
+        if collection.name == "docs":
+            yield collection, None
+            return
+        assert collection == base / "code"
+        leased = True
+        try:
+            yield (
+                physical / "code",
+                CheckoutContext(
+                    "code",
+                    "repo",
+                    "wt",
+                    "branch",
+                    "head",
+                    "src",
+                    generation,
+                    "active",
+                    tmp_path,
+                ),
+            )
+        finally:
+            leased = False
+
+    def links(ctx, directory, hits, **kwargs):
+        assert (
+            leased and ctx.generation == generation and directory == physical / "code"
+        )
+        assert hits == [("src/file.py", 1, 5)]
+        return [[{"handle": "evidence"}]]
+
+    monkeypatch.setattr(checkout_generations, "lease_checkout", lease)
+    monkeypatch.setattr(
+        developer,
+        "get_developer_config",
+        lambda: developer.DeveloperConfig(history=True),
+    )
+    monkeypatch.setattr(engine, "links_for_hits", links)
+    with _mock_embed():
+        results = engine.search(
+            "needle",
+            collections_path=str(base),
+            workspace=tmp_path,
+            include_matched_chunks=True,
+            ranking=ranking,
+        )
+    assert not leased
+    assert "generation" not in results["docs"]
+    assert results["code"]["generation"] == generation
+    result = results["code"]["results"][0]
+    assert result["id"] == "file.py"
+    assert result["matchedChunks"][0]["history"] == [{"handle": "evidence"}]
+    ref = reference_for_chunk("code", "file.py", 0, "needle", generation=generation)
+    assert ref
+    payload = engine.expand(ref, collections_path=str(base), workspace=tmp_path)
+    assert payload["reference"]["generation"] == generation
+    generation = "b" * 32
+    for stale in (ref, reference_for_chunk("code", "file.py", 0, "needle")):
+        with pytest.raises(StaleReferenceError, match="generation"):
+            engine.expand(stale, collections_path=str(base), workspace=tmp_path)
+    assert not leased

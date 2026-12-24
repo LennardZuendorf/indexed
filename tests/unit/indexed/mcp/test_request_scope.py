@@ -16,8 +16,8 @@ from types import SimpleNamespace
 from typing import Any, Sequence
 
 import pytest
+from fastmcp.tools.function_tool import FunctionTool
 from mcp.shared.exceptions import MCPError
-from mcp.types import ErrorData
 
 from indexed.mcp import scope as scope_module
 from indexed.mcp.scope import (
@@ -54,7 +54,7 @@ class _FakeContext:
 
     async def list_roots(self) -> SimpleNamespace:
         if self._unsupported:
-            raise MCPError(ErrorData(code=0, message="List roots not supported"))
+            raise MCPError(code=0, message="List roots not supported")
         return SimpleNamespace(roots=self._roots)
 
 
@@ -685,3 +685,119 @@ def test_a_users_own_repository_still_scopes_the_working_directory(
 
     assert scope.selection.names == ("alpha-docs",)
     assert scope.selection.path == definition
+
+
+def test_workspace_selects_one_definition_per_call(home, tmp_path, monkeypatch):
+    alpha, beta = tmp_path / "alpha", tmp_path / "beta"
+    _store(home, "a", "b")
+    _define(alpha, "a")
+    _define(beta, "b")
+    sub = alpha / "src"
+    sub.mkdir()
+    ctx = _FakeContext([_root(sub), _root(beta)])
+    monkeypatch.setenv("INDEXED_WORKSPACE", str(beta))
+
+    async def both():
+        return await asyncio.gather(
+            resolve_request_scope(ctx, workspace=str(alpha)),
+            resolve_request_scope(ctx, workspace=str(beta)),
+        )
+
+    left, right = asyncio.run(both())
+    assert left.names == ("a",)
+    assert right.names == ("b",)
+    with pytest.raises(AmbiguousRequestScopeError, match="workspace"):
+        _resolve(ctx)
+    ctx._roots = [_root(sub)]
+    with pytest.raises(NoRequestScopeError):
+        asyncio.run(resolve_request_scope(ctx, workspace=str(beta)))
+
+
+def test_workspace_preserves_server_authority_and_fallback(home, tmp_path, monkeypatch):
+    alpha, beta = tmp_path / "alpha", tmp_path / "beta"
+    _store(home, "a", "b")
+    _define(alpha, "a")
+    _define(beta, "b")
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(NoRequestScopeError):
+        asyncio.run(resolve_request_scope(None, workspace=str(beta)))
+    monkeypatch.chdir(alpha)
+    for ctx in (None, _FakeContext(), _FakeContext([_root(beta)])):
+        if ctx is not None and ctx._roots:
+            set_explicit_workspace(alpha)
+        assert asyncio.run(resolve_request_scope(ctx, workspace=str(alpha))).names == (
+            "a",
+        )
+        with pytest.raises(NoRequestScopeError):
+            asyncio.run(resolve_request_scope(ctx, workspace=str(beta)))
+        monkeypatch.setenv("INDEXED_WORKSPACE", str(alpha))
+
+
+def test_workspace_rejects_unadvertised_paths(home, tmp_path):
+    alpha, beta = tmp_path / "alpha", tmp_path / "beta"
+    _store(home, "a", "b")
+    _define(alpha, "a")
+    _define(beta, "b")
+    _define(alpha / "nested", "b")
+    (alpha / "escape").symlink_to(beta, target_is_directory=True)
+    ctx = _FakeContext([_root(alpha)])
+    for path in [
+        "",
+        ".",
+        "file:///alpha",
+        "relative",
+        str(alpha / "nested"),
+        str(beta),
+        str(alpha / "escape"),
+        str(alpha / "indexed.toml"),
+        str(alpha / "missing"),
+        str(beta / ".." / "alpha"),
+        "bad\x00name",
+    ]:
+        with pytest.raises(NoRequestScopeError):
+            asyncio.run(resolve_request_scope(ctx, workspace=path))
+
+
+@pytest.mark.parametrize(
+    "name,args",
+    [
+        ("search", ["query"]),
+        ("search_collection", ["a", "query"]),
+        ("expand", []),
+        ("search_history", ["a", "query"]),
+        ("open_history", ["a", "handle"]),
+    ],
+)
+def test_workspace_on_every_tool(name, args, home, tmp_path):
+    from indexed.mcp.server import mcp
+    from indexed.protocols.reference import (
+        ResultReference,
+        chunk_digest,
+        encode_reference,
+    )
+
+    _store(home, "a", "b")
+    alpha, beta = tmp_path / "alpha", tmp_path / "beta"
+    _define(alpha, "a")
+    _define(beta, "b")
+    ctx = _FakeContext([_root(alpha), _root(beta)])
+    tool = asyncio.run(mcp.get_tool(name))
+    assert isinstance(tool, FunctionTool)
+    assert "workspace" in tool.parameters["properties"]
+    assert (
+        "absolute" in tool.parameters["properties"]["workspace"]["description"].lower()
+    )
+    assert "workspace" not in tool.parameters.get("required", [])
+    if name == "expand":
+        args = [
+            encode_reference(
+                ResultReference(
+                    collection="a", document_id="x", chunk=1, digest=chunk_digest("x")
+                )
+            )
+        ]
+    result = asyncio.run(tool.fn(*args, ctx=ctx, workspace=str(tmp_path)))
+    assert result["type"] == "NoRequestScopeError"
+    if name != "search":
+        result = asyncio.run(tool.fn(*args, ctx=ctx, workspace=str(beta)))
+        assert result["type"] == "CollectionOutsideScopeError"

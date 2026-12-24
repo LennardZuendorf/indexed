@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-23
+updated: 2026-12-24
 applies: "src/indexed/core/**"
 ---
 
@@ -44,3 +44,15 @@ Untracked paths, binary files (a NUL in git's own 8 kB sniff window), out-of-ran
 spans (the file shrank after indexing) and blame failures all leave the field absent.
 The field is additive and separate from `entry["git"]`: line-level does not imply
 document-level, and vice versa.
+
+## Managed checkout history
+
+A managed files collection binds each generation to a repository, worktree and ref
+(or detached commit). Readers lease a generation. Updates check HEAD and file bytes
+again before publishing. With `mcp.watch_enabled` on, session initialization starts
+discovery. Managed updates wait for five quiet seconds by default after each change.
+Set `developer.history` and update the collection to index up to 100 first-parent
+commits, 20 paths per commit and 8 KiB of diff per path. Inspect coverage for gaps.
+Use `index history search` or MCP `search_history` to find Git evidence.
+Open the handle with `index history open` or `open_history` in the same checkout.
+A stale handle cannot substitute a newer revision. Code ranking stays unchanged.

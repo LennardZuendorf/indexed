@@ -1,9 +1,11 @@
 """MCP tool implementations for search operations."""
 
 import asyncio
-from typing import Any, Callable, Dict, List, Optional, get_args
+from pathlib import Path
+from typing import Annotated, Any, Callable, Dict, List, Optional, get_args
 
 from fastmcp import Context
+from pydantic import Field
 from loguru import logger
 
 from indexed.core.engine import (
@@ -23,6 +25,14 @@ from .collection_errors import unresolvable_collection_error
 from .config import resolve_config as _resolve_config
 from .formatting import apply_relevance_floor, build_search_payload
 from .scope import require_in_scope, resolve_request_scope
+
+_Workspace = Annotated[
+    Optional[str],
+    Field(
+        description="Absolute directory containing the desired indexed.toml. Selects among this client's workspace roots. Omit for automatic scope. Cannot override server --workspace."
+    ),
+]
+
 
 # Derived once from the SourceConfig Literal so the set stays in sync with the model.
 _ALLOWED_SOURCE_TYPES: frozenset[str] = frozenset(
@@ -77,6 +87,7 @@ def _run_search(
     search_cfg: Any,
     collections_path: str,
     *,
+    workspace: Path | None = None,
     min_relevance: Optional[float] = None,
     sources: Optional[List[Dict[str, Any]]] = None,
     changed_since: Optional[str] = None,
@@ -121,6 +132,7 @@ def _run_search(
             include_all_chunks=search_cfg.include_all_chunks,
             include_matched_chunks=True,
             collections_path=collections_path,
+            workspace=workspace,
             **git_kwargs,
         )
         floor = _effective_floor(min_relevance, search_cfg)
@@ -149,6 +161,7 @@ def _run_expand(
     max_chunks: Optional[int],
     max_chars: Optional[int],
     collections_path: str,
+    workspace: Path | None = None,
 ) -> Dict[str, Any]:
     """Execute an expand and return the payload or a graceful error envelope."""
     try:
@@ -158,6 +171,7 @@ def _run_expand(
             after=after,
             max_chunks=max_chunks,
             max_chars=max_chars,
+            workspace=workspace,
             collections_path=collections_path,
         )
     except IndexedError as e:
@@ -207,13 +221,14 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
         git_rerank: Optional[bool] = None,
         include_freshness: Optional[bool] = None,
         ctx: Optional[Context] = None,
+        workspace: _Workspace = None,
     ) -> Dict[str, Any]:
         """Search the collections this client's repository selects.
 
         Scope is per request: the server reads the client's MCP roots, finds the
         committed `indexed.toml` at the repository root and searches exactly its
-        selection from the global store. With no roots, no definition, or two
-        conflicting definitions the call returns the documented error envelope
+        selection from the global store. With no available definition or unresolved
+        ambiguity the call returns the documented error envelope
         (`NoRequestScopeError` / `AmbiguousRequestScopeError`) and searches
         nothing — it never falls back to every collection.
 
@@ -266,7 +281,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
 
         search_cfg = _resolve_config(ctx, "search_config", get_search_config)
         try:
-            scope = await resolve_request_scope(ctx)
+            scope = await resolve_request_scope(ctx, workspace=workspace)
         except IndexedError as e:
             return mcp_error_envelope(e)
         collections_path = str(scope.collections_path)
@@ -324,6 +339,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             configs,
             search_cfg,
             collections_path,
+            workspace=scope.selection.path.parent,
             min_relevance=min_relevance,
             sources=declarations,
             changed_since=changed_since,
@@ -344,6 +360,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
         git_rerank: Optional[bool] = None,
         include_freshness: Optional[bool] = None,
         ctx: Optional[Context] = None,
+        workspace: _Workspace = None,
     ) -> Dict[str, Any]:
         """Search within a specific document collection using semantic similarity.
 
@@ -391,7 +408,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
 
         search_cfg = _resolve_config(ctx, "search_config", get_search_config)
         try:
-            scope = await resolve_request_scope(ctx)
+            scope = await resolve_request_scope(ctx, workspace=workspace)
             require_in_scope(scope, collection)
         except IndexedError as e:
             return mcp_error_envelope(e)
@@ -419,6 +436,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             [source_config],
             search_cfg,
             collections_path,
+            workspace=scope.selection.path.parent,
             min_relevance=min_relevance,
             sources=declare_sources(names=[collection], statuses=statuses),
             changed_since=changed_since,
@@ -436,6 +454,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
         max_chunks: Optional[int] = None,
         max_chars: Optional[int] = None,
         ctx: Optional[Context] = None,
+        workspace: _Workspace = None,
     ) -> Dict[str, Any]:
         """Expand a search hit's `ref` into the match plus bounded context.
 
@@ -470,7 +489,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             return mcp_error_envelope(InvalidReferenceError(reference, str(exc)))
 
         try:
-            scope = await resolve_request_scope(ctx)
+            scope = await resolve_request_scope(ctx, workspace=workspace)
             require_in_scope(scope, ref.collection)
             collections_path = str(scope.collections_path)
         except IndexedError as e:
@@ -484,4 +503,78 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             max_chunks,
             max_chars,
             collections_path,
+            workspace=scope.selection.path.parent,
         )
+
+    async def scoped(
+        ctx: Optional[Context],
+        workspace: Optional[str],
+        collection: str,
+        handler: Callable,
+        *args: Any,
+    ) -> dict:
+        try:
+            scope = await resolve_request_scope(ctx, workspace=workspace)
+            require_in_scope(scope, collection)
+            return await asyncio.to_thread(
+                handler,
+                scope.selection.path.parent,
+                scope.collections_path,
+                collection,
+                *args,
+            )
+        except IndexedError as error:
+            return mcp_error_envelope(error)
+        except (ValueError, OSError) as error:
+            return mcp_error_envelope(MCPError(str(error)))
+        except Exception:
+            logger.exception("Developer evidence request failed")
+            return mcp_error_envelope(MCPError("Developer evidence unavailable"))
+
+    @mcp.tool
+    async def search_history(
+        collection: str,
+        query: str,
+        limit: int = 10,
+        ctx: Optional[Context] = None,
+        workspace: _Workspace = None,
+    ) -> dict:
+        """Search Git messages and diffs. Check coverage for missing evidence."""
+        return await scoped(ctx, workspace, collection, _history, query, limit, None)
+
+    @mcp.tool
+    async def open_history(
+        collection: str,
+        handle: str,
+        ctx: Optional[Context] = None,
+        workspace: _Workspace = None,
+    ) -> dict:
+        """Open a pinned diff from a search_history handle."""
+        return await scoped(ctx, workspace, collection, _history, None, 0, handle)
+
+
+def _history(
+    workspace: Path,
+    collections: Path,
+    collection: str,
+    query: str | None,
+    limit: int,
+    handle: str | None,
+) -> dict:
+    from indexed.config.checkout_generations import lease_checkout
+    from indexed.config.developer import get_developer_config
+    from indexed.core import engine
+
+    settings = get_developer_config()
+    if not settings.history:
+        raise ValueError("Enable developer.history and update the code index first")
+    engine.validate_collection_name(collection)
+    store = collections / collection
+    if store.is_symlink():
+        raise ValueError("Collection must not be a symlink")
+    with lease_checkout(workspace, store) as (directory, context):
+        if context is None:
+            raise ValueError("History requires a managed checkout")
+        if handle is not None:
+            return dict(engine.open_history(context, directory, handle))
+        return engine.search_history(context, directory, query or "", limit)

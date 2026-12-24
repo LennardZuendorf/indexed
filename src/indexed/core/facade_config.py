@@ -91,6 +91,14 @@ class MCPConfig(BaseModel):
         description="Seconds between scans of a watched source tree",
     )
 
+    @property
+    def managed_debounce_seconds(self) -> float:
+        return (
+            self.watch_debounce_seconds
+            if "watch_debounce_seconds" in self.model_fields_set
+            else 5.0
+        )
+
 
 # Keep the CLI setup entry points lazy.
 _MODEL_EXPORTS = {

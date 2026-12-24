@@ -6,10 +6,12 @@ Uses FastMCP server lifespan for configuration initialization.
 Response caching would hide collection updates and stale error envelopes.
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 from typing import Any, AsyncGenerator, Type, TypedDict
 
 from fastmcp import FastMCP
+from fastmcp.server.middleware import Middleware
 
 from indexed.core.facade_config import (
     CoreV2SearchConfig,
@@ -35,6 +37,7 @@ class LifespanState(TypedDict):
     cli_context: CliContext
     # Effective engine reported by lifespan metadata.
     engine: str
+    watchers: Any
 
 
 def _get_config(model_cls: Type[Any]) -> Any:
@@ -83,9 +86,9 @@ async def lifespan(server: FastMCP) -> AsyncGenerator[LifespanState, None]:
         # used to cache a degraded tokenizer for the whole process (#335).
         # Warm it here, before any watcher thread exists. The deeper LlamaIndex
         # stack gets the same treatment one call down, inside
-        # `start_watchers_if_enabled`, which imports it on this thread before it
+        # `start_watchers_if_enabled`, which waits for the import before it
         # creates a single watcher (#358).
-        prewarm_tokenizer()
+        await asyncio.to_thread(prewarm_tokenizer)
 
         update_wiring = wiring_kwargs_for_update(cli_context)
         watchers = await start_watchers_if_enabled(
@@ -100,13 +103,26 @@ async def lifespan(server: FastMCP) -> AsyncGenerator[LifespanState, None]:
             "search_config": search_config,
             "cli_context": cli_context,
             "engine": engine,
+            "watchers": watchers,
         }
     finally:
         if watchers is not None:
             await watchers.stop()
 
 
+class _SessionWatch(Middleware):
+    async def on_initialize(self, context: Any, call_next: Any) -> Any:
+        result = await call_next(context)
+        ctx = context.fastmcp_context
+        if ctx is not None:
+            watchers = ctx.lifespan_context.get("watchers")
+            if watchers is not None:
+                watchers.managed.connect(ctx)
+        return result
+
+
 mcp = FastMCP("Indexed MCP Server", lifespan=lifespan)
+mcp.add_middleware(_SessionWatch())
 
 register_tools(mcp, lambda: _get_config(CoreV2SearchConfig))
 register_resources(mcp, lambda: _get_config(MCPConfig))
