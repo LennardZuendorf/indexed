@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Decide which checks a change needs, and whether the CI run passed.
 
+Each part is a CI job and a Task command of the same name.
+
 ``detect`` writes the parts to ``$GITHUB_OUTPUT``; ``gate`` judges the job
 results in ``$NEEDS``; ``check`` runs the parts locally through Task.
 The rules say what may be skipped: a path no rule names runs everything.
@@ -17,19 +19,12 @@ from fnmatch import fnmatchcase
 
 PARTS = ("lint", "spec", "audit", "test", "e2e", "eval")
 EVERYTHING = frozenset(PARTS)
-CODE = frozenset({"lint", "spec", "test", "e2e"})
-TESTS = frozenset({"lint", "spec", "test"})
-# The `lint` job also carries the spec check and the dependency audit.
-JOBS = {
-    "lint": ("lint", "spec", "audit"),
-    "test": ("test",),
-    "e2e": ("e2e",),
-    "eval": ("eval",),
-}
+CODE = frozenset({"lint", "test", "e2e"})
+TESTS = frozenset({"lint", "test"})
 
 # First match wins. `*` also matches "/".
 RULES: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
-    # Build config, lockfiles, the CI itself and shared test helpers.
+    # Build config, lockfiles, the CI itself and the checker.
     (
         (
             "pyproject.toml",
@@ -37,15 +32,22 @@ RULES: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
             ".python-version",
             "Taskfile.yml",
             ".github/workflows/ci.yml",
-            "scripts/ci_changes.py",
+            "scripts/changes.py",
+        ),
+        EVERYTHING,
+    ),
+    # Shared test helpers reach every code check.
+    (
+        (
             "tests/__init__.py",
             "*conftest.py",
             "tests/_*.py",
             "tests/*/_*storage.py",
         ),
-        EVERYTHING,
+        CODE | {"eval"},
     ),
-    # Prose that nothing tests: only the spec check reads it.
+    (("docs/spec/*", "docs/superpowers/*"), frozenset({"spec"})),
+    # Prose that nothing tests.
     (
         (
             "docs/*",
@@ -58,17 +60,18 @@ RULES: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
             ".env.example",
             ".github/dependabot.yml",
         ),
-        frozenset({"spec"}),
+        frozenset(),
     ),
-    # Developer evaluation: unit and system tests read it, the retrieval gate not.
     (
-        ("eval/developer/*",),
-        frozenset({"spec", "test"}),
+        (".github/workflows/weekly.yml", ".github/workflows/python-release-ci.yml"),
+        frozenset({"lint"}),
     ),
+    # Developer evaluation: unit and integration tests read it, the gate not.
+    (("eval/developer/*",), frozenset({"test"})),
     (("scripts/developer_eval_*.py", "scripts/measure_history.py"), TESTS),
     # Retrieval inputs.
-    (("eval/*",), frozenset({"spec", "test", "eval"})),
-    (("tests/eval/*",), frozenset({"lint", "spec", "eval"})),
+    (("eval/*",), frozenset({"test", "eval"})),
+    (("tests/eval/*",), frozenset({"lint", "eval"})),
     (
         (
             "tests/unit/indexed/eval/*",
@@ -89,7 +92,7 @@ RULES: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
         ),
         CODE | {"eval"},
     ),
-    (("tests/e2e/*",), frozenset({"lint", "spec", "e2e"})),
+    (("tests/e2e/*",), frozenset({"lint", "e2e"})),
     (
         (
             "tests/unit/*",
@@ -170,13 +173,13 @@ def gate(needs: dict) -> list[str]:
         return [f"changes: {changes.get('result', 'missing')}"]
     outputs = changes.get("outputs", {})
     failures = []
-    for job, parts in JOBS.items():
-        result = needs.get(job, {}).get("result", "missing")
+    for part in PARTS:
+        result = needs.get(part, {}).get("result", "missing")
         if result == "success":
             continue
-        if result == "skipped" and all(outputs.get(part) == "false" for part in parts):
+        if result == "skipped" and outputs.get(part) == "false":
             continue
-        failures.append(f"{job}: {result}")
+        failures.append(f"{part}: {result}")
     return failures
 
 

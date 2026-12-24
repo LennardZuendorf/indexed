@@ -3,17 +3,21 @@ version: "3"
 
 tasks:
   lint:
-    desc: Ruff check and format check, ty, import graph
+    desc: Ruff check and format check, ty, import graph, workflow syntax
     cmds:
       - uv run ruff check
       - uv run ruff format --check
       - uv run ty check src/indexed
       - uv run python scripts/check_imports.py
+      - uvx --from actionlint-py==1.7.12.25 actionlint
 
   spec:
-    desc: Spec root check
+    desc: Validate the spec tree
     cmds:
-      - python3 scripts/check_spec_root.py
+      - |
+        if command -v vibe >/dev/null; then vibe spec validate
+        else vibe-spec validate
+        fi
 
   audit:
     desc: OSV dependency audit
@@ -49,4 +53,4 @@ tasks:
   check:
     desc: What a PR runs for your changes; `task check -- --all` runs everything
     cmds:
-      - python3 scripts/ci_changes.py check {{.CLI_ARGS}}
+      - python3 scripts/changes.py check {{.CLI_ARGS}}

@@ -1,5 +1,5 @@
 # Every check for PRs and main. `changes` picks the parts a change can affect
-# (scripts/ci_changes.py); `ci` is the one check to require. See
+# (scripts/changes.py); `ci` is the one check to require. See
 # docs/spec/tech/ci.md. Local equivalent: `task check`.
 name: ci
 
@@ -47,13 +47,36 @@ jobs:
       env:
         # A PR is checked out as its merge commit, whose first parent is the base.
         BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
-      run: python3 scripts/ci_changes.py detect --event "$GITHUB_EVENT_NAME" --base "$BASE"
+      run: python3 scripts/changes.py detect --event "$GITHUB_EVENT_NAME" --base "$BASE"
+
+  spec:
+    needs: changes
+    if: needs.changes.outputs.spec == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VIBE_VERSION: "0.9.0"
+      VIBE_SHA256: 1ad53cdea70ac7afa21f6d295708b9c45e0473a5a7f4d2c63512472a4524e6c7
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Validate the spec tree
+      # Not --strict: the tree still carries warnings.
+      run: |
+        set -euo pipefail
+        archive="vibe-${VIBE_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+        cd "$RUNNER_TEMP"
+        curl -sSfLO "https://github.com/LennardZuendorf/vibe/releases/download/v${VIBE_VERSION}/${archive}"
+        echo "${VIBE_SHA256}  ${archive}" | sha256sum -c -
+        tar -xzf "$archive" vibe
+        cd "$GITHUB_WORKSPACE"
+        "$RUNNER_TEMP/vibe" spec validate
 
   lint:
     needs: changes
-    if: >-
-      needs.changes.outputs.lint == 'true' || needs.changes.outputs.spec == 'true'
-      || needs.changes.outputs.audit == 'true'
+    if: needs.changes.outputs.lint == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -64,23 +87,37 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Python
-      if: needs.changes.outputs.lint == 'true' || needs.changes.outputs.audit == 'true'
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: "3.14"
     - name: Install dependencies
-      if: needs.changes.outputs.lint == 'true' || needs.changes.outputs.audit == 'true'
       run: |
         python -m pip install uv
         python -m uv sync --locked
-    - name: Lint, types and import graph
-      if: needs.changes.outputs.lint == 'true'
+    - name: Format, lint, types, import graph and workflows
       run: uv run task lint
-    - name: Spec root
-      if: needs.changes.outputs.spec == 'true'
-      run: python3 scripts/check_spec_root.py
+
+  audit:
+    needs: changes
+    if: needs.changes.outputs.audit == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # hatch-vcs reads the version from tags.
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+    - name: Install dependencies
+      run: |
+        python -m pip install uv
+        python -m uv sync --locked
     - name: Dependency audit
-      if: needs.changes.outputs.audit == 'true'
       run: uv run task audit
 
   test:
@@ -454,7 +491,7 @@ jobs:
           });
 
   ci:
-    needs: [changes, lint, test, e2e, eval]
+    needs: [changes, spec, lint, audit, test, e2e, eval]
     if: >-
       always()
       && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
@@ -468,4 +505,4 @@ jobs:
     - name: Every requested job passed
       env:
         NEEDS: ${{ toJSON(needs) }}
-      run: python3 scripts/ci_changes.py gate
+      run: python3 scripts/changes.py gate
