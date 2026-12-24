@@ -24,6 +24,7 @@ import pytest
 import tomllib
 from typer.testing import CliRunner
 
+from indexed.cli import install as base
 from indexed.cli import install_codex as codex_module
 
 runner = CliRunner()
@@ -376,6 +377,12 @@ class TestUpgradeAndRemove:
             "#!/usr/bin/env bash\n# indexed-install-hook v0 (stale)\n", encoding="utf-8"
         )
         hook_path.chmod(0o644)
+        # That version recorded the hash of what it wrote.
+        manifest_path = seeded_home / ".codex/indexed-install.json"
+        record = json.loads(manifest_path.read_text(encoding="utf-8"))
+        stale = hook_path.read_text(encoding="utf-8")
+        record["hook_sha256"] = base.text_digest(stale)
+        manifest_path.write_text(json.dumps(record), encoding="utf-8")
 
         result = runner.invoke(_get_app(), ["install", "codex"])
 

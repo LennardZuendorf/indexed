@@ -210,7 +210,8 @@ indexed install --remove     # take it all out again
 
 Each agent gets the MCP server, the `index-use`, `index-create` and
 `index-update` skills, and a short nudge at session start that stays silent
-until something is indexed. Claude Desktop gets the server only. Codex, Hermes
+until something is indexed and an `indexed.toml` sits at or above the project
+(or in the workspace pinned at install). Claude Desktop gets the server only. Codex, Hermes
 and OpenClaw run a hook only after you approve it: the install tells you how, or
 pass `--approve-hooks` to approve the indexed hooks for you. Name one agent instead with
 `indexed install <host>` (`indexed install --help` lists them).

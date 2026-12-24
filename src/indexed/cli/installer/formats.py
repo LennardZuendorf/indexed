@@ -177,9 +177,7 @@ def _merge_jsonc(text: str, path: tuple[str, ...], entry: Any, file: Path) -> st
         obj = document.objects.get(container)
         if obj is not None:
             if _member(document, container, key):
-                updated = jsonc.replace_member_value(
-                    base, document, container, key, value
-                )
+                updated = jsonc.update_member(base, container, key, value)
             else:
                 updated = jsonc.insert_member(base, document, container, key, value)
             break
@@ -307,17 +305,53 @@ def _yaml_scalar(value: Any) -> str:
 
 def _render_yaml_entry(entry: dict[str, Any], indent: int) -> list[str]:
     pad = " " * indent
-    lines = [
-        f"{pad}command: {_yaml_scalar(entry['command'])}",
-        f"{pad}args: [{', '.join(_yaml_scalar(part) for part in entry.get('args') or [])}]",
-    ]
-    if entry.get("enabled") is not None:
-        lines.append(f"{pad}enabled: {'true' if entry['enabled'] else 'false'}")
-    env = entry.get("env")
-    if isinstance(env, dict) and env:
-        lines.append(f"{pad}env:")
-        for name in sorted(env):
-            lines.append(f"{pad}  {name}: {_yaml_scalar(env[name])}")
+    lines: list[str] = []
+    for key, value in entry.items():
+        if key == "env" and isinstance(value, dict) and value:
+            lines.append(f"{pad}env:")
+            for name in sorted(value):
+                lines.append(f"{pad}  {name}: {_yaml_scalar(value[name])}")
+        else:
+            # JSON is a valid YAML flow value, whatever the user's key holds.
+            lines.append(f"{pad}{key}: {json.dumps(value, ensure_ascii=False)}")
+    return lines
+
+
+def _update_yaml(
+    lines: list[str],
+    bounds: tuple[int, int],
+    old: dict[str, Any],
+    new: dict[str, Any],
+) -> list[str]:
+    """Rewrite only the keys that differ inside one block, keeping the rest."""
+    first, end = bounds
+    indent = next(_indent_of(x) for x in lines[first + 1 : end] if not _is_noise(x))
+    for name, value in new.items():
+        if name in old and old[name] == value:
+            continue
+        found = _block_bounds(lines, name, indent, start=first + 1, stop=end)
+        length = len(lines)
+        if found is None:
+            lines = (
+                lines[:end] + _render_yaml_entry({name: value}, indent) + lines[end:]
+            )
+        elif (
+            isinstance(value, dict)
+            and isinstance(old.get(name), dict)
+            and lines[found[0]].split("#")[0].rstrip().endswith(":")
+        ):
+            lines = _update_yaml(lines, found, old[name], value)
+        else:
+            start, stop = found
+            # `- ` items may sit at the key's own indent.
+            while stop < end and (
+                lines[stop].lstrip().startswith("- ")
+                and _indent_of(lines[stop]) == indent
+            ):
+                stop += 1
+            rendered = _render_yaml_entry({name: value}, indent)
+            lines = lines[:start] + rendered + lines[stop:]
+        end += len(lines) - length
     return lines
 
 
@@ -339,7 +373,15 @@ def _merge_yaml(text: str, path: tuple[str, ...], entry: Any, file: Path) -> str
     else:
         first, end = bounds
         child = _block_bounds(lines, key, 2, start=first + 1, stop=end)
-        if child is None:
+        old = entry_of(before, path)
+        if (
+            child is not None
+            and isinstance(old, dict)
+            and old.keys() <= entry.keys()
+            and lines[child[0]].split("#")[0].rstrip().endswith(":")
+        ):
+            updated_lines = _update_yaml(lines, child, old, entry)
+        elif child is None:
             # Append after the parent's last child, keeping its trailing blank
             # lines and comments where they are.
             updated_lines = lines[:end] + rendered + lines[end:]

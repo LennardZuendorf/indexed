@@ -40,7 +40,6 @@ import re
 import shlex
 import shutil
 import subprocess
-import tempfile
 import threading
 import tomllib
 from dataclasses import dataclass
@@ -156,24 +155,8 @@ def read_text_raw(path: Path) -> str:
 
 
 def write_text_raw_atomic(path: Path, text: str) -> None:
-    """`base.write_text_atomic`, but the bytes written are exactly `text`.
-
-    Text mode would translate every `\\n` to the platform's newline, turning a
-    CRLF config into CRCRLF on Windows; the contract here is the user's file
-    comes back unchanged.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-            handle.write(text)
-        base.replace_keeping_target(tmp_name, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            Path(tmp_name).unlink()
-        raise
+    """`base.write_text_raw_atomic`: the user's TOML comes back byte for byte."""
+    base.write_text_raw_atomic(path, text)
 
 
 def foreign_skill_text(
@@ -377,10 +360,10 @@ def _append_block(text: str, lines: list[str]) -> str:
 
 
 def _remove_block(text: str, target: str) -> str:
-    span = _table_span(text, target)
-    if span is None:
-        return text
-    return text[: span.start] + text[span.end :]
+    # Sub-tables need not sit beside their parent: take every run of them.
+    while (span := _table_span(text, target)) is not None:
+        text = text[: span.start] + text[span.end :]
+    return text
 
 
 def _leaf_paths(data: Any, prefix: str = "") -> set[str]:
@@ -429,11 +412,123 @@ def _guard_foreign_keys(
         )
 
 
+def _toml_value(value: Any) -> str:
+    if isinstance(value, str):
+        return _toml_string(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_value(item) for item in value) + "]"
+    if isinstance(value, dict):
+        pairs = (f"{_toml_key(k)} = {_toml_value(v)}" for k, v in value.items())
+        return "{ " + ", ".join(pairs) + " }"
+    return json.dumps(value)
+
+
+def _toml_key(key: str) -> str:
+    return key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else _toml_string(key)
+
+
+def _parses(chunk: str) -> Optional[dict[str, Any]]:
+    try:
+        return tomllib.loads(chunk)
+    except tomllib.TOMLDecodeError:
+        return None
+
+
+def _assignments(lines: list[str]) -> list[tuple[str, str, int, int]]:
+    """`(table, key, first, end)` line indices of every `key = value`."""
+    found: list[tuple[str, str, int, int]] = []
+    table, first = "", 0
+    while first < len(lines):
+        header = _table_key(lines[first])
+        end = first + 1
+        if header is not None:
+            table = header
+        elif not _is_ignorable(lines[first]):
+            # A value may span lines: it ends where the chunk first parses.
+            while end < len(lines) and _parses("".join(lines[first:end])) is None:
+                end += 1
+            key = re.sub(r"[\s\"']", "", lines[first].split("=", 1)[0])
+            found.append((table, key, first, end))
+        first = end
+    return found
+
+
+def _trailing_comment(chunk: str) -> str:
+    """The comment after an assignment, with the space before it, or ""."""
+    body = chunk.rstrip("\r\n")
+    value = _parses(body)
+    for match in re.finditer("#", body):
+        if match.start() > body.rfind("\n") and _parses(body[: match.start()]) == value:
+            return body[len(body[: match.start()].rstrip()) :]
+    return ""
+
+
+def _set_value(lines: list[str], table: str, key: str, value: Any, eol: str) -> None:
+    """Replace one assignment in `table`, or add it after the table's last one."""
+    in_table = [item for item in _assignments(lines) if item[0] == table]
+    for _table, name, first, end in in_table:
+        if name == key:
+            left = lines[first].split("=", 1)[0].rstrip()
+            comment = _trailing_comment("".join(lines[first:end]))
+            lines[first:end] = [f"{left} = {_toml_value(value)}{comment}{eol}"]
+            return
+    if in_table:
+        at = in_table[-1][3]
+    else:
+        at = next(i for i, line in enumerate(lines) if _table_key(line) == table) + 1
+    if not lines[at - 1].endswith(("\n", "\r")):
+        lines[at - 1] += eol
+    lines.insert(at, f"{key} = {_toml_value(value)}{eol}")
+
+
+def _edit_server_table(text: str, old: dict[str, Any], new: dict[str, Any]) -> str:
+    """Rewrite only the values that changed: comments and sub-tables stay."""
+    eol = _line_ending(text)
+    lines = text.splitlines(keepends=True)
+    env_table = f"{SERVER_TABLE}.env"
+    for key, value in new.items():
+        if old.get(key) == value:
+            continue
+        if key != "env":
+            _set_value(lines, SERVER_TABLE, key, value, eol)
+            continue
+        for name, item in value.items():
+            if (old.get("env") or {}).get(name) == item:
+                continue
+            main = [k for t, k, _, _ in _assignments(lines) if t == SERVER_TABLE]
+            if any(_table_key(line) == env_table for line in lines):
+                _set_value(lines, env_table, _toml_key(name), item, eol)
+            elif "env" in main:
+                _set_value(lines, SERVER_TABLE, "env", value, eol)
+            elif any(k.startswith("env.") for k in main):
+                _set_value(lines, SERVER_TABLE, f"env.{_toml_key(name)}", item, eol)
+            else:
+                at = [a for a in _assignments(lines) if a[0] == SERVER_TABLE][-1][3]
+                if not lines[at - 1].endswith(("\n", "\r")):
+                    lines[at - 1] += eol
+                lines[at:at] = [eol, f"[{env_table}]{eol}"]
+                _set_value(lines, env_table, _toml_key(name), item, eol)
+    return "".join(lines)
+
+
 def merge_server_block(text: str, entry: dict[str, Any], path: Path) -> str:
     """`text` with our server table set, every other byte preserved."""
+    existing = (_parses(text) or {}).get("mcp_servers", {}).get(SERVER_NAME)
+    if existing == entry:
+        return text
     span = _table_span(text, SERVER_TABLE)
     rendered = render_server_table(entry)
-    if span is None:
+    if (
+        span is not None
+        and base.server_entry_is_ours(existing)
+        and existing.keys() <= entry.keys()
+    ):
+        updated = _edit_server_table(text, existing, entry)
+        if (_parses(updated) or {}).get("mcp_servers", {}).get(SERVER_NAME) != entry:
+            raise CodexConfigError(
+                path, "could not be edited safely", "edit the indexed entry by hand"
+            )
+    elif span is None:
         updated = _append_block(text, rendered)
     else:
         block = _render_block(rendered, text)
@@ -782,6 +877,7 @@ def _manifest(
     hook_path: Path,
     trust: Optional[str],
     config_tail: Optional[dict[str, Any]] = None,
+    hook_sha: str = "",
 ) -> dict[str, Any]:
     return {
         "schema": INSTALL_SCHEMA,
@@ -796,6 +892,7 @@ def _manifest(
         },
         "trust_state": trust,
         "skill_sha256": base.text_digest(read_skill_text()),
+        "hook_sha256": hook_sha,
         # What appending our block had to add at EOF, so `--remove` can take
         # exactly that back and return the user's file byte for byte.
         "config_tail": config_tail or {},
@@ -816,6 +913,7 @@ def _plan_install(
     skill_text: str,
     entry: dict[str, Any],
     previous_manifest: Optional[dict[str, Any]] = None,
+    edited_hook: bool = False,
 ) -> list[base.Change]:
     """Every artifact an install writes, with what would change about each."""
     merged_hooks = merge_hook_group(hooks_doc, build_hook_group(hook_path))
@@ -834,7 +932,19 @@ def _plan_install(
     else:
         tail = None
     trust = (previous_manifest or {}).get("trust_state")
-    manifest = _manifest(config_path, hooks_path, skill_path, hook_path, trust, tail)
+    hook_sha = (
+        (previous_manifest or {}).get("hook_sha256", "")
+        if edited_hook
+        else base.text_digest(hook_text)
+    )
+    manifest = _manifest(
+        config_path, hooks_path, skill_path, hook_path, trust, tail, hook_sha
+    )
+    registry = _json_change("Hook registry", hooks_path, merged_hooks, hooks_existed)
+    if edited_hook:
+        # Never newly register a script we did not write.
+        state = "skipped" if our_group_index(hooks_doc) is None else "unchanged"
+        registry = base.Change("Hook registry", hooks_path, state)
     if not config_path.is_file():
         config_action = "created"
     elif merged_config != config_text:
@@ -843,8 +953,10 @@ def _plan_install(
         config_action = "unchanged"
     return [
         base.Change("Config", config_path, config_action, merged_config),
-        _json_change("Hook registry", hooks_path, merged_hooks, hooks_existed),
-        base._file_change("Hook script", hook_path, hook_text, executable=True),
+        registry,
+        base.Change("Hook script", hook_path, "skipped")
+        if edited_hook
+        else base._file_change("Hook script", hook_path, hook_text, executable=True),
         base._file_change("Skill", skill_path, skill_text),
         base._file_change("Manifest", manifest_path, base.dump_config(manifest)),
     ]
@@ -899,7 +1011,9 @@ def _plan_removal(
         base._owned_file_removal(
             "Hook script",
             hook_path,
-            lambda text: HOOK_MARKER in text,
+            lambda text: _hook_is_ours(
+                hook_path, text, installed_hook_text(None), manifest
+            ),
             keep_backup=False,
         )
     )
@@ -919,6 +1033,18 @@ def _plan_removal(
         else base.Change("Manifest", manifest_path, "unchanged")
     )
     return changes
+
+
+def _hook_is_ours(path: Path, text: str, ours: str, manifest: dict[str, Any]) -> bool:
+    recorded = manifest.get("hook")
+    return base.file_is_ours(
+        path,
+        text,
+        ours,
+        sha=manifest.get("hook_sha256"),
+        recorded=recorded.get("file") if isinstance(recorded, dict) else None,
+        released=base.RELEASED_HOOKS,
+    )
 
 
 def _trust_keys_to_remove(
@@ -1055,6 +1181,9 @@ def codex(
         )
         if base.nothing_to_remove("Codex", changes):
             return
+        hooks = hooks_doc.get("hooks")
+        groups = hooks.get(HOOK_EVENT) if isinstance(hooks, dict) else None
+        base.warn_shifted_hooks(HOOK_EVENT, groups or [], hook_group_is_ours)
         if dry_run:
             console.print(f"[{get_dim_style()}]Would remove:[/{get_dim_style()}]")
             base.print_change_plan(changes, preview=True)
@@ -1117,20 +1246,35 @@ def codex(
         )
         raise typer.Exit(1)
 
-    changes = _plan_install(
-        config_text=config_text,
-        config_path=config_path,
-        hooks_doc=hooks_doc,
-        hooks_existed=hooks_existed,
-        hooks_path=hooks_path,
-        hook_path=hook_path,
-        skill_path=skill_path,
-        manifest_path=manifest_path,
-        hook_text=hook_text,
-        skill_text=skill_text,
-        entry=entry,
-        previous_manifest=manifest,
+    edited_hook = (
+        not force
+        and hook_path.is_file()
+        and not _hook_is_ours(
+            hook_path, hook_path.read_text(encoding="utf-8"), hook_text, manifest
+        )
     )
+
+    try:
+        changes = _plan_install(
+            config_text=config_text,
+            config_path=config_path,
+            hooks_doc=hooks_doc,
+            hooks_existed=hooks_existed,
+            hooks_path=hooks_path,
+            hook_path=hook_path,
+            skill_path=skill_path,
+            manifest_path=manifest_path,
+            hook_text=hook_text,
+            skill_text=skill_text,
+            entry=entry,
+            previous_manifest=manifest,
+            edited_hook=edited_hook,
+        )
+    except CodexConfigError as exc:
+        print_error(f"Codex config {exc.headline}")
+        base.print_install_fact("File", exc.path)
+        base.print_install_fact("Reason", exc.reason)
+        raise typer.Exit(1) from exc
 
     if dry_run:
         console.print(f"[{get_dim_style()}]Would write:[/{get_dim_style()}]")
@@ -1154,7 +1298,9 @@ def codex(
         raise typer.Exit(1) from exc
 
     planned = _planned_manifest(changes)
-    if approve_hooks:
+    if edited_hook:
+        trust_note = "skipped"
+    elif approve_hooks:
         trust_note = _record_hook_trust(
             hooks_path=hooks_path,
             config_path=config_path,

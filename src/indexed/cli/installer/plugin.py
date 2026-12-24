@@ -158,22 +158,31 @@ def nudge_text(host: str) -> str:
     return _NUDGE.format(hint=PLUGINS[host].tool_hint)
 
 
+def _our_env(host: str) -> Optional[dict[str, Any]]:
+    """The env of this host's MCP entry, or None when the entry is not ours."""
+    entry_spec = HOSTS[host]
+    path = config_path(entry_spec)
+    if entry_spec.config_format == "toml":
+        from indexed.cli import install_codex
+
+        document = install_codex.read_toml(path)
+    else:
+        text = _read(path) or ""
+        document = formats.read(entry_spec.config_format, text, path)
+    entry = formats.entry_of(document, entry_spec.server_key)
+    if not engine.entry_is_ours(entry_spec, entry):
+        return None
+    key = "environment" if entry_spec.entry_shape == "opencode-local" else "env"
+    return entry.get(key) or {}
+
+
 def pinned_workspace(host: str, explicit: Optional[str] = None) -> Optional[str]:
     """The INDEXED_WORKSPACE this host's entry carries, or will once installed."""
     if not workspace_requested(explicit):
-        entry_spec = HOSTS[host]
-        path = config_path(entry_spec)
-        if entry_spec.config_format == "toml":
-            from indexed.cli import install_codex
-
-            document = install_codex.read_toml(path)
-        else:
-            text = _read(path) or ""
-            document = formats.read(entry_spec.config_format, text, path)
-        entry = formats.entry_of(document, entry_spec.server_key)
         # An existing entry of ours keeps its pin, or its lack of one.
-        if engine.entry_is_ours(entry_spec, entry):
-            pin = (entry.get("env") or {}).get(WORKSPACE_ENV)
+        env = _our_env(host)
+        if env is not None:
+            pin = env.get(WORKSPACE_ENV)
             return str(pin) if pin else None
     found = install_workspace(explicit)
     return str(found) if found else None
@@ -227,6 +236,7 @@ class Plan:
     manifest: dict[str, Any] = field(default_factory=dict)
     hooked: bool = False
     approved: bool = False
+    approving: bool = False
 
 
 def manifest_path(host: str) -> Path:
@@ -548,7 +558,12 @@ def _plan_openclaw(plan: Plan, created: list[str], remove: bool, approve: bool) 
     text = _read(path) or ""
     current = formats.entry_of(formats.read("jsonc", text, path), key)
     ours = current in (_OPENCLAW_ENTRY, _OPENCLAW_APPROVED)
-    plan.approved = approve or current == _OPENCLAW_APPROVED
+    if current is not None and not ours:
+        # An edited entry is left alone, so nothing gets approved for them.
+        access = formats.entry_of(current, ("hooks", "allowConversationAccess"))
+        plan.approved, plan.approving = access is True, False
+    else:
+        plan.approved = approve or current == _OPENCLAW_APPROVED
     wanted = _OPENCLAW_APPROVED if plan.approved else _OPENCLAW_ENTRY
     if remove:
         if not ours:
@@ -594,6 +609,10 @@ def plan_host(
     created: list[str] = list(record.get("created") or [])
     if home is None and record.get("home"):
         home = Path(record["home"])
+    if home is None and plugin.hook and not remove:
+        # Older manifests have no `home`; the MCP entry still does.
+        pinned = (_our_env(host) or {}).get("HOME")
+        home = Path(pinned) if pinned else None
 
     if remove:
         if not record:
@@ -630,6 +649,7 @@ def plan_host(
 
     hook = plugin.hook if remove or runnable else None
     plan.hooked = hook is not None
+    plan.approving = approve and plan.hooked
     if hook in ("claude", "codex", "droid"):
         _plan_json_hook(plan, created, remove)
     elif hook == "hermes":
@@ -721,6 +741,15 @@ def untrust_codex(plan: Plan) -> None:
         updated = install_codex.remove_trust_block(updated, key, path)
     if updated != text:
         base.write_text_raw_atomic(path, updated)
+
+
+def warn_shifted_codex() -> None:
+    """Say which trust entries removing our SessionStart group unsettles."""
+    command = _command("codex")
+    groups = _groups(PLUGINS["codex"].base() / "hooks.json", ("hooks", "SessionStart"))
+    base.warn_shifted_hooks(
+        "SessionStart", groups, lambda group: _is_our_group(group, command)
+    )
 
 
 def trust_codex(plan: Plan) -> str:

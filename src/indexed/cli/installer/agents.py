@@ -64,11 +64,16 @@ def run_plugin(
         console.print(f"[{get_dim_style()}]{heading}:[/{get_dim_style()}]")
         base.print_change_plan(plan.changes, preview=dry_run)
         if host in _APPROVAL and plan.hooked and not remove:
-            if approve:
+            if plan.approving:
                 note = f"Approving the indexed session hook in {title} for you."
                 console.print(f"[{get_dim_style()}]{note}[/{get_dim_style()}]")
             elif not plan.approved:
-                print_warning(_APPROVAL[host])
+                message = _APPROVAL[host]
+                if approve:
+                    message = message.partition(", or re-run")[0] + "."
+                print_warning(message)
+        if remove and host == "codex":
+            plugin.warn_shifted_codex()
         if dry_run:
             return
         if not remove and not plan.hooked and plugin.PLUGINS[host].hook:

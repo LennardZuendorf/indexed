@@ -25,6 +25,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import sys
@@ -271,20 +272,26 @@ def replace_keeping_target(tmp_name: str, path: Path) -> None:
     os.replace(tmp_name, target)
 
 
-def write_text_atomic(path: Path, text: str) -> None:
-    """Write a file atomically (temp file in the same dir, then os.replace)."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+def _write_atomic(path: Path, text: str, newline: Optional[str]) -> None:
+    # The temp file sits beside the link's target: a rename cannot cross devices.
+    target = path.resolve() if path.is_symlink() else path
+    target.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
+        dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp"
     )
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as handle:
             handle.write(text)
         replace_keeping_target(tmp_name, path)
     except BaseException:
         with contextlib.suppress(OSError):
             Path(tmp_name).unlink()
         raise
+
+
+def write_text_atomic(path: Path, text: str) -> None:
+    """Write a file atomically (temp file beside it, then os.replace)."""
+    _write_atomic(path, text, None)
 
 
 def read_text_raw(path: Path) -> str:
@@ -300,18 +307,7 @@ def write_text_raw_atomic(path: Path, text: str) -> None:
     CRLF config into CRCRLF on Windows; the contract for a file the user also
     edits is that it comes back unchanged.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-            handle.write(text)
-        replace_keeping_target(tmp_name, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            Path(tmp_name).unlink()
-        raise
+    _write_atomic(path, text, "")
 
 
 # --------------------------------------------------------------------------- #
@@ -475,15 +471,24 @@ def keep_env(
     *,
     repin: bool = False,
 ) -> dict[str, Any]:
-    """`entry` with the env of our existing one: a re-run must not drop settings."""
-    old = existing.get(key) if isinstance(existing, dict) else None
+    """Our existing entry with only what we own updated from `entry`."""
+    current = existing if isinstance(existing, dict) else {}
+    old = current.get(key)
     new = dict(entry.get(key) or {})
     # A workspace found from the cwd pins a first install only.
     if not repin:
         new.pop(hosts.WORKSPACE_ENV, None)
     env = {**(old if isinstance(old, dict) else {}), **new}
-    rest = {name: value for name, value in entry.items() if name != key}
-    return {**rest, key: env} if env else rest
+    merged = dict(current)
+    for name, value in entry.items():
+        if name in ("command", "args"):
+            merged[name] = value
+        elif name != key:
+            # The user's `enabled: false` (or own type) stays.
+            merged.setdefault(name, value)
+    if env:
+        merged[key] = env
+    return merged
 
 
 def kept_home(
@@ -511,19 +516,75 @@ _RELEASED_SKILLS = frozenset(
 )
 
 
-def skill_is_ours(
-    path: Path, text: str, ours: Optional[str], manifest: dict[str, Any]
+# Hook scripts shipped before manifests recorded a hash, collections root unbaked.
+RELEASED_HOOKS = frozenset(
+    {
+        "4a9dc7e32934c732caa43a7ae01aa9a6c237b9f0a6eb77e552e4e7c3216d56d2",
+        "3b2a5d2fbf4e99bab36f1ee4bbd1b2077d589f189e04cbf22ef1627b1d962229",
+    }
+)
+
+# The line of each payload that holds the install-time collections root.
+_BAKED_ROOT = re.compile(
+    r'^(?:INDEXED_COLLECTIONS_HOME="\$\{INDEXED_COLLECTIONS_HOME:-(?P<claude>.*)\}"'
+    r"|INDEXED_COLLECTIONS_DEFAULT=(?P<codex>.*)"
+    r"|const COLLECTIONS_ROOT = (?P<opencode>.*))$",
+    re.MULTILINE,
+)
+
+
+def _unbaked(text: str) -> str:
+    match = _BAKED_ROOT.search(text)
+    if match is None or match.lastgroup is None:
+        return text
+    return text.replace(match[match.lastgroup], COLLECTIONS_PLACEHOLDER)
+
+
+def file_is_ours(
+    path: Path,
+    text: str,
+    ours: Optional[str],
+    *,
+    sha: Optional[str],
+    recorded: object,
+    released: frozenset[str],
 ) -> bool:
-    """True when the skill at `path` is one this installer wrote, unedited.
+    """True when the file at `path` is one this installer wrote, unedited.
 
     A manifest from before hashes were recorded vouches for the path it names,
     but only for a payload a release actually shipped.
     """
     if text == ours:
         return True
-    if "skill_sha256" in manifest:
-        return text_digest(text) == manifest["skill_sha256"]
-    return manifest.get("skill") == str(path) and text_digest(text) in _RELEASED_SKILLS
+    if sha is not None:
+        return text_digest(text) == sha
+    return recorded == str(path) and text_digest(_unbaked(text)) in released
+
+
+def skill_is_ours(
+    path: Path, text: str, ours: Optional[str], manifest: dict[str, Any]
+) -> bool:
+    """`file_is_ours` for the `index-use` skill."""
+    return file_is_ours(
+        path,
+        text,
+        ours,
+        sha=manifest.get("skill_sha256"),
+        recorded=manifest.get("skill"),
+        released=_RELEASED_SKILLS,
+    )
+
+
+def warn_shifted_hooks(
+    event: str, groups: Sequence[object], is_ours: Callable[[object], bool]
+) -> None:
+    """Codex keys trust by position, so removing our group unsettles later ones."""
+    index = next((i for i, group in enumerate(groups) if is_ours(group)), None)
+    if index is not None and index < len(groups) - 1:
+        print_warning(
+            f"Codex trusts hooks by position: it will ask you to approve the {event} "
+            "hooks listed after the indexed one again (/hooks)."
+        )
 
 
 # --------------------------------------------------------------------------- #
@@ -822,6 +883,7 @@ def claude_code(
         skill_text = "" if remove else read_skill_text()
         hook_text = "" if remove else installed_hook_text(home_override)
         foreign_hook = foreign_hook_script(hook_path, hook_text)
+        record = read_config(manifest_path)
     except ConfigFileError as exc:
         # The reason is the only actionable part of this failure: print it (and
         # the path) on their own unbroken lines rather than folding both into the
@@ -894,7 +956,18 @@ def claude_code(
         )
         raise typer.Exit(1)
 
-    record = read_config(manifest_path)
+    edited_hook = (
+        not force
+        and hook_path.is_file()
+        and not file_is_ours(
+            hook_path,
+            hook_path.read_text(encoding="utf-8"),
+            hook_text,
+            sha=record.get("hook_sha256"),
+            recorded=record.get("hook"),
+            released=RELEASED_HOOKS,
+        )
+    )
     foreign_skill = (
         skill_path.is_file()
         and not force
@@ -906,6 +979,8 @@ def claude_code(
     changes = _plan_install(
         foreign_skill=foreign_skill,
         previous_sha=record.get("skill_sha256", ""),
+        edited_hook=edited_hook,
+        previous_hook_sha=record.get("hook_sha256", ""),
         existing=existing,
         settings=settings,
         settings_existed=settings_existed,
@@ -965,6 +1040,8 @@ def _plan_install(
     hook_text: str,
     foreign_skill: bool,
     previous_sha: str,
+    edited_hook: bool,
+    previous_hook_sha: str,
 ) -> list[Change]:
     """Every artifact an install writes, with what would change about each."""
     merged_servers = merge_server_entry(existing, SERVER_NAME, entry)
@@ -977,15 +1054,26 @@ def _plan_install(
         "hook": str(hook_path),
         "settings": {"file": str(settings_path), "key": "hooks.PreToolUse"},
         "skill_sha256": previous_sha if foreign_skill else text_digest(skill_text),
+        "hook_sha256": previous_hook_sha if edited_hook else text_digest(hook_text),
     }
+    settings_change = _json_change(
+        "Settings", settings_path, merged_settings, settings, settings_existed
+    )
+    if edited_hook:
+        # Never newly register a script we did not write.
+        groups = (settings.get("hooks") or {}).get("PreToolUse") or []
+        registered = any(hook_group_is_ours(group) for group in groups)
+        settings_change = Change(
+            "Settings", settings_path, "unchanged" if registered else "skipped"
+        )
     return [
         _json_change(
             "Config", config_path, merged_servers, existing, config_path.is_file()
         ),
-        _file_change("Hook script", hook_path, hook_text, executable=True),
-        _json_change(
-            "Settings", settings_path, merged_settings, settings, settings_existed
-        ),
+        Change("Hook script", hook_path, "skipped")
+        if edited_hook
+        else _file_change("Hook script", hook_path, hook_text, executable=True),
+        settings_change,
         Change("Skill", skill_path, "skipped")
         if foreign_skill
         else _file_change("Skill", skill_path, skill_text),
@@ -1032,11 +1120,19 @@ def _plan_removal(
             _json_change("Settings", settings_path, merged_settings, settings, True)
         )
 
+    record = read_config(manifest_path)
     changes.append(
         _owned_file_removal(
             "Hook script",
             hook_path,
-            lambda text: HOOK_MARKER in text,
+            lambda text: file_is_ours(
+                hook_path,
+                text,
+                installed_hook_text(None),
+                sha=record.get("hook_sha256"),
+                recorded=record.get("hook"),
+                released=RELEASED_HOOKS,
+            ),
             keep_backup=False,
         )
     )
@@ -1044,9 +1140,7 @@ def _plan_removal(
         _owned_file_removal(
             "Skill",
             skill_path,
-            lambda text: skill_is_ours(
-                skill_path, text, read_skill_text(), read_config(manifest_path)
-            ),
+            lambda text: skill_is_ours(skill_path, text, read_skill_text(), record),
             keep_backup=False,
         )
     )
