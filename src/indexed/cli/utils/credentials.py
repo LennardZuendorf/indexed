@@ -24,6 +24,9 @@ SOURCE_CREDENTIAL_ENV_VARS: Dict[str, Dict[str, str]] = {
     "github": {
         "token": "GITHUB_TOKEN",
     },
+    "notion": {
+        "token": "NOTION_TOKEN",
+    },
     "jiraCloud": {
         "api_token": "ATLASSIAN_TOKEN",
         "email": "ATLASSIAN_EMAIL",

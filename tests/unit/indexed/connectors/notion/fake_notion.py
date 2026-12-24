@@ -17,6 +17,7 @@ class FakeNotion:
         self.markdown: dict[str, str] = {}
         self.comments: dict[str, list[dict]] = {}
         self.files: dict[str, bytes] = {}
+        self.unknown: dict[str, list[str]] = {}  # markdown cut off at these blocks
         self.requests: list[httpx.Request] = []
         self.query_limit: int | None = None
         self.workspace_id: str | None = _WORKSPACE_ID
@@ -72,6 +73,11 @@ class FakeNotion:
         source = self._add("data_source", self._new_id(), database, title=_rich(title))
         self.objects[database]["data_sources"] = [{"id": source, "name": title}]
         return database, source
+
+    def add_block(self, kind, *, parent=None, markdown="", **payload) -> str:
+        id = self._add("block", self._new_id(), parent, type=kind, **{kind: payload})
+        self.markdown[id] = markdown
+        return id
 
     def add_comment(self, page_id, text) -> None:
         self.comments.setdefault(page_id, []).append(
@@ -146,8 +152,8 @@ class FakeNotion:
                         "object": "page_markdown",
                         "id": id,
                         "markdown": self.markdown.get(id, ""),
-                        "truncated": False,
-                        "unknown_block_ids": [],
+                        "truncated": bool(self.unknown.get(id)),
+                        "unknown_block_ids": self.unknown.get(id, []),
                     }
                 )
             case ["pages", _, "properties", property_id]:

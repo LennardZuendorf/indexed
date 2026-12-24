@@ -14,6 +14,7 @@ class SourceConfig(BaseModel):
         "confluenceCloud",
         "localFiles",
         "outline",
+        "notion",
         "github",
     ]
     base_url_or_path: str = Field(

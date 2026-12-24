@@ -1,18 +1,51 @@
 """Notion API access for the connector, on the ``notion-client`` SDK."""
 
+import asyncio
+import base64
+import html
 import logging
+import mimetypes
 import threading
+from datetime import datetime, timezone
+from pathlib import PurePosixPath
 from typing import Any, Iterator, Optional
+from urllib.parse import unquote, urlsplit
 
 import httpx
 from loguru import logger
 
+from indexed.parsing.router import DOCLING_EXTENSIONS
 from indexed.utils.retry import execute_with_retry
 
-from .notion_state import Inventory, NotionState, take_inventory
+from .notion_document_converter import child_ids, media_urls, replace_unknown
+from .notion_state import (
+    Inventory,
+    NotionState,
+    PageRecord,
+    take_inventory,
+    title_of,
+)
+from .schema import normalize_id
 
 _NOTION_VERSION = "2026-03-11"
 _ATTEMPTS = 6
+_WINDOW = 100  # pages fetched before the first of them is yielded
+# No page is skipped for these: a bad token or a rate limit would skip them all.
+_ABORT = (401, 403, 429, 529)
+# Manifest key -> reader attribute (and config field), written and replayed.
+MANIFEST_OPTIONS = {
+    "pageIds": "pages",
+    "databaseIds": "databases",
+    "excludeIds": "exclude",
+    "databaseFilters": "database_filters",
+    "includeAttachments": "include_attachments",
+    "includeComments": "include_comments",
+    "ocrEnabled": "ocr_enabled",
+    "maxAttachmentSizeMb": "max_attachment_size_mb",
+    "maxChunkTokens": "max_chunk_tokens",
+    "batchSize": "batch_size",
+    "maxConcurrentRequests": "max_concurrent_requests",
+}
 
 
 class NotionAPIError(Exception):
@@ -42,6 +75,7 @@ class NotionDocumentReader:
         include_comments: bool = True,
         ocr_enabled: bool = True,
         max_attachment_size_mb: int = 10,
+        max_chunk_tokens: int = 512,
         batch_size: int = 100,
         max_concurrent_requests: int = 3,
         transport: Optional[httpx.BaseTransport] = None,
@@ -56,6 +90,7 @@ class NotionDocumentReader:
         self.include_comments = include_comments
         self.ocr_enabled = ocr_enabled
         self.max_attachment_size_mb = max_attachment_size_mb
+        self.max_chunk_tokens = max_chunk_tokens  # the converter's; kept to replay
         self.batch_size = batch_size
         self.max_concurrent_requests = max_concurrent_requests
         self._comments_forbidden = False
@@ -67,6 +102,17 @@ class NotionDocumentReader:
             retry=False,  # utils.retry is the only retry policy
             log_level=logging.ERROR,  # failures are reported by us
         )
+        # Its own client: a file URL must never see the Notion token.
+        self._files = httpx.Client(
+            transport=transport, follow_redirects=True, timeout=60
+        )
+        self.known: Optional[NotionState] = None
+        self.inventory: Optional[Inventory] = None
+        self.synced_at = ""
+        self.workspace_id = ""
+        self.only_ids: Optional[list[str]] = None  # set by an update
+        self.fetched: dict[str, PageRecord] = {}
+        self.failed: set[str] = set()
 
     def workspace(self) -> str:
         """Return the workspace id of the token, else the bot's own id."""
@@ -76,6 +122,199 @@ class NotionDocumentReader:
     def take_inventory(self, known: Optional[NotionState]) -> Inventory:
         """Return the selected pages that exist now; see ``notion_state``."""
         return take_inventory(self, known)
+
+    def scan(self, known: Optional[NotionState]) -> Inventory:
+        """Take the inventory and note when and where, for the next state."""
+        self.known = known
+        self.synced_at = datetime.now(timezone.utc).isoformat()
+        self.workspace_id = self.workspace()
+        self.inventory = self.take_inventory(known)
+        return self.inventory
+
+    def read_all_documents(self) -> Iterator[dict]:
+        """Yield the converter's input for each page to index."""
+        ids = self._ids()
+        for start in range(0, len(ids), _WINDOW):
+            yield from asyncio.run(self._fetch_window(ids[start : start + _WINDOW]))
+        if self.failed:
+            logger.warning(
+                "{} Notion page(s) failed and will be retried by the next update",
+                len(self.failed),
+            )
+
+    def get_number_of_documents(self) -> int:
+        return len(self._ids())
+
+    def get_reader_details(self) -> dict:
+        options = {key: getattr(self, name) for key, name in MANIFEST_OPTIONS.items()}
+        return {"type": "notion", **options}
+
+    def _ids(self) -> list[str]:
+        inventory = self.inventory or self.scan(None)
+        return list(inventory.pages) if self.only_ids is None else self.only_ids
+
+    async def _fetch_window(self, ids: list[str]) -> list[dict]:
+        semaphore = asyncio.Semaphore(self.max_concurrent_requests)
+
+        async def fetch(id: str) -> Optional[dict]:
+            async with semaphore:
+                return await asyncio.to_thread(self._fetch_or_skip, id)
+
+        return [doc for doc in await asyncio.gather(*map(fetch, ids)) if doc]
+
+    def _fetch_or_skip(self, id: str) -> Optional[dict]:
+        assert self.inventory is not None
+        try:
+            return self._fetch(id, self.inventory)
+        except Exception as error:
+            if getattr(error, "status_code", None) in _ABORT:
+                raise
+            self.failed.add(id)
+            logger.warning(
+                "Failed to fetch Notion page '{}' ({}): {}",
+                self.inventory.titles.get(id, ""),
+                id,
+                error,
+            )
+            return None
+
+    def _fetch(self, id: str, inventory: Inventory) -> dict:
+        page = inventory.pages[id]
+        response = self.markdown(id)
+        if response is None:
+            raise LookupError("its content is no longer readable")
+        markdown = self._full_markdown(response)
+        relations = self._relations(id, page, inventory)
+        above: list[str] = []
+        parent = inventory.parents.get(id)
+        while parent and parent not in above:
+            above.append(parent)
+            parent = inventory.parents.get(parent)
+        shown = {other: inventory.titles.get(other, "") for other in above}
+        shown.update(pair for pairs in relations.values() for pair in pairs)
+        doc = {
+            "page": page,
+            "markdown": markdown,
+            "relations": relations,
+            "parent_path": [shown[other] or "Untitled" for other in reversed(above)],
+            "parent_id": inventory.parents.get(id),
+            "comments": self.comments(id) if self.include_comments else [],
+            "attachments": self._attachments(markdown)
+            if self.include_attachments
+            else [],
+        }
+        self.fetched[id] = PageRecord(
+            id,
+            page["last_edited_time"],
+            inventory.parents.get(id),
+            child_ids(markdown),
+            shown,
+            inventory.ancestors[id],
+        )
+        return doc
+
+    def _relations(
+        self, page_id: str, page: dict, inventory: Inventory
+    ) -> dict[str, list[tuple[str, str]]]:
+        """Return ``(id, title)`` of every target of each relation property."""
+        relations = {}
+        for name, prop in page.get("properties", {}).items():
+            if prop.get("type") != "relation":
+                continue
+            if prop.get("has_more"):
+                targets = self.relation_ids(page_id, prop["id"])
+            else:
+                targets = [item["id"] for item in prop["relation"]]
+            pairs = []
+            for target in map(normalize_id, targets):
+                if target not in inventory.titles:
+                    found = self.lookup(target, "page", "database", "data_source")
+                    inventory.titles[target] = title_of(found) if found else ""
+                pairs.append((target, inventory.titles[target]))
+            relations[name] = pairs
+        return relations
+
+    def _full_markdown(self, response: dict) -> str:
+        """Put cut-off subtrees and link preview URLs where their tags stand."""
+        pending = list(response.get("unknown_block_ids") or [])
+        subtrees: dict[str, str] = {}
+        seen: set[str] = set()
+        while pending:
+            id = normalize_id(pending.pop(0))
+            if id in seen:
+                continue
+            seen.add(id)
+            try:
+                part = self.markdown(id)
+            except NotionAPIError as error:
+                if error.code != "validation_error":  # a block with no Markdown
+                    raise
+                continue
+            if part:  # else not shared with the integration
+                subtrees[id] = part.get("markdown") or ""
+                pending += part.get("unknown_block_ids") or []
+
+        def expand(url: str) -> Optional[str]:
+            try:
+                id = normalize_id(url.rsplit("#", 1)[-1])
+            except ValueError:
+                return None
+            if id in subtrees:
+                return replace_unknown(subtrees.pop(id), expand)
+            block = self.block(id) or {}
+            target = block.get(block.get("type", ""), {}).get("url")
+            return f'<link-preview url="{html.escape(target)}"/>' if target else None
+
+        text = replace_unknown(response.get("markdown") or "", expand)
+        while subtrees:  # no tag named them
+            rest = subtrees.pop(next(iter(subtrees)))
+            text += "\n\n" + replace_unknown(rest, expand)
+        return text
+
+    def _attachments(self, markdown: str) -> list[dict]:
+        found = (self._download(url) for url in media_urls(markdown))
+        return [attachment for attachment in found if attachment]
+
+    def _download(self, url: str) -> Optional[dict]:
+        """Return a file as the converter takes it; ``None`` when skipped."""
+        if not url.lower().startswith(("http://", "https://")):
+            return None
+        name = "attachment"
+        limit = self.max_attachment_size_mb * 1024 * 1024
+        data = bytearray()
+        try:
+            name = unquote(urlsplit(url).path).rsplit("/", 1)[-1] or name
+            with self._files.stream("GET", url) as response:
+                response.raise_for_status()
+                size = int(response.headers.get("content-length") or 0)
+                for piece in response.iter_bytes() if size <= limit else ():
+                    data += piece
+                    if len(data) > limit:
+                        break
+                kind = response.headers.get("content-type", "").split(";")[0]
+        except Exception as error:
+            # The type only: the message quotes the signed URL.
+            logger.warning(
+                "Skipping Notion attachment {}: {}", name, type(error).__name__
+            )
+            return None
+        if max(size, len(data)) > limit:
+            logger.warning(
+                "Skipping Notion attachment {}: over {} MB",
+                name,
+                self.max_attachment_size_mb,
+            )
+            return None
+        if not PurePosixPath(name).suffix:
+            name += mimetypes.guess_extension(kind) or ""
+        # Audio, video and archives would be indexed as noise.
+        if (
+            b"\0" in data
+            and PurePosixPath(name).suffix.lower() not in DOCLING_EXTENSIONS
+        ):
+            logger.debug("Skipping binary Notion attachment {}", name)
+            return None
+        return {"filename": name, "bytes": base64.b64encode(data).decode("ascii")}
 
     def search_objects(self) -> list[dict]:
         """Return every page and data source that search lists."""
@@ -226,4 +465,4 @@ def _is_incomplete(response: dict) -> bool:
     return response.get("request_status", {}).get("type") == "incomplete"
 
 
-__all__ = ["NotionAPIError", "NotionDocumentReader"]
+__all__ = ["MANIFEST_OPTIONS", "NotionAPIError", "NotionDocumentReader"]

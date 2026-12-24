@@ -74,7 +74,7 @@ class Inventory:
     ancestors: dict[str, list[str]]  # per selected page, to be stored
 
 
-def _title(obj: dict) -> str:
+def title_of(obj: dict) -> str:
     rich = obj.get("title")
     if obj["object"] == "page":
         properties = obj.get("properties", {}).values()
@@ -356,7 +356,7 @@ def take_inventory(
         path = [node for node in chain if node not in walk.sources]
         parents.update(zip(path, path[1:]))
         parents.setdefault(path[-1], None)
-    titles = {id: _title(obj) for id, obj in walk.nodes.items() if obj}
+    titles = {id: title_of(obj) for id, obj in walk.nodes.items() if obj}
     ancestors = {id: chain[1:] for id, chain in chains.items()}
     return Inventory(selected, titles, parents, unsure, ancestors)
 

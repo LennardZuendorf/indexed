@@ -177,15 +177,53 @@ def _media(label: str, url: str) -> str:
     return _scrub(label).strip() or unquote(url.split("?")[0].rsplit("/", 1)[-1])
 
 
+def _attrs(match: re.Match) -> dict[str, str]:
+    return {
+        name: html.unescape(double or single)
+        for name, double, single in _ATTR.findall(match["attrs"])
+    }
+
+
+def _tag_url(attrs: Mapping[str, str]) -> str:
+    return attrs.get("url") or attrs.get("source") or attrs.get("src") or ""
+
+
+def media_urls(markdown: str) -> list[str]:
+    """Return the URL of each file, image, PDF, video and audio in the page."""
+    text = _FENCE.sub("", markdown)
+    found = [_tag_url(_attrs(m)) for m in _TAG.finditer(text) if m["tag"] in _MEDIA]
+    found += [url for _, _, bang, _, url in _md_links(text) if bang]
+    return list(dict.fromkeys(filter(None, found)))
+
+
+def child_ids(markdown: str) -> list[str]:
+    """Return the ids of the child pages and databases the page shows."""
+    found = [
+        _page_id(_tag_url(_attrs(match)))
+        for match in _TAG.finditer(_FENCE.sub("", markdown))
+        if match["tag"] in ("page", "database")
+    ]
+    return list(dict.fromkeys(filter(None, found)))
+
+
+def replace_unknown(markdown: str, replace: Callable[[str], Optional[str]]) -> str:
+    """Swap each ``<unknown>`` tag whose URL ``replace`` answers for."""
+
+    def tag(match: re.Match) -> str:
+        if match["tag"] != "unknown":
+            return match[0]
+        new = replace(_tag_url(_attrs(match)))
+        return match[0] if new is None else new
+
+    return _TAG.sub(tag, markdown)
+
+
 def rewrite_tags(markdown: str, titles: Mapping[str, str]) -> str:
     """Rewrite Notion's tags as Markdown links, which survive chunking."""
 
     def tag(match: re.Match) -> str:
-        attrs = {
-            name: html.unescape(double or single)
-            for name, double, single in _ATTR.findall(match["attrs"])
-        }
-        url = attrs.get("url") or attrs.get("source") or attrs.get("src") or ""
+        attrs = _attrs(match)
+        url = _tag_url(attrs)
         inner = _sub_links(rewrite(match["inner"] or ""), lambda _, text, __: text)
         label = re.sub(r"<[^>]*>", "", inner).strip()
         label = label or titles.get(_page_id(url) or "", "") or attrs.get("alt", "")
@@ -534,7 +572,10 @@ class NotionDocumentConverter:
 
 __all__ = [
     "NotionDocumentConverter",
+    "child_ids",
     "extract_links",
+    "media_urls",
     "page_url",
+    "replace_unknown",
     "rewrite_tags",
 ]
