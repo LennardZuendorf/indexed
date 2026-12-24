@@ -43,7 +43,7 @@ status = { does_not_equal = "Draft" }
 |---|---|
 | No `pages` and no `databases` | Everything shared with the integration |
 | Either is set | The union of both, nothing else |
-| `exclude` | Wins over any include, at any depth |
+| `exclude` | Wins over any include, at any depth. An id that is missing, trashed or not shared aborts a create and warns on an update |
 | `database_filters` | Narrows a database already in scope; a row that fails takes its subpages with it. It never includes one |
 | Id | Page, database or data source, as id or URL; a database covers all its data sources |
 
@@ -115,7 +115,7 @@ than shrink an index on a failure that would hit every page.
 
 #### Scenario: The run cannot be trusted
 
-- **Given** a rejected token, a forbidden or rate-limited listing that outlasts its retries, a lost network, a token of another workspace, or every indexed page gone with nothing else found
+- **Given** a rejected token, a forbidden or rate-limited listing that outlasts its retries, a lost network, a token of another workspace (only when Notion reported a workspace id at create), or every indexed page gone with nothing else found
 - **When** the collection is updated
 - **Then** the update aborts and the old index stays.
 
@@ -132,9 +132,15 @@ rules above, from `config.toml` on create.
 
 #### Scenario: A selection mistake
 
-- **Given** a listed id that is missing, trashed or not shared, a filter outside the selection, or a filter Notion rejects
+- **Given** an id in `pages` or `databases` that is missing, trashed or not shared, a filter outside the selection, or a filter Notion rejects
 - **When** the collection is built or updated
 - **Then** the run aborts and names the id.
+
+#### Scenario: A mistyped exclude
+
+- **Given** an `exclude` id that is missing, trashed or not shared
+- **When** the collection is created
+- **Then** the run aborts and names the id; an update warns and continues.
 
 ### Requirement: Keep links as fields
 

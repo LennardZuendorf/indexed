@@ -171,8 +171,8 @@ def _link(label: str, url: str) -> str:
 
 
 def _media(label: str, url: str) -> str:
-    # A query string marks a signed URL: keep the name, never the URL.
-    if "?" not in url:
+    # A signed URL changes on every fetch: keep the name, never the URL.
+    if not _signed(url):
         return _link(label, url)
     return _scrub(label).strip() or unquote(url.split("?")[0].rsplit("/", 1)[-1])
 
@@ -182,6 +182,13 @@ def _attrs(match: re.Match) -> dict[str, str]:
         name: html.unescape(double or single)
         for name, double, single in _ATTR.findall(match["attrs"])
     }
+
+
+def _mention_text(tag: str, attrs: Mapping[str, str]) -> str:
+    """Return what a mention without label or URL shows."""
+    if tag == "mention-date":
+        return " → ".join(filter(None, [attrs.get("start"), attrs.get("end")]))
+    return " ".join(filter(None, attrs.values()))
 
 
 def _tag_url(attrs: Mapping[str, str]) -> str:
@@ -227,6 +234,8 @@ def rewrite_tags(markdown: str, titles: Mapping[str, str]) -> str:
         inner = _sub_links(rewrite(match["inner"] or ""), lambda _, text, __: text)
         label = re.sub(r"<[^>]*>", "", inner).strip()
         label = label or titles.get(_page_id(url) or "", "") or attrs.get("alt", "")
+        if not (label or url) and match["tag"].startswith("mention"):
+            label = _mention_text(match["tag"], attrs)
         return (_media if match["tag"] in _MEDIA else _link)(label, url)
 
     def image(bang: str, label: str, url: str) -> Optional[str]:
@@ -359,7 +368,7 @@ def _property_urls(prop: dict) -> list[str]:
             return [
                 f["external"]["url"]
                 for f in value
-                if f.get("type") == "external" and "?" not in f["external"]["url"]
+                if f.get("type") == "external" and not _signed(f["external"]["url"])
             ]
         case "formula" | "rollup":
             return _property_urls(value)

@@ -396,7 +396,7 @@ class NotionDocumentReader:
 
     def data_source_rows(
         self, id: str, filter: Optional[dict]
-    ) -> tuple[list[dict], bool]:
+    ) -> Optional[tuple[list[dict], bool]]:
         """Return the rows matching ``filter`` and whether that is all of them."""
         params = {"filter": filter} if filter else {}
         rows: list[dict] = []
@@ -406,6 +406,8 @@ class NotionDocumentReader:
                 rows.extend(response["results"])
                 complete = complete and not _is_incomplete(response)
         except NotionAPIError as error:
+            if error.code == "object_not_found":
+                return None
             if not filter or error.code != "validation_error":
                 raise
             parent = (self.data_source(id) or {}).get("parent", {})

@@ -10,6 +10,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
+from loguru import logger
+
 from indexed.config import ConfigurationError
 
 from .schema import normalize_id
@@ -96,6 +98,7 @@ class _Walk:
     ) -> None:
         self.reader = reader
         self.records = known.pages if known else {}
+        self.creating = known is None
         self.nodes: dict[str, Optional[dict]] = {}  # None: not readable
         self.links: dict[str, Optional[str]] = {}
         self.broken: set[str] = set()  # parent cannot be read, not top level
@@ -227,6 +230,19 @@ class _Selection:
                 if obj["object"] == "page":
                     self.walk.add(obj)
 
+    def check_excludes(self) -> None:
+        """A mistyped exclude would index what it should hide: refuse a create."""
+        for id in self.walk.reader.exclude or []:
+            if self.walk.load(id, *_ANY_KIND) and not self.walk.gone(id):
+                continue
+            message = (
+                f"Notion exclude id {id} is missing, in the trash, archived or not "
+                "shared with the integration"
+            )
+            if self.walk.creating:
+                raise ConfigurationError(message)
+            logger.warning(message)
+
     def resolve_filters(self) -> None:
         for key, condition in (self.walk.reader.database_filters or {}).items():
             obj = self.walk.load(key, "database", "data_source")
@@ -264,7 +280,18 @@ class _Selection:
             for source in todo:
                 self.queried.add(source)
                 condition = self.filters.get(source)
-                rows, complete = walk.reader.data_source_rows(source, condition)
+                answer = walk.reader.data_source_rows(source, condition)
+                if answer is None:  # still named, no longer readable
+                    if source in self.roots:
+                        raise ConfigurationError(
+                            f"Notion data source {source} cannot be queried: missing "
+                            "or not shared with the integration"
+                        )
+                    logger.warning(
+                        "Notion data source {} is not readable; skipping it", source
+                    )
+                    continue  # no `passing` entry: its rows stay in doubt
+                rows, complete = answer
                 if source in self.filters:
                     ids = {normalize_id(row["id"]) for row in rows}
                     self.passing[source] = (ids, complete)
@@ -273,7 +300,7 @@ class _Selection:
 
     def check_filters(self) -> None:
         for key, sources in self.filtered.items():
-            if not any(source in self.passing for source in sources):
+            if not any(source in self.queried for source in sources):
                 raise ConfigurationError(
                     f"Notion database filter for {key}: not a database or data "
                     "source inside the selection"
@@ -321,6 +348,7 @@ def take_inventory(
     walk = _Walk(reader, known)
     selection = _Selection(walk)
     selection.resolve_roots()
+    selection.check_excludes()
     selection.resolve_filters()
 
     for obj in reader.search_objects():

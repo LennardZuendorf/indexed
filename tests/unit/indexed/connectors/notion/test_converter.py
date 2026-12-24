@@ -139,6 +139,42 @@ def test_rewrite_tags_labels_and_code():
     assert rewrite_tags(code, {}) == code
 
 
+@pytest.mark.parametrize(
+    ("tag", "text"),
+    [
+        ('<mention-date start="2026-01-05"/>', "2026-01-05"),
+        (
+            '<mention-date start="2026-01-05" end="2026-01-09" />',
+            "2026-01-05 → 2026-01-09",
+        ),
+        ('<mention-custom name="Q3 goal"/>', "Q3 goal"),
+    ],
+)
+def test_mention_without_label_or_url_stays_visible(tag, text):
+    result = _convert(_doc(f"Due {tag} ok"))
+
+    assert f"Due {text} ok" in _indexed(result)
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["https://www.youtube.com/watch?v=abc123", "https://github.com/a/b/blob/x.py?w=1"],
+)
+@pytest.mark.parametrize(
+    "markdown", ['<video source="{}">Talk</video>', "![Talk]({})", '<file src="{}"/>']
+)
+def test_unsigned_query_url_of_media_is_kept(markdown, url):
+    files = [{"name": "Ext", "type": "external", "external": {"url": url}}]
+    for doc in (
+        _doc(markdown.format(url)),
+        _doc(properties={"F": _prop("files", files)}),
+    ):
+        result = _convert(doc)
+
+        assert url in _indexed(result)
+        assert url in [link["url"] for link in _links(result)]
+
+
 def test_signed_url_never_indexed():
     markdown = "\n\n".join(
         [

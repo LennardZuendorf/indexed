@@ -29,14 +29,16 @@ One document per page; a database row is a page. Id is the page UUID, url is the
   to the end.
 - Body chunks: the page Markdown through `ParsingModule`, the bounded fallback included.
   Notion's tags (`<page>`, `<database>`, `<mention>`, `<bookmark>`, `<embed>`, `<unknown>`)
-  are first rewritten as ordinary `[title](url)` links. The chunker drops tag attributes,
+  are first rewritten as ordinary `[title](url)` links. A mention with no label and no URL
+  keeps its attributes as text: a date mention shows `start`, or `start → end`. The chunker drops tag attributes,
   and a paragraph of self-closing tags altogether.
 - Truncated Markdown: fetch each `unknown_block_ids` subtree. One that answers
   `object_not_found` is unshared content and is skipped.
 - Link previews render as `<unknown>`: retrieve that block and put its URL in the text.
 - Attachments: files, PDFs and images in the page are downloaded and parsed, as Outline
   does. The download carries no Notion token and respects the size limit. The text shows
-  the file name, never the signed URL, which changes on every fetch.
+  the file name, never the signed URL, which changes on every fetch. Only a URL carrying a
+  signature counts as signed; other query strings (`?v=`, `?w=1`) stay in text and links.
 - Comments: page-level comments become chunks, as Confluence does. Without the
   integration's read-comments capability, warn once and index without them.
 
@@ -88,7 +90,10 @@ When Notion reports no workspace id, it is not compared.
 
 ## Nothing is deleted on doubt
 
-- A failed search or data source query aborts the update; the old index stays.
+- A failed search or data source query aborts the update; the old index stays. The one
+  exception is a query answering `object_not_found` (a source that lagging search or its
+  database still names): warn with its id and skip it, so each of its indexed rows is
+  decided by its own lookup. It aborts if the user listed that id.
 - A filtered database query that hits Notion's result limit deletes no row for failing it.
 - A page that was indexed and whose parent can no longer be read is kept.
 - Gone means `object_not_found`, in the trash or archived. `401` and `403` abort, except on

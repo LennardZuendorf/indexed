@@ -2,6 +2,7 @@ import copy
 
 import httpx
 import pytest
+from loguru import logger
 
 from indexed.config import ConfigurationError
 from indexed.connectors.notion.notion_document_reader import (
@@ -47,6 +48,14 @@ def state_of(inventory, synced_at=_LATER) -> NotionState:
             inventory.ancestors[id],
         )
     return NotionState(synced_at, "ws", records)
+
+
+@pytest.fixture
+def warnings():
+    found: list[str] = []
+    handle = logger.add(found.append, level="WARNING", format="{message}")
+    yield found
+    logger.remove(handle)
 
 
 def status(name: str) -> dict:
@@ -565,7 +574,7 @@ def test_exclude_alone_indexes_new_pages_of_a_shared_subtree(fake):
 
     assert set(inventory.pages) == {top, child}
     assert diff(inventory, state) == ([child], [])
-    assert take(fake, exclude=[parent]).pages == {}
+    assert take(fake, state, exclude=[parent]).pages == {}
 
 
 def test_listed_page_under_an_unshared_parent_is_indexed_with_exclude(fake):
@@ -671,3 +680,104 @@ def test_archived_rows_and_pages_are_out_of_scope(fake, flag, filtered):
     assert sorted(diff(inventory, state)[1]) == sorted([second, page, child])
     with pytest.raises(ConfigurationError, match=page):
         take(fake, pages=[page])
+
+
+def lose(fake, source, served_by) -> None:
+    """``source`` is still named, by search or its database, but its query is gone."""
+    if served_by == "database":
+        fake.hide_from_search(source)
+        fake.unshare(source)
+    fake.fail(f"data_sources/{source}/query", 404, "object_not_found", times=99)
+
+
+@pytest.mark.parametrize("served_by", ["search", "database"])
+def test_unreadable_data_source_is_skipped_on_create(fake, warnings, served_by):
+    other = fake.add_page("other")
+    database, source, _ = add_rows(fake, "Done")
+    lose(fake, source, served_by)
+    # Only a listed database names a source that neither search nor a GET gives.
+    listed = {"pages": [other], "databases": [database]}
+
+    inventory = take(fake, **(listed if served_by == "database" else {}))
+
+    assert other in inventory.pages
+    assert any(source in line for line in warnings)
+
+
+@pytest.mark.parametrize("served_by", ["search", "database"])
+@pytest.mark.parametrize("filtered", [False, True])
+def test_unreadable_data_source_deletes_only_what_is_gone(fake, served_by, filtered):
+    database, source, (kept, gone) = add_rows(fake, "Done", "Done")
+    options = {"database_filters": {database: _FILTER}} if filtered else {}
+    state = state_of(take(fake, **options))
+    lose(fake, source, served_by)
+    fake.hide_from_search(kept)
+    fake.unshare(gone)
+
+    inventory = take(fake, state, **options)
+
+    assert diff(inventory, state)[1] == [gone]
+    assert kept in inventory.pages or kept in inventory.unsure
+
+
+def test_unreadable_filtered_data_source_keeps_rows_on_doubt(fake):
+    database, source, (row,) = add_rows(fake, "Done")
+    options = {"database_filters": {source: _FILTER}}
+    state = state_of(take(fake, **options))
+    lose(fake, source, "search")
+
+    inventory = take(fake, state, **options)
+
+    assert inventory.unsure == {row}
+    assert diff(inventory, state) == ([], [])
+
+
+@pytest.mark.parametrize("update", [False, True])
+def test_listed_data_source_with_an_unreadable_query_aborts(fake, update):
+    _, source, _ = add_rows(fake, "Done")
+    state = state_of(take(fake)) if update else None
+    lose(fake, source, "search")
+
+    with pytest.raises(ConfigurationError, match=source):
+        take(fake, state, databases=[source])
+
+
+def test_other_query_404_codes_still_abort(fake):
+    _, source, _ = add_rows(fake, "Done")
+    fake.fail(f"data_sources/{source}/query", 404, "invalid_request_url")
+
+    with pytest.raises(NotionAPIError):
+        take(fake)
+
+
+def _lost_exclude(fake, how) -> str:
+    if how == "missing":
+        return "99999999-9999-9999-9999-999999999999"
+    id = fake.add_page("private")
+    getattr(fake, how)(id)
+    return id
+
+
+@pytest.mark.parametrize("how", ["missing", "trash", "unshare"])
+def test_unreadable_exclude_id_aborts_a_create(fake, how):
+    fake.add_page("a")
+    id = _lost_exclude(fake, how)
+
+    with pytest.raises(ConfigurationError, match=id):
+        take(fake, exclude=[id])
+
+
+@pytest.mark.parametrize("how", ["missing", "trash", "unshare"])
+def test_unreadable_exclude_id_warns_on_update(fake, warnings, how):
+    page = fake.add_page("a")
+    state = state_of(take(fake))
+    id = _lost_exclude(fake, how)
+
+    assert set(take(fake, state, exclude=[id]).pages) == {page}
+    assert any(id in line for line in warnings)
+
+
+def test_unreadable_exclude_id_warns_on_update_of_an_empty_collection(fake):
+    state = state_of(take(fake))
+
+    assert take(fake, state, exclude=[_lost_exclude(fake, "missing")]).pages == {}
