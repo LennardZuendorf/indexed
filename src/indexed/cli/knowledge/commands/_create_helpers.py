@@ -277,6 +277,9 @@ def execute_create_command(
         # Phase 1b: Apply CLI credential overrides before prompting so connector
         # prompt logic can see tokens already provided on the command line.
         apply_cli_credential_overrides(source_type, cli_overrides)
+        # Notion reads config before NOTION_TOKEN, so --token must outrank both.
+        if source_type == "notion" and cli_overrides.get("token"):
+            config.set_overlay(f"{namespace}.token", cli_overrides["token"])
 
         # Phase 1: Prompt for missing values using connector-specific callback
         if validation.missing:

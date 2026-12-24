@@ -10,7 +10,7 @@ import typer
 from typer.testing import CliRunner
 
 from indexed.cli.app import app
-from indexed.config.service import reload
+from indexed.config.service import get_config, reload
 from indexed.connectors.notion import connector as notion_connector
 from indexed.connectors.notion.notion_document_reader import NotionDocumentReader
 from tests.unit.indexed.connectors.notion.fake_notion import FakeNotion
@@ -2413,6 +2413,31 @@ def test_bad_id_exits_with_message(tmp_path, monkeypatch):
     assert result.exit_code != 0
     assert "Not a Notion id or URL" in result.output + str(result.exception)
     assert not (tmp_path / ".indexed/data/collections/notion").exists()
+
+
+@pytest.mark.usefixtures("embedding")
+def test_token_flag_wins_over_config(tmp_path, monkeypatch, caplog):
+    fake, _ = _notion_workspace(tmp_path, monkeypatch)
+    monkeypatch.delenv("NOTION_TOKEN")
+    monkeypatch.setenv("INDEXED__sources__notion__token", "ntn_from_config")
+
+    result = CliRunner().invoke(
+        app,
+        ["index", "create", "notion", "--token", "ntn_from_flag", "--verbose"],
+        catch_exceptions=False,
+    )
+
+    assert result.exit_code == 0, result.output
+    sent = {
+        r.headers["authorization"]
+        for r in fake.requests
+        if r.url.host != "files.notion.test"
+    }
+    assert sent == {"Bearer ntn_from_flag"}
+    assert "ntn_from_flag" not in result.output + caplog.text
+    for path in tmp_path.rglob("*"):
+        assert path.is_dir() or b"ntn_from_flag" not in path.read_bytes(), path
+    assert get_config().get("sources.notion.token") == "ntn_from_config"
 
 
 def _notion_workspace(tmp_path, monkeypatch):
