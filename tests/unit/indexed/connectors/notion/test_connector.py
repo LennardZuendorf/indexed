@@ -14,6 +14,7 @@ from indexed.cli.composition import (
     resolve_collections_context,
 )
 from indexed.config import get_config
+from indexed.config.service import reload
 from indexed.connectors.notion import connector as connector_module
 from indexed.connectors.notion.connector import NotionConnector
 from indexed.connectors.notion.notion_document_reader import (
@@ -60,7 +61,11 @@ def warnings():
 
 
 @pytest.fixture
-def fake(monkeypatch) -> FakeNotion:
+def fake(monkeypatch, tmp_path) -> FakeNotion:
+    # Other tests write to the session-wide sandbox config; bind() validates it all.
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.chdir(tmp_path)
+    reload()
     fake = FakeNotion()
     monkeypatch.setenv("NOTION_TOKEN", _TOKEN)
     monkeypatch.setattr(
