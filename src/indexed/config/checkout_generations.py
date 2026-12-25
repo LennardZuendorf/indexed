@@ -150,7 +150,7 @@ def is_managed(collection: Path) -> bool:
 @contextmanager
 def _lock(
     path: Path, *, shared: bool = False, blocking: bool = True
-) -> Generator[None]:
+) -> Generator[None, None, None]:
     if path.is_symlink():
         raise ConfigurationError(f"Unsafe lock {path}")
     with path.open("a+b") as lock:
@@ -331,7 +331,7 @@ def resolve_checkout(
 @contextmanager
 def lease_checkout(
     workspace: Path | None, collection: Path, *, read_foreign: bool = False
-) -> Generator[tuple[Path, CheckoutContext | None]]:
+) -> Generator[tuple[Path, CheckoutContext | None], None, None]:
     """Hold this checkout's version of ``collection``.
 
     ``read_foreign`` lets another repository hold the owner's latest version; its

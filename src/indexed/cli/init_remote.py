@@ -296,6 +296,8 @@ def _create(
             [config],
             use_cache=False,
             force=rebuild,
+            # The current config must not move an existing index elsewhere.
+            rebuild_of=ctx.collections_path / source.name if rebuild else None,
             phased_progress=progress,
             collections_path=collections_path,
             caches_path=str(ctx.caches_path),

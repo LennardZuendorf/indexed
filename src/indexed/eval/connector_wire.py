@@ -507,7 +507,7 @@ class MockApis:
         return payload
 
     @contextmanager
-    def installed(self) -> Generator["MockApis"]:
+    def installed(self) -> Generator["MockApis", None, None]:
         """Serve ``requests`` and ``httpx`` from this corpus while active."""
         from unittest.mock import patch
 

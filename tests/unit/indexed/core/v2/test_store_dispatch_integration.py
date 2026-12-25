@@ -73,7 +73,7 @@ def test_load_storage_context_rejects_real_collection_with_altered_store_id(
 
     cols = tmp_path / "cols"
     collection_dir = _build_real_v2_collection(cols, "c1")
-    _corrupt_recorded_store(collection_dir, fake_store="qdrant")
+    _corrupt_recorded_store(collection_dir, fake_store="nonexistent-store")
 
     raw = json.loads((collection_dir / "manifest.json").read_text(encoding="utf-8"))
     manifest = V2Manifest.from_disk(raw)
@@ -84,7 +84,7 @@ def test_load_storage_context_rejects_real_collection_with_altered_store_id(
     except UnknownVectorStoreError as exc:
         raised = True
         message = str(exc)
-        assert "qdrant" in message
+        assert "nonexistent-store" in message
         assert "simple" in message
     assert raised, "expected UnknownVectorStoreError, got a silent load"
 
@@ -105,7 +105,7 @@ def test_search_on_altered_store_id_surfaces_named_error_not_fake_hits(
     substituted results from the (still-present, still-loadable) simple data."""
     cols = tmp_path / "cols"
     collection_dir = _build_real_v2_collection(cols, "c1")
-    _corrupt_recorded_store(collection_dir, fake_store="qdrant")
+    _corrupt_recorded_store(collection_dir, fake_store="nonexistent-store")
 
     with mock_embedding(embed_dim=8):
         res = retrieval.search(
@@ -114,7 +114,7 @@ def test_search_on_altered_store_id_surfaces_named_error_not_fake_hits(
 
     assert "error" in res["c1"], res["c1"]
     assert "results" not in res["c1"]
-    assert "qdrant" in res["c1"]["error"]
+    assert "nonexistent-store" in res["c1"]["error"]
     assert "simple" in res["c1"]["error"]
 
 

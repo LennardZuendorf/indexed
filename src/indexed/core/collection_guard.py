@@ -115,7 +115,7 @@ def _lock_file(fd: int) -> None:
 
 
 @contextmanager
-def collection_guard(*paths: Path) -> Generator[None]:
+def collection_guard(*paths: Path) -> Generator[None, None, None]:
     """Lock canonical collection paths in a consistent order across processes."""
     targets: dict[_LockKey, Path] = {}
     for path in paths:

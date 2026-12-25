@@ -46,6 +46,7 @@ def register_app_config(config_service: ConfigService) -> None:
         CoreV2RankingConfig,
         CoreV2RerankConfig,
         CoreV2SearchConfig,
+        CoreV2StorageConfig,
     )
     from indexed.connectors.confluence.schema import ConfluenceCloudConfig
     from indexed.connectors.files.schema import FileSystemConfig
@@ -70,6 +71,7 @@ def register_app_config(config_service: ConfigService) -> None:
             if field != "score_threshold"
         }
     )
+    config_service.register(CoreV2StorageConfig, path="core.v2.storage")
     config_service.register(CoreV2RerankConfig, path="core.v2.rerank")
     config_service.register(CoreV2RankingConfig, path="core.v2.ranking")
     config_service.register(MCPConfig, path="mcp")

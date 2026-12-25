@@ -378,6 +378,22 @@ def test_a_changed_query_is_rebuilt_only_on_the_flag(
     assert _manifest("acme-jira")["reader"]["query"] == "project = OPS"
 
 
+def test_a_rebuild_keeps_the_recorded_embedding_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wire: MockApis
+) -> None:
+    repo = _define(tmp_path / "repo", JIRA)
+    _ok(_init(monkeypatch, repo))
+    recorded = _manifest("acme-jira")["engine"]["embedding"]
+    (get_global_root() / "config.toml").write_text(
+        '[core.v2.embedding]\nmodel_name = "BAAI/bge-base-en-v1.5"\n', "utf-8"
+    )
+    _define(repo, JIRA.replace("project = PAY", "project = PAY ORDER BY key"))
+
+    _ok(_init(monkeypatch, repo, "--rebuild-changed"))
+
+    assert _manifest("acme-jira")["engine"]["embedding"] == recorded
+
+
 def test_a_failed_remote_rebuild_keeps_the_old_index(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wire: MockApis
 ):
