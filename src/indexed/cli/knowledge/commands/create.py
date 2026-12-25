@@ -1,6 +1,6 @@
 """Shared, schema-driven handler for the ``create`` subcommands.
 
-The six subcommands (``create files|jira|confluence|outline|notion|github``) live in
+The subcommands (``create files|jira|confluence|outline|notion|github|slack``) live in
 ``_create_commands.py`` as thin shells; each maps its own CLI options into
 ``cli_overrides`` and delegates to :func:`_create` here. Everything that differs
 between sources is data in ``_create_schema.SOURCE_SPECS``.
@@ -59,6 +59,7 @@ _LAZY_COMMANDS = {
     "create_confluence",
     "create_outline",
     "create_notion",
+    "create_slack",
 }
 
 

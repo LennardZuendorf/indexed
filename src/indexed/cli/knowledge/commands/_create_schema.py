@@ -127,6 +127,10 @@ def _notion_config() -> Type[BaseModel]:
     return _load_config("indexed.connectors.notion.schema", "NotionConfig")
 
 
+def _slack_config() -> Type[BaseModel]:
+    return _load_config("indexed.connectors.slack.schema", "SlackConfig")
+
+
 def _github_config() -> Type[BaseModel]:
     return _load_config("indexed.connectors.github.schema", "GitHubConfig")
 
@@ -148,6 +152,13 @@ def _parse_path(raw: str) -> str:
 
 def _parse_csv(raw: str, default: List[str]) -> List[str]:
     return [p.strip() for p in raw.split(",")] if raw else list(default)
+
+
+def _parse_channels(raw: str) -> List[str]:
+    channels = [name.strip() for name in raw.split(",") if name.strip()]
+    if not channels:
+        raise ValueError("no channel given")
+    return channels
 
 
 def _parse_bool(raw: str) -> bool:
@@ -183,6 +194,14 @@ _FILES_FIELDS: Dict[str, FieldSpec] = {
         partial(_parse_csv, default=[]),
     ),
     "fail_fast": FieldSpec("Stop on first error? (yes/no)", " [no]", _parse_bool),
+}
+
+_SLACK_FIELDS: Dict[str, FieldSpec] = {
+    "channels": FieldSpec(
+        "Channels (comma-separated names or IDs)",
+        parse=_parse_channels,
+        error="At least one channel is required",
+    ),
 }
 
 _JIRA_QUERY = FieldSpec(
@@ -222,6 +241,10 @@ def _outline_reader_opts(present: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _notion_reader_opts(present: Dict[str, Any]) -> Dict[str, Any]:
+    return {}  # The connector reads its whole config from ConfigService.
+
+
+def _slack_reader_opts(present: Dict[str, Any]) -> Dict[str, Any]:
     return {}  # The connector reads its whole config from ConfigService.
 
 
@@ -377,6 +400,17 @@ SOURCE_SPECS: Dict[str, SourceSpec] = {
         reader_opts=_notion_reader_opts,
         default_source_type="notion",
         default_config=_notion_config,
+    ),
+    "slack": SourceSpec(
+        key="slack",
+        namespace="sources.slack",
+        display_name="Slack",
+        success_suffix="from Slack",
+        source_path_key="",  # no base URL to configure
+        fields_by_name=_SLACK_FIELDS,
+        reader_opts=_slack_reader_opts,
+        default_source_type="slack",
+        default_config=_slack_config,
     ),
     "github": SourceSpec(
         key="github",

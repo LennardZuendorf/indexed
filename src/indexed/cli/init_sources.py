@@ -10,6 +10,7 @@ Heavy imports stay inside functions, so ``indexed init --help`` stays fast.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import traceback
 from collections.abc import Collection, Mapping
@@ -40,6 +41,7 @@ _READERS = {
     "confluence": ("confluence", "confluenceCloud"),
     "outline": ("outline",),
     "notion": ("notion",),
+    "slack": ("slack",),
 }
 
 #: Notion selection: declaration key -> manifest reader key.
@@ -250,6 +252,48 @@ def _notion_location(selection: dict[str, Any]) -> str:
     return "; ".join(parts)
 
 
+# --- slack selection -----------------------------------------------------------
+
+
+def _channel_key(value: str) -> str:
+    """A name or ID as compared: names are lower case, IDs are not."""
+    channel = value.strip().lstrip("#").strip()
+    return channel if re.fullmatch(r"[CG][A-Z0-9]+", channel) else channel.lower()
+
+
+def _same_channels(declared: list[str], reader: dict[str, Any]) -> bool:
+    built = list(zip(reader.get("channelIds") or (), reader.get("channels") or ()))
+    found = set()
+    for wanted in map(_channel_key, declared):
+        match = [id for id, name in built if wanted in (id, name)]
+        if not match:
+            return False
+        found.update(match)
+    return found == {id for id, _ in built}
+
+
+def _changed_slack_options(
+    source: SourceDeclaration, reader: dict[str, Any]
+) -> list[str]:
+    from indexed.connectors.slack.schema import SlackConfig
+
+    stored = {
+        "max_age_days": "maxAgeDays",
+        "max_threads": "maxThreads",
+        "include_files": "includeFiles",
+    }
+    changed = []
+    for key, built in stored.items():
+        default = SlackConfig.model_fields[key].default
+        if reader.get(built, default) != source.options.get(key, default):
+            changed.append(key)
+    return changed
+
+
+def _slack_location(channels: list[str]) -> str:
+    return f"channels {', '.join(sorted(map(_channel_key, channels)))}"
+
+
 # --- comparing with the store --------------------------------------------------
 
 
@@ -322,6 +366,9 @@ def _compare(
         return same and repos == {repo.lower() for repo in options["repos"]}, []
     if source.type == "notion":
         return _built_notion(reader) == _declared_notion(source), []
+    if source.type == "slack":
+        same = _same_channels(options["channels"], reader)
+        return same, _changed_slack_options(source, reader) if same else []
     stored_url = str(reader.get("baseUrl", ""))
     if _site(source, stored_url) != _site(source, init_remote.source_url(source)):
         return False, []
@@ -395,12 +442,16 @@ def _declared_location(source: SourceDeclaration, base: Path | None = None) -> s
         return f"{init_remote.github_host(source)} {', '.join(options['repos'])}"
     if source.type == "notion":
         return _notion_location(_declared_notion(source))
+    if source.type == "slack":
+        return _slack_location(options["channels"])
     return init_remote.source_url(source)
 
 
 def _built_location(reader: dict[str, Any]) -> str:
     if reader.get("type") == "notion":
         return _notion_location(_built_notion(reader))
+    if reader.get("type") == "slack":
+        return _slack_location(reader.get("channels") or [])
     if reader.get("repos"):
         return f"{reader.get('host')} {', '.join(reader['repos'])}"
     location = reader.get("basePath") or reader.get("baseUrl")

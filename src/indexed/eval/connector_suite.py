@@ -1,10 +1,10 @@
 """Retrieval suite over every connector: real readers, mocked wire, engine v2.
 
-Eight collections — one per registered connector type — are built through
+Nine collections — one per registered connector type — are built through
 ``indexed.core.engine`` from the authored corpus in ``eval/connectors/``. Each
 judged query is asked twice:
 
-* ``scope`` — against all eight collections, the way a project search runs. The
+* ``scope`` — against all nine collections, the way a project search runs. The
   answer has to beat every other source, so this is the headline number.
 * ``solo`` — against its own source only, which isolates a connector's chunk
   shape from cross-source competition.
@@ -20,10 +20,12 @@ Cases carry a ``split``. Ranking constants may be tuned on ``dev`` only;
 from __future__ import annotations
 
 import json
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Sequence, Tuple
+from unittest.mock import patch
 
 from indexed.eval.connector_wire import HOSTS, MockApis
 from indexed.eval.metrics import PRECISION, first_relevant_rank
@@ -140,6 +142,15 @@ def build_connector(source: str, corpus_dir: Path) -> Any:
         from indexed.connectors.notion.schema import NotionConfig
 
         return connector(NotionConfig(token="mock"))
+    if source == "slack":
+        from indexed.connectors.slack.schema import SlackConfig
+
+        # By name and by ID, so both ways of resolving a channel are measured.
+        channels = ["depot-floor", "it-help", "C0SOCIALCL"]
+        # The token has no config field; the reader takes it from the env here.
+        with patch.dict(os.environ, {"SLACK_TOKEN": "xoxb-mock"}):
+            # The corpus timestamps are fixed; an age limit would empty it in time.
+            return connector(SlackConfig(channels=channels, max_age_days=0))
     from indexed.connectors.github.schema import GitHubConfig
 
     return connector(
@@ -163,7 +174,7 @@ def _source_configs(sources: Sequence[str]) -> List[Any]:
 def build_collections(
     corpus_dir: Path, collections_path: Path, *, apis: MockApis
 ) -> None:
-    """Index all eight sources into v2 collections over the mocked wire."""
+    """Index all nine sources into v2 collections over the mocked wire."""
     from indexed.core import engine
     from indexed.eval.runner import RunConfig
     from indexed.eval.runtime_config import evaluation_config
@@ -271,7 +282,7 @@ def _slices(observations: Sequence[Mapping[str, Any]], axis: str, *, k: int):
 def run_connector_suite(
     *, cases_path: Path, corpus_dir: Path, collections_path: Path, ranking: str
 ) -> Dict[str, Any]:
-    """Build the eight collections, ask every case, and report per view."""
+    """Build the nine collections, ask every case, and report per view."""
     from indexed.eval.mixed import percentile
     from indexed.eval.runner import _environment
 

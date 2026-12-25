@@ -39,6 +39,7 @@ TOKENS = {
     "CONF_TOKEN": "conf-secret-3",
     "OUTLINE_API_TOKEN": "outline-secret-4",
     "NOTION_TOKEN": "notion-secret-5",
+    "SLACK_TOKEN": "xoxb-secret-6",
 }
 OTHER_VARS = (
     "JIRA_TOKEN",
@@ -61,8 +62,19 @@ OUTLINE = (
     '[sources.acme-notes]\ntype = "outline"\nurl = "https://outline.harbor.example"\n'
 )
 NOTION = '[sources.acme-notion]\ntype = "notion"\n'
-ALL = (GITHUB, JIRA, CONFLUENCE, OUTLINE, NOTION)
-NAMES = ("acme-issues", "acme-jira", "acme-wiki", "acme-notes", "acme-notion")
+SLACK = (
+    '[sources.acme-chat]\ntype = "slack"\n'
+    'channels = ["depot-floor", "#it-help", "C0SOCIALCL"]\nmax_age_days = 0\n'
+)
+ALL = (GITHUB, JIRA, CONFLUENCE, OUTLINE, NOTION, SLACK)
+NAMES = (
+    "acme-issues",
+    "acme-jira",
+    "acme-wiki",
+    "acme-notes",
+    "acme-notion",
+    "acme-chat",
+)
 TRUST = (
     "--trust-host",
     "wiki.harbor.example",
@@ -213,6 +225,7 @@ def test_init_builds_every_remote_type_and_a_second_run_builds_nothing(
         "confluence",
         "outline",
         "notion",
+        "slack",
     }
     _no_secret(out)
     before = {name: _manifest(name) for name in NAMES}
@@ -232,6 +245,7 @@ def test_init_builds_every_remote_type_and_a_second_run_builds_nothing(
         ("acme-wiki", "wiki.harbor.example", "CONF_TOKEN"),
         ("acme-notes", "outline.harbor.example", "OUTLINE_API_TOKEN"),
         ("acme-notion", "api.notion.com", "NOTION_TOKEN"),
+        ("acme-chat", "slack.com", "SLACK_TOKEN"),
     ],
 )
 def test_one_bad_token_leaves_the_others_built(
@@ -332,6 +346,36 @@ def test_declared_notion_filters_replace_the_users(
     _init(monkeypatch, repo)
 
     assert list(_manifest("acme-notion")["reader"]["databaseFilters"]) == [database]
+
+
+def test_declared_slack_options_beat_the_users_and_changes_are_seen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wire: MockApis
+):
+    config = get_global_root() / "config.toml"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(
+        '[sources.slack]\nchannels = ["social"]\nmax_threads = 1\n'
+        'include_files = false\nurl = "https://slack-gov.com/api"\n',
+        encoding="utf-8",
+    )
+    repo = _define(tmp_path / "r", SLACK)
+
+    _ok(_init(monkeypatch, repo))
+
+    reader = _manifest("acme-chat")["reader"]
+    assert reader["channels"] == ["depot-floor", "it-help", "social"]
+    assert (reader["maxThreads"], reader["includeFiles"]) == (500, True)
+    assert reader["apiUrl"] == "https://slack.com/api"
+    assert "up to date" in _ok(_init(monkeypatch, repo))
+
+    _define(repo, SLACK + "include_files = false\n")
+    _ok(_init(monkeypatch, repo, "--rebuild-changed"))
+    assert _manifest("acme-chat")["reader"]["includeFiles"] is False
+
+    _define(repo, SLACK.replace('"#it-help", ', ""))
+    result = _init(monkeypatch, repo)
+    assert result.exit_code == 1
+    assert "already built from slack channels" in _out(result)
 
 
 def test_a_saved_atlassian_email_does_not_break_other_sources(

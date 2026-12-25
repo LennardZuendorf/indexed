@@ -372,3 +372,48 @@ GithubIncludePullRequestsOpt = Annotated[
         help="Include pull request threads in addition to issues.",
     ),
 ]
+
+# Slack --------------------------------------------------------------------- #
+CollectionSlackOpt = Annotated[
+    str,
+    typer.Option(
+        "--collection",
+        "-c",
+        help="Name of the collection (default: slack).",
+    ),
+]
+SlackChannelOpt = Annotated[
+    Optional[List[str]],
+    typer.Option(
+        "--channel",
+        "-ch",
+        help="Channel name or ID to index (repeatable).",
+        show_default=False,
+    ),
+]
+SlackMaxAgeDaysOpt = Annotated[
+    Optional[int],
+    typer.Option(
+        "--max-age-days",
+        min=0,
+        help="Index only the last N days; 0 for no limit (default: 365).",
+        show_default=False,
+    ),
+]
+SlackMaxThreadsOpt = Annotated[
+    Optional[int],
+    typer.Option(
+        "--max-threads",
+        min=0,
+        help="Newest threads kept per channel; 0 for no limit (default: 500).",
+        show_default=False,
+    ),
+]
+SlackIncludeFilesOpt = Annotated[
+    Optional[bool],
+    typer.Option(
+        "--include-files/--no-include-files",
+        help="Index canvases and file contents; needs files:read (default: on).",
+        show_default=False,
+    ),
+]

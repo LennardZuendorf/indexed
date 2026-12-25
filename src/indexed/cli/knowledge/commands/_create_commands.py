@@ -2,7 +2,7 @@
 
 Each shell only maps its own CLI options into ``cli_overrides`` and delegates to
 the shared, schema-driven handler ``create._create``. The interface
-(``indexed index create files|jira|confluence|outline|notion|github``) is unchanged. These
+(``indexed index create files|jira|confluence|outline|notion|github|slack``) is unchanged. These
 shells reference none of the interactive-prompt seams the create tests patch, so
 they live outside ``create.py`` and are re-exported from it via ``__getattr__``.
 """
@@ -307,6 +307,47 @@ def create_github(
         "github",
         collection=collection,
         url=host,
+        cli_overrides=cli_overrides,
+        use_cache=use_cache,
+        force=force,
+        verbose=verbose,
+        json_logs=json_logs,
+        log_level=log_level,
+        local=local,
+        engine=engine,
+    )
+
+
+@app.command("slack", help="Create a new collection from Slack channels.")
+def create_slack(
+    collection: _opt.CollectionSlackOpt = "slack",
+    channel: _opt.SlackChannelOpt = None,
+    max_age_days: _opt.SlackMaxAgeDaysOpt = None,
+    max_threads: _opt.SlackMaxThreadsOpt = None,
+    include_files: _opt.SlackIncludeFilesOpt = None,
+    use_cache: _opt.UseCacheOutlineOpt = True,
+    force: _opt.ForceOpt = False,
+    verbose: _opt.VerboseOpt = False,
+    json_logs: _opt.JsonLogsOpt = False,
+    log_level: _opt.LogLevelOpt = None,
+    local: _opt.LocalOpt = False,
+    engine: _opt.EngineOpt = None,
+) -> None:
+    """Create a Slack collection from the listed channels."""
+    cli_overrides: Dict[str, Any] = {}
+    if channel:
+        cli_overrides["channels"] = list(channel)
+    if max_age_days is not None:
+        cli_overrides["max_age_days"] = max_age_days
+    if max_threads is not None:
+        cli_overrides["max_threads"] = max_threads
+    if include_files is not None:
+        cli_overrides["include_files"] = include_files
+
+    _create(
+        "slack",
+        collection=collection,
+        url=None,
         cli_overrides=cli_overrides,
         use_cache=use_cache,
         force=force,

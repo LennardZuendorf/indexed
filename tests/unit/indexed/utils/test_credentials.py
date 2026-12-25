@@ -1016,3 +1016,39 @@ class TestEnsureNotionCredentials:
         with patch.dict(os.environ, {}, clear=True):
             with pytest.raises(typer.Exit):
                 ensure_credentials_for_source("notion", mock_config)
+
+
+class TestEnsureSlackCredentials:
+    """Test ensure_slack_credentials and its dispatch."""
+
+    @patch("indexed.cli.utils.credentials.Prompt.ask", return_value="xoxb-new")
+    @patch("indexed.cli.utils.credentials.console")
+    def test_missing_slack_token_prompts_and_saves_to_env(self, _console, _ask):
+        mock_config = Mock()
+
+        with patch.dict(os.environ, {}, clear=True):
+            ensure_credentials_for_source("slack", mock_config)
+            assert os.environ["SLACK_TOKEN"] == "xoxb-new"
+
+        mock_config.set_value.assert_called_once_with(
+            "sources.slack.token",
+            "xoxb-new",
+            field_info={"sensitive": True, "env_var": "SLACK_TOKEN"},
+        )
+
+    @patch("indexed.cli.utils.credentials.Prompt.ask")
+    def test_existing_token_does_not_prompt(self, mock_ask):
+        mock_config = Mock()
+
+        with patch.dict(os.environ, {"SLACK_TOKEN": "xoxb-env"}):
+            ensure_credentials_for_source("slack", mock_config)
+
+        mock_ask.assert_not_called()
+        mock_config.set_value.assert_not_called()
+
+    @patch("indexed.cli.utils.credentials.Prompt.ask", return_value="")
+    @patch("indexed.cli.utils.credentials.console")
+    def test_empty_token_exits(self, _console, _ask):
+        with patch.dict(os.environ, {}, clear=True):
+            with pytest.raises(typer.Exit):
+                ensure_credentials_for_source("slack", Mock())

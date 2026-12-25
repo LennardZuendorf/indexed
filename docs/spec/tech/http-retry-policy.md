@@ -19,3 +19,13 @@ An optional `max_delay` (used for attachment downloads) caps each wait; a longer
 `Retry-After` gives up at once.
 
 Connector readers use this helper — do not duplicate status-code tuples.
+
+## Slack exception
+
+`SlackReader` has its own loop in `_call`, because it needs Slack's `ok: false` error codes
+and a longer budget. It still uses `TRANSIENT_HTTP_STATUS`. Retries: up to 10 attempts;
+exponential backoff of 1, 2, 4 … capped at 60 s; a `Retry-After` header replaces the
+backoff in full, up to 3600 s, and a longer one raises at once. Slack error codes
+`ratelimited`, `internal_error`, `fatal_error`, `service_unavailable` and `request_timeout`
+are transient, as are network errors. Anything else, such as 401 or `channel_not_found`,
+raises at once. When the budget runs out, the reader raises and the run fails.

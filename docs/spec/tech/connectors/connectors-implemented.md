@@ -15,5 +15,6 @@ applies: "src/indexed/connectors/**"
 | **ConfluenceServerConnector** | `.../connectors/confluence/` | REST API | Email + Token |
 | **OutlineConnector** | `.../connectors/outline/` | REST API | Bearer token |
 | **NotionConnector** | `.../connectors/notion/` | REST API (`notion-client`) | Integration token |
+| **SlackConnector** | `.../connectors/slack/` | REST API (`httpx`, Web API) | App token (`SLACK_TOKEN`) |
 
 (All paths under `src/indexed/connectors/`.)

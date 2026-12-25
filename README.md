@@ -21,7 +21,7 @@ A local semantic index over code, docs, issues and wikis, served to coding agent
 **Key Features:**
 - **Stays on your machine** — all processing and storage happens locally, no data sent to third parties
 - **Hybrid search** — dense vectors fused with BM25 by default, across every collection in scope, with optional cross-encoder reranking
-- **Multiple sources** — local files (25+ formats), Jira, Confluence, Outline Wiki, Notion, and GitHub (issues, PRs, Projects v2)
+- **Multiple sources** — local files (25+ formats), Jira, Confluence, Outline Wiki, Notion, GitHub (issues, PRs, Projects v2), and Slack channels
 - **MCP integration** — works with Claude Code, Cursor, Windsurf, Cline, and other MCP-compatible agents
 - **In your editor too** — `indexed lsp` serves that same index over LSP: symbol search, hover, go to definition, references and diagnostics in VS Code, Neovim, Zed and Helix. Diagnostics say only what the index can prove — this file is in no collection, or the index holds an older version of it
 - **Incremental updates** — keep your index fresh with git-based change tracking
@@ -88,6 +88,7 @@ Credentials come from the environment or `.env`, never from `indexed.toml`:
 | Confluence Server / Data Center | `CONF_TOKEN`, or `CONF_LOGIN` and `CONF_PASSWORD` |
 | Outline | `OUTLINE_API_TOKEN` |
 | Notion | `NOTION_TOKEN` |
+| Slack | `SLACK_TOKEN` |
 
 `indexed init` flags for this:
 
@@ -196,7 +197,7 @@ Indexed pre-computes a semantic search index over your code, docs, and project t
 
 - **Not just search.** A single index over one source is the easy part — every retrieval toolkit does that. The hard, useful part is that no single source has the answer: code doesn't explain *why*, a ticket doesn't show *what shipped*, history doesn't say *if it's still true*. Indexed's direction is one merged knowledge base per project — code, docs, issues, and wikis tied together, not five indexes you query separately. See [`docs/spec/concepts/vision.md`](docs/spec/concepts/vision.md) for where this is headed (structural graph relationships, graph-aware retrieval, optional local-model-driven merging).
 - **Not just code.** Index Markdown, PDFs, DOCX, PPTX, images, and 25+ formats via Docling. AST-aware code chunking via tree-sitter.
-- **Not just local files.** Native Jira, Confluence, Outline Wiki, Notion, and GitHub connectors pull tickets, pages, issues, and PRs into your index.
+- **Not just local files.** Native Jira, Confluence, Outline Wiki, Notion, GitHub, and Slack connectors pull tickets, pages, issues, PRs, and channel messages into your index.
 - **Not cloud-dependent.** Runs entirely on your machine with local embedding models and LlamaIndex-managed vector storage. No API keys required.
 - **Not one-shot.** Incremental updates via `indexed index update` keep your index fresh as your sources evolve.
 
@@ -533,7 +534,7 @@ also indexes edits made while the collection was not watched.
 
 The watched set is fixed at startup: a collection created *while the server is running* is
 not watched, and is picked up on the next restart — the set is never re-planned behind you.
-Remote collections (Jira, Confluence, Outline, Notion, GitHub) are never watched: only local files
+Remote collections (Jira, Confluence, Outline, Notion, GitHub, Slack) are never watched: only local files
 have a change signal.
 
 Its cost is one background thread per watched collection, held for the lifetime of the
@@ -554,6 +555,7 @@ disappears keeps the last good index rather than emptying the collection.
 | **Outline Wiki** | Cloud or self-hosted, with attachments and OCR |
 | **Notion** | Pages and database rows shared with an integration, with attachments, OCR and page comments |
 | **GitHub** | Issues, PR threads, and Projects v2 boards — github.com, GHE, or self-hosted GHES; whole conversation (paginated past 100 comments, explicit truncation past 1000); project single-select and text fields |
+| **Slack** | Listed channels, by name or ID; threads and daily messages with permalinks. DMs are not indexed |
 
 ### Notion
 
@@ -576,6 +578,45 @@ status = { does_not_equal = "Draft" }
 `pages` and `databases` add up. A filter narrows a database already in the selection.
 `indexed index update` replays the selection the collection was created with, so create it
 again to change it.
+
+### Slack
+
+Create an internal app in your own workspace with the bot scopes `channels:history`,
+`channels:read`, `users:read` and `files:read`, plus `groups:history` and `groups:read` for private
+channels. Apps distributed outside the Marketplace get 1 request per minute. A bot token reads
+only the channels it has joined (`/invite`). Set `SLACK_TOKEN` in `.env` or the environment
+(there is no `--token` flag, and never TOML), then run `indexed index create slack --channel general -c slack`.
+
+`indexed index update` re-reads every listed channel, so new, edited and deleted messages are
+picked up (about 20 minutes per 1,000 threads). Messages Slack no longer returns leave the
+index. DMs are not indexed.
+
+By default the last 365 days and the newest 500 threads per channel are indexed; change this with
+`--max-age-days` and `--max-threads` (`0` for no limit), re-creating an existing collection with `--force`.
+
+Besides message text and attachments, this indexes:
+
+- tables and file names, also in messages that have text;
+- the contents of files shared in messages (text, HTML and canvases, and PDF, DOCX, PPTX and
+  XLSX), added to that message's thread or day. Images, audio, video, other formats and files
+  over 10 MB give their name only;
+- each channel canvas, as its own result linking to the canvas. The age and thread limits do
+  not apply to it.
+
+Canvases and file contents need the `files:read` scope; add it and reinstall the app, or turn
+them off with `--no-include-files`. The token is sent only to Slack's API and file hosts. Slack
+Lists are not indexed. Not yet verified against a live Slack workspace.
+
+To declare the source in `indexed.toml` (the token still comes from `SLACK_TOKEN`):
+
+```toml
+[sources.acme-chat]
+type = "slack"
+channels = ["general", "C0123456789"]
+max_age_days = 365      # optional; 0 for no limit
+max_threads = 500       # optional; 0 for no limit
+include_files = true    # optional
+```
 
 ## Installation
 
@@ -648,6 +689,7 @@ indexed index create jira --collection jira-issues --url https://your-domain.atl
 indexed index create confluence --collection wiki --url https://your-domain.atlassian.net/wiki
 indexed index create outline --collection docs
 indexed index create notion --collection notes   # needs NOTION_TOKEN
+indexed index create slack --collection chat --channel general   # needs SLACK_TOKEN
 indexed index create github --collection my-repo --repo owner/repo
 
 # Search
@@ -852,6 +894,7 @@ use = ["acme-web"]   # built elsewhere
 | `jira`, `confluence` | `url`, `query` | |
 | `outline` | | `url` |
 | `notion` | | `pages`, `databases`, `exclude`, `database_filters` |
+| `slack` | `channels` (names or IDs) | `max_age_days`, `max_threads`, `include_files` |
 
 A declared collection is in scope without being listed under `use`, and `use` is optional.
 `indexed init` builds every declared source that is missing. In a Git repository,
@@ -865,7 +908,7 @@ overwritten.
 Remote sources read their credentials from the environment or `.env`. The file is
 committed, so it chooses the host that receives your token: for a host that is not
 github.com, `*.ghe.com`, `*.atlassian.net` or app.getoutline.com, `init` asks once
-(Notion's address is fixed). Without a terminal, approve it with
+(Notion's and Slack's addresses are fixed). Without a terminal, approve it with
 `indexed init --trust-host <host>`.
 
 `path` in the file is relative to the folder holding `indexed.toml`.

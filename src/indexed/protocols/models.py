@@ -15,6 +15,7 @@ class SourceConfig(BaseModel):
         "localFiles",
         "outline",
         "notion",
+        "slack",
         "github",
     ]
     base_url_or_path: str = Field(
