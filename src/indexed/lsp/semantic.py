@@ -13,6 +13,8 @@ from indexed.config import provider_environment
 from indexed.protocols.navigation import workspace_path
 from indexed.utils.git_meta import head_commit, repo_toplevel
 from . import protocol
+from .history import TrailFor, buffer_differs, hover_format, with_history
+from .open_graph import INFO, GraphOpener, command_arguments, is_reply
 from .positions import utf16_length
 from .providers import LANGUAGES, METHODS, Provider, checked_edit
 
@@ -75,7 +77,10 @@ class SemanticServer:
         formatters: dict[str, Path],
         roots: list[Path],
         writer: BinaryIO,
+        trail_for: TrailFor | None = None,
     ):
+        self.trail_for = trail_for
+        self.content_format = "markdown"
         self.servers = servers
         self.formatters = formatters
         self.allowed = [root.resolve() for root in roots]
@@ -88,6 +93,7 @@ class SemanticServer:
         self.shutdown = False
         self.diagnostics = False
         self.review_edits = False
+        self.graph = GraphOpener(trail_for, self._send)
         self.stack = ExitStack()
 
     def _send(self, frame: dict) -> None:
@@ -129,6 +135,7 @@ class SemanticServer:
             {"uri": params.get("rootUri") or self.allowed[0].as_uri()}
         ]
         caps = params.get("capabilities", {})
+        self.content_format = hover_format(caps)
         self.diagnostics = "publishDiagnostics" in caps.get("textDocument", {})
         edits = caps.get("workspace", {}).get("workspaceEdit", {})
         self.review_edits = bool(
@@ -199,10 +206,12 @@ class SemanticServer:
                     result["documentFormattingProvider"] = True
         if not self.processes:
             raise protocol.RpcError(-32002, "No language provider initialized")
+        self.graph.declare(caps)
+        result.update(self.graph.capabilities())
         return {"capabilities": result, "serverInfo": {"name": "indexed"}}
 
     def _document(
-        self, provider: Provider, method: str, params: dict, uri: str
+        self, provider: Provider | None, method: str, params: dict, uri: str
     ) -> None:
         document = params["textDocument"]
         if method == "textDocument/didClose":
@@ -238,7 +247,8 @@ class SemanticServer:
                 return
             self.versions[uri] = version
             self.texts[uri] = text
-        provider.notify(method, params)
+        if provider is not None:
+            provider.notify(method, params)
 
     def _request(self, method: str, params: dict, cancel: Event) -> Any:
         if self.shutdown:
@@ -269,6 +279,8 @@ class SemanticServer:
                         continue
                     symbols.append(symbol)
             return symbols
+        if method == "workspace/executeCommand" and self.graph.enabled:
+            return self._open_graph(params)
         if method not in METHODS and method not in DOCUMENT_EVENTS:
             raise protocol.RpcError(protocol.METHOD_NOT_FOUND, "Unsupported method")
         doc = params.get("textDocument") or params["item"]
@@ -278,7 +290,14 @@ class SemanticServer:
         path = workspace_path(root, uri)
         lang = LANGUAGES.get(path.suffix, "").removesuffix("react")
         provider = self.processes.get((root, lang))
-        if provider is None:
+        # Line history needs no provider, so buffers are tracked for every file.
+        offers_graph = method == "textDocument/codeAction" and self.graph.enabled
+        history_only = (
+            offers_graph
+            or method in DOCUMENT_EVENTS
+            or (method == "textDocument/hover" and self.trail_for is not None)
+        )
+        if provider is None and not history_only:
             raise protocol.RpcError(protocol.METHOD_NOT_FOUND, "Provider unavailable")
         if method.startswith("textDocument/did"):
             self._document(provider, method, params, uri)
@@ -290,19 +309,39 @@ class SemanticServer:
             "textDocument/prepareRename",
             "textDocument/codeAction",
         }
-        if editing and not self.review_edits:
+        if editing and not self.review_edits and not offers_graph:
             raise protocol.RpcError(
                 protocol.METHOD_NOT_FOUND, "Client lacks edit previews"
             )
+        ours: list[dict] = []
+        if offers_graph and not buffer_differs(path, self.texts.get(uri)):
+            ours = self.graph.actions(params)
+        # The provider is asked only for actions it has and the client can preview.
+        if offers_graph and not (
+            provider is not None
+            and self.review_edits
+            and provider.capabilities.get("codeActionProvider")
+        ):
+            return ours
+        if provider is None:
+            return self._with_history(None, path, uri, params)
         _validate_targets(root, params)
         result: Any
         if method == "textDocument/formatting" and lang in self.formatters:
             result = _format(self.formatters[lang], path, self.texts[uri])
         else:
-            result = provider.request(method, params, cancel)
-        self._fresh(root)
-        if cancel.is_set():
-            raise protocol.RpcError(-32800, "Cancelled")
+            try:
+                result = provider.request(method, params, cancel)
+            except Exception:
+                if method != "textDocument/hover" or self.trail_for is None:
+                    raise
+                self._still_wanted(root, cancel)
+                history = self._with_history(None, path, uri, params)
+                self._still_wanted(root, cancel)
+                if history is None:
+                    raise
+                return history
+        self._still_wanted(root, cancel)
         if method == "textDocument/rename" and isinstance(result, dict):
             return checked_edit(root, result, self.versions, self.texts)
         if method == "textDocument/codeAction":
@@ -315,9 +354,32 @@ class SemanticServer:
                 }
                 for action in (result or [])
                 if "edit" in action and "command" not in action
-            ]
+            ] + ours
         _validate_targets(root, result)
+        if method == "textDocument/hover":
+            return self._with_history(result, path, uri, params)
         return result
+
+    def _open_graph(self, params: dict) -> None:
+        uri, line = command_arguments(params)
+        root = self._root(uri)
+        self._fresh(root)
+        if buffer_differs(workspace_path(root, uri), self.texts.get(uri)):
+            self.graph.tell(INFO, "indexed: Save the file, then open the graph again")
+            return
+        self.graph.open(uri, line)
+
+    def _with_history(self, hover: Any, path: Path, uri: str, params: dict) -> Any:
+        if buffer_differs(path, self.texts.get(uri)):
+            return hover
+        return with_history(
+            hover, self.trail_for, uri, params.get("position"), self.content_format
+        )
+
+    def _still_wanted(self, root: Path, cancel: Event) -> None:
+        self._fresh(root)
+        if cancel.is_set():
+            raise protocol.RpcError(-32800, "Cancelled")
 
     def _fresh(self, root: Path) -> None:
         if _snapshot(root) != self.snapshots[root]:
@@ -365,6 +427,9 @@ class SemanticServer:
                 if frame is None:
                     break
                 method = frame.get("method")
+                if is_reply(frame):
+                    self.graph.reply(frame)
+                    continue
                 if not isinstance(method, str) or not isinstance(
                     frame.get("id"), (str, int, type(None))
                 ):

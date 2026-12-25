@@ -17,6 +17,8 @@ from .commands import (
     expand,
     history,
     navigate,
+    trail,
+    links,
 )
 from ..utils.console import console
 from ..utils.components.theme import get_success_style, get_secondary_style
@@ -28,6 +30,8 @@ app.add_typer(history.app, name="history")
 app.command("navigate")(navigate.navigate)
 app.command("search")(search.search)
 app.command("expand")(expand.expand)
+app.command("trail")(trail.trail)
+app.command("links")(links.links)
 app.command("inspect")(inspect.inspect_collections)
 app.command("update")(update.update)
 app.command("watch")(watch.watch)

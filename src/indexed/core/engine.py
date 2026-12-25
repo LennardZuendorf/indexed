@@ -40,6 +40,7 @@ from indexed.core.history import (
     open_history,
     search_history,
 )
+from indexed.core.links_html import edge_label, render_html
 from indexed.core.link_scope import (
     UNREADABLE,
     LinkScope,
@@ -47,6 +48,9 @@ from indexed.core.link_scope import (
     parse_node_input,
 )
 from indexed.core.navigation import navigate
+from indexed.core.neighbourhood import neighbourhood, query_links
+from indexed.core.proof_text import proof_summary
+from indexed.core.trail import trail
 from indexed.protocols.developer import CheckoutContext
 from indexed.core.versioning import detect_engine_version, read_collection_manifest
 from indexed.protocols.models import PhasedProgressCallback, SourceConfig
@@ -69,7 +73,13 @@ __all__ = [
     "UNREADABLE",
     "open_link_stores",
     "parse_node_input",
+    "neighbourhood",
+    "query_links",
+    "render_html",
+    "edge_label",
     "link_collection_names",
+    "proof_summary",
+    "trail",
     "validate_collection_name",
     "initialize_logical_storage",
     "clear",

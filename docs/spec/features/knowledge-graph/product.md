@@ -11,8 +11,8 @@ updated: 2026-12-24
 **Tech:** [tech.md](tech.md) · **Plan:** [plan.md](plan.md) ·
 [#148](https://github.com/LennardZuendorf/indexed/issues/148)
 
-**Status:** IN PROGRESS. This change adds the link records, their storage and every connector.
-The trail, graph query, view and editor support follow in the second change.
+**Status:** IN PROGRESS. Built; the measurement against the thresholds (R1) is pending;
+not released.
 
 ## Context
 

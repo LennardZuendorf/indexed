@@ -12,6 +12,8 @@ Indexed exposes a Model Context Protocol server for AI agent integration. To reg
 | `navigate` | Follow definitions, references and calls in a checkout |
 | `search_history` | Find commits by message, author, path or diff; needs [`developer.history`](cli.md#git-history) |
 | `open_history` | Open the diff or lines behind a `search_history` handle |
+| `trail` | Explain a line: its commit, pull request and issue; see [Knowledge graph](knowledge-graph.md) |
+| `links` | What a node links to and from |
 
 The resources are `resource://collections`, `resource://collections/status` and
 `resource://collection/{name}`. The payloads are described in
