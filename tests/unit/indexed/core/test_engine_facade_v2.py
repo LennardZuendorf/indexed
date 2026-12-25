@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator, List
 
@@ -302,3 +303,25 @@ def test_checkout_search_and_expand_lease(tmp_path, monkeypatch, ranking, mixed)
         with pytest.raises(StaleReferenceError, match="generation"):
             engine.expand(stale, collections_path=str(base), workspace=tmp_path)
     assert not leased
+
+
+def test_refresh_history_is_inspected_and_removed_with_the_collection(
+    tmp_path: Path,
+) -> None:
+    import indexed.core.engine as facade
+    from indexed.core import refresh_state
+
+    cols = tmp_path / "cols"
+    _facade_create_v2(cols, "c1", [_doc("d1", ["penguin"])])
+    stamp = refresh_state.read_stamp(cols, "c1")
+    assert stamp is not None
+    now = datetime.now(timezone.utc) + timedelta(minutes=1)
+    state = refresh_state.record_attempt(None, stamp.created_time, 3600, now)
+    refresh_state.write_state(cols, "c1", state)
+
+    (info,) = facade.inspect(collections_path=str(cols))
+    assert info.refresh is not None
+    assert info.refresh["consecutive_failures"] == 1
+
+    facade.clear(["c1"], collections_path=str(cols))
+    assert not refresh_state.state_path(cols, "c1").exists()

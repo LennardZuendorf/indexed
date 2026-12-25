@@ -102,7 +102,7 @@ also indexes edits made while the collection was not watched.
 The watched set is fixed at startup: a collection created *while the server is running* is
 not watched, and is picked up on the next restart — the set is never re-planned behind you.
 Remote collections (Jira, Confluence, Outline, Notion, GitHub, Slack) are never watched: only local files
-have a change signal.
+have a change signal. All but Slack are [refreshed on a timer](#refreshing-remote-sources) instead.
 
 Collections tied to a Git checkout, such as the `files` sources declared in `indexed.toml`,
 follow the connected clients instead. The server watches the ones their repositories select,
@@ -116,3 +116,41 @@ starting. A watcher that fails three update passes in a row also stops for that 
 the server keeps serving the last good index, and only a restart starts it again. Same
 caveats as the CLI: the server is a single writer per collection, and a source directory that
 disappears keeps the last good index rather than emptying the collection.
+
+## Refreshing remote sources
+
+A running MCP server can keep Jira, Confluence, Outline, Notion and GitHub collections
+current. It is **off by default**, because a refresh spends your token and API quota. Turn it
+on in the **global** `~/.indexed/config.toml`:
+
+```toml
+[mcp]
+refresh_enabled = true
+refresh_interval = "1h"   # default; "30m", "6h", "1d"; at least 5m
+```
+
+or in the server's own environment with `INDEXED__MCP__REFRESH_ENABLED=true` (and
+`INDEXED__MCP__REFRESH_INTERVAL`). Nothing else turns it on: a repository's
+`.indexed/config.toml`, `.env` or `indexed.toml` is ignored for these two keys. In local
+storage mode (`--local`, or inside a project that has its own `./.indexed/`)
+`indexed config set` writes the local file, which is ignored here; edit the global file.
+
+- **What is refreshed.** Every remote collection that the `indexed.toml` of a repository the
+  server has served declares or lists under `use`. A server that has seen no `indexed.toml`
+  refreshes nothing. A repository can set the pace of a source it declares with
+  `refresh = "30m"` or `"off"` ([`version = 2`](indexed-toml.md#declaring-sources-version--2)); if several ask
+  for different intervals, the shortest wins.
+- **First run `indexed index update <name>` once** for each remote collection built by an
+  earlier release. The server skips it until then.
+- **Credentials and settings.** The token must be in the server's environment or in
+  `~/.indexed/.env` (a connector credential from a repository `.env` also works). Proxy and CA
+  variables from a repository `.env` are not passed on. Connector settings come from the
+  collection itself and your global config.
+- **How it runs.** One refresh at a time, in a separate process, with a 30-minute limit. Several
+  servers and the CLI share one store safely: one of them fetches. Search does not wait for it.
+- **Failures** keep the previous index and are retried with a growing delay, up to 24 hours.
+  `indexed index inspect <name>` and the `resource://collection/<name>` MCP resource show the
+  error. Every search result and `expand` result carries `refreshed_at`, refreshing on or off.
+- **Not refreshed:** local folders (use `watch_enabled`), per-checkout collections, and a
+  Confluence collection that does not record its attachment setting (create it again).
+- **Windows:** off.

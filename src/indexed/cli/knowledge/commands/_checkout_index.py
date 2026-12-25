@@ -66,11 +66,11 @@ def create_checkout(
         initialize_checkout(path, staged, build)
         # Recovery expects the logical collection to retain a complete v2 store.
         with lease_checkout(path, staged) as (active, _):
-            from indexed.core.engine import initialize_logical_storage
+            from indexed.core.engine import initialize_logical_storage, publish_new
 
             shutil.copy2(active / "manifest.json", manifest)
             initialize_logical_storage(staged)
-        staged.rename(collection)
+        publish_new(staged, collection)
 
 
 def update_checkout(

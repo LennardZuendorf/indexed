@@ -221,8 +221,11 @@ See [Use another repository's collections](https://github.com/LennardZuendorf/in
 
 ### Keep the index current
 
-Updates process only what changed. Run one after a commit, a checkout or a pull, or let a
-watcher follow your edits. Watching works for local files; remote sources need `update`.
+Updates process only what changed, and remove what was deleted at the source. Run one after a
+commit, a checkout or a pull, or let a watcher follow your edits. Watching works for local files.
+Remote sources need `update`, or an MCP server with
+[refreshing turned on](https://github.com/LennardZuendorf/indexed/blob/main/docs/mcp-server.md#refreshing-remote-sources) (not Slack).
+Before you upgrade existing remote collections, read [what changes](https://github.com/LennardZuendorf/indexed/blob/main/docs/cli.md#upgrading-to-partial-sync).
 
 ```bash
 indexed index update           # the collections this repository selects

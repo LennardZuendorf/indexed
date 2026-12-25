@@ -50,6 +50,10 @@ The pass is one-shot, so every name whose data it MOVED aside also gets a durabl
 collection is readable at its canonical name again. A name it moved nothing for
 is never marked: an empty ``.recovery/<name>/`` must not claim preserved data.
 
+A read never waits for a writer's fetch or embedding: recovery tries the writers' guard
+without blocking, and never while it holds the publication lock (``utils.publish_lock``),
+because a writer publishes under the guard.
+
 This is NOT power-loss durability: the rename chain has no ``fsync``, so a
 process crash is covered, a power cut with unflushed pages is not.
 """
@@ -60,6 +64,7 @@ import json
 import os
 import re
 import shutil
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
@@ -67,6 +72,8 @@ from pathlib import Path
 from typing import Iterable, Optional
 
 from loguru import logger
+
+from indexed.utils.publish_lock import publishing, reading
 
 # ``<name>.tmp-<pid>-<hex>`` (build aside) and ``<name>.trash-<pid>`` (swap
 # aside) — the transient names ``replace_dir`` creates. The digit run right
@@ -94,6 +101,10 @@ _V2_REQUIRED_STORAGE = (
     "index_store.json",
     "default__vector_store.json",
 )
+
+# How long a read waits for another process to restore a missing collection. Restoring
+# takes a few renames, so this only runs out when the guard is held for other work.
+_BUSY_WAIT_SECONDS = 5.0
 
 _REASON_IN_FLIGHT = "an interrupted swap between the two renames left it aside"
 _REASON_UNPUBLISHED = "an interrupted build was never swapped in"
@@ -179,12 +190,6 @@ def recover_stranded(
         a failure is recorded and logged instead, so a read path can recover
         best-effort without masking the actual operation.
     """
-    from indexed.core.collection_guard import (
-        assert_no_migration_artifacts,
-        collection_guard,
-    )
-    from indexed.core.errors import CoreV2Error
-
     base = Path(base)
     if not base.is_dir():
         return RecoveryOutcome()
@@ -194,15 +199,7 @@ def recover_stranded(
     for name, generations in sorted(_stranded_generations(base, acc).items()):
         if wanted is not None and name not in wanted:
             continue
-        canonical = base / name
-        try:
-            with collection_guard(canonical):
-                assert_no_migration_artifacts(canonical)
-                surviving = [item for item in generations if item.path.is_dir()]
-                if surviving:
-                    _recover_collection(base, name, surviving, acc)
-        except (CoreV2Error, OSError) as exc:
-            acc.hold(name, str(exc))
+        _sweep(base, name, generations, acc)
     acc.publish(base)
     for name, _canonical in acc.restored:
         _clear_marker(base, name)
@@ -214,6 +211,57 @@ def recover_stranded(
         unrecoverable=tuple(acc.unrecoverable),
         failures=tuple(acc.failures),
     )
+
+
+def _sweep(
+    base: Path, name: str, generations: list[StrandedGeneration], acc: _Accumulator
+) -> None:
+    """Recover one name, without ever making a read wait for a writer's work.
+
+    A busy guard is another writer. With the collection in place its leftovers can wait.
+    Without it, that writer is about to restore it, so allow a short time for that.
+    """
+    from indexed.core.collection_guard import (
+        assert_no_migration_artifacts,
+        collection_guard,
+    )
+    from indexed.core.errors import CoreV2Error
+
+    canonical = base / name
+    deadline = time.monotonic() + _BUSY_WAIT_SECONDS
+    while True:
+        surviving = [item for item in generations if item.path.is_dir()]
+        if not surviving:
+            return
+        try:
+            with collection_guard(canonical, blocking=False):
+                assert_no_migration_artifacts(canonical)
+                surviving = [item for item in surviving if item.path.is_dir()]
+                if surviving:
+                    _recover_collection(base, name, surviving, acc)
+            return
+        except BlockingIOError:
+            if _in_place(canonical):
+                logger.debug(
+                    f"collection recovery: a writer holds '{name}'; its leftover "
+                    "generations stay for a later pass"
+                )
+                return
+            if time.monotonic() >= deadline or not any(
+                item.kind == "trash" and item.complete for item in surviving
+            ):
+                acc.hold(name, "another process is writing it; retry when it finishes")
+                return
+            time.sleep(0.05)
+        except (CoreV2Error, OSError) as exc:
+            acc.hold(name, str(exc))
+            return
+
+
+def _in_place(canonical: Path) -> bool:
+    """Whether the collection directory exists, after any swap under way."""
+    with reading(canonical):
+        return canonical.is_dir()
 
 
 class _Accumulator:
@@ -382,9 +430,6 @@ def _recover_collection(
         if complete:
             # A broken canonical directory with a complete generation beside
             # it: preserve the broken one, put the good one back in place.
-            acc.quarantine(
-                base, name, canonical, "incomplete, replaced by a complete generation"
-            )
             _restore_and_quarantine(
                 base, name, relevant, complete, canonical, acc, _REASON_IN_FLIGHT
             )
@@ -428,8 +473,13 @@ def _restore_and_quarantine(
 ) -> None:
     """Promote the newest complete generation, quarantine every other strand."""
     best = complete[0]
-    if not acc.promote(name, best.path, canonical, reason):
-        return
+    with publishing(canonical):
+        if os.path.lexists(canonical):
+            acc.quarantine(
+                base, name, canonical, "incomplete, replaced by a complete generation"
+            )
+        if not acc.promote(name, best.path, canonical, reason):
+            return
     for gen in relevant:
         if gen.path == best.path:
             continue
@@ -495,7 +545,8 @@ def _note_held(
 ) -> None:
     """Leave a strand alone, and say why when that hides the collection.
 
-    A live pid is either the builder mid-swap (nothing to report) or a recycled
+    A swap under way is waited for first. A live pid is either a builder that has not
+    swapped yet (nothing to report) or a recycled
     pid that will never finish: indistinguishable, so the hold is reported only
     when the canonical directory is absent — where silence reads as "not found".
     """
@@ -506,7 +557,7 @@ def _note_held(
             f"in-flight write; leaving it alone"
         )
         return
-    if (base / name).is_dir():
+    if _in_place(base / name):
         logger.debug(
             f"collection recovery: leaving {str(child)!r} alone, its writer "
             f"(pid {pid}) is still running"
@@ -596,7 +647,9 @@ def quarantine_reasons(base: Path) -> dict[str, str]:
             # marker records a hold or an in-place incomplete canonical, so
             # claiming preserved data here would be a false promise.
             continue
-        if _is_complete(base / name):
+        with reading(base / name):
+            readable = _is_complete(base / name)
+        if readable:
             continue  # readable again: the marker is history, not a warning
         reasons[name] = reason
     return reasons

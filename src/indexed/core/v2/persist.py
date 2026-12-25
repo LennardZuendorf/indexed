@@ -8,6 +8,8 @@ from pathlib import Path
 
 from loguru import logger
 
+from indexed.utils.publish_lock import publishing
+
 
 def replace_dir(staging: Path, dest: Path) -> None:
     """Atomically swap the built ``staging`` dir into ``dest``'s place.
@@ -19,12 +21,18 @@ def replace_dir(staging: Path, dest: Path) -> None:
     original is renamed back so the ORIGINAL collection is restored, then the
     error re-raises. When ``dest`` does not exist, the staging dir is renamed
     straight into place.
+
+    The renames run under the publication lock, so no reader sees the moment
+    without a canonical directory. The cleanup needs no lock.
     """
     staging = Path(staging)
     dest = Path(dest)
 
-    if dest.exists():
-        trash = dest.with_name(f"{dest.name}.trash-{os.getpid()}")
+    trash = dest.with_name(f"{dest.name}.trash-{os.getpid()}")
+    with publishing(dest):
+        if not dest.exists():
+            os.rename(staging, dest)
+            return
         os.rename(dest, trash)
         try:
             os.rename(staging, dest)
@@ -45,13 +53,11 @@ def replace_dir(staging: Path, dest: Path) -> None:
                     f"replacement remains stranded at {str(staging)!r}"
                 )
             raise
-        shutil.rmtree(trash, ignore_errors=True)
-        if trash.exists():
-            logger.warning(
-                f"replace_dir: residual trash directory left behind at {str(trash)!r}"
-            )
-    else:
-        os.rename(staging, dest)
+    shutil.rmtree(trash, ignore_errors=True)
+    if trash.exists():
+        logger.warning(
+            f"replace_dir: residual trash directory left behind at {str(trash)!r}"
+        )
 
 
 __all__ = ["replace_dir"]

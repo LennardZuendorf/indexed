@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-24
 applies: "src/indexed/core/**"
 ---
 
@@ -15,11 +15,18 @@ live directory and swapped in with two renames — `rename(dest -> dest.trash-<p
 then `rename(<name>.tmp-<pid>-<hex> -> dest)` — after which the trash is removed.
 A failure of the second rename renames the original back and re-raises.
 
+Both renames run under the exclusive **publication lock**
+(`src/indexed/utils/publish_lock.py`), and every read of a collection's files holds it
+shared, so a live swap is never seen half done. The lock order, and what recovery may wait
+for, are in [background-refresh](../../features/background-refresh/tech.md) (fix 3).
+Windows takes no publication lock.
+
 The remaining window is a CRASH between those two renames: the canonical path is
 missing while both generations sit in directories discovery excludes
 (`\.(?:tmp|trash)-\d+`). `core.recovery.recover_stranded` therefore runs inside
-every list/open gate (`_existing_collection_names`, `_resolve_existing_engine`,
-`_group_names_by_engine`, `discover_v2_collections`) and:
+every list/open gate (`_existing_collection_names`, `_inventory_names`,
+`search`, `discover_v2_collections`). It tries `collection_guard` without blocking, so a
+read never waits for a build, and:
 
 - restores the newest COMPLETE generation (readable `version: "2"` manifest plus
   all three `storage/*.json` files) to the canonical name when a `.trash-`

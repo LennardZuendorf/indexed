@@ -13,6 +13,7 @@ from typing import Any, Optional
 
 from indexed.core.expand import DocumentWindow, WindowChunk
 from indexed.core.v2._common import collections_base
+from indexed.utils.publish_lock import reading
 
 
 def _load_docstore(storage_dir: Path) -> Any:
@@ -33,12 +34,16 @@ def expand_document(
     from indexed.core.v2.manifest import V2Manifest
 
     collection_dir = collections_base(collections_path) / collection
-    raw_manifest = json.loads(
-        (collection_dir / "manifest.json").read_text(encoding="utf-8")
-    )
+    import llama_index.core  # noqa: F401 - slow, so not while a swap waits
+
+    # One hold: the manifest and the text must come from the same index.
+    with reading(collection_dir):
+        raw_manifest = json.loads(
+            (collection_dir / "manifest.json").read_text(encoding="utf-8")
+        )
+        docstore = _load_docstore(collection_dir / "storage")
     manifest = V2Manifest.from_disk(raw_manifest)
 
-    docstore = _load_docstore(collection_dir / "storage")
     info = docstore.get_ref_doc_info(document_id)
     if info is None:
         return None
@@ -81,6 +86,7 @@ def expand_document(
         source_type=manifest.reader.type,
         reader=manifest.reader.model_dump(),
         chunks=[item[1] for item in chunks],
+        refreshed_at=manifest.updated_time,
     )
 
 

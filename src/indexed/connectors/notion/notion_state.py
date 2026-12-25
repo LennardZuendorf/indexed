@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
+from collections.abc import Mapping, Sequence, Set
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -84,7 +86,12 @@ def title_of(obj: dict) -> str:
     return "".join(item.get("plain_text", "") for item in rich or [])
 
 
-def _gone(obj: Optional[dict]) -> bool:
+def is_gone(obj: Optional[dict]) -> bool:
+    """Not found, in the trash or archived."""
+    return obj is None or _trashed(obj)
+
+
+def _trashed(obj: Optional[dict]) -> bool:
     """In the trash or archived; an unreadable object is not known to be."""
     flags = ("in_trash", "archived", "is_archived")
     return bool(obj) and any(obj.get(flag) for flag in flags)
@@ -94,9 +101,13 @@ class _Walk:
     """Every object met so far, and how each hangs under its parent."""
 
     def __init__(
-        self, reader: NotionDocumentReader, known: Optional[NotionState]
+        self,
+        reader: NotionDocumentReader,
+        known: Optional[NotionState],
+        indexed: Set[str],
     ) -> None:
         self.reader = reader
+        self.indexed = indexed
         self.records = known.pages if known else {}
         self.creating = known is None
         self.nodes: dict[str, Optional[dict]] = {}  # None: not readable
@@ -167,7 +178,7 @@ class _Walk:
 
     def gone(self, id: str) -> bool:
         """Is ``id`` or anything known to be above it in the trash or archived."""
-        return any(_gone(self.nodes.get(node)) for node in self.chain(id))
+        return any(_trashed(self.nodes.get(node)) for node in self.chain(id))
 
     def refresh(self, ids: list[str]) -> bool:
         """Read again whatever search alone says about ``ids`` and above."""
@@ -306,14 +317,37 @@ class _Selection:
                     "source inside the selection"
                 )
 
+    def _source_of(self, node: str) -> Optional[str]:
+        """The data source ``node`` is a row of."""
+        ref = (self.walk.nodes.get(node) or {}).get("parent", {})
+        if ref.get("type") != "data_source_id":
+            return None
+        return normalize_id(ref["data_source_id"])
+
+    def confirms_gone(self, id: str) -> bool:
+        """Judge one indexed page on a walk that holds no search results."""
+        walk = self.walk
+        if is_gone(walk.load(id, "page")):
+            return True
+        chain = walk.chain(id)
+        if walk.gone(id) or self.exclude & set(chain):
+            return True
+        if self.roots and not self.roots & set(chain):
+            return chain[-1] not in walk.broken
+        for node in chain:
+            source = self._source_of(node)
+            if source in self.filters and source not in self.passing:
+                answer = walk.reader.data_source_rows(source, self.filters[source])
+                rows, complete = answer if answer else ([], False)
+                ids = {normalize_id(row["id"]) for row in rows}
+                self.passing[source] = (ids, complete)
+        return any(self._failed(chain))
+
     def _failed(self, chain: list[str]) -> list[bool]:
         """Per row on ``chain`` that missed its filter: is that certain."""
         failed = []
         for node in chain:
-            ref = (self.walk.nodes.get(node) or {}).get("parent", {})
-            if ref.get("type") != "data_source_id":
-                continue
-            source = normalize_id(ref["data_source_id"])
+            source = self._source_of(node)
             if source in self.filters:  # never asked: nothing passes, in doubt
                 rows, complete = self.passing.get(source, (set(), False))
                 if node not in rows:
@@ -330,7 +364,8 @@ class _Selection:
             if not obj or self.walk.gone(id) or self.exclude & set(chain):
                 continue
             if self.roots and not self.roots & set(chain):
-                if chain[-1] in self.walk.broken and id in self.walk.records:
+                held = id in self.walk.records or id in self.walk.indexed
+                if chain[-1] in self.walk.broken and held:
                     unsure.add(id)
                 continue
             failed = self._failed(chain)
@@ -342,10 +377,15 @@ class _Selection:
 
 
 def take_inventory(
-    reader: NotionDocumentReader, known: Optional[NotionState]
+    reader: NotionDocumentReader,
+    known: Optional[NotionState],
+    indexed: Set[str] = frozenset(),
 ) -> Inventory:
-    """List what exists now and keep what the configuration selects."""
-    walk = _Walk(reader, known)
+    """List what exists now and keep what the configuration selects.
+
+    ``indexed`` holds ids in the index, which ``known`` may lag behind.
+    """
+    walk = _Walk(reader, known, indexed)
     selection = _Selection(walk)
     selection.resolve_roots()
     selection.check_excludes()
@@ -353,37 +393,32 @@ def take_inventory(
 
     for obj in reader.search_objects():
         id = normalize_id(obj["id"])
-        if _gone(obj):
+        if _trashed(obj):
             walk.store(id, obj)
         else:
             walk.add(obj)
         walk.from_search.add(id)
 
     # Search is not complete: ask for each indexed page and child it did not give.
-    for id, record in walk.records.items():
+    held = [*walk.records, *sorted(indexed - walk.records.keys())]
+    for id in held:
         walk.load(id, "page")
         walk.pages[id] = None
         walk.chain(id)
-        for child in map(normalize_id, record.children):
+        record = walk.records.get(id)
+        for child in map(normalize_id, record.children if record else []):
             obj = walk.load(child, *_ANY_KIND)
-            if obj and obj["object"] == "page" and not _gone(obj):
+            if obj and obj["object"] == "page" and not _trashed(obj):
                 walk.add(obj)
 
     while True:
         selection.query_sources()
         selected, unsure = selection.select()
-        dropped = [i for i in walk.records if i not in selected and i not in unsure]
+        dropped = [i for i in held if i not in selected and i not in unsure]
         if not walk.refresh(dropped):  # no deletion rests on search alone
             break
     selection.check_filters()
 
-    if walk.records and not selected:
-        nodes = (walk.nodes.get(id) for id in walk.records)
-        if all(not node or _gone(node) for node in nodes):
-            raise ConfigurationError(
-                "Every indexed Notion page is gone and nothing else was found. Check "
-                "the token, or remove the collection if that is intended."
-            )
     # A relation target can be anywhere; its current title decides a refetch.
     for id in selected:
         record = walk.records.get(id)
@@ -401,33 +436,51 @@ def take_inventory(
     return Inventory(selected, titles, parents, unsure, ancestors)
 
 
-def diff(inventory: Inventory, state: NotionState) -> tuple[list[str], list[str]]:
-    """Return the ids to fetch again or anew, and the ids to delete."""
-    recent = datetime.fromisoformat(state.synced_at) - _WINDOW
+def confirm_gone(
+    reader: NotionDocumentReader, known: Optional[NotionState], ids: Sequence[str]
+) -> set[str]:
+    """Return the ``ids`` that are gone or out of the selection, read afresh.
 
-    def changed(id: str, page: dict) -> bool:
-        record = state.pages.get(id)
-        if record is None:
-            return True
-        return (
-            record.last_edited_time != page["last_edited_time"]
-            or datetime.fromisoformat(page["last_edited_time"]) >= recent
-            # The header's parent path: any move above, even to an ancestor.
-            or record.ancestors != inventory.ancestors[id]
-            or any(
-                inventory.titles.get(other, "") != title
-                for other, title in record.shown_titles.items()
-            )
-        )
-
-    return (
-        [id for id, page in inventory.pages.items() if changed(id, page)],
-        [
-            id
-            for id in state.pages
-            if id not in inventory.pages and id not in inventory.unsure
-        ],
-    )
+    A filtered data source is queried again, once for all its rows.
+    """
+    walk = _Walk(reader, known, set(ids))
+    selection = _Selection(walk)
+    selection.resolve_roots()
+    selection.resolve_filters()
+    return {id for id in ids if selection.confirms_gone(id)}
 
 
-__all__ = ["Inventory", "NotionState", "PageRecord", "diff", "take_inventory"]
+def digest(
+    last_edited_time: str, ancestors: list[str], shown_titles: Mapping[str, str]
+) -> str:
+    """What a page renders from: its edit stamp, the way up and other titles."""
+    parts = [last_edited_time, ancestors, sorted(shown_titles.items())]
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
+
+
+def page_token(
+    inventory: Inventory, id: str, shown: Mapping[str, str], synced_at: str
+) -> str:
+    """The sync token of a listed page; ``shown`` holds the ids it names.
+
+    A page edited just before ``synced_at`` gets a token no later run repeats.
+    """
+    stamp = inventory.pages[id]["last_edited_time"]
+    titles = {other: inventory.titles.get(other, "") for other in shown}
+    token = digest(stamp, inventory.ancestors[id], titles)
+    recent = datetime.fromisoformat(synced_at) - _WINDOW
+    if datetime.fromisoformat(stamp) >= recent:
+        return f"{token}@{synced_at}"
+    return token
+
+
+__all__ = [
+    "Inventory",
+    "NotionState",
+    "PageRecord",
+    "confirm_gone",
+    "digest",
+    "is_gone",
+    "page_token",
+    "take_inventory",
+]

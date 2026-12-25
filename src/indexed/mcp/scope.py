@@ -41,7 +41,7 @@ import os
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional
 from urllib.parse import unquote, urlparse
 
 from loguru import logger
@@ -91,6 +91,15 @@ _INSTALLED_DIR_NAMES = frozenset({"site-packages", "dist-packages"})
 #: manifest declares it is indexed's tree, wherever the copy happens to live —
 #: a plugin cache, a vendored checkout, a CI archive.
 _OWN_DISTRIBUTION = "indexed-sh"
+
+
+#: Set by the refresh scheduler to learn which collections this server serves.
+_scope_listener: Optional[Callable[["RequestScope"], None]] = None
+
+
+def set_scope_listener(listener: Optional[Callable[["RequestScope"], None]]) -> None:
+    global _scope_listener
+    _scope_listener = listener
 
 
 def installation_directories() -> tuple[Path, ...]:
@@ -286,9 +295,41 @@ def _scope_from_definition(definition: Path, roots: tuple[Path, ...]) -> Request
             f"the repository root or connect the client from a repository that has "
             f"one. {NO_SCOPE_FIX}"
         )
-    return RequestScope(
+    scope = RequestScope(
         selection=selection, collections_path=collections_path, roots=roots
     )
+    if _scope_listener is not None:
+        try:
+            _scope_listener(scope)
+        except Exception as exc:  # noqa: BLE001 - never fail the request
+            logger.warning("Scope listener failed: {}", exc)
+    return scope
+
+
+def _environment_workspace() -> str:
+    """``INDEXED_WORKSPACE``, ignoring a placeholder the host did not expand."""
+    raw = os.environ.get(WORKSPACE_ENV, "").strip()
+    if raw and _is_unexpanded_placeholder(raw):
+        logger.warning(
+            "{} arrived as the literal placeholder '{}' — ignoring it; this "
+            "host did not expand the variable",
+            WORKSPACE_ENV,
+            raw,
+        )
+        return ""
+    return raw
+
+
+def startup_scope() -> Optional[RequestScope]:
+    """The scope the server can name before any request, or ``None``."""
+    if _explicit_workspace is not None:
+        return scope_from_workspace(_explicit_workspace, "`--workspace`")
+    if raw := _environment_workspace():
+        return scope_from_workspace(Path(raw), WORKSPACE_ENV)
+    definition = find_definition(Path.cwd())
+    if definition is None or is_installation_definition(definition):
+        return None
+    return _scope_from_definition(definition, (Path.cwd(),))
 
 
 def _client_advertises_roots(session: Any) -> bool:
@@ -366,10 +407,14 @@ async def resolve_request_scope(
     serves. The MCP boundary envelopes ``IndexedError``, so an agent always gets
     ``{"error", "type"}`` rather than a protocol error it cannot read.
     """
+    # Loading a selection may wait for an index swap, so it runs off the event loop.
     # The flag is an instruction, not a default: it wins over the protocol.
     if _explicit_workspace is not None:
-        return scope_from_workspace(
-            _explicit_workspace, "`--workspace`", requested=workspace
+        return await asyncio.to_thread(
+            scope_from_workspace,
+            _explicit_workspace,
+            "`--workspace`",
+            requested=workspace,
         )
 
     roots_note = (
@@ -379,7 +424,9 @@ async def resolve_request_scope(
     if roots is not None:
         definitions = _definitions_in(roots)
         if definitions:
-            return _scope_from_definitions(definitions, roots, workspace)
+            return await asyncio.to_thread(
+                _scope_from_definitions, definitions, roots, workspace
+            )
         # The client answered, but no root carries a definition: the protocol
         # could not name a scope either, so the configured sources get a turn.
         presented = _describe(roots) if roots else "an empty list"
@@ -393,18 +440,12 @@ async def resolve_request_scope(
     # exactly this case, and once consulted it is authoritative: a configured
     # path with no definition is an error naming that path, not a silent
     # slide into a different repository.
-    raw = os.environ.get(WORKSPACE_ENV, "").strip()
-    if raw and _is_unexpanded_placeholder(raw):
-        logger.warning(
-            "{} arrived as the literal placeholder '{}' — ignoring it; this "
-            "host did not expand the variable",
+    if raw := _environment_workspace():
+        return await asyncio.to_thread(
+            scope_from_workspace,
+            Path(raw).expanduser(),
             WORKSPACE_ENV,
-            raw,
-        )
-        raw = ""
-    if raw:
-        return scope_from_workspace(
-            Path(raw).expanduser(), WORKSPACE_ENV, requested=workspace
+            requested=workspace,
         )
 
     # Nothing named a scope: fall back to the repository the server was
@@ -425,7 +466,9 @@ async def resolve_request_scope(
         )
     if definition is not None:
         logger.debug("MCP scope fell back to {}", definition)
-        return _scope_from_definitions({definition}, (working_directory,), workspace)
+        return await asyncio.to_thread(
+            _scope_from_definitions, {definition}, (working_directory,), workspace
+        )
 
     raise NoRequestScopeError(
         "No workspace scope could be resolved for this MCP request. Missing: "
@@ -458,7 +501,10 @@ def require_in_scope(scope: RequestScope, name: str) -> None:
 async def watch_definitions(ctx: Any) -> set[Path]:
     """Resolve all roots for this session without broadening a lost scope."""
     if _explicit_workspace is not None:
-        return {scope_from_workspace(_explicit_workspace, "--workspace").selection.path}
+        scope = await asyncio.to_thread(
+            scope_from_workspace, _explicit_workspace, "--workspace"
+        )
+        return {scope.selection.path}
     if _client_advertises_roots(ctx.session):
         roots = await request_roots(ctx)
         return _definitions_in(roots or ())

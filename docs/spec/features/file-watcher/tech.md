@@ -3,7 +3,7 @@ type: feature-tech
 feature: file-watcher
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Feature: File Watcher — Architecture
@@ -143,10 +143,9 @@ maps them to its own surface:
 
 ## Write contract (must not be broken)
 
-- **Single writer per collection by contract.** There is no lock in the store;
-  `replace_dir` publishes atomically, so a second concurrent writer's work is
-  silently lost (last swap wins). The watcher never starts a second pass while
-  one is running, and it never claims exclusivity it does not have.
+- **One writer per collection.** `core/collection_guard.py` holds a cross-process file lock
+  around `create`, `update` and `clear` in the facade, so a second writer waits. The watcher
+  never starts a second pass while one is running.
 - **Never sweep strands.** `.tmp-*`/`.trash-*` siblings belong to
   `core/recovery.py` (`recover_stranded`), which needs pid liveness to decide.
 - **A missing canonical directory is transient**, not a deletion: the swap

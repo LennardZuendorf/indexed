@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-24
 applies: "src/indexed/connectors/**"
 ---
 
@@ -35,4 +35,5 @@ sanitization). The Jira/Confluence Cloud readers use it instead of a bare
 **Exclusions:** `AsyncJiraCloudDocumentReader` — Jira Cloud serves attachment content
 from `api.media.atlassian.com` (off-origin by design, URLs from Jira's own API, not
 attacker-controlled). `AsyncConfluenceCloudDocumentReader` — constructs URLs as
-`f"{self.base_url}/wiki{path}"` (always same-origin by construction; guard unnecessary).
+`resolve_link`, which refuses an off-origin link; `requests` drops the credentials on the
+redirect to the media CDN.

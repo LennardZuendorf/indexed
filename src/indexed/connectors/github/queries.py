@@ -20,10 +20,10 @@ _PR_LINK_FIELDS = """
 
 ISSUES_QUERY = """
 query Issues($owner: String!, $name: String!, $first: Int!, $after: String,
-              $states: [IssueState!], $labels: [String!], $since: DateTime) {
+              $states: [IssueState!], $labels: [String!]) {
   repository(owner: $owner, name: $name) {
     issues(first: $first, after: $after, states: $states, labels: $labels,
-           filterBy: {since: $since}, orderBy: {field: UPDATED_AT, direction: ASC}) {
+           orderBy: {field: UPDATED_AT, direction: ASC}) {
       nodes {
         id
         number
@@ -34,7 +34,7 @@ query Issues($owner: String!, $name: String!, $first: Int!, $after: String,
         updatedAt
         createdAt
         author { login }
-        labels(first: 50) { nodes { name } }
+        labels(first: 100) { nodes { name } }
         comments(first: 100) {
           nodes { id url author { login } body createdAt }
           pageInfo { hasNextPage endCursor }
@@ -51,10 +51,10 @@ query Issues($owner: String!, $name: String!, $first: Int!, $after: String,
 # GraphQL rate-limit budget fetching text the converter will discard anyway.
 ISSUES_QUERY_NO_COMMENTS = """
 query Issues($owner: String!, $name: String!, $first: Int!, $after: String,
-              $states: [IssueState!], $labels: [String!], $since: DateTime) {
+              $states: [IssueState!], $labels: [String!]) {
   repository(owner: $owner, name: $name) {
     issues(first: $first, after: $after, states: $states, labels: $labels,
-           filterBy: {since: $since}, orderBy: {field: UPDATED_AT, direction: ASC}) {
+           orderBy: {field: UPDATED_AT, direction: ASC}) {
       nodes {
         id
         number
@@ -65,7 +65,7 @@ query Issues($owner: String!, $name: String!, $first: Int!, $after: String,
         updatedAt
         createdAt
         author { login }
-        labels(first: 50) { nodes { name } }
+        labels(first: 100) { nodes { name } }
       }
       pageInfo { hasNextPage endCursor }
     }
@@ -90,7 +90,7 @@ query PullRequests($owner: String!, $name: String!, $first: Int!, $after: String
         updatedAt
         createdAt
         author { login }
-        labels(first: 50) { nodes { name } }"""
+        labels(first: 100) { nodes { name } }"""
     + _PR_LINK_FIELDS
     + """
         comments(first: 100) {
@@ -122,7 +122,7 @@ query PullRequests($owner: String!, $name: String!, $first: Int!, $after: String
         updatedAt
         createdAt
         author { login }
-        labels(first: 50) { nodes { name } }"""
+        labels(first: 100) { nodes { name } }"""
     + _PR_LINK_FIELDS
     + """
       }
@@ -159,7 +159,7 @@ query ProjectItems($login: String!, $number: Int!, $first: Int!, $after: String)
               id number title body state url updatedAt createdAt
               author { login }
               repository { owner { login } name }
-              labels(first: 50) { nodes { name } }
+              labels(first: 100) { nodes { name } }
               comments(first: 100) {
                 nodes { id url author { login } body createdAt }
                 pageInfo { hasNextPage endCursor }
@@ -169,7 +169,7 @@ query ProjectItems($login: String!, $number: Int!, $first: Int!, $after: String)
               id number title body state url updatedAt createdAt
               author { login }
               repository { owner { login } name }
-              labels(first: 50) { nodes { name } }"""
+              labels(first: 100) { nodes { name } }"""
     + _PR_LINK_FIELDS
     + """
               comments(first: 100) {
@@ -236,3 +236,199 @@ PROJECT_ITEMS_QUERY_USER_NO_COMMENTS = PROJECT_ITEMS_QUERY_NO_COMMENTS.replace(
 def without_link_fields(query: str) -> str:
     """Return ``query`` as it was before the link graph asked for more."""
     return query.replace(_PR_LINK_FIELDS, "")
+
+
+# --- Partial sync ------------------------------------------------------------
+# Listings hold only what a change token needs. `state` is aliased wherever two
+# types share a selection set: their enums differ, so the fields cannot merge.
+
+VIEWER_QUERY = """
+query Viewer {
+  viewer { login }
+}
+"""
+
+_LATEST_COMMENT = (
+    "comments(last: 1, orderBy: {field: UPDATED_AT, direction: ASC}) "
+    "{ totalCount nodes { updatedAt } }"
+)
+
+_TOKEN_FIELDS = """
+  id number updatedAt
+  repository { nameWithOwner }
+  labels(first: 100) { nodes { name } }
+  %(comments)s
+"""
+
+
+def issue_tokens_query(comments: bool) -> str:
+    fields = _TOKEN_FIELDS % {"comments": _LATEST_COMMENT if comments else ""}
+    return f"""
+query IssueTokens($owner: String!, $name: String!, $first: Int!, $after: String,
+                  $states: [IssueState!], $labels: [String!]) {{
+  repository(owner: $owner, name: $name) {{
+    issues(first: $first, after: $after, states: $states, labels: $labels,
+           orderBy: {{field: UPDATED_AT, direction: ASC}}) {{
+      nodes {{ {fields} }}
+      pageInfo {{ hasNextPage endCursor }}
+    }}
+  }}
+}}
+"""
+
+
+def pull_request_tokens_query(comments: bool) -> str:
+    fields = _TOKEN_FIELDS % {"comments": _LATEST_COMMENT if comments else ""}
+    return f"""
+query PullRequestTokens($owner: String!, $name: String!, $first: Int!,
+                        $after: String, $states: [PullRequestState!],
+                        $labels: [String!]) {{
+  repository(owner: $owner, name: $name) {{
+    pullRequests(first: $first, after: $after, states: $states, labels: $labels,
+                 orderBy: {{field: UPDATED_AT, direction: ASC}}) {{
+      nodes {{ {fields} }}
+      pageInfo {{ hasNextPage endCursor }}
+    }}
+  }}
+}}
+"""
+
+
+_FIELD_VALUES = """
+  fieldValues(first: 50) {
+    nodes {
+      ... on ProjectV2ItemFieldSingleSelectValue {
+        name
+        field { ... on ProjectV2FieldCommon { name } }
+      }
+      ... on ProjectV2ItemFieldTextValue {
+        text
+        field { ... on ProjectV2FieldCommon { name } }
+      }
+    }
+  }
+"""
+
+
+def project_tokens_query(owner_kind: str, comments: bool) -> str:
+    """``owner_kind`` is ``organization`` or ``user``."""
+    fields = _TOKEN_FIELDS % {"comments": _LATEST_COMMENT if comments else ""}
+    name = "ProjectTokens" if owner_kind == "organization" else "ProjectTokensUser"
+    return f"""
+query {name}($login: String!, $number: Int!, $first: Int!, $after: String) {{
+  {owner_kind}(login: $login) {{
+    projectV2(number: $number) {{
+      items(first: $first, after: $after) {{
+        nodes {{
+          id type updatedAt
+          {_FIELD_VALUES}
+          content {{
+            __typename
+            ... on Issue {{ {fields} }}
+            ... on PullRequest {{ {fields} }}
+            ... on DraftIssue {{ updatedAt }}
+          }}
+        }}
+        pageInfo {{ hasNextPage endCursor }}
+      }}
+    }}
+  }}
+}}
+"""
+
+
+def nodes_query(comments: bool) -> str:
+    thread = (
+        """comments(first: 100) {
+      nodes { id url author { login } body createdAt }
+      pageInfo { hasNextPage endCursor }
+    }"""
+        if comments
+        else ""
+    )
+    fields = f"""
+    id number title body url updatedAt createdAt
+    author {{ login }}
+    repository {{ nameWithOwner }}
+    labels(first: 100) {{ nodes {{ name }} }}
+    {thread}
+"""
+    return f"""
+query Nodes($ids: [ID!]!) {{
+  nodes(ids: $ids) {{
+    __typename
+    ... on Issue {{ issueState: state {fields} }}
+    ... on PullRequest {{ prState: state {fields}{_PR_LINK_FIELDS} }}
+    ... on ProjectV2Item {{
+      id
+      content {{
+        __typename
+        ... on DraftIssue {{ title body createdAt updatedAt }}
+      }}
+    }}
+  }}
+}}
+"""
+
+
+REPOSITORY_PROBE_QUERY = """
+query RepositoryProbe($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) { nameWithOwner }
+}
+"""
+
+_PROJECT_REF = """
+  project {
+    number
+    owner {
+      ... on Organization { login }
+      ... on User { login }
+    }
+  }
+"""
+
+
+PULL_REQUEST_PROBE_QUERY = """
+query PullRequestProbe($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) { pullRequests(first: 1) { nodes { number } } }
+}
+"""
+
+
+def confirm_item_query(board: bool) -> str:
+    """``board`` asks for memberships, which needs the `read:project` scope."""
+    membership = (
+        f"""projectItems(first: 100, includeArchived: false) {{
+        nodes {{ isArchived {_PROJECT_REF} }}
+        pageInfo {{ hasNextPage }}
+      }}"""
+        if board
+        else ""
+    )
+    fields = f"""
+      number
+      repository {{ nameWithOwner }}
+      labels(first: 100) {{ nodes {{ name }} }}
+      {membership}
+"""
+    return f"""
+query ConfirmItem($owner: String!, $name: String!, $number: Int!) {{
+  repository(owner: $owner, name: $name) {{
+    nameWithOwner
+    issueOrPullRequest(number: $number) {{
+      __typename
+      ... on Issue {{ issueState: state {fields} }}
+      ... on PullRequest {{ prState: state {fields} }}
+    }}
+  }}
+}}
+"""
+
+
+CONFIRM_DRAFT_QUERY = f"""
+query ConfirmDraft($id: ID!) {{
+  node(id: $id) {{
+    ... on ProjectV2Item {{ type isArchived {_PROJECT_REF} }}
+  }}
+}}
+"""

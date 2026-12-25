@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 from indexed.core.errors import UnknownEngineVersionError
+from indexed.utils.publish_lock import reading
 
 EngineVersion = Literal["1", "2"]
 
@@ -15,7 +16,8 @@ def read_collection_manifest(collection_path: Path) -> dict:
     """Read the manifest without loading an index or resolving a source."""
     manifest_path = collection_path / "manifest.json"
     try:
-        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        with reading(collection_path):
+            raw = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise ValueError(
             f"Could not read manifest for collection {collection_path.name}: {exc}"

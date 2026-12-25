@@ -52,11 +52,14 @@ still come from the old state. `post_run` then writes the current stamp and the
 next update is incremental again. Never clear the cache per run instead: that turns
 a sub-second update into a full re-embed.
 
+Remote connectors do not use `ChangeTracker`; they use
+[partial sync](../../features/background-refresh/tech.md#partial-sync) (`sync_state.json`).
+
 ## Notion
 
 A modified-since cutoff cannot see a removed page, so `NotionConnector` lists what exists on
-every update and compares it with `notion_state.json` in the collection directory. It
-returns the deletions and reads only new or changed pages. Rules:
+every update, builds a token per page with the help of `notion_state.json`, and uses the
+partial-sync contract to read only new or changed pages and delete confirmed ones. Rules:
 [Notion tech](../../features/notion-connector/tech.md#incremental-update).
 
 ## Snapshot deletions

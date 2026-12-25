@@ -1,19 +1,26 @@
-"""Async Confluence Cloud document reader using httpx for concurrent requests.
+"""Confluence Cloud document reader.
 
-Parallelizes page comment fetching to speed up indexing of Confluence Cloud
-instances with many pages containing comments.
+Atlassian deprecated the v1 content reads under RFC-19 and sites answer them with
+410; CQL search, ``user/current`` and the attachment download are not deprecated.
+So pages and comments come from CQL search (v2 ``inline-comments`` answers 404 for
+many commented pages), attachment listings from v2. The class keeps its name;
+reads are sequential.
 """
 
-import asyncio
 import re
 import urllib.parse
 from typing import Any
 
-import httpx
 from loguru import logger
 
 from indexed.utils.batch import read_items_in_batches
+from indexed.utils.strict_reads import (
+    fail_if_strict,
+    fail_if_transient,
+)
 from indexed.utils.retry import execute_with_retry
+
+from ._pagination import follow_next, resolve_link
 
 
 class ConfluenceCloudAPIError(Exception):
@@ -33,6 +40,7 @@ class ConfluenceCloudAPIError(Exception):
         self.reason = reason
         self.message = message
         self.url = url
+        self.response = None
         super().__init__(self._format_message())
 
     def _format_message(self) -> str:
@@ -49,17 +57,15 @@ class ConfluenceCloudAPIError(Exception):
         )
 
 
-# Window size for concurrent comment fetching to limit memory usage
-_COMMENT_FETCH_WINDOW = 100
+# The most a v2 listing returns, and a search that expands bodies.
+_V2_LIMIT = 250
+_SEARCH_LIMIT = 50
 
 
 class AsyncConfluenceCloudDocumentReader:
-    """Confluence Cloud reader that uses async HTTP for concurrent comment fetching.
+    """Confluence Cloud reader."""
 
-    The page listing is done sequentially (Confluence API requires cursor-based
-    pagination), but comment fetching for multiple pages is done concurrently
-    in windows to limit memory usage.
-    """
+    is_cloud = True
 
     def __init__(
         self,
@@ -72,7 +78,6 @@ class AsyncConfluenceCloudDocumentReader:
         retry_delay: int = 1,
         max_skipped_items_in_row: int = 5,
         read_all_comments: bool = False,
-        max_concurrent_requests: int = 10,
         include_attachments: bool = False,
         max_attachment_size_mb: int = 10,
     ):
@@ -103,32 +108,41 @@ class AsyncConfluenceCloudDocumentReader:
         self.retry_delay = retry_delay
         self.max_skipped_items_in_row = max_skipped_items_in_row
         self.read_all_comments = read_all_comments
-        self.max_concurrent_requests = max_concurrent_requests
         self.include_attachments = include_attachments
         self.max_attachment_size_bytes = max_attachment_size_mb * 1024 * 1024
 
     def read_all_documents(self):
-        """Read all documents, fetching comments concurrently in windows."""
-        window = []
+        """Read all documents, one page at a time."""
         for page in self._read_pages_sync():
-            window.append(page)
-            if len(window) >= _COMMENT_FETCH_WINDOW:
-                yield from self._yield_pages_with_comments(window)
-                window = []
-        if window:
-            yield from self._yield_pages_with_comments(window)
-
-    def _yield_pages_with_comments(self, pages: list):
-        """Fetch comments (and optionally attachments) for a window of pages."""
-        comments_map = asyncio.run(self._fetch_all_comments_async(pages))
-        attachments_map: dict = {}
-        if self.include_attachments:
-            attachments_map = asyncio.run(self._fetch_all_attachments_async(pages))
-        for i, page in enumerate(pages):
-            doc: dict = {"page": page, "comments": comments_map.get(i, [])}
+            content = page["content"]
+            kind = content.get("type", "page")
+            doc: dict = {
+                "page": page,
+                "comments": self._or_empty(
+                    "comments",
+                    content["id"],
+                    lambda: self.read_comments(content["id"], kind),
+                ),
+            }
             if self.include_attachments:
-                doc["attachments"] = attachments_map.get(i, [])
+                listed = self._or_empty(
+                    "attachments",
+                    content["id"],
+                    lambda: self.list_attachments(content["id"], kind),
+                )
+                doc["attachments"] = [
+                    a for a in map(self.download_attachment, listed) if a
+                ]
             yield doc
+
+    @staticmethod
+    def _or_empty(what: str, page_id: str, read) -> list:
+        try:
+            return read()
+        except Exception as e:
+            fail_if_strict(f"Confluence: could not read {what} of page {page_id}", e)
+            logger.warning(f"Failed to fetch {what} for page {page_id}: {e}")
+            return []
 
     def get_number_of_documents(self) -> int:
         import requests
@@ -150,6 +164,7 @@ class AsyncConfluenceCloudDocumentReader:
             "expand": self.expand,
             "batchSize": self.batch_size,
             "readAllComments": self.read_all_comments,
+            "includeAttachments": self.include_attachments,
         }
 
     @staticmethod
@@ -254,205 +269,119 @@ class AsyncConfluenceCloudDocumentReader:
             batch_size=self.batch_size,
             max_skipped_items_in_row=self.max_skipped_items_in_row,
             itemsName="pages",
+            source=f"Confluence query {self.query!r}",
             cursor_parser=parse_cursor,
         )
 
-    async def _fetch_all_comments_async(self, pages: list) -> dict:
-        """Fetch comments for all pages concurrently using httpx."""
-        semaphore = asyncio.Semaphore(self.max_concurrent_requests)
-        comments_map: dict = {}
+    # --- shared with partial sync (``sync.py``) ---------------------------------
 
-        async with httpx.AsyncClient(
-            auth=(self.email, self.api_token),
-            timeout=30.0,
-            limits=httpx.Limits(
-                max_connections=self.max_concurrent_requests,
-                max_keepalive_connections=5,
-            ),
-        ) as client:
-            tasks = [
-                self._fetch_comments_for_page(client, semaphore, page) for page in pages
-            ]
+    @property
+    def api_root(self) -> str:
+        return f"{self.base_url}/wiki"
 
-            results = await asyncio.gather(*tasks, return_exceptions=True)
+    def get_json(self, url: str, params: dict[str, Any] | None) -> dict[str, Any]:
+        import requests
 
-            for i, result in enumerate(results):
-                # BaseException, not Exception: return_exceptions=True can also
-                # surface asyncio.CancelledError, which is a BaseException and
-                # must not fall through to the success branch below.
-                if isinstance(result, BaseException):
-                    logger.warning(f"Failed to fetch comments for page {i}: {result}")
-                    comments_map[i] = []
-                else:
-                    comments_map[i] = result
-
-        return comments_map
-
-    async def _fetch_comments_for_page(
-        self,
-        client: httpx.AsyncClient,
-        semaphore: asyncio.Semaphore,
-        page: dict,
-    ) -> list:
-        """Fetch comments for a single page."""
-        comment_size = (
-            page.get("content", {})
-            .get("children", {})
-            .get("comment", {})
-            .get("size", 0)
-        )
-        if comment_size == 0:
-            return []
-
-        if not self.read_all_comments:
-            return (
-                page.get("content", {})
-                .get("children", {})
-                .get("comment", {})
-                .get("results", [])
+        def do_request() -> dict[str, Any]:
+            response = requests.get(
+                url=url,
+                headers={"Accept": "application/json"},
+                params=params,
+                auth=(self.email, self.api_token),
+                timeout=60,
             )
-
-        content_id = page["content"]["id"]
-        all_comments = []
-        start = 0
-
-        while True:
-            async with semaphore:
-                for attempt in range(self.number_of_retries):
-                    try:
-                        response = await client.get(
-                            f"{self.base_url}/wiki/rest/api/content/{content_id}/child/comment",
-                            params={
-                                "limit": self.batch_size,
-                                "start": start,
-                                "expand": "body.storage",
-                                "depth": "all",
-                            },
-                            headers={
-                                "Accept": "application/json",
-                                "Content-Type": "application/json",
-                            },
-                        )
-                        response.raise_for_status()
-                        break
-                    except Exception as e:
-                        if attempt == self.number_of_retries - 1:
-                            raise
-                        logger.debug(
-                            f"Retry {attempt + 1} for comments of page {content_id}: {e}"
-                        )
-                        await asyncio.sleep(self.retry_delay * (attempt + 1))
-
-            result = response.json()
-            comments = result.get("results", [])
-            total = result.get("size", 0)
-
-            all_comments.extend(comments)
-            start += len(comments)
-            if start >= total:
-                break
-
-        return all_comments
-
-    async def _fetch_all_attachments_async(self, pages: list) -> dict:
-        """Fetch attachments for all pages concurrently."""
-        semaphore = asyncio.Semaphore(self.max_concurrent_requests)
-        attachments_map: dict = {}
-
-        # Atlassian Cloud serves attachment bytes via a 302 redirect to a
-        # media/S3 CDN — follow_redirects=True is required or every
-        # attachment download fails on the redirect (D1). The CDN is a
-        # legitimate off-origin host, so _url_guard is deliberately not
-        # applied to this client (see docs/spec/tech/connectors/connectors-credential-security.md).
-        async with httpx.AsyncClient(
-            auth=(self.email, self.api_token),
-            timeout=60.0,
-            follow_redirects=True,
-            limits=httpx.Limits(
-                max_connections=self.max_concurrent_requests,
-                max_keepalive_connections=5,
-            ),
-        ) as client:
-            tasks = [
-                self._fetch_attachments_for_page(client, semaphore, page)
-                for page in pages
-            ]
-            results = await asyncio.gather(*tasks, return_exceptions=True)
-
-            for i, result in enumerate(results):
-                # BaseException, not Exception: return_exceptions=True can also
-                # surface asyncio.CancelledError, which is a BaseException and
-                # must not fall through to the success branch below.
-                if isinstance(result, BaseException):
-                    logger.warning(
-                        f"Failed to fetch attachments for page {i}: {result}"
-                    )
-                    attachments_map[i] = []
-                else:
-                    attachments_map[i] = result
-
-        return attachments_map
-
-    async def _fetch_attachments_for_page(
-        self,
-        client: httpx.AsyncClient,
-        semaphore: asyncio.Semaphore,
-        page: dict,
-    ) -> list[dict]:
-        """Fetch and download attachments for a single page."""
-        content_id = page.get("content", {}).get("id", "")
-        if not content_id:
-            return []
-
-        # List attachments
-        async with semaphore:
             try:
-                response = await client.get(
-                    f"{self.base_url}/wiki/rest/api/content/{content_id}/child/attachment",
-                    params={"limit": 100},
-                    headers={"Accept": "application/json"},
-                )
                 response.raise_for_status()
-            except Exception as e:
-                logger.warning(f"Failed to list attachments for page {content_id}: {e}")
-                return []
-
-        att_results = response.json().get("results", [])
-        downloaded: list[dict] = []
-
-        for att in att_results:
-            size = att.get("extensions", {}).get("fileSize", 0)
-            if size > self.max_attachment_size_bytes:
-                logger.warning(
-                    f"Skipping attachment {att.get('title')} "
-                    f"({size / 1024 / 1024:.1f} MB) — exceeds limit"
+            except requests.HTTPError:
+                error = ConfluenceCloudAPIError(
+                    status_code=response.status_code,
+                    reason=response.reason,
+                    message=response.text[:500],
+                    url=response.url,
                 )
-                continue
+                error.response = response  # Retry-After
+                raise error from None
+            return response.json()
 
-            download_link = att.get("_links", {}).get("download", "")
-            if not download_link:
-                continue
+        return execute_with_retry(
+            do_request, f"GET {url}", self.number_of_retries, self.retry_delay
+        )
 
-            download_url = f"{self.base_url}/wiki{download_link}"
-            async with semaphore:
-                try:
-                    resp = await client.get(download_url)
-                    # The 302 to the CDN is already followed by the client
-                    # above; only a real (4xx/5xx) failure should skip the
-                    # attachment here (D1).
-                    if not resp.is_success:
-                        logger.warning(
-                            f"Failed to download attachment: HTTP {resp.status_code}"
-                        )
-                        continue
-                    downloaded.append(
-                        {
-                            "filename": att.get("title", "unknown"),
-                            "bytes": resp.content,
-                            "mimeType": att.get("metadata", {}).get("mediaType", ""),
-                        }
-                    )
-                except Exception as e:
-                    logger.warning(f"Failed to download attachment: {e}")
+    def read_comments(
+        self, page_id: str, kind: str = "page", *, bodies: bool = True
+    ) -> list:
+        """A page's comments, inline ones too; replies with ``read_all_comments``."""
+        params = {
+            "cql": f"type=comment and container={page_id}",
+            "expand": "version,ancestors,body.storage"
+            if bodies
+            else "version,ancestors",
+            "limit": _SEARCH_LIMIT,
+        }
+        url = f"{self.api_root}/rest/api/content/search"
+        comments = [
+            comment
+            for comment in follow_next(self.get_json, url, params, self.api_root)
+            if comment.get("status", "current") == "current"
+            and (
+                self.read_all_comments
+                or all(a.get("type") != "comment" for a in comment["ancestors"])
+            )
+        ]
+        # Numeric ids in the order they were written.
+        return sorted(comments, key=lambda c: (len(str(c["id"])), str(c["id"])))
 
-        return downloaded
+    def list_attachments(self, page_id: str, kind: str = "page") -> list:
+        url = f"{self.api_root}/api/v2/{kind}s/{page_id}/attachments"
+        return [
+            {
+                "id": att["id"],
+                "title": att.get("title", "unknown"),
+                "version": (att.get("version") or {}).get("number"),
+                "size": att.get("fileSize", 0),
+                "mediaType": att.get("mediaType", ""),
+                # v2 ``downloadLink`` answers 401 to an API token.
+                "download": f"/rest/api/content/{page_id}/child/attachment/"
+                f"{att['id']}/download",
+            }
+            for att in follow_next(
+                self.get_json, url, {"limit": _V2_LIMIT}, self.api_root
+            )
+        ]
+
+    def download_attachment(self, attachment: dict) -> dict | None:
+        """The attachment with its bytes; ``None`` if it is skipped."""
+        import requests
+
+        size = attachment["size"]
+        if size > self.max_attachment_size_bytes:
+            logger.warning(
+                f"Skipping attachment {attachment['title']} "
+                f"({size / 1024 / 1024:.1f} MB) — exceeds limit"
+            )
+            return None
+        if not attachment["download"]:
+            return None
+        failure = f"Confluence: could not download attachment {attachment['title']}"
+        try:
+            # Cloud redirects to its media CDN, so the origin guard does not
+            # apply (connectors-credential-security.md); requests drops the
+            # credentials on the way.
+            response = requests.get(
+                url=resolve_link(attachment["download"], self.api_root),
+                auth=(self.email, self.api_token),
+                timeout=60,
+            )
+        except Exception as e:
+            fail_if_transient(failure, cause=e)
+            logger.warning(f"{failure}: {type(e).__name__}")
+            return None
+        if not response.ok:
+            fail_if_transient(failure, status=response.status_code)
+            logger.warning(f"{failure}: HTTP {response.status_code}")
+            return None
+        return {
+            "filename": attachment["title"],
+            "bytes": response.content,
+            "mimeType": attachment["mediaType"],
+        }

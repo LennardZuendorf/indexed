@@ -90,6 +90,14 @@ def update(
             help="Collection name to update (alias for the positional argument).",
         ),
     ] = None,
+    allow_deletions: bool = typer.Option(
+        False,
+        "--allow-deletions",
+        help=(
+            "Apply deletions that the safety guard refuses, such as an emptied "
+            "source. Each one is still confirmed with the source."
+        ),
+    ),
     all_collections: Annotated[
         bool,
         typer.Option(
@@ -125,6 +133,10 @@ def update(
             )
             raise typer.Exit(1)
         collection = collection_opt
+    # Lifting the guard is a decision about one source, never about all of them.
+    if allow_deletions and collection is None:
+        print_error("--allow-deletions needs the name of one collection.")
+        raise typer.Exit(1)
 
     if all_collections and collection is not None:
         message = "Pass a collection name or --all, not both."
@@ -156,6 +168,8 @@ def update(
     engine_flag = ctx.obj.get("engine") if ctx.obj else None
     if engine_flag is not None:
         update_wiring["engine"] = engine_flag
+    if allow_deletions:
+        update_wiring["allow_deletions"] = True
     collections_path = str(cli_ctx.collections_path)
     config_service = cli_ctx.config_service
 

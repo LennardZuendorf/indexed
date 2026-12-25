@@ -124,6 +124,64 @@ refuse, and you rebuild it under a new name. A `NAME.v1-backup` directory or an 
 under `.indexed-migrations/` left by an upgrade is never listed or deleted. When a
 command refuses because of one, move it out of the store and retry.
 
+## What an update deletes
+
+`indexed index update`, manual or by the server, makes a remote collection mirror its source.
+It reads only new or changed documents, re-embeds only changed text, and **removes** documents
+that are deleted, archived or no longer match the query, selection or filters the collection
+was created with (a query like `updated >= -30d` therefore drops issues as they age out).
+
+Each document is first confirmed with the source, and anything inconclusive is kept. A failed
+listing or an unverified login deletes nothing. The update is refused, and the index kept, when:
+
+- the source lists nothing;
+- a configured repository or Outline collection has disappeared;
+- a project or space holding 20 or more documents disappears;
+- more than half of 20 or more documents would go.
+
+If you meant it, run `indexed index update <name> --allow-deletions`. It takes one named
+collection, never all of them, and the server never uses it.
+
+On Jira Cloud and Confluence a document you lost permission to see counts as gone.
+Some removals are late or never happen: a Jira Server issue that only left the query, and a
+Confluence page that answers "not found", go on a later update at least an hour after the
+first; an Outline document your token may not read (trashed, seen by a read-only token) stays.
+
+## Upgrading to partial sync
+
+These change for existing remote collections:
+
+- **The first manual `indexed index update` fetches the whole source again.** Vectors of
+  unchanged text are reused, except for path-prefixed chunks in collections created by a
+  0.0.x release. The server does not refresh a collection before that update.
+- **Updates now delete documents** ([what an update deletes](#what-an-update-deletes)).
+- **Updates reuse the settings the collection was created with** (query, selection, filters,
+  attachment settings where stored). Changing config or environment no longer changes them;
+  create the collection again. Older collections did not store every setting and still take
+  the missing ones from your config.
+- **Outline:** the API key needs the `auth.info` scope (`auth:read`), and `attachments:read`
+  for attachments. A global `read` scope covers both.
+- **Confluence Cloud:** reads comments with CQL search and attachments with the v2 API; a
+  scoped token needs the v2 read scopes for pages, comments and attachments.
+- **Notion:** a database query cut off at Notion's result limit now fails the update; narrow
+  it with `database_filters` and create the collection again.
+- **Jira:** a redirecting URL is refused; create the collection with the final URL.
+- **Python 3.14** is required.
+
+### Not yet checked against live services
+
+Partial sync and refresh are tested against mocked APIs only. Check these before you rely on
+unattended refresh:
+
+- **Jira:** whether editing or deleting a comment or attachment changes the issue's `updated`
+  time; Server/Data Center with a bad token or an issue you may not see.
+- **Confluence:** Cloud and Server behaviour as a whole, in particular Cloud comment search,
+  attachment downloads and deleted pages.
+- **Outline:** whether renames, moves and attachment changes move `updatedAt`; older
+  self-hosted releases.
+- **GitHub:** deleted, transferred and redacted items, large project boards, GHES.
+- **Notion:** the whole connector.
+
 ## Watching a collection
 
 `indexed index watch <collection>` (or `-c/--collection`) first runs an incremental update

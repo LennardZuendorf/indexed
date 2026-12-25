@@ -2,6 +2,7 @@
 
 Sequential collection/document listing with concurrent body + attachment
 fetching in windows of 100, mirroring AsyncConfluenceCloudDocumentReader.
+Partial sync on top of it is in :mod:`.outline_sync`.
 """
 
 from __future__ import annotations
@@ -9,17 +10,25 @@ from __future__ import annotations
 import asyncio
 import base64
 import re
-from datetime import datetime
-from typing import Any, Iterator, Optional
+from typing import Any, Awaitable, Callable, Iterator, Optional
 from urllib.parse import parse_qs, urlparse
 
 import httpx
 from loguru import logger
 from indexed.utils.retry import execute_with_retry
+from indexed.utils.strict_reads import (
+    IncompleteReadError,
+    describe_failure,
+    fail_if_strict,
+    fail_if_transient,
+)
 
 
 # Window size for concurrent body + attachment fetching
 _FETCH_WINDOW = 100
+
+# The server rejects a larger ``limit``.
+_MAX_PAGE_SIZE = 100
 
 # Regex to find inline Outline attachment URLs in Markdown
 # Matches: ![alt](https://<host>/api/attachments.redirect?id=<uuid>)
@@ -31,17 +40,34 @@ _INLINE_IMAGE_RE = re.compile(
 class OutlineAPIError(Exception):
     """Raised when the Outline API returns an error response."""
 
-    def __init__(self, status_code: int, message: str, url: str) -> None:
+    def __init__(
+        self,
+        status_code: int,
+        message: str,
+        url: str,
+        code: str | None = None,
+        response: Any = None,
+    ) -> None:
+        # ``code`` is Outline's ``error`` field; ``response`` carries Retry-After.
+        self.code = code
+        self.response = response
         self.status_code = status_code
         self.message = message
         self.url = url
         super().__init__(f"Outline API error {status_code} at {url}: {message}")
 
 
+def _may_work_later(exc: BaseException) -> bool:
+    """False for a lasting refusal (403, 404, ...), which counts as read."""
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    return status is None or status >= 500 or status in (401, 408, 429)
+
+
 class OutlineDocumentReader:
     """Reads documents from an Outline workspace (Cloud or self-hosted).
 
-    Pages through collections.list → documents.list sequentially, then fetches
+    Pages through collections.list → documents.list sequentially, each until a
+    short or empty page (``pagination.total`` may be absent), then fetches
     document bodies and attachments concurrently in sliding windows of 100.
 
     Args:
@@ -56,9 +82,6 @@ class OutlineDocumentReader:
         number_of_retries: Max retry attempts per request.
         retry_delay: Base delay in seconds between retries (doubles each attempt).
         verify_ssl: Verify TLS certificates (set False for self-signed CAs).
-        modified_since: ISO timestamp cutoff for incremental updates. When set,
-            only documents with updatedAt >= this value are listed (via sorted
-            early-stop). Internal — set by the update factory, not persisted.
     """
 
     def __init__(
@@ -75,7 +98,6 @@ class OutlineDocumentReader:
         number_of_retries: int = 3,
         retry_delay: float = 1.0,
         verify_ssl: bool = True,
-        modified_since: Optional[str] = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.api_token = api_token
@@ -96,7 +118,8 @@ class OutlineDocumentReader:
                 "Your API token may be exposed to a man-in-the-middle. Only use this for "
                 "trusted self-hosted instances with self-signed certificates."
             )
-        self._modified_since_cutoff = self._parse_iso_datetime(modified_since)
+        # Documents whose attachments could only be read in part.
+        self.partial: set[str] = set()
         self._auth_headers = {
             "Authorization": f"Bearer {api_token}",
             "Content-Type": "application/json",
@@ -127,9 +150,6 @@ class OutlineDocumentReader:
 
     def get_number_of_documents(self) -> int:
         """Return total document count across targeted collections."""
-        if self._modified_since_cutoff is not None:
-            return sum(1 for _ in self._iter_document_stubs())
-
         total = 0
         for cid in self._get_collection_ids_sync():
             resp = self._post_with_retry(
@@ -162,55 +182,64 @@ class OutlineDocumentReader:
     # Sequential listing
     # ------------------------------------------------------------------
 
+    def post(self, method: str, payload: dict) -> Any:
+        """Call one API method and return the decoded answer."""
+        return self._post_with_retry(f"{self.base_url}/api/{method}", payload).json()
+
+    def iter_rows(self, method: str, payload: dict, page_size: int) -> Iterator[dict]:
+        """Yield every row of a list method, until a short or empty page."""
+        limit = min(page_size, _MAX_PAGE_SIZE)
+        offset = 0
+        seen: set[str] = set()
+        while True:
+            answer = self.post(method, {**payload, "limit": limit, "offset": offset})
+            rows = self._rows(method, answer)
+            new = [row for row in rows if row["id"] not in seen]
+            if rows and not new:
+                raise IncompleteReadError(
+                    f"Outline: {method} repeated a page at position {offset}"
+                )
+            seen.update(row["id"] for row in new)
+            yield from new
+            if len(rows) < limit:
+                return
+            offset += len(rows)
+
+    @staticmethod
+    def _rows(method: str, answer: Any) -> list[dict]:
+        rows = answer.get("data") if isinstance(answer, dict) else None
+        if not isinstance(rows, list) or not all(
+            isinstance(row, dict) and row.get("id") for row in rows
+        ):
+            raise IncompleteReadError(f"Outline: {method} returned no list of rows")
+        return rows
+
+    def collection_ids_visible(self) -> list[str]:
+        """Ids of the collections the token can see; archived ones are left out."""
+        return [row["id"] for row in self.iter_rows("collections.list", {}, 100)]
+
+    def iter_collection_documents(self, collection_id: str) -> Iterator[dict]:
+        """Yield the published documents of one collection, oldest first."""
+        # By creation, so that an edit during the listing moves no row.
+        payload = {
+            "collectionId": collection_id,
+            "sort": "createdAt",
+            "direction": "ASC",
+        }
+        return self.iter_rows("documents.list", payload, self.batch_size)
+
     def _iter_document_stubs(self) -> Iterator[dict]:
         """Yield minimal document stubs (id, title, updatedAt, etc.) for all collections."""
         for collection_id in self._get_collection_ids_sync():
-            offset = 0
             logger.debug("Listing documents in collection {}", collection_id)
-            while True:
-                resp = self._post_with_retry(
-                    f"{self.base_url}/api/documents.list",
-                    self._documents_list_payload(collection_id, offset),
-                )
-                result = resp.json()
-                docs = result.get("data", [])
-                pagination = result.get("pagination", {})
-                total = pagination.get("total", 0)
-
-                stop_collection = False
-                for doc in docs:
-                    if self._is_older_than_cutoff(doc):
-                        stop_collection = True
-                        break
-                    yield doc
-
-                if stop_collection:
-                    break
-
-                offset += len(docs)
-                if not docs or offset >= total:
-                    break
+            yield from self.iter_collection_documents(collection_id)
 
     def _get_collection_ids_sync(self) -> list[str]:
         """Return collection IDs to index — from config or by listing all."""
         if self.collection_ids is not None:
             return self.collection_ids
 
-        ids: list[str] = []
-        offset = 0
-        while True:
-            resp = self._post_with_retry(
-                f"{self.base_url}/api/collections.list",
-                {"limit": 100, "offset": offset},
-            )
-            result = resp.json()
-            collections = result.get("data", [])
-            ids.extend(c["id"] for c in collections)
-            pagination = result.get("pagination", {})
-            offset += len(collections)
-            if not collections or offset >= pagination.get("total", 0):
-                break
-
+        ids = self.collection_ids_visible()
         logger.info("Found {} Outline collections", len(ids))
         return ids
 
@@ -264,15 +293,79 @@ class OutlineDocumentReader:
                         json={"id": doc_id},
                     )
                     resp.raise_for_status()
-                    return dict(resp.json().get("data", {}))
+                    data = dict(resp.json().get("data", {}))
+                    if not data:
+                        fail_if_strict(f"Outline: no data for document {doc_id}")
+                    return data
+                except IncompleteReadError:
+                    raise
                 except Exception as exc:
                     if attempt == self.number_of_retries - 1:
+                        fail_if_strict(
+                            f"Outline: could not read document {doc_id}", exc
+                        )
                         logger.warning(
                             "Failed to fetch body for doc {}: {}", doc_id, exc
                         )
                         return None
                     await asyncio.sleep(self.retry_delay * (2**attempt))
         return None
+
+    def client(self, timeout: float) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            headers=self._auth_headers,
+            timeout=timeout,
+            verify=self.verify_ssl,
+            limits=httpx.Limits(
+                max_connections=self.max_concurrent_requests,
+                max_keepalive_connections=5,
+            ),
+            follow_redirects=True,
+        )
+
+    async def _send(self, call: Callable[[], Awaitable[Any]]) -> Any:
+        """Await ``call``, waiting out rate limits (429) as the server asks."""
+        for attempt in range(self.number_of_retries - 1):
+            resp = await call()
+            if resp.status_code != 429:
+                return resp
+            try:
+                asked = float(resp.headers.get("Retry-After") or 0)
+            except ValueError:
+                asked = 0.0
+            await asyncio.sleep(max(asked, self.retry_delay * (2**attempt)))
+        return await call()
+
+    async def read_document(
+        self,
+        client: httpx.AsyncClient,
+        semaphore: asyncio.Semaphore,
+        doc_id: str,
+    ) -> tuple[dict | None, BaseException | None]:
+        """``(document, None)``, ``(None, None)`` if there is none, or a failure."""
+        failure: BaseException | None = None
+        async with semaphore:
+            for attempt in range(self.number_of_retries):
+                try:
+                    resp = await self._send(
+                        lambda: client.post(
+                            f"{self.base_url}/api/documents.info", json={"id": doc_id}
+                        )
+                    )
+                    if resp.status_code == 404:
+                        return None, None
+                    resp.raise_for_status()
+                    data = resp.json().get("data")
+                    if isinstance(data, dict) and data.get("id") == doc_id:
+                        return data, None
+                    return None, ValueError("no document in the answer")
+                except Exception as exc:
+                    failure = exc
+                    status = getattr(getattr(exc, "response", None), "status_code", 500)
+                    if status < 500 or attempt == self.number_of_retries - 1:
+                        break
+                    await asyncio.sleep(self.retry_delay * (2**attempt))
+        return None, failure
 
     async def _fetch_attachments_async(
         self, docs: list[Optional[dict]]
@@ -281,16 +374,7 @@ class OutlineDocumentReader:
         semaphore = asyncio.Semaphore(self.max_concurrent_requests)
         attachments_map: dict[int, list[dict]] = {}
 
-        async with httpx.AsyncClient(
-            headers=self._auth_headers,
-            timeout=60.0,
-            verify=self.verify_ssl,
-            limits=httpx.Limits(
-                max_connections=self.max_concurrent_requests,
-                max_keepalive_connections=5,
-            ),
-            follow_redirects=True,
-        ) as client:
+        async with self.client(60.0) as client:
             tasks = [
                 self._fetch_attachments_for_doc(client, semaphore, doc) for doc in docs
             ]
@@ -302,9 +386,14 @@ class OutlineDocumentReader:
             # must not fall through to the success branch below.
             if isinstance(result, BaseException):
                 doc_id = (docs[i] or {}).get("id", "?")
+                fail_if_strict(
+                    f"Outline: could not read attachments of document {doc_id}",
+                    result,
+                )
                 logger.warning(
                     "Failed to fetch attachments for doc {}: {}", doc_id, result
                 )
+                self.partial.add(doc_id)
                 attachments_map[i] = []
             else:
                 attachments_map[i] = result
@@ -334,7 +423,11 @@ class OutlineDocumentReader:
                     continue
                 seen_ids.add(att_id)
                 data = await self._download_attachment_by_id(
-                    client, semaphore, att_id, att.get("name", "attachment")
+                    client,
+                    semaphore,
+                    att_id,
+                    att.get("name", "attachment"),
+                    doc_id=doc_id,
                 )
                 if data:
                     downloaded.append(data)
@@ -360,7 +453,12 @@ class OutlineDocumentReader:
                     seen_ids.add(att_id)
                     ext = self._ext_from_url(url)
                     data = await self._download_attachment_url(
-                        client, semaphore, url, f"{att_id}{ext}", att_id
+                        client,
+                        semaphore,
+                        url,
+                        f"{att_id}{ext}",
+                        att_id,
+                        doc_id=doc_id,
                     )
                     if data:
                         downloaded.append(data)
@@ -373,18 +471,43 @@ class OutlineDocumentReader:
         semaphore: asyncio.Semaphore,
         doc_id: str,
     ) -> list[dict]:
-        """Call attachments.list for a document."""
+        """Call attachments.list for a document, following every page."""
+        listed: list[dict] = []
+        seen: set[str] = set()
         async with semaphore:
             try:
-                resp = await client.post(
-                    f"{self.base_url}/api/attachments.list",
-                    json={"documentId": doc_id, "limit": 100},
-                )
-                resp.raise_for_status()
-                return list(resp.json().get("data", []))
+                while True:
+                    body = {
+                        "documentId": doc_id,
+                        "limit": _MAX_PAGE_SIZE,
+                        "offset": len(listed),
+                    }
+                    resp = await self._send(
+                        lambda: client.post(
+                            f"{self.base_url}/api/attachments.list", json=body
+                        )
+                    )
+                    resp.raise_for_status()
+                    rows = list(resp.json().get("data", []))
+                    new = [row for row in rows if row.get("id", "") not in seen]
+                    if rows and not new:
+                        raise IncompleteReadError("attachments.list repeated a page")
+                    seen.update(row.get("id", "") for row in new)
+                    listed.extend(new)
+                    if len(rows) < _MAX_PAGE_SIZE:
+                        return listed
             except Exception as exc:
-                logger.debug("Could not list attachments for doc {}: {}", doc_id, exc)
-                return []
+                problem = f"Outline: could not list attachments of document {doc_id}"
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                if status == 403:
+                    problem = (
+                        f"Outline: attachments.list was refused for document {doc_id}; "
+                        "the API key may lack the attachments:read scope"
+                    )
+                fail_if_strict(problem, exc)
+                logger.warning("{} ({})", problem, describe_failure(exc))
+                self.partial.add(doc_id)
+                return listed
 
     async def _download_attachment_by_id(
         self,
@@ -392,10 +515,13 @@ class OutlineDocumentReader:
         semaphore: asyncio.Semaphore,
         att_id: str,
         name: str,
+        doc_id: str = "",
     ) -> Optional[dict]:
         """Download an attachment via the redirect endpoint using its ID."""
         url = f"{self.base_url}/api/attachments.redirect?id={att_id}"
-        return await self._download_attachment_url(client, semaphore, url, name, att_id)
+        return await self._download_attachment_url(
+            client, semaphore, url, name, att_id, doc_id=doc_id
+        )
 
     async def _download_attachment_url(
         self,
@@ -404,6 +530,7 @@ class OutlineDocumentReader:
         url: str,
         filename: str,
         att_id: str,
+        doc_id: str = "",
     ) -> Optional[dict]:
         """Download bytes from a URL, respecting the size cap."""
         async with semaphore:
@@ -413,7 +540,7 @@ class OutlineDocumentReader:
                 return None
 
             try:
-                resp = await client.get(url)
+                resp = await self._send(lambda: client.get(url))
                 resp.raise_for_status()
 
                 content_length = int(resp.headers.get("content-length", 0))
@@ -444,39 +571,17 @@ class OutlineDocumentReader:
                     "mimeType": mime,
                 }
             except Exception as exc:
+                fail_if_transient(
+                    f"Outline: could not download attachment {filename}", cause=exc
+                )
+                if _may_work_later(exc):
+                    self.partial.add(doc_id)
                 logger.warning("Failed to download attachment {}: {}", filename, exc)
                 return None
 
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
-
-    def _documents_list_payload(self, collection_id: str, offset: int) -> dict:
-        """Build the documents.list request body for a collection page."""
-        return {
-            "collectionId": collection_id,
-            "status": "published",
-            "limit": self.batch_size,
-            "offset": offset,
-            "sort": "updatedAt",
-            "direction": "DESC",
-        }
-
-    @staticmethod
-    def _parse_iso_datetime(value: str | None) -> Optional[datetime]:
-        if not value:
-            return None
-        normalized = str(value).replace("Z", "+00:00")
-        return datetime.fromisoformat(normalized)
-
-    def _is_older_than_cutoff(self, doc: dict) -> bool:
-        """Return True when a stub is older than the incremental update cutoff."""
-        if self._modified_since_cutoff is None:
-            return False
-        doc_updated = self._parse_iso_datetime(doc.get("updatedAt"))
-        if doc_updated is None:
-            return False
-        return doc_updated < self._modified_since_cutoff
 
     @staticmethod
     def _extract_attachment_id(url: str) -> str:
@@ -524,12 +629,17 @@ class OutlineDocumentReader:
     def _raise_for_status(resp: Any) -> None:
         if resp.status_code < 400:
             return
+        code = None
         try:
-            message = resp.json().get("message", resp.text[:200])
+            body = resp.json()
+            code = body.get("error")
+            message = body.get("message", resp.text[:200])
         except Exception:
             message = resp.text[:200]
         raise OutlineAPIError(
             status_code=resp.status_code,
             message=message,
             url=str(resp.url),
+            code=code,
+            response=resp,
         )

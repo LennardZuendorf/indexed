@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from collections.abc import Generator
@@ -12,8 +12,9 @@ from typing import Any, Dict, List, Optional
 
 from loguru import logger
 
-from indexed.config.collection_names import internal_collection_name
+from indexed.config.collection_names import is_valid_collection_name, stored_names
 from indexed.config.errors import ConfigurationError
+from indexed.core import refresh_state
 from indexed.core.collection_guard import (
     MIGRATION_FIELD,
     assert_live_scope,
@@ -56,6 +57,7 @@ from indexed.core.versioning import detect_engine_version, read_collection_manif
 from indexed.protocols.models import PhasedProgressCallback, SourceConfig
 from indexed.protocols.reference import decode_reference
 from indexed.utils import freshness
+from indexed.utils.publish_lock import publishing, reading
 
 __all__ = [
     "CollectionInfo",
@@ -69,6 +71,7 @@ __all__ = [
     "open_history",
     "search_history",
     "navigate",
+    "publish_new",
     "LinkScope",
     "UNREADABLE",
     "open_link_stores",
@@ -86,6 +89,7 @@ __all__ = [
     "collection_exists",
     "create",
     "expand",
+    "has_sync_state",
     "inspect",
     "runtime_status",
     "search",
@@ -200,10 +204,12 @@ def _recover(
                     quarantine_path=base / QUARANTINE_DIRNAME / name,
                 )
             canonical = base / name
+            with reading(canonical):
+                present = canonical.is_dir()
             raise CollectionRecoveryError(
                 name,
                 reason=reason,
-                canonical_path=canonical if canonical.is_dir() else None,
+                canonical_path=canonical if present else None,
             )
         return
     for name, reason in preserved.items():
@@ -218,15 +224,21 @@ def _recover(
 
 def _existing_collection_names(base: Path) -> list[str]:
     _recover(base)
-    if not base.is_dir():
-        return []
     return [
-        child.name
-        for child in sorted(base.iterdir())
-        if not internal_collection_name(child.name)
-        and not child.is_symlink()
-        and (child / "manifest.json").is_file()
+        name
+        for name in stored_names(base)
+        if not (base / name).is_symlink() and _has_manifest(base / name)
     ]
+
+
+def _has_manifest(path: Path) -> bool:
+    with reading(path):
+        return (path / "manifest.json").is_file()
+
+
+def _exists(path: Path) -> bool:
+    with reading(path):
+        return path_exists(path)
 
 
 #: What a link walk may read: unreadable manifests included, so they are reported.
@@ -235,7 +247,9 @@ link_collection_names = _existing_collection_names
 
 def _check_path(path: Path) -> None:
     validate_collection_name(path.name)
-    if path.is_symlink() or (path / "manifest.json").is_symlink():
+    with reading(path):
+        linked = path.is_symlink() or (path / "manifest.json").is_symlink()
+    if linked:
         raise CoreV2Error(
             f"Collection {path.name!r} has a symlinked directory or manifest."
         )
@@ -276,7 +290,7 @@ def preflight_create(name: str, collections_path: str | None = None) -> None:
     (path,) = _targets(_collections_base(collections_path), [name])
     _check_path(path)
     assert_no_migration_artifacts(path, include_backup=True)
-    if path_exists(path):
+    if _exists(path):
         _validate_v2_manifest(path)
         return
     strand = stranded_generation(path)
@@ -296,7 +310,7 @@ def source_reader(
     """
     preflight_create(name, collections_path)
     path = _collections_base(collections_path) / name
-    if not path_exists(path):
+    if not _exists(path):
         return None
     reader = read_collection_manifest(path).get("reader")
     return reader if isinstance(reader, dict) else {}
@@ -432,21 +446,23 @@ def _freshness_for(
     other "can't tell" path returns a verdict with a reason code.
     """
     collection_dir = _collections_base(collections_path) / name
-    try:
-        manifest = read_collection_manifest(collection_dir)
-    except ValueError:
-        return None
-    reader = manifest.get("reader")
-    if not isinstance(reader, dict):
-        return None
-    if MIGRATION_FIELD in manifest:
+    # One hold: the manifest and the baseline must come from the same index.
+    with reading(collection_dir):
         try:
-            assert_live_scope(collection_dir)
-        except CoreV2Error, OSError, ValueError:
-            return freshness.Freshness(
-                freshness.UNKNOWN, reason=freshness.UNVERIFIED_SCOPE
-            ).to_dict()
-    baseline, hashes = freshness.read_baseline(collection_dir)
+            manifest = read_collection_manifest(collection_dir)
+        except ValueError:
+            return None
+        reader = manifest.get("reader")
+        if not isinstance(reader, dict):
+            return None
+        if MIGRATION_FIELD in manifest:
+            try:
+                assert_live_scope(collection_dir)
+            except CoreV2Error, OSError, ValueError:
+                return freshness.Freshness(
+                    freshness.UNKNOWN, reason=freshness.UNVERIFIED_SCOPE
+                ).to_dict()
+        baseline, hashes = freshness.read_baseline(collection_dir)
     return freshness.evaluate(
         reader_type=reader.get("type"),
         source_path=reader.get("basePath"),
@@ -532,9 +548,7 @@ def _v2_descriptor(name: str, collection_path: Path) -> Optional[EngineDescripto
     from indexed.core.v2.manifest import V2Manifest
 
     try:
-        raw = json.loads(
-            (collection_path / "manifest.json").read_text(encoding="utf-8")
-        )
+        raw = read_collection_manifest(collection_path)
         manifest = V2Manifest.from_disk(raw)
     except Exception:
         return None
@@ -555,9 +569,7 @@ def _v1_descriptor(name: str, collection_path: Path) -> EngineDescriptor:
     """
     model: Optional[str] = None
     try:
-        raw = json.loads(
-            (collection_path / "manifest.json").read_text(encoding="utf-8")
-        )
+        raw = read_collection_manifest(collection_path)
         indexers = raw.get("indexers") or []
         if indexers and isinstance(indexers[0], dict):
             model = indexers[0].get("name")
@@ -621,6 +633,7 @@ def update(
     *,
     manifest_factory: Any,
     engine: Optional[str] = None,
+    allow_deletions: bool = False,
 ) -> None:
     from indexed.core.v2 import services
 
@@ -629,7 +642,7 @@ def update(
     base = _collections_base(collections_path)
     paths = _targets(base, names)
     for path in paths:
-        if path_exists(path):
+        if _exists(path):
             require_live_source(path.name, collections_path)
     with collection_guard(*paths):
         from indexed.config.checkout_generations import is_managed
@@ -646,7 +659,30 @@ def update(
             phased_progress=phased_progress,
             collections_path=collections_path,
             manifest_factory=manifest_factory,
+            allow_deletions=allow_deletions,
         )
+
+
+def has_sync_state(name: str, collections_path: str | None = None) -> bool:
+    """Whether a collection has usable partial-sync state.
+
+    Without it an update fetches everything, which an unattended refresh skips.
+    """
+    from indexed.core.v2.sync import SyncState
+
+    (path,) = _targets(_collections_base(collections_path), [name])
+    with reading(path):
+        return SyncState.read(path) is not None
+
+
+def publish_new(staged: Path, collection: Path) -> None:
+    """Move a complete, separately built collection to a name that is still free."""
+    with collection_guard(collection), publishing(collection):
+        if path_exists(collection):
+            raise ConfigurationError(
+                f"Collection '{collection.name}' was created by another process."
+            )
+        staged.rename(collection)
 
 
 def initialize_logical_storage(path: Path) -> None:
@@ -669,9 +705,9 @@ def clear(
     for path in paths:
         _check_path(path)
         assert_no_migration_artifacts(path, include_backup=True)
-        if path_exists(path):
+        if _exists(path):
             _validate_v2_manifest(path)
-    existing = [path for path in paths if path_exists(path)]
+    existing = [path for path in paths if _exists(path)]
     with collection_guard(*existing):
         for path in existing:
             _check_path(path)
@@ -680,6 +716,8 @@ def clear(
         services.clear(
             [path.name for path in existing], collections_path=collections_path
         )
+        for path in existing:
+            refresh_state.remove_state(path.parent, path.name)
 
 
 def collection_exists(
@@ -690,7 +728,7 @@ def collection_exists(
 ) -> bool:
     _validate_engine(engine)
     (path,) = _targets(_collections_base(collections_path), [name])
-    return path.is_dir() and (path / "manifest.json").is_file()
+    return _has_manifest(path)
 
 
 def _surface_preserved(
@@ -941,7 +979,11 @@ def expand(
                 f"'{base / QUARANTINE_DIRNAME / ref.collection}'"
             ),
         )
-    if not collection_dir.is_dir() or not manifest_path.is_file():
+    # The reference may hold any text: lock only what can be a collection.
+    named = is_valid_collection_name(ref.collection)
+    with reading(collection_dir) if named else nullcontext():
+        present = collection_dir.is_dir() and manifest_path.is_file()
+    if not present:
         raise StaleReferenceError(
             reason="collection-missing",
             collection=ref.collection,
@@ -1070,11 +1112,20 @@ def status(
                     engine_version="1",
                 )
             )
-    if include_freshness:
-        for row in rows:
-            if row.engine_version == "2":
-                row.freshness = _freshness_for(row.name, collections_path)
+    for row in rows:
+        row.managed = _is_managed(base / row.name)
+        if include_freshness and row.engine_version == "2":
+            row.freshness = _freshness_for(row.name, collections_path)
     return rows
+
+
+def _is_managed(path: Path) -> bool:
+    from indexed.config.checkout_generations import is_managed
+
+    try:
+        return is_managed(path)
+    except ConfigurationError:  # an unsafe store; a search of it names the problem
+        return True
 
 
 def inspect(
@@ -1109,4 +1160,5 @@ def inspect(
     for row in rows:
         if row.engine_version == "2":
             row.freshness = _freshness_for(row.name, collections_path)
+            row.refresh = refresh_state.history(base, row.name)
     return rows

@@ -13,6 +13,13 @@ from indexed.cli.utils.credentials import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_environ():
+    """The code under test writes credentials straight into ``os.environ``."""
+    with patch.dict(os.environ):
+        yield
+
+
 class TestApplyCliCredentialOverrides:
     """Test apply_cli_credential_overrides function."""
 
