@@ -57,6 +57,20 @@ commit subject or add a body/footer; leave a spec drifting from the code; over-c
 **Commit** (only when asked; one line, ≤50 chars, imperative):
 `<type>(<scope>): <subject>` — feat/fix/refactor/perf/style/test/docs/build/ci/chore.
 
+## CI and tests
+
+CI runs only what the changed files can affect. The contract is [docs/spec/tech/ci.md](docs/spec/tech/ci.md). Keep it that way:
+
+- **One pull request workflow.** Add a step or job to `ci.yml`, never a second workflow for pull requests. Scheduled checks go in
+  `weekly.yml`; `python-release-ci.yml` releases to PyPI.
+- **Shared names only.** Jobs are `changes`, `spec`, `lint`, `audit`, `test`, `e2e`, `eval` and `ci`. `ci` is the one check a ruleset requires.
+- **The rules say what to skip.** They live in `scripts/changes.py`. When you add a top-level folder, add a
+  rule and a case in `tests/unit/test_changes.py`. A path without a rule runs everything.
+- **Tests have a place.** `tests/unit/` runs in parallel, `tests/integration/` serially, `tests/e2e/` against the installed
+  wheel. Name a test after the behaviour it covers.
+- **Test the product.** Do not add tests that pin docs wording, source text or the shape of CI.
+- **Run `task check` before you push.** It picks the same checks as a pull request.
+
 ## Learnings
 
 Earned defaults live in **`docs/spec/lessons.md`** — read it at session start, apply without
