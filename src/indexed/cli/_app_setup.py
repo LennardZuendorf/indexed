@@ -27,6 +27,7 @@ def register_commands(app: typer.Typer) -> None:
     from . import install_codex as install_codex_cmd
     from . import install_opencode as install_opencode_cmd
     from .installer import GENERIC_HOSTS, HOSTS
+    from .installer.agents import install_all, with_plugin
     from .installer.cli import make_command
     from .. import mcp
     from indexed.config import cli as config
@@ -43,36 +44,26 @@ def register_commands(app: typer.Typer) -> None:
     app.add_typer(
         install_cmd.app,
         name="install",
-        help="Connect a coding agent. See install --help for hosts.",
+        help="Connect coding agents. See install --help for hosts.",
         rich_help_panel="Setup",
     )
-    app.command(
-        "install claude-code",
-        hidden=True,
-        rich_help_panel="Setup",
-        help="Register MCP Server And Skill With Claude Code",
-    )(install_cmd.claude_code)
-    app.command(
-        "install codex",
-        hidden=True,
-        rich_help_panel="Setup",
-        help="Register MCP Server And Skill With Codex",
-    )(install_codex_cmd.codex)
-    app.command(
-        "install opencode",
-        hidden=True,
-        rich_help_panel="Setup",
-        help="Register MCP Server And Skill With OpenCode",
-    )(install_opencode_cmd.opencode)
-    # The remaining hosts are data: one descriptor each in
-    # `indexed.cli.installer.spec`, one generated command each here. Adding a
-    # tenth host is a line in the registry, not a new installer.
+    # One command per host: its MCP entry, then its skills and session nudge.
+    # The first three predate the registry and keep their own installers; the
+    # rest are generated from `indexed.cli.installer.spec`.
+    install_commands = {
+        "claude-code": install_cmd.claude_code,
+        "codex": install_codex_cmd.codex,
+        "opencode": install_opencode_cmd.opencode,
+    }
     for _host in GENERIC_HOSTS:
-        _command = make_command(HOSTS[_host])
+        install_commands[_host] = make_command(HOSTS[_host])
+    for _host, _command in install_commands.items():
+        _command = install_commands[_host] = with_plugin(_host, _command)
         # No explicit `help=`: typer would then drop the docstring, and the
         # docstring is where the citation for this host's path and schema lives.
         install_cmd.app.command(_host)(_command)
         app.command(f"install {_host}", hidden=True)(_command)
+    install_cmd.app.callback(invoke_without_command=True)(install_all(install_commands))
 
     app.add_typer(
         knowledge.app,

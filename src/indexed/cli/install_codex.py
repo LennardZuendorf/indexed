@@ -40,7 +40,6 @@ import re
 import shlex
 import shutil
 import subprocess
-import tempfile
 import threading
 import tomllib
 from dataclasses import dataclass
@@ -51,6 +50,8 @@ import typer
 
 from indexed.cli import install as base
 from indexed.cli.installer import spec as hosts
+from indexed.cli.installer.formats import FormatError
+from indexed.cli.installer.formats import read as read_format
 from indexed.cli.utils.components import (
     get_dim_style,
     print_error,
@@ -151,40 +152,22 @@ def installed_hook_text(home_override: Optional[Path]) -> str:
 
 def read_text_raw(path: Path) -> str:
     """Read a file without newline translation, so CRLF stays CRLF."""
-    with path.open("r", encoding="utf-8", newline="") as handle:
-        return handle.read()
+    return base.read_text_raw(path)
 
 
 def write_text_raw_atomic(path: Path, text: str) -> None:
-    """`base.write_text_atomic`, but the bytes written are exactly `text`.
-
-    Text mode would translate every `\\n` to the platform's newline, turning a
-    CRLF config into CRCRLF on Windows; the contract here is the user's file
-    comes back unchanged.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-            handle.write(text)
-        os.replace(tmp_name, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            Path(tmp_name).unlink()
-        raise
+    """`base.write_text_raw_atomic`: the user's TOML comes back byte for byte."""
+    base.write_text_raw_atomic(path, text)
 
 
-def foreign_skill_text(path: Path, ours: str) -> Optional[str]:
+def foreign_skill_text(
+    path: Path, ours: str, manifest: dict[str, Any]
+) -> Optional[str]:
     """Text of an existing skill file this installer did not write, or None."""
     if not path.is_file():
         return None
-    try:
-        existing = read_text_raw(path)
-    except OSError:
-        return None
-    if existing == ours or base._frontmatter_name(existing) == SKILL_NAME:
+    existing = read_text_raw(path)
+    if base.skill_is_ours(path, existing, ours, manifest):
         return None
     return existing
 
@@ -227,8 +210,8 @@ def read_toml(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError) as exc:
+        data = tomllib.loads(base.read_text(path))
+    except tomllib.TOMLDecodeError as exc:
         raise CodexConfigError(path, "is not valid TOML", str(exc)) from exc
     return data
 
@@ -375,10 +358,10 @@ def _append_block(text: str, lines: list[str]) -> str:
 
 
 def _remove_block(text: str, target: str) -> str:
-    span = _table_span(text, target)
-    if span is None:
-        return text
-    return text[: span.start] + text[span.end :]
+    # Sub-tables need not sit beside their parent: take every run of them.
+    while (span := _table_span(text, target)) is not None:
+        text = text[: span.start] + text[span.end :]
+    return text
 
 
 def _leaf_paths(data: Any, prefix: str = "") -> set[str]:
@@ -427,11 +410,123 @@ def _guard_foreign_keys(
         )
 
 
+def _toml_value(value: Any) -> str:
+    if isinstance(value, str):
+        return _toml_string(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_value(item) for item in value) + "]"
+    if isinstance(value, dict):
+        pairs = (f"{_toml_key(k)} = {_toml_value(v)}" for k, v in value.items())
+        return "{ " + ", ".join(pairs) + " }"
+    return json.dumps(value)
+
+
+def _toml_key(key: str) -> str:
+    return key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else _toml_string(key)
+
+
+def _parses(chunk: str) -> Optional[dict[str, Any]]:
+    try:
+        return tomllib.loads(chunk)
+    except tomllib.TOMLDecodeError:
+        return None
+
+
+def _assignments(lines: list[str]) -> list[tuple[str, str, int, int]]:
+    """`(table, key, first, end)` line indices of every `key = value`."""
+    found: list[tuple[str, str, int, int]] = []
+    table, first = "", 0
+    while first < len(lines):
+        header = _table_key(lines[first])
+        end = first + 1
+        if header is not None:
+            table = header
+        elif not _is_ignorable(lines[first]):
+            # A value may span lines: it ends where the chunk first parses.
+            while end < len(lines) and _parses("".join(lines[first:end])) is None:
+                end += 1
+            key = re.sub(r"[\s\"']", "", lines[first].split("=", 1)[0])
+            found.append((table, key, first, end))
+        first = end
+    return found
+
+
+def _trailing_comment(chunk: str) -> str:
+    """The comment after an assignment, with the space before it, or ""."""
+    body = chunk.rstrip("\r\n")
+    value = _parses(body)
+    for match in re.finditer("#", body):
+        if match.start() > body.rfind("\n") and _parses(body[: match.start()]) == value:
+            return body[len(body[: match.start()].rstrip()) :]
+    return ""
+
+
+def _set_value(lines: list[str], table: str, key: str, value: Any, eol: str) -> None:
+    """Replace one assignment in `table`, or add it after the table's last one."""
+    in_table = [item for item in _assignments(lines) if item[0] == table]
+    for _table, name, first, end in in_table:
+        if name == key:
+            left = lines[first].split("=", 1)[0].rstrip()
+            comment = _trailing_comment("".join(lines[first:end]))
+            lines[first:end] = [f"{left} = {_toml_value(value)}{comment}{eol}"]
+            return
+    if in_table:
+        at = in_table[-1][3]
+    else:
+        at = next(i for i, line in enumerate(lines) if _table_key(line) == table) + 1
+    if not lines[at - 1].endswith(("\n", "\r")):
+        lines[at - 1] += eol
+    lines.insert(at, f"{key} = {_toml_value(value)}{eol}")
+
+
+def _edit_server_table(text: str, old: dict[str, Any], new: dict[str, Any]) -> str:
+    """Rewrite only the values that changed: comments and sub-tables stay."""
+    eol = _line_ending(text)
+    lines = text.splitlines(keepends=True)
+    env_table = f"{SERVER_TABLE}.env"
+    for key, value in new.items():
+        if old.get(key) == value:
+            continue
+        if key != "env":
+            _set_value(lines, SERVER_TABLE, key, value, eol)
+            continue
+        for name, item in value.items():
+            if (old.get("env") or {}).get(name) == item:
+                continue
+            main = [k for t, k, _, _ in _assignments(lines) if t == SERVER_TABLE]
+            if any(_table_key(line) == env_table for line in lines):
+                _set_value(lines, env_table, _toml_key(name), item, eol)
+            elif "env" in main:
+                _set_value(lines, SERVER_TABLE, "env", value, eol)
+            elif any(k.startswith("env.") for k in main):
+                _set_value(lines, SERVER_TABLE, f"env.{_toml_key(name)}", item, eol)
+            else:
+                at = [a for a in _assignments(lines) if a[0] == SERVER_TABLE][-1][3]
+                if not lines[at - 1].endswith(("\n", "\r")):
+                    lines[at - 1] += eol
+                lines[at:at] = [eol, f"[{env_table}]{eol}"]
+                _set_value(lines, env_table, _toml_key(name), item, eol)
+    return "".join(lines)
+
+
 def merge_server_block(text: str, entry: dict[str, Any], path: Path) -> str:
     """`text` with our server table set, every other byte preserved."""
+    existing = (_parses(text) or {}).get("mcp_servers", {}).get(SERVER_NAME)
+    if existing == entry:
+        return text
     span = _table_span(text, SERVER_TABLE)
     rendered = render_server_table(entry)
-    if span is None:
+    if (
+        span is not None
+        and base.server_entry_is_ours(existing)
+        and existing.keys() <= entry.keys()
+    ):
+        updated = _edit_server_table(text, existing, entry)
+        if (_parses(updated) or {}).get("mcp_servers", {}).get(SERVER_NAME) != entry:
+            raise CodexConfigError(
+                path, "could not be edited safely", "edit the indexed entry by hand"
+            )
+    elif span is None:
         updated = _append_block(text, rendered)
     else:
         block = _render_block(rendered, text)
@@ -462,8 +557,15 @@ def merge_trust_block(text: str, key: str, trusted_hash: str, path: Path) -> str
     target = re.sub(r"\s+", "", f"{TRUST_PREFIX}{_toml_string(key)}")
     rendered = render_trust_table(key, trusted_hash)
     span = _table_span(text, target)
+    recorded = (_parses(text) or {}).get("hooks", {}).get("state", {}).get(key, {})
     if span is None:
         updated = _append_block(text, rendered)
+    elif "trusted_hash" in recorded:
+        # Only the hash is ours: `enabled = false` and comments stay.
+        lines = text[span.start : span.end].splitlines(keepends=True)
+        table = next(k for line in lines if (k := _table_key(line)) is not None)
+        _set_value(lines, table, "trusted_hash", trusted_hash, _line_ending(text))
+        updated = text[: span.start] + "".join(lines) + text[span.end :]
     else:
         block = _render_block(rendered, text)
         updated = text[: span.start] + block + text[span.end :]
@@ -497,82 +599,15 @@ def build_hook_group(hook_path: Path) -> dict[str, Any]:
     }
 
 
-def _hook_command(group: object) -> str:
-    """The single command a hook group runs, or "" for anything else."""
-    if not isinstance(group, dict):
-        return ""
-    hooks = group.get("hooks")
-    if not isinstance(hooks, list) or len(hooks) != 1:
-        return ""
-    hook = hooks[0]
-    if not isinstance(hook, dict):
-        return ""
-    command = hook.get("command")
-    return command if isinstance(command, str) else ""
-
-
 def hook_group_is_ours(group: object) -> bool:
     """True when a PreToolUse group runs the script *this* install owns.
 
-    Matched on the full installed path (after unquoting) plus our matcher, so a
-    same-named script somewhere else, or a group the user re-pointed, survives.
+    Matched on the full installed path plus our matcher, so a same-named script
+    somewhere else, or a group the user re-pointed, survives.
     """
     if not isinstance(group, dict) or group.get("matcher") != HOOK_MATCHER:
         return False
-    command = _hook_command(group)
-    if not command:
-        return False
-    try:
-        parts = shlex.split(command)
-    except ValueError:
-        return False
-    if len(parts) != 1:
-        return False
-    return Path(parts[0]).expanduser() == codex_hook_path()
-
-
-def merge_hook_group(existing: dict[str, Any], group: dict[str, Any]) -> dict[str, Any]:
-    """Return `existing` hooks with our group set in place, nothing else lost."""
-    merged = dict(existing)
-    hooks = merged.get("hooks")
-    hooks = dict(hooks) if isinstance(hooks, dict) else {}
-    groups = hooks.get(HOOK_EVENT)
-    groups = list(groups) if isinstance(groups, list) else []
-    out: list[Any] = []
-    replaced = False
-    for candidate in groups:
-        if hook_group_is_ours(candidate):
-            if not replaced:
-                out.append(group)
-                replaced = True
-            continue
-        out.append(candidate)
-    if not replaced:
-        out.append(group)
-    hooks[HOOK_EVENT] = out
-    merged["hooks"] = hooks
-    return merged
-
-
-def remove_hook_group(existing: dict[str, Any]) -> dict[str, Any]:
-    """Return `existing` hooks without our group; empty containers go."""
-    merged = dict(existing)
-    hooks = merged.get("hooks")
-    if not isinstance(hooks, dict):
-        return merged
-    hooks = dict(hooks)
-    groups = hooks.get(HOOK_EVENT)
-    if isinstance(groups, list):
-        kept = [group for group in groups if not hook_group_is_ours(group)]
-        if kept:
-            hooks[HOOK_EVENT] = kept
-        else:
-            hooks.pop(HOOK_EVENT, None)
-    if hooks:
-        merged["hooks"] = hooks
-    else:
-        merged.pop("hooks", None)
-    return merged
+    return bool(base.hook_positions(group, codex_hook_path()))
 
 
 def our_group_index(hooks_doc: dict[str, Any]) -> Optional[int]:
@@ -587,9 +622,19 @@ def our_group_index(hooks_doc: dict[str, Any]) -> Optional[int]:
     return None
 
 
-def trust_key(hooks_path: Path, group_index: int) -> str:
+def trust_key(hooks_path: Path, group_index: int, hook_index: int = 0) -> str:
     """The `hooks.state` key Codex computes for our group and handler."""
-    return f"{hooks_path}:{HOOK_EVENT_KEY}:{group_index}:0"
+    return f"{hooks_path}:{HOOK_EVENT_KEY}:{group_index}:{hook_index}"
+
+
+def our_trust_key(hooks_doc: dict[str, Any], hooks_path: Path) -> Optional[str]:
+    """The key for our hook where it sits now: the user may have added others."""
+    index = our_group_index(hooks_doc)
+    if index is None:
+        return None
+    group = hooks_doc["hooks"][HOOK_EVENT][index]
+    position = base.hook_positions(group, codex_hook_path())[0]
+    return trust_key(hooks_path, index, position)
 
 
 # --------------------------------------------------------------------------- #
@@ -760,19 +805,6 @@ def _apply_changes(changes: Sequence[base.Change]) -> None:
 # --------------------------------------------------------------------------- #
 # Planning
 # --------------------------------------------------------------------------- #
-def _json_change(
-    label: str, path: Path, data: dict[str, Any], existed: bool
-) -> base.Change:
-    text = base.dump_config(data)
-    if existed and path.is_file():
-        try:
-            if base.read_config(path) == data:
-                return base.Change(label, path, "unchanged", text)
-        except base.ConfigFileError:
-            pass
-    return base.Change(label, path, "created" if not existed else "updated", text)
-
-
 def _manifest(
     config_path: Path,
     hooks_path: Path,
@@ -780,6 +812,8 @@ def _manifest(
     hook_path: Path,
     trust: Optional[str],
     config_tail: Optional[dict[str, Any]] = None,
+    hook_sha: str = "",
+    skill_sha: Optional[str] = None,
 ) -> dict[str, Any]:
     return {
         "schema": INSTALL_SCHEMA,
@@ -793,6 +827,8 @@ def _manifest(
             "matcher": HOOK_MATCHER,
         },
         "trust_state": trust,
+        "skill_sha256": skill_sha,
+        "hook_sha256": hook_sha,
         # What appending our block had to add at EOF, so `--remove` can take
         # exactly that back and return the user's file byte for byte.
         "config_tail": config_tail or {},
@@ -804,7 +840,7 @@ def _plan_install(
     config_text: str,
     config_path: Path,
     hooks_doc: dict[str, Any],
-    hooks_existed: bool,
+    registry: base.Change,
     hooks_path: Path,
     hook_path: Path,
     skill_path: Path,
@@ -813,9 +849,10 @@ def _plan_install(
     skill_text: str,
     entry: dict[str, Any],
     previous_manifest: Optional[dict[str, Any]] = None,
+    edited_hook: bool = False,
+    edited_skill: bool = False,
 ) -> list[base.Change]:
     """Every artifact an install writes, with what would change about each."""
-    merged_hooks = merge_hook_group(hooks_doc, build_hook_group(hook_path))
     merged_config = merge_server_block(config_text, entry, config_path)
     # The tail is recorded by the run that first appended the block and carried
     # forward by every upgrade, or `--remove` could no longer restore the file.
@@ -830,7 +867,31 @@ def _plan_install(
         tail = _tail_state(config_text)
     else:
         tail = None
-    manifest = _manifest(config_path, hooks_path, skill_path, hook_path, None, tail)
+    trust = (previous_manifest or {}).get("trust_state")
+    hook_sha = (
+        (previous_manifest or {}).get("hook_sha256", "")
+        if edited_hook
+        else base.text_digest(hook_text)
+    )
+    skill_sha = (
+        (previous_manifest or {}).get("skill_sha256")
+        if edited_skill
+        else base.text_digest(skill_text)
+    )
+    manifest = _manifest(
+        config_path,
+        hooks_path,
+        skill_path,
+        hook_path,
+        trust,
+        tail,
+        hook_sha,
+        skill_sha,
+    )
+    if edited_hook:
+        # Never newly register a script we did not write.
+        state = "skipped" if our_group_index(hooks_doc) is None else "unchanged"
+        registry = base.Change("Hook registry", hooks_path, state)
     if not config_path.is_file():
         config_action = "created"
     elif merged_config != config_text:
@@ -839,9 +900,13 @@ def _plan_install(
         config_action = "unchanged"
     return [
         base.Change("Config", config_path, config_action, merged_config),
-        _json_change("Hook registry", hooks_path, merged_hooks, hooks_existed),
-        base._file_change("Hook script", hook_path, hook_text, executable=True),
-        base._file_change("Skill", skill_path, skill_text),
+        registry,
+        base.Change("Hook script", hook_path, "skipped")
+        if edited_hook
+        else base._file_change("Hook script", hook_path, hook_text, executable=True),
+        base.Change("Skill", skill_path, "skipped")
+        if edited_skill
+        else base._file_change("Skill", skill_path, skill_text),
         base._file_change("Manifest", manifest_path, base.dump_config(manifest)),
     ]
 
@@ -851,6 +916,7 @@ def _plan_removal(
     config_text: str,
     config_path: Path,
     hooks_doc: dict[str, Any],
+    registry: base.Change,
     hooks_path: Path,
     hook_path: Path,
     skill_path: Path,
@@ -862,44 +928,36 @@ def _plan_removal(
 
     servers = read_toml(config_path).get("mcp_servers")
     ours_server = servers.get(SERVER_NAME) if isinstance(servers, dict) else None
-    if ours_server is None:
-        changes.append(base.Change("Config", config_path, "unchanged"))
-    elif not base.server_entry_is_ours(ours_server):
-        changes.append(base.Change("Config", config_path, "skipped"))
-    else:
+    server_is_ours = ours_server is not None and base.server_entry_is_ours(ours_server)
+    remaining = config_text
+    if server_is_ours:
+        remaining = remove_server_block(remaining, config_path)
+    # Trust for our hook goes even when the server entry is gone or re-pointed.
+    for key in _trust_keys_to_remove(hooks_doc, hooks_path, manifest):
+        remaining = remove_trust_block(remaining, key, config_path)
+    if server_is_ours:
         tail = manifest.get("config_tail") if isinstance(manifest, dict) else None
-        remaining = remove_server_block(config_text, config_path)
-        trust_values = _trust_keys_to_remove(hooks_doc, hooks_path, manifest)
-        for key in trust_values:
-            remaining = remove_trust_block(remaining, key, config_path)
         remaining = _restore_tail(remaining, tail)
+
+    if remaining == config_text:
+        state = "skipped" if ours_server and not server_is_ours else "unchanged"
+        changes.append(base.Change("Config", config_path, state))
+    elif not remaining.strip():
         # A file that held only comments is still the user's file: only a file
         # we left truly empty is ours to delete.
-        if not remaining.strip():
-            changes.append(base._deletion("Config", config_path))
-        else:
-            changes.append(
-                base.Change(
-                    "Config",
-                    config_path,
-                    "updated" if remaining != config_text else "unchanged",
-                    remaining,
-                )
-            )
-
-    merged_hooks = remove_hook_group(hooks_doc)
-    if merged_hooks == hooks_doc:
-        changes.append(base.Change("Hook registry", hooks_path, "unchanged"))
-    elif not merged_hooks:
-        changes.append(base._deletion("Hook registry", hooks_path))
+        changes.append(base._deletion("Config", config_path))
     else:
-        changes.append(_json_change("Hook registry", hooks_path, merged_hooks, True))
+        changes.append(base.Change("Config", config_path, "updated", remaining))
+
+    changes.append(registry)
 
     changes.append(
         base._owned_file_removal(
             "Hook script",
             hook_path,
-            lambda text: HOOK_MARKER in text,
+            lambda text: _hook_is_ours(
+                hook_path, text, installed_hook_text(None), manifest
+            ),
             keep_backup=False,
         )
     )
@@ -907,7 +965,9 @@ def _plan_removal(
         base._owned_file_removal(
             "Skill",
             skill_path,
-            lambda text: base._frontmatter_name(text) == SKILL_NAME,
+            lambda text: base.skill_is_ours(
+                skill_path, text, read_skill_text(), manifest
+            ),
             keep_backup=False,
         )
     )
@@ -919,6 +979,18 @@ def _plan_removal(
     return changes
 
 
+def _hook_is_ours(path: Path, text: str, ours: str, manifest: dict[str, Any]) -> bool:
+    recorded = manifest.get("hook")
+    return base.file_is_ours(
+        path,
+        text,
+        ours,
+        sha=manifest.get("hook_sha256"),
+        recorded=recorded.get("file") if isinstance(recorded, dict) else None,
+        released=base.RELEASED_HOOKS,
+    )
+
+
 def _trust_keys_to_remove(
     hooks_doc: dict[str, Any], hooks_path: Path, manifest: dict[str, Any]
 ) -> list[str]:
@@ -927,9 +999,8 @@ def _trust_keys_to_remove(
     recorded = manifest.get("trust_state")
     if isinstance(recorded, str) and recorded:
         keys.append(recorded)
-    index = our_group_index(hooks_doc)
-    if index is not None:
-        candidate = trust_key(hooks_path, index)
+    candidate = our_trust_key(hooks_doc, hooks_path)
+    if candidate is not None:
         if candidate not in keys:
             keys.append(candidate)
     # A stale key from an earlier layout still points at our registry.
@@ -970,9 +1041,16 @@ def codex(
         "-w",
         help=(
             "Repository to scope this server to (the directory holding "
-            "indexed.toml). Defaults to the repository you run this from; "
-            "written as INDEXED_WORKSPACE so clients without MCP roots work."
+            "indexed.toml). A first install defaults to the repository you run "
+            "this from; a re-run keeps the existing one. Written as "
+            "INDEXED_WORKSPACE so clients without MCP roots work."
         ),
+    ),
+    approve_hooks: bool = typer.Option(
+        False,
+        "--approve-hooks",
+        help="Trust the indexed hooks in Codex for you; without it, approve them "
+        "with /hooks in Codex.",
     ),
 ) -> None:
     """Register the indexed MCP server, skill and search hook with Codex.
@@ -980,6 +1058,7 @@ def codex(
     Writes the user-scope MCP registration into ~/.codex/config.toml, the
     index-use skill into ~/.codex/skills, and a PreToolUse nudge hook into
     ~/.codex/hooks.json (other servers, hooks and comments are preserved).
+    The index-create and index-update skills and a session nudge come with it.
     Safe to run again: an existing install is upgraded in place, never
     duplicated. --remove undoes exactly what was installed.
 
@@ -1004,21 +1083,34 @@ def codex(
     manifest_path = codex_manifest_path()
 
     try:
-        config_text = read_text_raw(config_path) if config_path.is_file() else ""
+        config_text = base.read_optional(config_path) or ""
         existing = read_toml(config_path)
-        hooks_existed = hooks_path.is_file()
-        hooks_doc = base.read_config(hooks_path)
+        hooks_text = base.read_optional(hooks_path)
+        hooks_doc = read_format("jsonc", hooks_text or "", hooks_path)
+        registry = base.plan_hook_change(
+            "Hook registry",
+            hooks_path,
+            hooks_text,
+            HOOK_EVENT,
+            build_hook_group(hook_path),
+            hook_group_is_ours,
+            hook_path,
+            remove=remove,
+            force=force,
+        )
         manifest = base.read_config(manifest_path)
         skill_text = "" if remove else read_skill_text()
         hook_text = "" if remove else installed_hook_text(home_override)
         foreign_hook = base.foreign_hook_script(hook_path, hook_text)
-        foreign_skill = None if remove else foreign_skill_text(skill_path, skill_text)
+        foreign_skill = (
+            None if remove else foreign_skill_text(skill_path, skill_text, manifest)
+        )
     except CodexConfigError as exc:
         print_error(f"Codex config {exc.headline}")
         base.print_install_fact("File", exc.path)
         base.print_install_fact("Reason", exc.reason)
         raise typer.Exit(1) from exc
-    except base.ConfigFileError as exc:
+    except (base.ConfigFileError, FormatError) as exc:
         print_error(f"Codex hooks {exc.headline}")
         base.print_install_fact("File", exc.path)
         base.print_install_fact("Reason", exc.reason)
@@ -1035,6 +1127,7 @@ def codex(
             config_text=config_text,
             config_path=config_path,
             hooks_doc=hooks_doc,
+            registry=registry,
             hooks_path=hooks_path,
             hook_path=hook_path,
             skill_path=skill_path,
@@ -1043,6 +1136,9 @@ def codex(
         )
         if base.nothing_to_remove("Codex", changes):
             return
+        hooks = hooks_doc.get("hooks")
+        groups = hooks.get(HOOK_EVENT) if isinstance(hooks, dict) else None
+        base.warn_shifted_hooks(HOOK_EVENT, groups or [], hook_group_is_ours)
         if dry_run:
             console.print(f"[{get_dim_style()}]Would remove:[/{get_dim_style()}]")
             base.print_change_plan(changes, preview=True)
@@ -1076,6 +1172,13 @@ def codex(
     ):
         base.refuse_foreign_registration(config_path, SERVER_TABLE)
 
+    if not remove and base.server_entry_is_ours(existing_server):
+        repin = hosts.workspace_requested(workspace)
+        entry = base.keep_env(entry, existing_server, repin=repin)
+        kept = base.kept_home(home_override, entry)
+        if kept != home_override:
+            home_override, hook_text = kept, installed_hook_text(kept)
+
     if foreign_hook is not None and not force:
         print_error("Hook script already exists and was not written by indexed")
         base.print_install_fact("File", hook_path)
@@ -1086,7 +1189,9 @@ def codex(
         )
         raise typer.Exit(1)
 
-    if foreign_skill is not None and not force:
+    # A skill we installed and they edited is kept; the rest still upgrades.
+    edited_skill = foreign_skill is not None and not force
+    if edited_skill and manifest.get("skill") != str(skill_path):
         # A user's own skill directory named index-use is theirs: without this
         # check a routine upgrade silently replaces the file they wrote.
         print_error("Skill already exists and was not written by indexed")
@@ -1098,20 +1203,34 @@ def codex(
         )
         raise typer.Exit(1)
 
-    changes = _plan_install(
-        config_text=config_text,
-        config_path=config_path,
-        hooks_doc=hooks_doc,
-        hooks_existed=hooks_existed,
-        hooks_path=hooks_path,
-        hook_path=hook_path,
-        skill_path=skill_path,
-        manifest_path=manifest_path,
-        hook_text=hook_text,
-        skill_text=skill_text,
-        entry=entry,
-        previous_manifest=manifest,
+    edited_hook = (
+        not force
+        and hook_path.is_file()
+        and not _hook_is_ours(hook_path, base.read_text(hook_path), hook_text, manifest)
     )
+
+    try:
+        changes = _plan_install(
+            config_text=config_text,
+            config_path=config_path,
+            hooks_doc=hooks_doc,
+            registry=registry,
+            hooks_path=hooks_path,
+            hook_path=hook_path,
+            skill_path=skill_path,
+            manifest_path=manifest_path,
+            hook_text=hook_text,
+            skill_text=skill_text,
+            entry=entry,
+            previous_manifest=manifest,
+            edited_hook=edited_hook,
+            edited_skill=edited_skill,
+        )
+    except CodexConfigError as exc:
+        print_error(f"Codex config {exc.headline}")
+        base.print_install_fact("File", exc.path)
+        base.print_install_fact("Reason", exc.reason)
+        raise typer.Exit(1) from exc
 
     if dry_run:
         console.print(f"[{get_dim_style()}]Would write:[/{get_dim_style()}]")
@@ -1119,9 +1238,8 @@ def codex(
         base.print_install_preview_scope(entry, home=home, workspace=workspace)
         base.print_change_plan(changes, preview=True)
         console.print(
-            f"[{get_dim_style()}]Codex trusts a hook only once; this command asks "
-            f"Codex for the hook hash and records it, so the nudge runs without "
-            f"a first-run approval prompt.[/{get_dim_style()}]"
+            f"[{get_dim_style()}]Codex runs a hook only once it is approved: use "
+            f"/hooks in Codex, or --approve-hooks.[/{get_dim_style()}]"
         )
         console.print(
             f"[{get_dim_style()}]Preview only - nothing was written "
@@ -1135,12 +1253,18 @@ def codex(
         print_error(f"Could not write Codex configuration: {exc}")
         raise typer.Exit(1) from exc
 
-    trust_note = _record_hook_trust(
-        hooks_path=hooks_path,
-        config_path=config_path,
-        manifest_path=manifest_path,
-        manifest=_planned_manifest(changes),
-    )
+    planned = _planned_manifest(changes)
+    if edited_hook:
+        trust_note = "skipped"
+    elif approve_hooks:
+        trust_note = _record_hook_trust(
+            hooks_path=hooks_path,
+            config_path=config_path,
+            manifest_path=manifest_path,
+            manifest=planned,
+        )
+    else:
+        trust_note = "" if planned.get("trust_state") else "manual"
 
     print_success("Codex is set up for indexed")
     console.print()
@@ -1194,11 +1318,11 @@ def _record_hook_trust(
     drop what the plan recorded, ``config_tail`` in particular — that is what
     lets ``--remove`` restore the user's file byte for byte.
     """
-    hooks_doc = base.read_config(hooks_path)
-    index = our_group_index(hooks_doc)
-    if index is None:
+    hooks_text = base.read_optional(hooks_path) or ""
+    hooks_doc = read_format("jsonc", hooks_text, hooks_path)
+    key = our_trust_key(hooks_doc, hooks_path)
+    if key is None:
         return "skipped"
-    key = trust_key(hooks_path, index)
     cwd = Path.cwd() if Path.cwd().is_dir() else Path.home()
     trusted_hash = harvest_hook_hash(hooks_path, key, cwd)
     if trusted_hash is None:
@@ -1210,9 +1334,10 @@ def _record_hook_trust(
         text = read_text_raw(config_path)
         updated = merge_trust_block(text, key, trusted_hash, config_path)
         document = _manifest_with_trust(manifest, manifest_path, key)
-        # No second .bak here: `apply_changes` already backed up the file the
-        # user had, and a second copy would overwrite that with our own write.
-        write_text_raw_atomic(config_path, updated)
+        if updated != text:
+            # One .bak per command: a no-op if `_apply_changes` already took it.
+            base.backup_file(config_path)
+            write_text_raw_atomic(config_path, updated)
         base.write_text_atomic(manifest_path, base.dump_config(document))
     except (OSError, base.ConfigFileError, CodexConfigError):
         return "failed"
@@ -1228,6 +1353,10 @@ def _report_hook_trust(trust_note: str) -> None:
         print_warning(
             "Hook approval is pending - "
             "approve it once in Codex, or re-run this command with Codex installed."
+        )
+    elif trust_note == "manual":
+        print_warning(
+            "Approve the hook with /hooks in Codex, or re-run with --approve-hooks."
         )
     elif trust_note == "failed":
         print_warning(

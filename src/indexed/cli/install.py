@@ -22,8 +22,10 @@ other hooks, ``projects``, credentials) is preserved.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import sys
@@ -42,6 +44,17 @@ from indexed.cli.utils.components import (
     print_warning,
 )
 from indexed.cli.installer import spec as hosts
+from indexed.cli.installer.formats import (
+    FormatError,
+    append_element,
+    array_is_blank,
+    drop_hook,
+    entry_of,
+    replace_element,
+)
+from indexed.cli.installer.formats import merge as merge_format
+from indexed.cli.installer.formats import read as read_format
+from indexed.cli.installer.formats import remove as remove_format
 from indexed.cli.utils.console import can_encode, console, render_user_text
 from indexed.cli.utils.components.theme import locator_heading
 from rich.text import Text
@@ -208,10 +221,7 @@ def foreign_hook_script(path: Path, ours: str) -> Optional[str]:
     """
     if not path.is_file():
         return None
-    try:
-        existing = path.read_text(encoding="utf-8")
-    except OSError:
-        return None
+    existing = read_text(path)
     if HOOK_MARKER in existing or existing == ours:
         return None
     return existing
@@ -242,8 +252,8 @@ def read_config(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        data = json.loads(read_text(path))
+    except json.JSONDecodeError as exc:
         raise ConfigFileError(path, "is not valid JSON", str(exc)) from exc
     if not isinstance(data, dict):
         raise ConfigFileError(
@@ -259,26 +269,65 @@ def dump_config(data: dict[str, Any]) -> str:
     return json.dumps(data, indent=2) + "\n"
 
 
-def write_text_atomic(path: Path, text: str) -> None:
-    """Write a file atomically (temp file in the same dir, then os.replace)."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+def replace_keeping_target(tmp_name: str, path: Path) -> None:
+    """Move `tmp_name` over `path`, writing through a symlink and keeping the mode.
+
+    A config linked into a dotfiles repository stays a link to it.
+    """
+    target = path.resolve() if path.is_symlink() else path
+    if target.is_file():
+        os.chmod(tmp_name, target.stat().st_mode & 0o7777)
+    os.replace(tmp_name, target)
+
+
+def _write_atomic(path: Path, text: str, newline: Optional[str]) -> None:
+    # The temp file sits beside the link's target: a rename cannot cross devices.
+    target = path.resolve() if path.is_symlink() else path
+    target.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
+        dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp"
     )
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as handle:
             handle.write(text)
-        os.replace(tmp_name, path)
+        replace_keeping_target(tmp_name, path)
     except BaseException:
         with contextlib.suppress(OSError):
             Path(tmp_name).unlink()
         raise
 
 
+def write_text_atomic(path: Path, text: str) -> None:
+    """Write a file atomically (temp file beside it, then os.replace)."""
+    _write_atomic(path, text, None)
+
+
+def read_text(path: Path, newline: Optional[str] = None) -> str:
+    """A file's text; a refusal names the file, which a bare decode error does not."""
+    try:
+        with path.open("r", encoding="utf-8", newline=newline) as handle:
+            return handle.read()
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ConfigFileError(path, "could not be read", str(exc)) from exc
+
+
 def read_text_raw(path: Path) -> str:
     """Read a file without newline translation, so CRLF stays CRLF."""
-    with path.open("r", encoding="utf-8", newline="") as handle:
-        return handle.read()
+    return read_text(path, "")
+
+
+def read_optional(path: Path) -> Optional[str]:
+    """`read_text_raw`, or None when there is no file at `path`."""
+    # A directory here is not an absent file: writing over it would fail halfway.
+    if path.is_dir():
+        raise ConfigFileError(path, "could not be read", "it is a directory")
+    return read_text_raw(path) if path.is_file() else None
+
+
+def checked_mapping(path: Path, key: str, value: object) -> None:
+    """Refuse a value we would otherwise replace with our own object."""
+    if value is not None and not isinstance(value, dict):
+        raise ConfigFileError(path, "was not changed", f"`{key}` is not an object")
 
 
 def write_text_raw_atomic(path: Path, text: str) -> None:
@@ -288,18 +337,7 @@ def write_text_raw_atomic(path: Path, text: str) -> None:
     CRLF config into CRCRLF on Windows; the contract for a file the user also
     edits is that it comes back unchanged.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-            handle.write(text)
-        os.replace(tmp_name, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            Path(tmp_name).unlink()
-        raise
+    _write_atomic(path, text, "")
 
 
 # --------------------------------------------------------------------------- #
@@ -372,88 +410,158 @@ def build_hook_group(hook_path: Path) -> dict[str, Any]:
     }
 
 
-def _hook_command(group: object) -> str:
-    """The single command a hook group runs, or "" for anything else."""
-    if not isinstance(group, dict):
-        return ""
-    hooks = group.get("hooks")
-    if not isinstance(hooks, list) or len(hooks) != 1:
-        return ""
-    hook = hooks[0]
-    if not isinstance(hook, dict):
-        return ""
-    command = hook.get("command")
-    return command if isinstance(command, str) else ""
+def hook_positions(group: object, hook_path: Path) -> list[int]:
+    """Where `hook_path` is run among a group's hooks (compared unquoted)."""
+    hooks = group.get("hooks") if isinstance(group, dict) else None
+    found: list[int] = []
+    for index, hook in enumerate(hooks if isinstance(hooks, list) else []):
+        command = hook.get("command") if isinstance(hook, dict) else None
+        if not isinstance(command, str):
+            continue
+        try:
+            parts = shlex.split(command)
+        except ValueError:
+            continue
+        if len(parts) == 1 and Path(parts[0]).expanduser() == hook_path:
+            found.append(index)
+    return found
 
 
 def hook_group_is_ours(group: object) -> bool:
     """True when a PreToolUse group runs the script *this* install owns.
 
-    Matched on the full installed path (after unquoting) plus our matcher, not on
-    the script's basename: a team directory with a same-named script, or a group
-    the user re-pointed or re-scoped, is left for them.
+    Matched on the full installed path plus our matcher, not on the script's
+    basename: a same-named script, or a re-scoped group, is left for the user.
     """
     if not isinstance(group, dict) or group.get("matcher") != HOOK_MATCHER:
         return False
-    command = _hook_command(group)
-    if not command:
-        return False
-    try:
-        parts = shlex.split(command)
-    except ValueError:
-        return False
-    if len(parts) != 1:
-        return False
-    return Path(parts[0]).expanduser() == claude_hook_path()
+    return bool(hook_positions(group, claude_hook_path()))
 
 
-def merge_hook_group(existing: dict[str, Any], group: dict[str, Any]) -> dict[str, Any]:
-    """Return `existing` settings with our PreToolUse group set, nothing else lost.
+def keep_env(
+    entry: dict[str, Any],
+    existing: object,
+    key: str = "env",
+    *,
+    repin: bool = False,
+) -> dict[str, Any]:
+    """Our existing entry with only what we own updated from `entry`."""
+    current = existing if isinstance(existing, dict) else {}
+    old = current.get(key)
+    new = dict(entry.get(key) or {})
+    # A workspace found from the cwd pins a first install only.
+    if not repin:
+        new.pop(hosts.WORKSPACE_ENV, None)
+    # A value that is not a table is the user's to fix, not ours to replace.
+    odd = old is not None and not isinstance(old, dict)
+    env = {} if odd else {**(old or {}), **new}
+    merged = dict(current)
+    for name, value in entry.items():
+        if name in ("command", "args"):
+            merged[name] = value
+        elif name != key:
+            # The user's `enabled: false` (or own type) stays.
+            merged.setdefault(name, value)
+    if env:
+        merged[key] = env
+    return merged
 
-    Our group is replaced in place when already present, so re-running the
-    installer cannot accumulate duplicates and cannot reorder the user's other
-    hook groups.
+
+def kept_home(
+    home: Optional[Path], entry: dict[str, Any], key: str = "env"
+) -> Optional[Path]:
+    """`--home`, else the HOME an earlier install pinned in the entry."""
+    env = entry.get(key)
+    pinned = env.get("HOME") if isinstance(env, dict) else None
+    return home or (Path(pinned) if isinstance(pinned, str) and pinned else None)
+
+
+def text_digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+# `index-use` payloads shipped before manifests recorded a hash.
+_RELEASED_SKILLS = frozenset(
+    {
+        "08d1a36a08e12eac76f601b6b973456b5e17c7f20039a9adbfc8b81f38e3ed88",
+        "2dfcb772f3023e46e64b3dfd7dc49c6545283b214a1090f43cf7c0309f276dc1",
+        "8bfb7e5e404b3431dea715ab33b6d68b989274085d3ab727a509d60741419a65",
+        "9f84f07e4a0a5cecf8067bded84089666232233dbe38a239217433c7dda9b258",
+        "e9f054f9c4bb794d6e3197f50230059fe1b66422736615afa401fd2fa61555d1",
+        "e1fe81a2ef1bd91d225b633ab3f6b0906a8ea4a5bdd59dcdf8247d67129cd916",
+    }
+)
+
+
+# Hook scripts shipped before manifests recorded a hash, collections root unbaked.
+RELEASED_HOOKS = frozenset(
+    {
+        "4a9dc7e32934c732caa43a7ae01aa9a6c237b9f0a6eb77e552e4e7c3216d56d2",
+        "3b2a5d2fbf4e99bab36f1ee4bbd1b2077d589f189e04cbf22ef1627b1d962229",
+    }
+)
+
+# The line of each payload that holds the install-time collections root.
+_BAKED_ROOT = re.compile(
+    r'^(?:INDEXED_COLLECTIONS_HOME="\$\{INDEXED_COLLECTIONS_HOME:-(?P<claude>.*)\}"'
+    r"|INDEXED_COLLECTIONS_DEFAULT=(?P<codex>.*)"
+    r"|const COLLECTIONS_ROOT = (?P<opencode>.*))$",
+    re.MULTILINE,
+)
+
+
+def _unbaked(text: str) -> str:
+    match = _BAKED_ROOT.search(text)
+    if match is None or match.lastgroup is None:
+        return text
+    return text.replace(match[match.lastgroup], COLLECTIONS_PLACEHOLDER)
+
+
+def file_is_ours(
+    path: Path,
+    text: str,
+    ours: Optional[str],
+    *,
+    sha: Optional[str],
+    recorded: object,
+    released: frozenset[str],
+) -> bool:
+    """True when the file at `path` is one this installer wrote, unedited.
+
+    A manifest from before hashes were recorded vouches for the path it names,
+    but only for a payload a release actually shipped.
     """
-    merged = dict(existing)
-    hooks = merged.get("hooks")
-    hooks = dict(hooks) if isinstance(hooks, dict) else {}
-    groups = hooks.get("PreToolUse")
-    groups = list(groups) if isinstance(groups, list) else []
-    out: list[Any] = []
-    replaced = False
-    for candidate in groups:
-        if hook_group_is_ours(candidate):
-            if not replaced:
-                out.append(group)
-                replaced = True
-            continue
-        out.append(candidate)
-    if not replaced:
-        out.append(group)
-    hooks["PreToolUse"] = out
-    merged["hooks"] = hooks
-    return merged
+    if text == ours:
+        return True
+    if sha is not None:
+        return text_digest(text) == sha
+    return recorded == str(path) and text_digest(_unbaked(text)) in released
 
 
-def remove_hook_group(existing: dict[str, Any]) -> dict[str, Any]:
-    """Return `existing` settings without our hook group; empty containers go."""
-    merged = dict(existing)
-    hooks = merged.get("hooks")
-    if not isinstance(hooks, dict):
-        return merged
-    hooks = dict(hooks)
-    groups = hooks.get("PreToolUse")
-    if isinstance(groups, list):
-        kept = [group for group in groups if not hook_group_is_ours(group)]
-        if kept:
-            hooks["PreToolUse"] = kept
-        else:
-            hooks.pop("PreToolUse", None)
-    if hooks:
-        merged["hooks"] = hooks
-    else:
-        merged.pop("hooks", None)
-    return merged
+def skill_is_ours(
+    path: Path, text: str, ours: Optional[str], manifest: dict[str, Any]
+) -> bool:
+    """`file_is_ours` for the `index-use` skill."""
+    return file_is_ours(
+        path,
+        text,
+        ours,
+        sha=manifest.get("skill_sha256"),
+        recorded=manifest.get("skill"),
+        released=_RELEASED_SKILLS,
+    )
+
+
+def warn_shifted_hooks(
+    event: str, groups: Sequence[object], is_ours: Callable[[object], bool]
+) -> None:
+    """Codex keys trust by position, so removing our group unsettles later ones."""
+    index = next((i for i, group in enumerate(groups) if is_ours(group)), None)
+    if index is not None and index < len(groups) - 1:
+        print_warning(
+            f"Codex trusts hooks by position: it will ask you to approve the {event} "
+            "hooks listed after the indexed one again (/hooks)."
+        )
 
 
 # --------------------------------------------------------------------------- #
@@ -485,9 +593,9 @@ def _file_change(
     if not path.is_file():
         return Change(label, path, "created", text, executable)
     try:
-        current = path.read_text(encoding="utf-8")
+        current = read_text(path)
         mode = path.stat().st_mode
-    except OSError:
+    except (OSError, ConfigFileError):
         return Change(label, path, "updated", text, executable)
     if current != text:
         return Change(label, path, "updated", text, executable)
@@ -517,12 +625,24 @@ def _deletion(label: str, path: Path, *, keep_backup: bool = True) -> Change:
     return Change(label, path, "removed", None, keep_backup=keep_backup)
 
 
+# Files already backed up by the running command: a second write to one must not
+# replace the user's original in the `.bak` with our own first write.
+_backed_up: set[Path] = set()
+
+
+def reset_backups() -> None:
+    """Start a new command: the next write of each file takes a fresh backup."""
+    _backed_up.clear()
+
+
 def backup_file(path: Path) -> Optional[Path]:
     """Copy `path` beside itself as `<name>.bak` before it is overwritten."""
     if not path.exists():
         return None
     backup = path.with_name(path.name + ".bak")
-    shutil.copy2(path, backup)
+    if path not in _backed_up:
+        shutil.copy2(path, backup)
+        _backed_up.add(path)
     return backup
 
 
@@ -541,7 +661,11 @@ def apply_changes(changes: Sequence[Change]) -> None:
         if change.text is None:  # pragma: no cover - defensive
             continue
         backup_file(change.path)
-        write_text_atomic(change.path, change.text)
+        # Spliced CRLF text must not be translated a second time.
+        if "\r\n" in change.text:
+            write_text_raw_atomic(change.path, change.text)
+        else:
+            write_text_atomic(change.path, change.text)
         if change.executable:
             change.path.chmod(0o755)
 
@@ -582,10 +706,11 @@ def print_install_preview_scope(
     entry: dict[str, Any], *, home: str | None, workspace: str | None
 ) -> None:
     """Show only explicitly requested scope present in the planned registration."""
-    env = entry.get("env") or entry.get("environment") or {}
+    env = entry.get("env") or entry.get("environment")
+    env = env if isinstance(env, dict) else {}
     if home and (home_path := env.get("HOME")):
         print_install_fact("HOME", home_path)
-    if workspace or os.environ.get(hosts.WORKSPACE_ENV, "").strip():
+    if hosts.workspace_requested(workspace):
         if workspace_path := env.get(hosts.WORKSPACE_ENV):
             print_install_fact(hosts.WORKSPACE_ENV, workspace_path)
 
@@ -666,6 +791,72 @@ def _print_preview(
 
 
 # --------------------------------------------------------------------------- #
+# Hook groups, spliced as text so the user's comments and edits survive
+# --------------------------------------------------------------------------- #
+def _event_groups(path: Path, text: str, event: str) -> list[Any]:
+    hooks = read_format("jsonc", text, path).get("hooks")
+    checked_mapping(path, "hooks", hooks)
+    groups = (hooks or {}).get(event)
+    if groups is not None and not isinstance(groups, list):
+        raise ConfigFileError(path, "was not changed", f"`{event}` is not a list")
+    return list(groups or [])
+
+
+def _registered(
+    path: Path, text: Optional[str], is_ours: Callable[[object], bool]
+) -> bool:
+    return any(map(is_ours, _event_groups(path, text or "", "PreToolUse")))
+
+
+def plan_hook_change(
+    label: str,
+    path: Path,
+    text: Optional[str],
+    event: str,
+    group: dict[str, Any],
+    is_ours: Callable[[object], bool],
+    hook_path: Path,
+    *,
+    remove: bool,
+    force: bool,
+) -> Change:
+    """Add our hook group, or take our hook out; an installed one is the user's."""
+    key = ("hooks", event)
+    groups = _event_groups(path, text or "", event)
+    mine = [i for i, candidate in enumerate(groups) if is_ours(candidate)]
+    if (remove and not mine) or (mine and not remove and not force):
+        return Change(label, path, "unchanged")
+    merged = text or ""
+    if not mine:
+        if not merged.strip():
+            merged = dump_config({"hooks": {event: [group]}})
+        elif entry_of(read_format("jsonc", merged, path), key) is None:
+            merged = merge_format("jsonc", merged, key, [group], path)
+        else:
+            merged = append_element(merged, key, group, path)
+    else:
+        for index in reversed(mine):
+            # The first group holding only our hook is rebuilt where it stands.
+            alone = len(groups[index]["hooks"]) == 1
+            if not remove and alone and index == mine[0]:
+                if groups[index] != group:
+                    merged = replace_element(merged, key, index, group, path)
+                continue
+            positions = hook_positions(groups[index], hook_path)
+            merged = drop_hook(merged, key, index, groups[index], positions, path)
+        if not remove and len(groups[mine[0]]["hooks"]) > 1:
+            merged = append_element(merged, key, group, path)
+    if remove and array_is_blank(merged, key, path):
+        merged = remove_format("jsonc", merged, key, path)
+        if not read_format("jsonc", merged, path) and "//" not in merged:
+            if "/*" not in merged:
+                return _deletion(label, path)
+    if merged == text:
+        return Change(label, path, "unchanged")
+    return Change(label, path, "created" if text is None else "updated", merged)
+
+
+# --------------------------------------------------------------------------- #
 # The command
 # --------------------------------------------------------------------------- #
 @app.command("claude-code")
@@ -698,8 +889,9 @@ def claude_code(
         "-w",
         help=(
             "Repository to scope this server to (the directory holding "
-            "indexed.toml). Defaults to the repository you run this from; "
-            "written as INDEXED_WORKSPACE so clients without MCP roots work."
+            "indexed.toml). A first install defaults to the repository you run "
+            "this from; a re-run keeps the existing one. Written as "
+            "INDEXED_WORKSPACE so clients without MCP roots work."
         ),
     ),
 ) -> None:
@@ -708,6 +900,7 @@ def claude_code(
     Writes the user-scope MCP registration into ~/.claude.json, the index-use
     skill into ~/.claude/skills, and a PreToolUse nudge hook into
     ~/.claude/settings.json (other servers, hooks and settings are preserved).
+    The index-create and index-update skills and a session nudge come with it.
     Safe to run again: an existing install is upgraded in place, never
     duplicated. --remove undoes exactly what was installed.
 
@@ -733,12 +926,24 @@ def claude_code(
 
     try:
         existing = read_config(config_path)
-        settings_existed = settings_path.is_file()
-        settings = read_config(settings_path)
+        checked_mapping(config_path, "mcpServers", existing.get("mcpServers"))
+        settings_text = read_optional(settings_path)
         skill_text = "" if remove else read_skill_text()
         hook_text = "" if remove else installed_hook_text(home_override)
         foreign_hook = foreign_hook_script(hook_path, hook_text)
-    except ConfigFileError as exc:
+        record = read_config(manifest_path)
+        settings_change = plan_hook_change(
+            "Settings",
+            settings_path,
+            settings_text,
+            "PreToolUse",
+            build_hook_group(hook_path),
+            hook_group_is_ours,
+            hook_path,
+            remove=remove,
+            force=force,
+        )
+    except (ConfigFileError, FormatError) as exc:
         # The reason is the only actionable part of this failure: print it (and
         # the path) on their own unbroken lines rather than folding both into the
         # panel paragraph, where an 80-column terminal used to split the reason
@@ -757,10 +962,8 @@ def claude_code(
     if remove:
         changes = _plan_removal(
             existing=existing,
-            settings=settings,
-            settings_existed=settings_existed,
+            settings_change=settings_change,
             config_path=config_path,
-            settings_path=settings_path,
             skill_path=skill_path,
             hook_path=hook_path,
             manifest_path=manifest_path,
@@ -793,6 +996,13 @@ def claude_code(
     ):
         refuse_foreign_registration(config_path, f"mcpServers.{SERVER_NAME}")
 
+    if not remove and server_entry_is_ours(existing_server):
+        repin = hosts.workspace_requested(workspace)
+        entry = keep_env(entry, existing_server, repin=repin)
+        kept = kept_home(home_override, entry)
+        if kept != home_override:
+            home_override, hook_text = kept, installed_hook_text(kept)
+
     if foreign_hook is not None and not force:
         print_error("Hook script already exists and was not written by indexed")
         print_install_fact("File", hook_path)
@@ -803,10 +1013,32 @@ def claude_code(
         )
         raise typer.Exit(1)
 
+    edited_hook = (
+        not force
+        and hook_path.is_file()
+        and not file_is_ours(
+            hook_path,
+            read_text(hook_path),
+            hook_text,
+            sha=record.get("hook_sha256"),
+            recorded=record.get("hook"),
+            released=RELEASED_HOOKS,
+        )
+    )
+    foreign_skill = (
+        skill_path.is_file()
+        and not force
+        and not skill_is_ours(skill_path, read_text(skill_path), skill_text, record)
+    )
+
     changes = _plan_install(
+        foreign_skill=foreign_skill,
+        previous_sha=record.get("skill_sha256", ""),
+        edited_hook=edited_hook,
+        previous_hook_sha=record.get("hook_sha256", ""),
         existing=existing,
-        settings=settings,
-        settings_existed=settings_existed,
+        settings_change=settings_change,
+        registered=_registered(settings_path, settings_text, hook_group_is_ours),
         entry=entry,
         config_path=config_path,
         settings_path=settings_path,
@@ -851,8 +1083,8 @@ def claude_code(
 def _plan_install(
     *,
     existing: dict[str, Any],
-    settings: dict[str, Any],
-    settings_existed: bool,
+    settings_change: Change,
+    registered: bool,
     entry: dict[str, Any],
     config_path: Path,
     settings_path: Path,
@@ -861,10 +1093,13 @@ def _plan_install(
     manifest_path: Path,
     skill_text: str,
     hook_text: str,
+    foreign_skill: bool,
+    previous_sha: str,
+    edited_hook: bool,
+    previous_hook_sha: str,
 ) -> list[Change]:
     """Every artifact an install writes, with what would change about each."""
     merged_servers = merge_server_entry(existing, SERVER_NAME, entry)
-    merged_settings = merge_hook_group(settings, build_hook_group(hook_path))
     manifest = {
         "schema": INSTALL_SCHEMA,
         "package_version": installed_version(),
@@ -872,16 +1107,25 @@ def _plan_install(
         "skill": str(skill_path),
         "hook": str(hook_path),
         "settings": {"file": str(settings_path), "key": "hooks.PreToolUse"},
+        "skill_sha256": previous_sha if foreign_skill else text_digest(skill_text),
+        "hook_sha256": previous_hook_sha if edited_hook else text_digest(hook_text),
     }
+    if edited_hook:
+        # Never newly register a script we did not write.
+        settings_change = Change(
+            "Settings", settings_path, "unchanged" if registered else "skipped"
+        )
     return [
         _json_change(
             "Config", config_path, merged_servers, existing, config_path.is_file()
         ),
-        _file_change("Hook script", hook_path, hook_text, executable=True),
-        _json_change(
-            "Settings", settings_path, merged_settings, settings, settings_existed
-        ),
-        _file_change("Skill", skill_path, skill_text),
+        Change("Hook script", hook_path, "skipped")
+        if edited_hook
+        else _file_change("Hook script", hook_path, hook_text, executable=True),
+        settings_change,
+        Change("Skill", skill_path, "skipped")
+        if foreign_skill
+        else _file_change("Skill", skill_path, skill_text),
         _file_change("Manifest", manifest_path, dump_config(manifest)),
     ]
 
@@ -889,10 +1133,8 @@ def _plan_install(
 def _plan_removal(
     *,
     existing: dict[str, Any],
-    settings: dict[str, Any],
-    settings_existed: bool,
+    settings_change: Change,
     config_path: Path,
-    settings_path: Path,
     skill_path: Path,
     hook_path: Path,
     manifest_path: Path,
@@ -915,21 +1157,21 @@ def _plan_removal(
         else:
             changes.append(_deletion("Config", config_path))
 
-    merged_settings = remove_hook_group(settings)
-    if merged_settings == settings:
-        changes.append(Change("Settings", settings_path, "unchanged"))
-    elif not merged_settings and settings_existed:
-        changes.append(_deletion("Settings", settings_path))
-    else:
-        changes.append(
-            _json_change("Settings", settings_path, merged_settings, settings, True)
-        )
+    changes.append(settings_change)
 
+    record = read_config(manifest_path)
     changes.append(
         _owned_file_removal(
             "Hook script",
             hook_path,
-            lambda text: HOOK_MARKER in text,
+            lambda text: file_is_ours(
+                hook_path,
+                text,
+                installed_hook_text(None),
+                sha=record.get("hook_sha256"),
+                recorded=record.get("hook"),
+                released=RELEASED_HOOKS,
+            ),
             keep_backup=False,
         )
     )
@@ -937,7 +1179,7 @@ def _plan_removal(
         _owned_file_removal(
             "Skill",
             skill_path,
-            lambda text: _frontmatter_name(text) == SKILL_NAME,
+            lambda text: skill_is_ours(skill_path, text, read_skill_text(), record),
             keep_backup=False,
         )
     )
@@ -978,8 +1220,8 @@ def _owned_file_removal(
     if not path.is_file():
         return Change(label, path, "unchanged")
     try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
+        text = read_text(path)
+    except ConfigFileError:
         return Change(label, path, "skipped")
     if not is_ours(text):
         return Change(label, path, "skipped")

@@ -13,18 +13,14 @@ only finds the exact text you typed.
 
 ## Search
 
-Code Mode is on by default, so the MCP tools are not directly callable — write
-the calls inside the `execute` tool:
+If your tool list shows `indexed_search` and `indexed_search_collection`, call
+them directly. With Code Mode, write the calls inside the `execute` tool:
 
 ```js
 return await tools.indexed.search({ query: "where are retries implemented" })
 // One collection: return the call too, or `execute` hands the model nothing.
 return await tools.indexed.search_collection({ collection: "<name>", query: "..." })
 ```
-
-On a `codemode: false` install the flat tools are directly callable instead:
-`indexed_search({ query: "..." })` and
-`indexed_search_collection({ collection, query })`.
 
 Search before reaching for `rg`/`grep` whenever the task is a question about
 behaviour, ownership or intent. Shell search stays right for literal strings,

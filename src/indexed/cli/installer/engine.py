@@ -29,7 +29,13 @@ import typer
 
 from indexed.cli import install as base
 from indexed.cli.installer import formats
-from indexed.cli.installer.spec import HostSpec, config_path, install_workspace
+from indexed.cli.installer.spec import (
+    WORKSPACE_ENV,
+    HostSpec,
+    config_path,
+    install_workspace,
+    workspace_requested,
+)
 from indexed.cli.utils.components import (
     get_dim_style,
     print_error,
@@ -98,6 +104,8 @@ def build_server_entry(
         entry = {"type": "stdio", **entry}
     elif spec.entry_shape == "command+transport":
         entry = {"transport": "stdio", **entry}
+    elif spec.entry_shape == "command+exposure":
+        entry = {**entry, "exposure": "direct"}
     elif spec.entry_shape == "command+enabled":
         entry = {**entry, "enabled": True}
     if env is not None:
@@ -124,9 +132,7 @@ def entry_is_ours(spec: HostSpec, entry: object) -> bool:
 # --------------------------------------------------------------------------- #
 def _read_text(path: Path) -> str:
     """The file's exact bytes as text, or "" when it does not exist yet."""
-    if not path.is_file():
-        return ""
-    return base.read_text_raw(path)
+    return base.read_optional(path) or ""
 
 
 def _looks_empty(config_format: str, text: str, path: Path) -> bool:
@@ -152,22 +158,34 @@ def _plan_install(
     command: Sequence[str],
     home: Optional[Path],
     workspace: Optional[Path] = None,
-) -> list[base.Change]:
-    """One planned write: the config with our entry merged in."""
+    repin: bool = False,
+) -> tuple[list[base.Change], dict[str, Any]]:
+    """The planned config write, and the entry it leaves in place."""
     path = config_path(spec)
     text = _read_text(path)
     entry = build_server_entry(spec, command, home, workspace)
     if not text.strip():
         merged = formats.fresh(spec.config_format, spec.server_key, entry)
     else:
-        merged = formats.merge(spec.config_format, text, spec.server_key, entry, path)
+        document = formats.read(spec.config_format, text, path)
+        existing = formats.entry_of(document, spec.server_key)
+        if entry_is_ours(spec, existing):
+            key = "environment" if spec.entry_shape == "opencode-local" else "env"
+            entry = base.keep_env(entry, existing, key, repin=repin)
+        # A host that re-indented its own file has not changed our entry.
+        if existing == entry:
+            merged = text
+        else:
+            merged = formats.merge(
+                spec.config_format, text, spec.server_key, entry, path
+            )
     if not path.is_file():
         action = "created"
     elif merged != text:
         action = "updated"
     else:
         action = "unchanged"
-    return [base.Change("Config", path, action, merged)]
+    return [base.Change("Config", path, action, merged)], entry
 
 
 def _plan_removal(spec: HostSpec) -> list[base.Change]:
@@ -266,6 +284,7 @@ def run(
     nearest ``indexed.toml`` at or above the working directory (or an
     ``INDEXED_WORKSPACE`` already exported), so running the install inside a
     repository produces a server that answers clients with no MCP roots.
+    A re-run keeps the existing entry's pin unless one of the two names another.
     """
     base.print_install_heading(spec.title, remove=remove, dry_run=dry_run)
     console.print()
@@ -291,11 +310,12 @@ def run(
                     and not force
                 ):
                     base.refuse_foreign_registration(path, spec.server_key_label)
-            changes = _plan_install(
+            changes, entry = _plan_install(
                 spec,
                 command=command,
                 home=home_override,
                 workspace=workspace_path,
+                repin=workspace_requested(workspace),
             )
     except formats.FormatError as exc:
         raise _fail_format(exc) from exc
@@ -342,12 +362,13 @@ def run(
     print_success(f"{spec.title} is set up for indexed")
     console.print()
     _print_entry(spec, entry)
-    if workspace_path is not None:
-        base.print_install_fact("Workspace", workspace_path)
-    base.print_install_fact(
-        "Collections",
-        (home_override or Path.home()) / ".indexed" / "data" / "collections",
-    )
+    env = entry.get("env") or entry.get("environment")
+    env = env if isinstance(env, dict) else {}
+    if pin := env.get(WORKSPACE_ENV):
+        base.print_install_fact("Workspace", pin)
+    env_key = "environment" if spec.entry_shape == "opencode-local" else "env"
+    pinned = base.kept_home(home_override, entry, env_key)
+    base.print_install_fact("Collections", base.collections_root(pinned))
     console.print()
     base.print_change_plan(changes)
     console.print()

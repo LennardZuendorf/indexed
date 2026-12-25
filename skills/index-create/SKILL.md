@@ -59,6 +59,23 @@ indexed index create jira -c <collection-name>
 indexed index create confluence -c <collection-name>
 ```
 
+## Make it searchable over MCP
+
+The MCP server searches only the collections a repository's `indexed.toml`
+selects; creating a collection does not add it. Put the file at the repository
+root (commit it) and list the collection by name:
+
+```toml
+version = 1
+
+[collections]
+use = ["<collection-name>"]
+```
+
+If the file already exists, add the name to `use`. A directory with no
+`indexed.toml` at or above it, below your home directory, gets no MCP search
+scope.
+
 ## After Creation
 
 Verify the collection was created:

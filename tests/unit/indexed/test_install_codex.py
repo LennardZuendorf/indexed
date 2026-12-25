@@ -24,6 +24,7 @@ import pytest
 import tomllib
 from typer.testing import CliRunner
 
+from indexed.cli import install as base
 from indexed.cli import install_codex as codex_module
 
 runner = CliRunner()
@@ -231,17 +232,18 @@ class TestInstall:
         _assert_foreign_config_intact(seeded_home)
 
     def test_records_the_trust_codex_computed(self, seeded_home: Path, stub_trust):
-        result = runner.invoke(_get_app(), ["install", "codex"])
+        result = runner.invoke(_get_app(), ["install", "codex", "--approve-hooks"])
 
         assert result.exit_code == 0, _strip_ansi(result.output)
         config = tomllib.loads(_config_text(seeded_home))
         state = config["hooks"]["state"]
-        assert len(state) == 1
-        key, value = next(iter(state.items()))
+        # One trust entry per hook: the search nudge and the session nudge.
+        assert len(state) == 2
+        key, value = next((k, v) for k, v in state.items() if ":pre_tool_use:" in k)
         # The foreign group stays first, so ours is handler group 1.
         assert key == f"{seeded_home}/.codex/hooks.json:pre_tool_use:1:0"
         assert value == {"trusted_hash": "sha256:" + "ab" * 32}
-        assert stub_trust == [key]
+        assert key in stub_trust
         manifest = json.loads(
             (seeded_home / ".codex/indexed-install.json").read_text(encoding="utf-8")
         )
@@ -375,6 +377,12 @@ class TestUpgradeAndRemove:
             "#!/usr/bin/env bash\n# indexed-install-hook v0 (stale)\n", encoding="utf-8"
         )
         hook_path.chmod(0o644)
+        # That version recorded the hash of what it wrote.
+        manifest_path = seeded_home / ".codex/indexed-install.json"
+        record = json.loads(manifest_path.read_text(encoding="utf-8"))
+        stale = hook_path.read_text(encoding="utf-8")
+        record["hook_sha256"] = base.text_digest(stale)
+        manifest_path.write_text(json.dumps(record), encoding="utf-8")
 
         result = runner.invoke(_get_app(), ["install", "codex"])
 
@@ -489,7 +497,7 @@ class TestCrlfLifecycle:
     ):
         config = self._seed(fake_home)
 
-        result = runner.invoke(_get_app(), ["install", "codex"])
+        result = runner.invoke(_get_app(), ["install", "codex", "--approve-hooks"])
 
         assert result.exit_code == 0, _strip_ansi(result.output)
         assert stub_trust, "the trust write must run, or this test proves nothing"
@@ -517,9 +525,12 @@ class TestCrlfLifecycle:
     def test_upgrade_on_crlf_keeps_the_file_restorable(self, fake_home: Path):
         """A second install rewrites the trust block; that write must stay raw."""
         config = self._seed(fake_home)
-        assert runner.invoke(_get_app(), ["install", "codex"]).exit_code == 0
+        assert (
+            runner.invoke(_get_app(), ["install", "codex", "--approve-hooks"]).exit_code
+            == 0
+        )
 
-        upgraded = runner.invoke(_get_app(), ["install", "codex"])
+        upgraded = runner.invoke(_get_app(), ["install", "codex", "--approve-hooks"])
 
         assert upgraded.exit_code == 0, _strip_ansi(upgraded.output)
         text = config.read_bytes().decode("utf-8")

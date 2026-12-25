@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-11-22
+updated: 2026-12-24
 ---
 
 # App tech spec
@@ -12,6 +12,7 @@ CLI command architecture, storage-mode, Rich UI, logging, MCP server, LSP server
 - [Version flag (`--version`)](app-version-flag.md)
 - [Command groups](app-command-groups.md)
 - [Coding-agent installers (`install claude-code`, `install codex`)](app-agent-installers.md)
+- [Agent plugins: skills and session nudge](app-agent-plugins.md)
 - [Storage Mode Resolution](app-storage-mode-resolution.md)
 - [Engine Selection (`--engine`)](app-engine-selection.md)
 - [Rich UI Patterns](app-rich-ui-patterns.md)

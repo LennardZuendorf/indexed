@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-06
+updated: 2026-12-24
 applies: "src/indexed/cli/**"
 ---
 
@@ -19,6 +19,8 @@ spec.py      the registry: nine HostSpec values, each with its citation
 formats.py   splice one entry into JSON / JSONC / YAML, leaving the rest alone
 engine.py    the one installer, uninstaller, --dry-run and change planner
 cli.py       descriptor → Typer command (help text cites the descriptor's source)
+plugin.py    the rest of each host's plugin: skills, session nudge, manifest
+agents.py    wraps each command with its plugin; bare `indexed install`
 ```
 
 | Host | Config path | Format | Entry at | How far it was proven |
@@ -28,10 +30,13 @@ cli.py       descriptor → Typer command (help text cites the descriptor's sour
 | opencode | `$OPENCODE_CONFIG_DIR/opencode.json{,c}` | jsonc | `mcp.indexed` | installed; `opencode debug paths` confirms the config dir (its CLI needs a service port) |
 | claude-desktop | per-OS `claude_desktop_config.json` | json | `mcpServers.indexed` | config written + validated; app not present |
 | hermes | `$HERMES_HOME/config.yaml` | yaml | `mcp_servers.indexed` | installed; `hermes mcp list` → *✓ enabled* |
-| openclaw | `$OPENCLAW_STATE_DIR/openclaw.json` | jsonc | `mcp.servers.indexed` | config written + validated; app not present |
+| openclaw | `$OPENCLAW_STATE_DIR/openclaw.json` | jsonc | `mcp.servers.indexed` | openclaw 2026.9.2: `mcp probe` → 6 tools |
 | droid | `~/.factory/mcp.json` | json | `mcpServers.indexed` | installed; `droid mcp list` → *connected* |
-| omp | `$PI_CODING_AGENT_DIR/mcp.json` | json | `mcpServers.indexed` | config written + validated; app not present |
-| pi | `$PI_CONFIG_DIR/agent/mcp.json` | json | `mcpServers.indexed` | config written + validated; app not present |
+| omp | `$PI_CODING_AGENT_DIR/mcp.json`, else `~/$PI_CONFIG_DIR/agent/` | json | `mcpServers.indexed` | omp 19.8.14: real turn |
+| pi | `$PI_CODING_AGENT_DIR/mcp.json`, else `~/.pi/agent/` | json | `mcpServers.indexed` (+`exposure: direct`) | pi 1.11.0: real turn |
+
+Skills, the session nudge and bare `indexed install` are in
+[app-agent-plugins](app-agent-plugins.md).
 
 "Not present" means exactly that: the file is written and re-parsed, and the
 schema matches the host's own documentation, but no binary on the dev box could
@@ -47,6 +52,14 @@ confirm the host reads it. Do not advertise those as verified.
 - **Guard the result.** Every edit is re-parsed and compared with the document
   it was meant to produce, so a mis-computed offset can stop the command but
   never drop a user's setting.
+- **Our entry is edited, not rebuilt.** A re-run over our own entry changes what
+  the installer owns (command, args, env) and keeps every other key, comment and
+  sub-table. A disabled server stays disabled.
+- **Ownership is a hash.** A file we wrote and the user edited is kept and
+  reported; `--force` replaces it. Manifests from older releases accept only
+  content a release shipped.
+- **Writes follow symlinks**, keep the file mode, and take one `.bak` per file per
+  command.
 - **Removal takes one entry.** `--remove` deletes the key path we own; a file
   left holding nothing at all (not even a comment) is deleted, otherwise it
   stays. A `.bak` copy is kept of any file that was overwritten.
@@ -61,8 +74,8 @@ confirm the host reads it. Do not advertise those as verified.
   PreToolUse nudge hook registered in `~/.claude/settings.json`, matched on
   `Grep|Glob`. Claude Desktop has neither, so its install is the entry alone.
 - **Codex** keeps hooks in `$CODEX_HOME/hooks.json`, matched on the shell tool
-  name, and runs none until it is trusted: the installer reads the hash Codex
-  computed back from `hooks/list` and records it in `hooks.state` instead of
+  name, and runs none until it is trusted: with `--approve-hooks` the installer reads
+  the hash Codex computed back from `hooks/list` and records it in `hooks.state` instead of
   inventing one. Its `config.toml` is edited as text, so comments, spacing and
   CRLF survive `--remove` byte for byte.
 - **OpenCode** may hold a JSONC config and reads `mcp.indexed` (flat) rather
@@ -75,8 +88,7 @@ confirm the host reads it. Do not advertise those as verified.
   (unquoted keys, single quotes) is refused rather than rewritten.
 
 Both Claude-Code-family hooks only ever emit `additionalContext` — no
-`permissionDecision` — and are silent when indexed has no collections, so they
-cannot change a user's permission flow. Payloads ship in the wheel via
+`permissionDecision` — so they cannot change a user's permission flow. Payloads ship in the wheel via
 `pyproject.toml` `force-include`; the CI `Installer smoke` steps exercise
 install → upgrade → remove against a config that already holds another tool's
 keys.

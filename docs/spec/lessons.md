@@ -48,6 +48,31 @@ cannot be read, and abort on a failure that would hit every item.
 
 **Tags:** connectors, incremental-update, data-safety
 
+## Hand-written configs need an edit, not a rebuild (2026-12-24)
+
+**Pattern:** green tests asserted that other entries survived, not the user's keys
+inside our own entry. A re-run dropped `disabled`, timeouts and tool approvals,
+and re-pinned every agent to whatever repository it was run from.
+
+**Rule:** For a file the user also edits, test the second run with their edits in
+it: inside our entry, from another directory, with a file we wrote modified.
+
+**Tags:** installers, idempotency, data-safety
+
+## Run the host before trusting its installer (2026-12-24)
+
+**Pattern:** the shipped OpenCode nudge never loaded on a released OpenCode, and the pi
+and omp config paths honoured the wrong variables. Every unit test passed: they checked
+our file, not whether the host reads it. Most hosts install from npm or PyPI in minutes.
+
+**Rule:** For a host adapter, install the real host in a temp HOME and drive one turn
+against a fake model server. Assert on the request: nudge text, skill names, tool names.
+
+**Also:** a second writer of the same file must not take a second `.bak` — it replaces
+the user's original with our own output.
+
+**Tags:** installers, verification, agents, data-safety
+
 ## Check open PRs before building a spec's behaviour (2026-12-24)
 
 **Pattern:** a slice required that a second worktree reuse the first one's index while an

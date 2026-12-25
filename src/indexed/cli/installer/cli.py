@@ -58,8 +58,9 @@ def make_command(spec: HostSpec) -> InstallCommand:
             "-w",
             help=(
                 "Repository to scope this server to (the directory holding "
-                "indexed.toml). Defaults to the repository you run this from; "
-                "written as INDEXED_WORKSPACE so clients without MCP roots work."
+                "indexed.toml). A first install defaults to the repository you "
+                "run this from; a re-run keeps the existing one. Written as "
+                "INDEXED_WORKSPACE so clients without MCP roots work."
             ),
         ),
     ) -> None:
@@ -80,15 +81,18 @@ def make_command(spec: HostSpec) -> InstallCommand:
 def _docstring(spec: HostSpec) -> str:
     file_hint = spec.config_paths[0] if not spec.platforms else "the per-platform file"
     extras = (
-        "\n    Also installs: " + ", ".join(spec.extras) + "." if spec.extras else ""
+        ""
+        if spec.name == "claude-desktop"
+        else "\n    Also installs the indexed skills and, where the host supports it, a"
+        "\n    session-start nudge; --remove takes them out again."
     )
     return f"""Register the indexed MCP server with {spec.title}.
 
     Writes one stdio server entry at {spec.server_key_label} in
     {file_hint} ({spec.config_format}), merging it into the file the host
     already reads: other servers, settings and comments are preserved.{extras}
-    The entry carries INDEXED_WORKSPACE, the repository this install was run
-    from (or --workspace): the server's default scope for a client that does
+    The entry carries INDEXED_WORKSPACE, the repository the first install was
+    run from (or --workspace): the server's default scope for a client that does
     not answer MCP roots. A client that does answer roots keeps its own
     per-request scope. Safe to run again - an existing install is left as it
     is - and --remove takes exactly the indexed entry back out.

@@ -44,6 +44,7 @@ SHAPES = (
     "command+type",  # {"type": "stdio", "command", "args"[, "env"]}
     "command+enabled",  # {"command", "args"[, "env"], "enabled": true}
     "command+transport",  # {"transport": "stdio", "command", "args"[, "env"]}
+    "command+exposure",  # {"command", "args", "exposure": "direct"[, "env"]}
     "opencode-local",  # {"type": "local", "command": [...], "enabled": true}
 )
 
@@ -283,7 +284,7 @@ HOSTS: dict[str, HostSpec] = {
         server_key=("mcp", "servers", "indexed"),
         entry_shape="command+transport",
         docs="https://github.com/openclaw/openclaw/blob/main/docs/cli/mcp/transports.md",
-        verified="config written and validated; app not present to confirm it is read",
+        verified="openclaw 2026.9.2: real turn",
         notes=(
             "Operator-managed servers live under `mcp.servers` "
             "(docs/gateway/config-channels/commands.md). The file accepts "
@@ -306,31 +307,31 @@ HOSTS: dict[str, HostSpec] = {
         name="omp",
         title="Oh My Pi (omp)",
         config_paths=(
-            "${PI_CODING_AGENT_DIR:-${PI_CONFIG_DIR:-~/.omp}/agent}/mcp.json",
+            "${PI_CODING_AGENT_DIR:-~/${PI_CONFIG_DIR:-.omp}/agent}/mcp.json",
         ),
         config_format="json",
         server_key=("mcpServers", "indexed"),
         entry_shape="command+type",
         docs="https://github.com/can1357/oh-my-pi/blob/main/docs/mcp-config.md",
-        verified="config written and validated; app not present to confirm it is read",
+        verified="omp 19.8.14: real turn",
         notes=(
-            "`PI_CONFIG_DIR` moves the config root and `PI_CODING_AGENT_DIR` "
-            "the default-profile agent directory; both are honoured here. A "
+            "`PI_CONFIG_DIR` names the config directory under HOME and "
+            "`PI_CODING_AGENT_DIR` the default-profile agent directory. A "
             "named profile keeps its own file and is not written to."
         ),
     ),
     "pi": HostSpec(
         name="pi",
         title="pi",
-        config_paths=("${PI_CONFIG_DIR:-~/.pi}/agent/mcp.json",),
+        config_paths=("${PI_CODING_AGENT_DIR:-~/.pi/agent}/mcp.json",),
         config_format="json",
         server_key=("mcpServers", "indexed"),
-        entry_shape="command",
+        entry_shape="command+exposure",
         docs="https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/mcp.md",
-        verified="config written and validated; app not present to confirm it is read",
+        verified="pi 1.11.0: real turn",
         notes=(
-            "pi keeps unknown fields at load time, so the entry is written with "
-            "only the documented stdio fields. Project-level `.pi/mcp.json` is "
+            "`exposure: direct` declares the tools to the model; pi's default "
+            "does not. `PI_CODING_AGENT_DIR` moves the directory. Project-level `.pi/mcp.json` is "
             "read only in trusted projects and is never written to."
         ),
     ),
@@ -367,6 +368,14 @@ def install_workspace(
     return definition.parent if definition is not None else None
 
 
+def workspace_requested(
+    explicit: Optional[str] = None, *, env: Optional[Mapping[str, str]] = None
+) -> bool:
+    """True when the user named a workspace, so an existing pin may move."""
+    source = os.environ if env is None else env
+    return bool(explicit or (source.get(WORKSPACE_ENV) or "").strip())
+
+
 def get(name: str) -> HostSpec:
     """The descriptor called `name`, or KeyError with the list of real names."""
     try:
@@ -392,4 +401,5 @@ __all__ = [
     "get",
     "install_workspace",
     "names",
+    "workspace_requested",
 ]

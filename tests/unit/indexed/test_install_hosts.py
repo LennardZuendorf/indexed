@@ -161,7 +161,8 @@ def test_preview_names_host_config_path_and_planned_action(host: str, host_home:
         "would create" in line and str(_host_file(host)) in line
         for line in output.splitlines()
     )
-    assert output.count(str(_host_file(host))) == 1
+    config_lines = [line for line in output.splitlines() if "Config  " in line]
+    assert sum(str(_host_file(host)) in line for line in config_lines) == 1
     assert "HOME  " not in output and "INDEXED_WORKSPACE  " not in output
     assert not _host_file(host).exists()
 
@@ -267,7 +268,11 @@ def _assert_untouched(host: str, before: str) -> None:
     stripped = formats.remove(
         descriptor.config_format, text, descriptor.server_key, path
     )
-    assert formats.read(descriptor.config_format, stripped, path) == seeded
+    document = formats.read(descriptor.config_format, stripped, path)
+    # The session nudge lives in the same file for these two hosts.
+    for added in {"hermes": "hooks", "openclaw": "plugins"}.get(host, "").split():
+        document.pop(added, None)
+    assert document == seeded
     if "// keep me" in before:
         assert "// keep me" in text
     if "# keep me" in before:
@@ -550,6 +555,7 @@ class TestServerEntryShapes:
         assert self._build("pi") == {
             "command": "/usr/bin/indexed",
             "args": ["mcp", "run"],
+            "exposure": "direct",
         }
 
     def test_omp_is_typed_stdio(self):

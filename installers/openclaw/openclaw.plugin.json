@@ -1,0 +1,7 @@
+{
+  "id": "indexed-nudge",
+  "name": "indexed nudge",
+  "description": "Tells the agent to search indexed collections before grep",
+  "activation": { "onStartup": true },
+  "configSchema": { "type": "object", "additionalProperties": false, "properties": {} }
+}

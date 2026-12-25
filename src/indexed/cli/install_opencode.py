@@ -41,10 +41,8 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
 import shlex
 import re
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, NoReturn, Optional, Sequence
@@ -148,16 +146,20 @@ def read_skill_text() -> str:
     return base.read_payload(SKILL_PAYLOAD)
 
 
-def installed_plugin_text(home_override: Optional[Path]) -> str:
-    """The plugin as installed, with its collections root baked in.
+def installed_plugin_text(
+    home_override: Optional[Path], workspace: Optional[str] = None
+) -> str:
+    """The plugin as installed, with its collections root and pin baked in.
 
-    The root goes in as a *JSON string literal* (`json.dumps`), which is also a
+    Each goes in as a *JSON string literal* (`json.dumps`), which is also a
     valid JS string literal: a `--home` containing `$`, a backtick or a quote
     stays a literal path instead of something the plugin would evaluate.
     """
     root = base.collections_root(home_override)
-    return base.read_payload(PLUGIN_PAYLOAD).replace(
-        COLLECTIONS_PLACEHOLDER, json.dumps(str(root))
+    return (
+        base.read_payload(PLUGIN_PAYLOAD)
+        .replace(COLLECTIONS_PLACEHOLDER, json.dumps(str(root)))
+        .replace("{{WORKSPACE}}", json.dumps(workspace or ""))
     )
 
 
@@ -173,24 +175,8 @@ def read_text_raw(path: Path) -> str:
 
 
 def write_text_raw_atomic(path: Path, text: str) -> None:
-    """`base.write_text_atomic`, but the bytes written are exactly `text`.
-
-    Text mode would translate every `\\n` to the platform's newline, turning a
-    CRLF config into CRCRLF on Windows; the contract here is that the user's file
-    comes back unchanged.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-            handle.write(text)
-        os.replace(tmp_name, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            Path(tmp_name).unlink()
-        raise
+    """`base.write_text_raw_atomic`: the user's config comes back byte for byte."""
+    base.write_text_raw_atomic(path, text)
 
 
 # --------------------------------------------------------------------------- #
@@ -538,6 +524,8 @@ def strip_jsonc(text: str) -> str:
 
 def read_document(path: Path) -> dict[str, Any]:
     """Parse an existing config for reading, or return an empty document."""
+    if path.is_dir():
+        raise OpenCodeConfigError(path, "could not be read", "it is a directory")
     if not path.is_file():
         return {}
     try:
@@ -738,6 +726,26 @@ def replace_member_value(
     return text[: member.value_start] + rendered + text[member.value_end :]
 
 
+def update_member(text: str, object_path: tuple[str, ...], key: str, value: Any) -> str:
+    """Set an existing member, editing only what differs so comments survive."""
+    old = json.loads(strip_jsonc(text))
+    for name in (*object_path, key):
+        old = old[name]
+    if old == value:
+        return text
+    if not (isinstance(old, dict) and isinstance(value, dict)):
+        return replace_member_value(text, scan_jsonc(text), object_path, key, value)
+    child = (*object_path, key)
+    for name, item in value.items():
+        if name in old:
+            text = update_member(text, child, name, item)
+        else:
+            text = insert_member(text, scan_jsonc(text), child, name, item)
+    for name in old.keys() - value.keys():
+        text = delete_member(text, scan_jsonc(text), child, name)
+    return text
+
+
 def delete_member(
     text: str, document: JsoncDocument, object_path: tuple[str, ...], key: str
 ) -> str:
@@ -936,9 +944,7 @@ def merge_server_entry(text: str, entry: dict[str, Any], path: Path) -> str:
     if (CONTAINER_KEY,) in document.objects:
         parent = document.objects[(CONTAINER_KEY,)]
         if _find_member(parent, SERVER_NAME) is not None:
-            updated = replace_member_value(
-                text, document, (CONTAINER_KEY,), SERVER_NAME, entry
-            )
+            updated = update_member(text, (CONTAINER_KEY,), SERVER_NAME, entry)
         else:
             updated = insert_member(
                 text, document, (CONTAINER_KEY,), SERVER_NAME, entry
@@ -1044,6 +1050,43 @@ def plugin_is_ours(text: str) -> bool:
     copied, and the id alone would match an unrelated plugin with our name.
     """
     return PLUGIN_MARKER in text and f'id: "{PLUGIN_ID}"' in text
+
+
+# Payloads shipped before manifests recorded a hash, collections root unbaked.
+_RELEASED_FILES = frozenset(
+    {
+        "139da3decee1e9e991007500123117867f2a6188150924a5905f4db2d7dcb531",
+        "403149be9824e65088b031f7f44cbd552e237378f17448befb1a91ab178adadf",
+    }
+)
+
+
+def _file_is_ours(
+    path: Path, text: str, ours: str, manifest: dict[str, Any], key: str
+) -> bool:
+    return base.file_is_ours(
+        path,
+        text,
+        ours,
+        sha=manifest.get(f"{key}_sha256"),
+        recorded=manifest.get(key),
+        released=_RELEASED_FILES,
+    )
+
+
+def _owned_change(
+    label: str, path: Path, text: str, manifest: dict[str, Any], force: bool
+) -> tuple[base.Change, str]:
+    """The planned write of one of our files, and the hash to record for it."""
+    key = label.lower()
+    if (
+        not force
+        and path.is_file()
+        and not _file_is_ours(path, base.read_text(path), text, manifest, key)
+    ):
+        previous = manifest.get(f"{key}_sha256", "")
+        return base.Change(label, path, "skipped"), previous
+    return base._file_change(label, path, text), base.text_digest(text)
 
 
 def foreign_file(
@@ -1186,6 +1229,7 @@ def _plan_install(
     plugin_text: str,
     entry: dict[str, Any],
     previous_manifest: Optional[dict[str, Any]] = None,
+    force: bool = False,
 ) -> list[base.Change]:
     """Every artifact an install writes, with what would change about each."""
     had_file = config_path.is_file()
@@ -1224,6 +1268,13 @@ def _plan_install(
     # Blank is not the same as empty: `--remove` must put back the bytes that
     # were there, and `" \r\n"` cannot be rebuilt from a boolean.
     manifest["config"]["blank"] = config_text if was_empty else ""
+    record = previous_manifest or {}
+    skill, manifest["skill_sha256"] = _owned_change(
+        "Skill", skill_path, skill_text, record, force
+    )
+    plugin, manifest["plugin_sha256"] = _owned_change(
+        "Plugin", plugin_path, plugin_text, record, force
+    )
     if not had_file:
         config_action = "created"
     elif merged != config_text:
@@ -1232,8 +1283,8 @@ def _plan_install(
         config_action = "unchanged"
     return [
         base.Change("Config", config_path, config_action, merged),
-        base._file_change("Skill", skill_path, skill_text),
-        base._file_change("Plugin", plugin_path, plugin_text),
+        skill,
+        plugin,
         base._file_change("Manifest", manifest_path, base.dump_config(manifest)),
     ]
 
@@ -1292,7 +1343,14 @@ def _plan_removal(
             )
 
     changes.append(
-        base._owned_file_removal("Skill", skill_path, skill_is_ours, keep_backup=False)
+        base._owned_file_removal(
+            "Skill",
+            skill_path,
+            lambda text: _file_is_ours(
+                skill_path, text, read_skill_text(), manifest, "skill"
+            ),
+            keep_backup=False,
+        )
     )
     nested = container.get("servers") if isinstance(container, dict) else None
     if isinstance(nested, dict) and SERVER_NAME in nested:
@@ -1300,7 +1358,12 @@ def _plan_removal(
 
     changes.append(
         base._owned_file_removal(
-            "Plugin", plugin_path, plugin_is_ours, keep_backup=False
+            "Plugin",
+            plugin_path,
+            lambda text: _file_is_ours(
+                plugin_path, text, installed_plugin_text(None), manifest, "plugin"
+            ),
+            keep_backup=False,
         )
     )
     changes.append(
@@ -1330,8 +1393,8 @@ def opencode(
     force: bool = typer.Option(
         False,
         "--force",
-        help="Replace an existing mcp.indexed entry that points elsewhere. Does "
-        "not override a foreign skill or plugin file.",
+        help="Replace an existing mcp.indexed entry that points elsewhere, and a "
+        "skill or plugin of ours that you edited (not a foreign one).",
     ),
     remove: bool = typer.Option(
         False,
@@ -1345,8 +1408,9 @@ def opencode(
         "-w",
         help=(
             "Repository to scope this server to (the directory holding "
-            "indexed.toml). Defaults to the repository you run this from; "
-            "written as INDEXED_WORKSPACE so clients without MCP roots work."
+            "indexed.toml). A first install defaults to the repository you run "
+            "this from; a re-run keeps the existing one. Written as "
+            "INDEXED_WORKSPACE so clients without MCP roots work."
         ),
     ),
 ) -> None:
@@ -1355,6 +1419,7 @@ def opencode(
     Writes the user-scope MCP registration into the OpenCode config file
     (``mcp.indexed``), the index-use skill into ``skills/`` and a context nudge
     plugin into ``plugins/`` (comments, key order and other servers preserved).
+    The index-create and index-update skills and a session nudge come with it.
     Safe to run again: an existing install is upgraded in place, never
     duplicated. --remove undoes exactly what was installed.
 
@@ -1468,6 +1533,15 @@ def opencode(
         )
         raise typer.Exit(1)
 
+    if not remove and server_entry_is_ours(existing_server):
+        repin = hosts.workspace_requested(workspace)
+        entry = base.keep_env(entry, existing_server, "environment", repin=repin)
+        home_override = base.kept_home(home_override, entry, "environment")
+
+    # The nudge reads the same pin the server entry carries.
+    pin = (entry.get("environment") or {}).get(hosts.WORKSPACE_ENV)
+    plugin_text = installed_plugin_text(home_override, pin)
+
     if foreign_skill is not None:
         # A user's own skill directory named index-use is theirs, and the host
         # auto-loads it: replacing it silently would change the agent's
@@ -1502,6 +1576,7 @@ def opencode(
             plugin_text=plugin_text,
             entry=entry,
             previous_manifest=manifest,
+            force=force,
         )
     except OpenCodeConfigError as exc:
         _fail_config(exc)

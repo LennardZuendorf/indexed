@@ -11,7 +11,7 @@
     {
       "name": "indexed",
       "source": "./",
-      "description": "Semantic search over your documents and code via the indexed MCP server. Bundles the index-create, index-use and index-update skills, a PreToolUse nudge that steers Claude away from Grep/Glob, and MCP server registration.",
+      "description": "Semantic search over your documents and code via the indexed MCP server. Bundles the index-create, index-use and index-update skills, a session-start nudge, a PreToolUse nudge that steers Claude away from Grep/Glob, and MCP server registration.",
       "category": "search",
       "keywords": ["search", "indexing", "semantic", "mcp", "faiss", "codebase"]
     }

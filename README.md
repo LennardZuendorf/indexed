@@ -200,6 +200,22 @@ Indexed pre-computes a semantic search index over your code, docs, and project t
 - **Not cloud-dependent.** Runs entirely on your machine with local embedding models and LlamaIndex-managed vector storage. No API keys required.
 - **Not one-shot.** Incremental updates via `indexed index update` keep your index fresh as your sources evolve.
 
+## Connect every agent at once
+
+```bash
+indexed install              # every agent found on this machine
+indexed install --dry-run    # show each file that would change
+indexed install --remove     # take it all out again
+```
+
+Each agent gets the MCP server, the `index-use`, `index-create` and
+`index-update` skills, and a short nudge at session start that stays silent
+until something is indexed and an `indexed.toml` sits at or above the project
+(or in the workspace pinned at install). Claude Desktop gets the server only. Codex, Hermes
+and OpenClaw run a hook only after you approve it: the install tells you how, or
+pass `--approve-hooks` to approve the indexed hooks for you. Name one agent instead with
+`indexed install <host>` (`indexed install --help` lists them).
+
 ## MCP Integration
 
 Indexed exposes a Model Context Protocol server for AI agent integration.
@@ -256,8 +272,9 @@ The error envelope names this one-line fix, instead of hanging the call.
 ### Claude Code (CLI, VS Code, JetBrains)
 
 Works across all Claude Code surfaces — CLI, VS Code extension, and JetBrains plugin.
-One command registers the MCP server, installs the `index-use` skill and adds a
-`PreToolUse` hook that nudges Claude away from Grep/Glob toward semantic search:
+One command registers the MCP server, installs the three skills, adds a session
+nudge and a `PreToolUse` hook that nudges Claude away from Grep/Glob toward
+semantic search:
 
 ```bash
 indexed install claude-code             # server + skill + hook
@@ -267,7 +284,7 @@ indexed install claude-code --home /data/agent-home  # collections in /data/agen
 ```
 
 It writes a *user-scope* server (available in every project) using the absolute
-path of the running `indexed` executable, and touches five files:
+path of the running `indexed` executable, and writes these files:
 
 | Path | What it owns |
 | --- | --- |
@@ -276,6 +293,10 @@ path of the running `indexed` executable, and touches five files:
 | `~/.claude/hooks/indexed-suggest-mcp.sh` | the nudge hook script |
 | `~/.claude/settings.json` | the `PreToolUse` group that runs that hook |
 | `~/.claude/indexed-install.json` | the manifest: what was installed, by which version |
+| `~/.claude/skills/index-create/`, `index-update/` | the other two skills |
+| `~/.claude/hooks/indexed-session-start.sh` | the session nudge script |
+| `~/.claude/settings.json` | also the `SessionStart` group that runs it |
+| `~/.claude/indexed-plugin.json` | the manifest for the skills and session nudge |
 
 Everything else in those files — other servers, other hooks, `projects`,
 credentials — is preserved, and each rewritten file keeps a `.bak` beside it.
@@ -350,6 +371,10 @@ when you set one:
 | `~/.codex/hooks.json` | the `PreToolUse` group that runs the nudge hook |
 | `~/.codex/indexed/indexed-nudge.sh` | the nudge hook script |
 | `~/.codex/indexed-install.json` | the manifest: what was installed, by which version |
+| `~/.codex/skills/index-create/`, `index-update/` | the other two skills |
+| `~/.codex/hooks/indexed-session-start.sh` | the session nudge script |
+| `~/.codex/hooks.json` | also the `SessionStart` group that runs it |
+| `~/.codex/indexed-plugin.json` | the manifest for the skills and session nudge |
 
 `config.toml` is hand-edited TOML, so the installer edits it as *text*: only its
 own table block is ever written or deleted, and everything else — comments,
@@ -360,11 +385,12 @@ running it twice upgrades in place rather than duplicating. `--remove` deletes
 only the artifacts above, only ones it recognises as its own, and puts the rest
 of `config.toml` back exactly as it was.
 
-Codex does not run a hook until it is trusted. Rather than forge that state, the
-installer asks Codex for the hash it computed (`codex app-server` → `hooks/list`)
-and records it in `config.toml` — the same write Codex's TUI makes when you
-approve a hook. If `codex` is not on `PATH`, the install still completes and says
-the hook needs a one-time approval.
+Codex does not run a hook until it is trusted. By default the install leaves
+that to you: run `/hooks` in Codex and trust the indexed entries. With
+`--approve-hooks` the installer asks Codex for the hash it computed
+(`codex app-server` → `hooks/list`) and records it in `config.toml` — the same
+write Codex's TUI makes when you approve a hook. If `codex` is not on `PATH`, the
+install still completes and says the hook needs a one-time approval.
 
 Codex has no Grep/Glob tool: it searches through the shell. So the installed hook
 watches `Bash` (and the platform equivalents), and when the command line looks
@@ -404,6 +430,8 @@ indexed install opencode --home /data/agent-home  # collections in /data/agent-h
 | `skills/index-use/SKILL.md` | the `index-use` skill |
 | `plugins/indexed-nudge.js` | the context nudge plugin |
 | `indexed-install.json` | the manifest: what was installed, by which version |
+| `skills/index-create/`, `skills/index-update/` | the other two skills |
+| `indexed-plugin.json` | the manifest for those two skills |
 
 The server goes under the flat `mcp.indexed` key. This build normalises that into
 `mcp.servers` in memory, and public opencode 1.x only understands the flat form,
@@ -421,11 +449,12 @@ a second run upgrades in place rather than duplicating.
 There is no hook-trust gate on this host: a plugin is a bare `.js` file in
 `plugins/`, which OpenCode imports and calls `setup()` on with no prompt, no hash
 and no approval marker. So there is nothing to approve after installing, and the
-command writes each file exactly once. The plugin registers one
-`session.hook("context")` handler and only ever appends a paragraph to the system
-prompt — it registers no permission or tool hook, so it cannot allow, deny or
-rewrite a tool call. It is silent when indexed has no collections, and every
-filesystem read is wrapped, so a broken install cannot break a session. Set
+command writes each file exactly once. The plugin registers a
+`session.hook("context")` handler (2.x) and a `server()` system transform (1.x),
+and only ever appends a paragraph to the system prompt — it registers no
+permission or tool hook, so it cannot allow, deny or rewrite a tool call. It is
+silent unless indexed has collections and an `indexed.toml` sits at or above the
+project or in the pinned workspace. Every filesystem read is wrapped, so a broken install cannot break a session. Set
 `INDEXED_HOOK_LOG=/path/to/log` to append one JSON line per firing.
 
 Code Mode is on by default in OpenCode, so the skill teaches
