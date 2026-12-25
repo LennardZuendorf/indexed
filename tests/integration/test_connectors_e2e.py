@@ -497,7 +497,14 @@ class TestJiraConnectorE2E:
 
         assert len(docs) == 1
         doc = docs[0]
-        assert set(doc.keys()) == {"id", "url", "modifiedTime", "text", "chunks"}
+        assert set(doc.keys()) == {
+            "id",
+            "url",
+            "modifiedTime",
+            "text",
+            "chunks",
+            "links",
+        }
         assert isinstance(doc["id"], str)
         assert isinstance(doc["url"], str)
         assert doc["url"].startswith("https://")
@@ -804,7 +811,14 @@ class TestConfluenceConnectorE2E:
 
         assert len(docs) == 1
         doc = docs[0]
-        assert set(doc.keys()) == {"id", "url", "modifiedTime", "text", "chunks"}
+        assert set(doc.keys()) == {
+            "id",
+            "url",
+            "modifiedTime",
+            "text",
+            "chunks",
+            "links",
+        }
         assert isinstance(doc["id"], str)
         assert isinstance(doc["url"], str)
         assert doc["url"].startswith("https://")
@@ -919,7 +933,14 @@ class TestGitHubConnectorE2E:
 
         assert len(docs) == 1
         doc = docs[0]
-        assert set(doc.keys()) == {"id", "url", "modifiedTime", "text", "chunks"}
+        assert set(doc.keys()) == {
+            "id",
+            "url",
+            "modifiedTime",
+            "text",
+            "chunks",
+            "links",
+        }
         assert isinstance(doc["id"], str)
         assert isinstance(doc["url"], str)
         assert doc["url"].startswith("https://")

@@ -19,6 +19,9 @@ from typing import Any
 from bs4 import BeautifulSoup
 from loguru import logger
 
+from indexed.protocols.links import NodeKey, link_record
+from indexed.utils.links import extract_references, normalise_url, only_web_target
+
 
 class UnifiedConfluenceDocumentConverter:
     """Unified converter for Confluence Cloud and Server/DC documents.
@@ -74,7 +77,7 @@ class UnifiedConfluenceDocumentConverter:
             document: Dict with "page" (and optionally "comments", "attachments").
 
         Returns:
-            Single-element list with id, url, modifiedTime, text, chunks.
+            Single-element list with id, url, modifiedTime, text, chunks, links.
         """
         page = self._get_page(document)
 
@@ -85,8 +88,48 @@ class UnifiedConfluenceDocumentConverter:
                 "modifiedTime": page["version"]["when"],
                 "text": self._build_document_text(document),
                 "chunks": self._split_to_chunks(document),
+                "links": self._links(document),
             }
         ]
+
+    def _links(self, document: dict) -> dict:
+        page = self._get_page(document)
+        url = self._build_url(page)
+        normal = normalise_url(url)
+        source = NodeKey("url", "", normal or url)
+        texts = [
+            ("title", page.get("title")),
+            ("body", self._get_cleaned_body(page, drop_labels=True)),
+            *(
+                ("comment", self._get_cleaned_body(comment, drop_labels=True))
+                for comment in document.get("comments", [])
+            ),
+        ]
+        return link_record(
+            source,
+            title=page.get("title"),
+            url=url,
+            updated_at=page["version"]["when"],
+            keys=[source] if normal else [],
+            refs=[
+                ref
+                for field, text in texts
+                if text
+                for ref in extract_references(
+                    text, source=source, field=field, locator=url, repo=None
+                )
+            ],
+            truncated=["comments"] if self._withheld_comments(document) else [],
+        )
+
+    def _withheld_comments(self, document: dict) -> bool:
+        listed = self._get_page(document).get("children", {}).get("comment", {})
+        fetched = len(document.get("comments", []))
+        if fetched < listed.get("size", 0):
+            return True
+        # More pages exist and nothing beyond the first one was fetched.
+        more = "next" in listed.get("_links", {})
+        return more and fetched <= len(listed.get("results", []))
 
     # ------------------------------------------------------------------
     # Page dict access (Cloud vs Server)
@@ -117,11 +160,27 @@ class UnifiedConfluenceDocumentConverter:
         return self._join_text([body] + comments)
 
     @staticmethod
-    def _get_cleaned_body(node: dict) -> str:
+    def _get_cleaned_body(node: dict, *, drop_labels: bool = False) -> str:
         html = node.get("body", {}).get("storage", {}).get("value", "")
         if not html:
             return ""
         soup = BeautifulSoup(html, "html.parser")
+        if drop_labels:
+            # Code is not prose.
+            macros = soup.find_all(
+                ["ac:structured-macro", "ac:macro"],
+                attrs={"ac:name": ["code", "noformat"]},
+            )
+            for code in [*soup.find_all(["pre", "code"]), *macros]:
+                code.extract()
+            # A label may name what the link does not point to.
+            for link in soup.find_all("ac:link"):
+                resource = link.find("ri:url")
+                url = str(resource.get("ri:value", "")) if resource else ""
+                link.replace_with(only_web_target(url))
+            for anchor in soup.find_all("a", href=True):
+                if anchor.get_text(strip=True) != anchor["href"]:
+                    anchor.replace_with(only_web_target(str(anchor["href"])))
         # Confluence storage XML puts link titles and image filenames in
         # attributes of custom ri:* tags (e.g.
         # <ac:image><ri:attachment ri:filename="diagram.png"/></ac:image>),

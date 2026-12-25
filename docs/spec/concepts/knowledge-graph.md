@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Knowledge Graph
@@ -31,6 +31,17 @@ reference whose target is not indexed is shown as unresolved. Updating or removi
 document updates its edges in the same run. No model is required.
 
 **Done when** a hit on a file leads to the PR that changed it and the ticket that explains
-why, across two collections, with a source link on every step
-([#148](https://github.com/LennardZuendorf/indexed/issues/148)). Ranking by links ([#206](https://github.com/LennardZuendorf/indexed/issues/206)) and a visual view
-([#207](https://github.com/LennardZuendorf/indexed/issues/207)) come after that is shown to help.
+why, across two collections, with a source link on every step.
+
+## Stages
+
+[#148](https://github.com/LennardZuendorf/indexed/issues/148) owns the whole graph, including
+what was tracked separately before: ranking by links, a visual view, and the code graph with
+its traversal. Ranking comes after links are shown to help.
+
+Design of the first two stages (measure; one recorded trail, a graph query and its visual
+export):
+[features/knowledge-graph](../features/knowledge-graph/product.md).
+
+**Later stage, not scheduled: walk the graph.** A person or a model starts at a search result,
+sees where it is mentioned, and inspects the graph around it one step at a time.

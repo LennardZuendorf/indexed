@@ -224,6 +224,28 @@ def _snapshot(
     data: dict[str, Any],
     observed: CheckoutContext | None = None,
 ) -> CheckoutSnapshot:
+    ctx = _located(workspace, collection, data, observed)
+    row = data["bindings"].get(_key(ctx))
+    digest = _digest(ctx, collection)
+    if not row:
+        return ctx, digest
+    state = "stale"
+    if (
+        row["head"] == ctx.head
+        and row["root"] == str(ctx.root)
+        and row["digest"] == digest
+    ):
+        state = "active"
+    return replace(ctx, generation=row["generation"], freshness=state), digest
+
+
+def _located(
+    workspace: Path,
+    collection: Path,
+    data: dict[str, Any],
+    observed: CheckoutContext | None = None,
+) -> CheckoutContext:
+    """This checkout's identity, ownership checked; freshness is not judged."""
     if (
         observed is not None
         and observed.collection_id == collection.name
@@ -242,18 +264,7 @@ def _snapshot(
             raise
     if not _owns(data, ctx.repository_id, ctx.root):
         raise _foreign_error(collection)
-    row = data["bindings"].get(_key(ctx))
-    digest = _digest(ctx, collection)
-    if not row:
-        return ctx, digest
-    state = "stale"
-    if (
-        row["head"] == ctx.head
-        and row["root"] == str(ctx.root)
-        and row["digest"] == digest
-    ):
-        state = "active"
-    return replace(ctx, generation=row["generation"], freshness=state), digest
+    return ctx
 
 
 def _owns(data: dict[str, Any], repository_id: str, root: Path) -> bool:
@@ -328,6 +339,13 @@ def resolve_checkout(
     return checkout_snapshot(workspace or Path.cwd(), collection)[0]
 
 
+def locate_checkout(workspace: Path, collection: Path) -> CheckoutContext | None:
+    """``resolve_checkout`` without hashing the source; freshness is unset."""
+    if not is_managed(collection):
+        return None
+    return _located(workspace, collection, _read(collection / _STORE / _INDEX))
+
+
 @contextmanager
 def lease_checkout(
     workspace: Path | None, collection: Path, *, read_foreign: bool = False
@@ -350,9 +368,11 @@ def lease_checkout(
         yield collection, None
         return
     if ctx.freshness not in ("active", "foreign"):
-        raise ConfigurationError(
+        error = ConfigurationError(
             f"Checkout index {collection.name} is {ctx.freshness}. Run indexed index update {collection.name}."
         )
+        error.stale_checkout = True
+        raise error
     directory = _generation(collection, ctx.generation)
     with ExitStack() as stack:
         try:

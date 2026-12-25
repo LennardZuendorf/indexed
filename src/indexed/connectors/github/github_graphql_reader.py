@@ -10,6 +10,8 @@ import httpx
 from loguru import logger
 
 from . import queries
+from .link_fallback import post_link_query
+from .links import PR_CONNECTIONS
 
 # Comment evidence budget. A thread page embeds its first 100 comments; each
 # further page is one follow-up request, so a document costs at most
@@ -45,6 +47,17 @@ def _is_organization_not_found(error: GitHubGraphQLError) -> bool:
         entry.get("type") == "NOT_FOUND" and entry.get("path") == ["organization"]
         for entry in (error.errors or [])
     )
+
+
+def _link_query_recoverable(error: Exception) -> bool:
+    """True when the same query without the link fields is worth sending."""
+    if isinstance(error, httpx.TimeoutException):
+        return True
+    if not isinstance(error, GitHubGraphQLError):
+        return False
+    # A spent rate limit is not the link fields' fault; keep them.
+    limited = any(e.get("type") == "RATE_LIMITED" for e in error.errors or [])
+    return not limited and not _is_organization_not_found(error)
 
 
 def _is_node_not_found(error: GitHubGraphQLError) -> bool:
@@ -161,6 +174,9 @@ class GitHubGraphQLReader:
         kept: dict[str, dict] = {}
         for doc in documents:
             doc_id = doc["id"]
+            # Repository names ignore case; draft node ids do not.
+            if doc.get("kind") != "draft":
+                doc_id = doc_id.lower()
             if doc_id not in kept:
                 kept[doc_id] = doc
                 order.append(doc_id)
@@ -177,6 +193,11 @@ class GitHubGraphQLReader:
             for key in ("_nodeId", "_commentsCursor"):
                 if key not in merged and doc.get(key):
                     merged[key] = doc[key]
+            # A copy read with the link fields beats one read without.
+            if merged.get("linksOmitted") and not doc.get("linksOmitted"):
+                for key in ("merged", "mergeCommit", *PR_CONNECTIONS):
+                    merged[key] = doc.get(key)
+                del merged["linksOmitted"]
             kept[doc_id] = merged
         return [kept[doc_id] for doc_id in order]
 
@@ -296,7 +317,11 @@ class GitHubGraphQLReader:
             "kind": kind,
             "comments": [],
             "project_fields": {},
+            "host": self._host,
         }
+        if kind == "pull_request":
+            for key in ("merged", "mergeCommit", *PR_CONNECTIONS):
+                document[key] = node.get(key)
         if self._include_comments:
             connection = node.get("comments") or {}
             document["comments"] = [
@@ -397,7 +422,7 @@ class GitHubGraphQLReader:
             else queries.PULL_REQUESTS_QUERY_NO_COMMENTS
         )
         while True:
-            data = await self._post_graphql(
+            data, omitted = await self._post_with_links(
                 client,
                 semaphore,
                 query,
@@ -412,9 +437,12 @@ class GitHubGraphQLReader:
             )
             prs = data["repository"]["pullRequests"]
             for node in prs["nodes"]:
-                documents.append(
-                    self._issue_to_document(owner, name, node, kind="pull_request")
+                document = self._issue_to_document(
+                    owner, name, node, kind="pull_request"
                 )
+                if omitted:
+                    document["linksOmitted"] = True
+                documents.append(document)
             page_info = prs["pageInfo"]
             if not page_info["hasNextPage"]:
                 break
@@ -435,7 +463,7 @@ class GitHubGraphQLReader:
         login, number = self._project
 
         try:
-            probe = await self._post_graphql(
+            probe, _ = await self._post_with_links(
                 client,
                 semaphore,
                 queries.PROJECT_ITEMS_QUERY,
@@ -463,7 +491,7 @@ class GitHubGraphQLReader:
         documents: list[dict] = []
         after: str | None = None
         while True:
-            data = await self._post_graphql(
+            data, omitted = await self._post_with_links(
                 client,
                 semaphore,
                 query,
@@ -485,6 +513,8 @@ class GitHubGraphQLReader:
             for node in items["nodes"]:
                 doc = self._project_item_to_document(node)
                 if doc is not None:
+                    if omitted and doc["kind"] == "pull_request":
+                        doc["linksOmitted"] = True
                     documents.append(doc)
             page_info = items["pageInfo"]
             if not page_info["hasNextPage"]:
@@ -512,6 +542,7 @@ class GitHubGraphQLReader:
                 "kind": "draft",
                 "comments": [],
                 "project_fields": field_values,
+                "host": self._host,
             }
 
         owner = content["repository"]["owner"]["login"]
@@ -536,6 +567,20 @@ class GitHubGraphQLReader:
     # GraphQL transport: retry + rate-limit backoff
     # ------------------------------------------------------------------
 
+    async def _post_with_links(
+        self,
+        client: httpx.AsyncClient,
+        semaphore: asyncio.Semaphore,
+        query: str,
+        variables: dict,
+    ) -> tuple[dict, bool]:
+        return await post_link_query(
+            lambda q, v: self._post_graphql(client, semaphore, q, v),
+            query,
+            variables,
+            _link_query_recoverable,
+        )
+
     async def _post_graphql(
         self,
         client: httpx.AsyncClient,
@@ -551,7 +596,9 @@ class GitHubGraphQLReader:
                 )
                 if response.status_code == 429 or self._is_rate_limited_403(response):
                     last_error = GitHubGraphQLError(
-                        response.status_code, "rate limited"
+                        response.status_code,
+                        "rate limited",
+                        errors=[{"type": "RATE_LIMITED"}],
                     )
                     logger.warning(
                         f"GitHub GraphQL rate limited (HTTP {response.status_code}), "
@@ -587,7 +634,7 @@ class GitHubGraphQLReader:
                 if errors:
                     if any(e.get("type") == "RATE_LIMITED" for e in errors):
                         last_error = GitHubGraphQLError(
-                            response.status_code, str(errors)
+                            response.status_code, str(errors), errors=errors
                         )
                         logger.warning(
                             f"GitHub GraphQL rate limited, retrying "

@@ -40,6 +40,12 @@ from indexed.core.history import (
     open_history,
     search_history,
 )
+from indexed.core.link_scope import (
+    UNREADABLE,
+    LinkScope,
+    open_link_stores,
+    parse_node_input,
+)
 from indexed.core.navigation import navigate
 from indexed.protocols.developer import CheckoutContext
 from indexed.core.versioning import detect_engine_version, read_collection_manifest
@@ -59,6 +65,11 @@ __all__ = [
     "open_history",
     "search_history",
     "navigate",
+    "LinkScope",
+    "UNREADABLE",
+    "open_link_stores",
+    "parse_node_input",
+    "link_collection_names",
     "validate_collection_name",
     "initialize_logical_storage",
     "clear",
@@ -206,6 +217,10 @@ def _existing_collection_names(base: Path) -> list[str]:
         and not child.is_symlink()
         and (child / "manifest.json").is_file()
     ]
+
+
+#: What a link walk may read: unreadable manifests included, so they are reported.
+link_collection_names = _existing_collection_names
 
 
 def _check_path(path: Path) -> None:
