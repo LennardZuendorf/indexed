@@ -99,7 +99,7 @@ also indexes edits made while the collection was not watched.
 
 The watched set is fixed at startup: a collection created *while the server is running* is
 not watched, and is picked up on the next restart — the set is never re-planned behind you.
-Remote collections (Jira, Confluence, Outline, Notion, GitHub) are never watched: only local files
+Remote collections (Jira, Confluence, Outline, Notion, GitHub, Slack) are never watched: only local files
 have a change signal.
 
 Collections tied to a Git checkout, such as the `files` sources declared in `indexed.toml`,

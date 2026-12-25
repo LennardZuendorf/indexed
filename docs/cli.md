@@ -13,6 +13,7 @@ indexed index create jira --collection jira-issues --url https://your-domain.atl
 indexed index create confluence --collection wiki --url https://your-domain.atlassian.net/wiki
 indexed index create outline --collection docs
 indexed index create notion --collection notes   # needs NOTION_TOKEN
+indexed index create slack --collection chat --channel general   # needs SLACK_TOKEN
 indexed index create github --collection my-repo --repo owner/repo
 
 # Search

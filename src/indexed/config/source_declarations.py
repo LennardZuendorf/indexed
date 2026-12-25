@@ -30,6 +30,10 @@ SOURCE_KEYS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
         frozenset(),
         frozenset({"pages", "databases", "exclude", "database_filters"}),
     ),
+    "slack": (
+        frozenset({"channels"}),
+        frozenset({"max_age_days", "max_threads", "include_files"}),
+    ),
 }
 
 
@@ -54,6 +58,7 @@ CREDENTIAL_ENV_VARS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
     "confluence": _atlassian("CONF"),
     "outline": {"api_token": (("OUTLINE_API_TOKEN", ""),)},
     "notion": {"token": (("NOTION_TOKEN", ""),)},
+    "slack": {"token": (("SLACK_TOKEN", ""),)},
 }
 
 _CREDENTIAL_KEYS = frozenset(
@@ -159,7 +164,13 @@ def _credential_remedy(key: str, kind: str | None) -> str:
 
 def _expected(key: str, value: object, *, path: Path, root: Path) -> str | None:
     """What ``value`` should have been, or ``None`` when it is fine."""
-    if key == "respect_gitignore":
+    if key in ("max_age_days", "max_threads"):
+        ok = type(value) is int and value >= 0
+        return None if ok else "a whole number, 0 or more"
+    if key == "channels":
+        ok = isinstance(value, list) and value and all(map(_channel, value))
+        return None if ok else "a non-empty list of channel names or IDs"
+    if key in ("respect_gitignore", "include_files"):
         return None if isinstance(value, bool) else "true or false"
     if key == "database_filters":
         ok = isinstance(value, dict)
@@ -184,6 +195,10 @@ def _expected(key: str, value: object, *, path: Path, root: Path) -> str | None:
 
 def _text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def _channel(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip().lstrip("#").strip())
 
 
 def _url(value: str) -> bool:

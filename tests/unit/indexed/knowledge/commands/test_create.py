@@ -2370,6 +2370,45 @@ class TestCreateNotion:
         assert mock_execute.call_args.kwargs["cli_overrides"] == {}
 
 
+@pytest.mark.unit
+class TestCreateSlack:
+    """Test create_slack command."""
+
+    @patch("indexed.cli.knowledge.commands.create.execute_create_command")
+    @patch("indexed.cli.knowledge.commands.create.get_config")
+    @patch("indexed.cli.knowledge.commands.create.console")
+    def test_create_slack_passes_channels(
+        self, mock_console, mock_config_service, mock_execute
+    ):
+        from indexed.cli.knowledge.commands.create import create_slack
+
+        create_slack(channel=["general", "C123"], max_age_days=0, max_threads=5)
+
+        mock_console.input.assert_not_called()
+        call = mock_execute.call_args.kwargs
+        assert call["collection"] == "slack"
+        assert call["source_type"] == "slack"
+        assert call["namespace"] == "sources.slack"
+        assert call["cli_overrides"] == {
+            "channels": ["general", "C123"],
+            "max_age_days": 0,
+            "max_threads": 5,
+        }
+        cfg = call["build_source_config"]({}, "chat")
+        assert (cfg.name, cfg.type, cfg.base_url_or_path) == ("chat", "slack", "")
+
+    @patch("indexed.cli.knowledge.commands.create.execute_create_command")
+    @patch("indexed.cli.knowledge.commands.create.get_config")
+    def test_create_slack_without_flags_overrides_nothing(
+        self, mock_config_service, mock_execute
+    ):
+        from indexed.cli.knowledge.commands.create import create_slack
+
+        create_slack()
+
+        assert mock_execute.call_args.kwargs["cli_overrides"] == {}
+
+
 @pytest.fixture
 def embedding():
     with mock_embedding():

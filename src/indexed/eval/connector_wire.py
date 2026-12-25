@@ -1,17 +1,17 @@
-"""Mocked Jira / Confluence / Outline / GitHub / Notion APIs, answered at the wire.
+"""Mocked Jira / Confluence / Outline / GitHub / Notion / Slack APIs, at the wire.
 
 The connector suite has to measure what a user's index really contains, so
 nothing inside a connector is stubbed: the readers build their own requests,
 paginate and authenticate, and only the *transport* is replaced. ``requests``
 (``atlassian.Jira`` included) funnels through ``HTTPAdapter.send``, the async
-readers through ``httpx.AsyncHTTPTransport`` and the Notion SDK through
-``httpx.HTTPTransport``, so three patches cover every connector and a request nobody mocked raises instead of reaching the
-network.
+readers through ``httpx.AsyncHTTPTransport`` and the Notion SDK and Slack reader
+through ``httpx.HTTPTransport``, so three patches cover every connector and a
+request nobody mocked raises instead of reaching the network.
 
 Records are authored once in Markdown (``eval/connectors/corpus/<source>.md``)
 and rendered here into each API's own body format: ADF for Jira Cloud, wiki text
 for Jira Server, storage XHTML for Confluence, Markdown for Outline, GitHub and
-Notion.
+Notion, mrkdwn for Slack.
 """
 
 from __future__ import annotations
@@ -37,6 +37,15 @@ HOSTS = {
     "outline": "outline.harbor.example",
     "github": "api.github.com",
     "notion": "api.notion.com",
+    "slack": "slack.com",
+}
+
+#: The channels the Slack corpus ids name, plus ones the reader has to page past.
+SLACK_CHANNELS = {
+    **{f"C0OTHER{n}": f"other-{n}" for n in range(PAGE_SIZE)},
+    "C0DEPOTFLR": "depot-floor",
+    "C0ITHELPDK": "it-help",
+    "C0SOCIALCL": "social",
 }
 
 _RECORD = re.compile(r"^=== (?P<id>\S+) \| (?P<title>.+)$", re.MULTILINE)
@@ -473,6 +482,71 @@ def _notion(request: WireRequest, records: List[Record]) -> Optional[Dict]:
     return None
 
 
+def _slack_user(name: str) -> str:
+    return f"U{name.upper()}"
+
+
+def _slack_thread(record: Record) -> List[Dict[str, Any]]:
+    """The root and its replies; the record id is ``slack:<channel>:<root ts>``."""
+    root = record.id.rsplit(":", 1)[1]
+    seconds, fraction = root.split(".")
+    said = [(record.attributes["author"], f"{record.title}\n{record.body}")]
+    messages: List[Dict[str, Any]] = [
+        {
+            "ts": f"{int(seconds) + 60 * index}.{fraction}",
+            "thread_ts": root,
+            "user": _slack_user(author),
+            "text": html.escape(text, quote=False),
+        }
+        for index, (author, text) in enumerate([*said, *record.comments])
+    ]
+    if record.comments:
+        messages[0]["reply_count"] = len(record.comments)
+    return messages
+
+
+def _slack(request: WireRequest, records: List[Record]) -> Optional[Dict]:
+    def paged(key: str, items: List[Any]) -> Dict[str, Any]:
+        start = int(request.param("cursor", "0"))
+        end = start + min(PAGE_SIZE, int(request.param("limit", str(PAGE_SIZE))))
+        more = end < len(items)
+        return {
+            "ok": True,
+            key: items[start:end],
+            "has_more": more,
+            "response_metadata": {"next_cursor": str(end) if more else ""},
+        }
+
+    def channel(id: str) -> Dict[str, Any]:
+        return {"id": id, "name": SLACK_CHANNELS[id], "is_member": True}
+
+    threads = {record.id: _slack_thread(record) for record in records}
+    prefix = f"slack:{request.param('channel')}:"
+    match request.path.removeprefix("/api/"):
+        case "auth.test":
+            return {"ok": True, "url": "https://harbor.slack.com/"}
+        case "conversations.list":
+            return paged("channels", [channel(id) for id in SLACK_CHANNELS])
+        case "conversations.info" if request.param("channel") in SLACK_CHANNELS:
+            return {"ok": True, "channel": channel(request.param("channel"))}
+        case "conversations.history":
+            roots = [t[0] for id, t in threads.items() if id.startswith(prefix)]
+            roots.sort(key=lambda message: float(message["ts"]), reverse=True)
+            return paged("messages", roots)
+        case "conversations.replies":
+            thread = threads.get(prefix + request.param("ts"))
+            if thread is None:
+                return None
+            page = paged("messages", thread[1:])
+            page["messages"] = [thread[0], *page["messages"]]
+            return page
+        case "users.info":
+            id = request.param("user")
+            name = id.removeprefix("U").lower()
+            return {"ok": True, "user": {"id": id, "profile": {"display_name": name}}}
+    return None
+
+
 _HANDLERS: Dict[str, Callable[[WireRequest, List[Record]], Optional[Dict]]] = {
     "jira": _jira_server,
     "jiraCloud": _jira_cloud,
@@ -481,6 +555,7 @@ _HANDLERS: Dict[str, Callable[[WireRequest, List[Record]], Optional[Dict]]] = {
     "outline": _outline,
     "github": _github,
     "notion": _notion,
+    "slack": _slack,
 }
 
 

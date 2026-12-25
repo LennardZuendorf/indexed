@@ -59,6 +59,16 @@ class _FakeReader:
         return dict(self._reader_details)
 
 
+class _FailingReader(_FakeReader):
+    def __init__(self, docs: List[dict], fail_after: int) -> None:
+        super().__init__(docs, None)
+        self._fail_after = fail_after
+
+    def read_all_documents(self) -> Iterator[dict]:
+        yield from self._docs[: self._fail_after]
+        raise RuntimeError("read boom")
+
+
 class _FakeConverter:
     def convert(self, doc: dict) -> List[dict]:
         return [doc]
@@ -82,6 +92,8 @@ def make_update_manifest_factory(
     *,
     deletions: Optional[List[str]] = None,
     post_run: Optional[Callable[[], None]] = None,
+    snapshot: bool = False,
+    fail_after: Optional[int] = None,
 ) -> Callable[[Any, str], Any]:
     """A ``manifest_factory`` yielding a ``ConnectorRun`` over ``docs``.
 
@@ -90,15 +102,23 @@ def make_update_manifest_factory(
     deletions/post_run`` — exactly what the files connector's ``from_manifest``
     returns. The fake reader yields only ``docs`` (the connector's job is to hand
     back the new/changed documents), so unchanged docs are simply absent here.
+    ``snapshot`` marks ``docs`` as the whole source; ``fail_after`` makes the
+    reader raise after yielding that many documents.
     """
     from indexed.protocols.connectors import ConnectorRun
 
     def factory(manifest: Any, storage_path: str) -> ConnectorRun:
+        reader = (
+            _FakeReader(list(docs), None)
+            if fail_after is None
+            else _FailingReader(list(docs), fail_after)
+        )
         return ConnectorRun(
-            _FakeReader(list(docs), None),
+            reader,
             _FakeConverter(),
             list(deletions or []),
             post_run,
+            snapshot,
         )
 
     return factory

@@ -21,7 +21,7 @@ search the same index from the terminal and from your editor.
 - **Fewer files read.** An agent with grep opens file after file to find one answer. indexed
   returns the matching passage and where it is, for code down to the line.
 - **More than code.** The reason for a change is often in a ticket or a wiki page. Files, Jira,
-  Confluence, Outline, Notion and GitHub are searched together.
+  Confluence, Outline, Notion, GitHub and Slack are searched together.
 - **Meaning and exact words.** By default, a search combines embeddings with BM25 keyword
   ranking. A reranking model is optional.
 - **Local.** By default, embedding, storage and search run on your machine, with no account or hosted
@@ -152,6 +152,7 @@ indexed init
 | Confluence | Pages matching a CQL query, Cloud and Data Center | `ATLASSIAN_EMAIL` and `ATLASSIAN_TOKEN` |
 | Outline | Documents and attachments, Cloud or self-hosted | `OUTLINE_API_TOKEN` |
 | Notion | Pages and databases shared with your integration | `NOTION_TOKEN` |
+| Slack | Threads and daily messages of listed channels, not DMs | `SLACK_TOKEN` |
 
 Jira and Confluence Data Center use other variables. See
 [Sources](https://github.com/LennardZuendorf/indexed/blob/main/docs/sources.md) and

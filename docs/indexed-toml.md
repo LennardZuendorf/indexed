@@ -142,6 +142,7 @@ use = ["acme-web"]   # built elsewhere
 | `jira`, `confluence` | `url`, `query` | |
 | `outline` | | `url` |
 | `notion` | | `pages`, `databases`, `exclude`, `database_filters` |
+| `slack` | `channels` (names or IDs) | `max_age_days`, `max_threads`, `include_files` |
 
 A declared collection is in scope without being listed under `use`, and `use` is optional.
 `indexed init` builds every declared source that is missing. In a Git repository,
@@ -155,7 +156,7 @@ overwritten.
 Remote sources read their credentials from the environment or `.env`. The file is
 committed, so it chooses the host that receives your token: for a host that is not
 github.com, `*.ghe.com`, `*.atlassian.net` or app.getoutline.com, `init` asks once
-(Notion's address is fixed). Without a terminal, approve it with
+(Notion's and Slack's addresses are fixed). Without a terminal, approve it with
 `indexed init --trust-host <host>`.
 
 `path` in the file is relative to the folder holding `indexed.toml`.
