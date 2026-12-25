@@ -25,6 +25,10 @@ from types import SimpleNamespace
 import pytest
 from pytest import MonkeyPatch
 
+# Rich reads COLUMNS once, when the CLI's shared consoles are imported. A width
+# inherited from the shell or the CI runner would override what a test sets.
+os.environ.pop("COLUMNS", None)
+
 from indexed.config import reload as reload_config
 
 # Canonical default indexer name (FAISS flat + all-MiniLM-L6-v2), matching the

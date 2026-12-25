@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import importlib.util
-import subprocess
+from functools import partial
 from pathlib import Path
 
 import pytest
+
+from tests.conftest import run_git
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "changes.py"
 _spec = importlib.util.spec_from_file_location("changes", SCRIPT)
@@ -64,9 +66,7 @@ def test_push_never_runs_the_pr_only_retrieval_gate() -> None:
 def test_rename_and_delete_report_every_side(
     git_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def git(*args: str) -> None:
-        subprocess.run(["git", *args], cwd=git_repo, check=True, capture_output=True)
-
+    git = partial(run_git, git_repo)
     (git_repo / "src").mkdir()
     (git_repo / "src" / "a.py").write_text("x = 1\n" * 20)
     (git_repo / "gone").write_text("bye\n")
