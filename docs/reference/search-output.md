@@ -646,20 +646,16 @@ payload carries is unchanged either way: no answer-faithfulness or answer-qualit
 label and the url are projected by the same shared module
 (`indexed.core.result_identity`), so the two surfaces cannot drift:
 
-- **Top Result Meta** rows: `Collection`, `Title` (= `document_label`),
-  `URL` or `Path` (= `url`/`path`; a relative url that could not be resolved is
-  shown as-is with a `(relative)` marker), `Score`, optional `Relevance`,
-  `Chunk`, and the opt-in git rows. `Document` (the raw `id`) and `Match ID` are
-  **opt-in only** — printed when the command runs verbose, never as the default
-  identity.
-- **Other Search Query Matches** lines: `collection / label / Chunk n / score`,
-  followed by one indented preview line — the matched chunk's text collapsed to
-  a single line of at most 120 characters, `...`-marked when cut, and
-  `(no matched text)` when the chunk carried none. The preview never wraps
-  (a narrow terminal crops it).
-- **The list-only views follow the same rule.** `--compact` and `--no-content`
-  print `label` (falling back to `id`) instead of the raw document id, taking the
-  heading from the document's best matched chunk when it carried one.
+- **Each passage** is titled by its heading path (else the file name or
+  `document_label`), followed by the relevance, then the collection, the path
+  relative to the collection's source (or the url), and a line or page range
+  when known. An excerpt of at most three lines around the first query word
+  follows. Git rows appear when requested. `--verbose` shows four-decimal
+  relevance, absolute paths, the raw `Score`, the `Document` id and `Match ID`.
+- **The list-only views** (`--compact`, `--no-content`) print one row per
+  document, titled and placed the same way, without excerpts.
+- **The view ends with the next step**: the `expand` command for hit 1, plus
+  `-i to browse` and `-l N for more` when they apply.
 - **`--limit` counts different things in the two shapes.** The list-only views
   keep up to `--limit` **documents per collection**, so a three-collection search
   with `--limit 3` can list nine rows and every source keeps its quota; `--json`
@@ -682,13 +678,12 @@ label and the url are projected by the same shared module
 
   ```console
   $ indexed index search "relevance meter" --limit 3 --compact
-  ⌜▪⌟ 9 documents across 3 collections  top 3 per collection, more may match
+  ⌜▪⌟ "relevance meter" · a, b, c · 9 documents · top 3 per collection, more may match · 0.2s
   ```
 
 Labels and previews are document content: ANSI escapes and control characters
-are stripped before display, and any value rendered through Rich markup is
-escaped. Card values go through a literal `Text` sink, which is why they are
-not `escape()`d a second time.
+are stripped before display, and values are printed as literal text, never
+parsed as markup.
 
 ## Failures
 

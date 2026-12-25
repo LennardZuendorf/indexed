@@ -29,6 +29,7 @@ One engine, freshness, linked evidence and more sources
 |---|---|
 | background-refresh | [product](features/background-refresh/product.md), [plan](features/background-refresh/plan.md) |
 | agent-plugins | [product](features/agent-plugins/product.md), [plan](features/agent-plugins/plan.md) |
+| cli-experience | [product](features/cli-experience/product.md), [plan](features/cli-experience/plan.md) |
 | collection-registry | [product](features/collection-registry/product.md), [plan](features/collection-registry/plan.md) |
 | expand-context | [product](features/expand-context/product.md), [plan](features/expand-context/plan.md) |
 | file-watcher | [product](features/file-watcher/product.md), [plan](features/file-watcher/plan.md) |

@@ -22,7 +22,10 @@ from ._helpers import (
 
 
 def get_config(
-    key: str = typer.Argument(..., help="Dot path (e.g., core.v2.ranking.mode)"),
+    ctx: typer.Context,
+    key: Optional[str] = typer.Argument(
+        None, help="Dot path (e.g., core.v2.ranking.mode)"
+    ),
     verbose: bool = typer.Option(
         False,
         "--verbose",
@@ -51,6 +54,10 @@ def get_config(
     setup_command_logging(verbose, json_logs, log_level)
 
     config = _resolve_config()
+    if key is None:
+        from indexed.cli.wizards import ask_key
+
+        key = ask_key(ctx, config)
     from indexed.config.path_utils import get_by_path
 
     raw = config.load_raw() or {}
@@ -76,7 +83,7 @@ def get_config(
         # scripts still get it.
         out: Any
         if isinstance(value, dict):
-            out = _mask_sensitive_raw(value)
+            out = _mask_sensitive_raw(value, key)
         elif value is not None and _is_sensitive_key(key):
             out = "*****"
         else:

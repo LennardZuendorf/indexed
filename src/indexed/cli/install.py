@@ -82,6 +82,14 @@ COLLECTIONS_PLACEHOLDER = "{{COLLECTIONS_ROOT}}"
 app = typer.Typer(help="Install indexed integrations for coding agents")
 
 
+@app.callback(invoke_without_command=True)
+def _choose_hosts(ctx: typer.Context) -> None:
+    if ctx.invoked_subcommand is None and not ctx.resilient_parsing:
+        from indexed.cli import wizards
+
+        wizards.install_hosts(ctx)
+
+
 # --------------------------------------------------------------------------- #
 # Paths
 # --------------------------------------------------------------------------- #

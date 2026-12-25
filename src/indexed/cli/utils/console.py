@@ -33,11 +33,6 @@ console = Console()
 log_console = Console(stderr=True)
 
 
-def is_interactive() -> bool:
-    """Check if the console is connected to an interactive terminal."""
-    return console.is_terminal
-
-
 def can_encode(target: Console, text: str) -> bool:
     """Whether a terminal can display the supplied graphic."""
     try:
@@ -77,4 +72,4 @@ def render_user_text(
     )
 
 
-__all__ = ["can_encode", "console", "is_interactive", "log_console", "render_user_text"]
+__all__ = ["can_encode", "console", "log_console", "render_user_text"]

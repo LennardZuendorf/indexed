@@ -9,6 +9,13 @@ from typing import Callable, List
 from pydantic.fields import FieldInfo
 
 _SENSITIVE_PATTERNS = ["token", "password", "secret", "api_key", "api_token"]
+#: Size limits the config specs declare; any other ``*token*`` name is a secret.
+_TOKEN_COUNTS = frozenset({"max_chunk_tokens"})
+
+
+def is_token_count(field_name: str) -> bool:
+    """A size limit such as ``max_chunk_tokens``, not a credential."""
+    return field_name.lower() in _TOKEN_COUNTS
 
 
 def _dotenv_quote(value: str) -> str:
@@ -86,6 +93,8 @@ class EnvFileWriter:
     def is_sensitive_field(field_name: str) -> bool:
         """Detect whether a field name indicates sensitive data."""
         name_lower = field_name.lower()
+        if is_token_count(name_lower):
+            return False
         return any(pattern in name_lower for pattern in _SENSITIVE_PATTERNS)
 
     @staticmethod

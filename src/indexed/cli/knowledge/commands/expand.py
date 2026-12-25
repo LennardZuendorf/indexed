@@ -79,7 +79,9 @@ def _render(payload: Dict[str, Any], *, verbose: bool) -> None:
 @app.command()
 def expand(
     ctx: typer.Context,
-    reference: str = typer.Argument(..., help="A result reference from `index search`"),
+    reference: Optional[str] = typer.Argument(
+        None, help="A result reference from `index search`"
+    ),
     before: int = typer.Option(
         1, "--before", "-b", help="Chunks of context before the match"
     ),
@@ -101,6 +103,11 @@ def expand(
 ) -> None:
     """Expand a reference from search into the match plus bounded context."""
     from indexed.cli.composition import resolve_collections_context
+
+    if reference is None:
+        from ...wizards import ask_reference
+
+        reference = ask_reference(ctx)
 
     try:
         mode_override = ctx.obj.get("mode_override") if ctx.obj else None

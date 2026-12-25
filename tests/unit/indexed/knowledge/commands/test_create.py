@@ -9,6 +9,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
+from indexed.cli.utils import prompts
 from indexed.cli.app import app
 from indexed.config.service import get_config, reload
 from indexed.connectors.notion import connector as notion_connector
@@ -23,6 +24,24 @@ from indexed.cli.knowledge.commands.create import (
 )
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.fixture
+def text_prompt(monkeypatch):
+    """A person at a terminal whose typed answers the test sets."""
+    monkeypatch.setattr(prompts, "can_prompt", lambda: True)
+    text = Mock(return_value="")
+    monkeypatch.setattr(prompts, "text", text)
+    return text
+
+
+@pytest.fixture
+def declined(monkeypatch):
+    """A person at a terminal who answers no."""
+    monkeypatch.setattr(prompts, "can_prompt", lambda: True)
+    confirm = Mock(return_value=False)
+    monkeypatch.setattr(prompts, "confirm", confirm)
+    return confirm
 
 
 def test_files_prompt_shows_compact_workspace_context(tmp_path):
@@ -41,7 +60,7 @@ def test_files_prompt_shows_compact_workspace_context(tmp_path):
         [sys.executable, "-m", "indexed.cli.app", "create", "files"],
         cwd=workspace,
         env={**os.environ, "HOME": str(home), "COLUMNS": "80", "TERM": "dumb"},
-        input="\n",
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         check=False,
@@ -54,14 +73,14 @@ def test_files_prompt_shows_compact_workspace_context(tmp_path):
         "  Workspace  indexed.toml",
         "! Missing    wiki, issues, code",
         "",
-        "› Path to files or directory: ✗ Error  Path is required",
+        "✗ Error  Missing path: pass --path.",
     ]
     assert not (home / ".indexed" / "data" / "collections").exists()
     assert selection.read_text(encoding="utf-8") == definition
 
 
 def test_declined_overwrite_keeps_index_and_skips_credential_setup(
-    tmp_path, monkeypatch, seed_v2_collection
+    tmp_path, monkeypatch, seed_v2_collection, declined
 ):
     from typer.testing import CliRunner
 
@@ -77,6 +96,8 @@ def test_declined_overwrite_keeps_index_and_skips_credential_setup(
     before = manifest.read_bytes()
     env_file = workspace / ".indexed" / ".env"
     env_file.write_text("OTHER_KEY=keep-this\n", encoding="utf-8")
+    # Echo the question so its place in the output can be checked.
+    declined.side_effect = lambda message: print(message) or False
     monkeypatch.chdir(workspace)
     monkeypatch.setenv("OTHER_KEY", "existing")
     monkeypatch.delenv("ATLASSIAN_TOKEN", raising=False)
@@ -87,12 +108,12 @@ def test_declined_overwrite_keeps_index_and_skips_credential_setup(
         result = CliRunner(env={"COLUMNS": "48"}).invoke(
             app,
             ["--local", "index", "create", "jira", "--url", "https://x.atlassian.net"],
-            input="\n",
         )
     finally:
         reload()
 
     assert result.exit_code == 0, result.output
+    declined.assert_called_once_with("Overwrite?")
     assert result.output.index(str(collection)) < result.output.index("Overwrite?")
     assert "Cancelled" in result.output
     assert "Credentials Required" not in result.output
@@ -396,14 +417,14 @@ class TestCreateJira:
     @patch("indexed.cli.knowledge.commands.create.is_verbose_mode")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_create_jira_prompts_for_url_when_missing(
-        self, mock_console, mock_verbose, mock_config_service, mock_execute
+        self, mock_console, mock_verbose, mock_config_service, mock_execute, text_prompt
     ):
         """Should prompt for URL when not provided."""
         mock_config = Mock()
         mock_config.get.return_value = None
         mock_config_service.return_value = mock_config
         mock_verbose.return_value = False
-        mock_console.input.return_value = "https://company.atlassian.net"
+        text_prompt.return_value = "https://company.atlassian.net"
 
         create_jira(
             collection="test-jira",
@@ -419,7 +440,7 @@ class TestCreateJira:
         )
 
         # Should have prompted for URL
-        mock_console.input.assert_called()
+        text_prompt.assert_called()
         mock_execute.assert_called_once()
 
     @patch("indexed.cli.knowledge.commands.create.execute_create_command")
@@ -434,13 +455,14 @@ class TestCreateJira:
         mock_verbose,
         mock_config_service,
         mock_execute,
+        text_prompt,
     ):
         """Should exit with error when URL is empty after prompt."""
         mock_config = Mock()
         mock_config.get.return_value = None
         mock_config_service.return_value = mock_config
         mock_verbose.return_value = False
-        mock_console.input.return_value = ""  # Empty URL
+        text_prompt.return_value = ""  # Empty URL
 
         with pytest.raises(typer.Exit):
             create_jira(
@@ -551,13 +573,14 @@ class TestCreateConfluence:
         mock_verbose,
         mock_config_service,
         mock_execute,
+        text_prompt,
     ):
         """Should exit with error when URL is empty after prompt."""
         mock_config = Mock()
         mock_config.get.return_value = None
         mock_config_service.return_value = mock_config
         mock_verbose.return_value = False
-        mock_console.input.return_value = ""
+        text_prompt.return_value = ""
 
         with pytest.raises(typer.Exit):
             create_confluence(
@@ -732,14 +755,14 @@ class TestPromptMissingFilesFields:
     @patch("indexed.cli.knowledge.commands.create.get_config")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_user_input_for_path_stored_in_present(
-        self, mock_console, mock_config_service, mock_execute
+        self, mock_console, mock_config_service, mock_execute, text_prompt
     ):
         from types import SimpleNamespace
 
         prompt_fn, mock_config = _capture_prompt_fn(
             create_files, self._default_kwargs, mock_config_service, mock_execute
         )
-        mock_console.input.return_value = "/my/path"
+        text_prompt.return_value = "/my/path"
         validation = SimpleNamespace(
             missing=["path"], field_info={"path": {}}, present={}
         )
@@ -758,7 +781,12 @@ class TestPromptMissingFilesFields:
     @patch("indexed.cli.knowledge.commands.create.console")
     @patch("indexed.cli.knowledge.commands.create.print_error")
     def test_empty_path_input_is_rejected(
-        self, mock_print_error, mock_console, mock_config_service, mock_execute
+        self,
+        mock_print_error,
+        mock_console,
+        mock_config_service,
+        mock_execute,
+        text_prompt,
     ):
         """E5: pressing Enter at the path prompt must be rejected, not
         silently accepted as '' (which equals Path('.') and would index the
@@ -768,7 +796,7 @@ class TestPromptMissingFilesFields:
         prompt_fn, mock_config = _capture_prompt_fn(
             create_files, self._default_kwargs, mock_config_service, mock_execute
         )
-        mock_console.input.return_value = ""
+        text_prompt.return_value = ""
         validation = SimpleNamespace(
             missing=["path"], field_info={"path": {}}, present={}
         )
@@ -782,7 +810,7 @@ class TestPromptMissingFilesFields:
     @patch("indexed.cli.knowledge.commands.create.get_config")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_relative_path_input_normalized_to_absolute(
-        self, mock_console, mock_config_service, mock_execute
+        self, mock_console, mock_config_service, mock_execute, text_prompt
     ):
         """E7: the prompted path is normalized (expanduser + resolve) via the
         shared helper, so it is stored absolute."""
@@ -792,7 +820,7 @@ class TestPromptMissingFilesFields:
         prompt_fn, mock_config = _capture_prompt_fn(
             create_files, self._default_kwargs, mock_config_service, mock_execute
         )
-        mock_console.input.return_value = "./relative/docs"
+        text_prompt.return_value = "./relative/docs"
         validation = SimpleNamespace(
             missing=["path"], field_info={"path": {}}, present={}
         )
@@ -803,14 +831,14 @@ class TestPromptMissingFilesFields:
     @patch("indexed.cli.knowledge.commands.create.get_config")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_include_patterns_split_by_comma(
-        self, mock_console, mock_config_service, mock_execute
+        self, mock_console, mock_config_service, mock_execute, text_prompt
     ):
         from types import SimpleNamespace
 
         prompt_fn, mock_config = _capture_prompt_fn(
             create_files, self._default_kwargs, mock_config_service, mock_execute
         )
-        mock_console.input.return_value = "*.md, *.py"
+        text_prompt.return_value = "*.md, *.py"
         validation = SimpleNamespace(
             missing=["include_patterns"],
             field_info={"include_patterns": {}},
@@ -823,14 +851,14 @@ class TestPromptMissingFilesFields:
     @patch("indexed.cli.knowledge.commands.create.get_config")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_empty_include_patterns_defaults_to_match_all(
-        self, mock_console, mock_config_service, mock_execute
+        self, mock_console, mock_config_service, mock_execute, text_prompt
     ):
         from types import SimpleNamespace
 
         prompt_fn, mock_config = _capture_prompt_fn(
             create_files, self._default_kwargs, mock_config_service, mock_execute
         )
-        mock_console.input.return_value = ""
+        text_prompt.return_value = ""
         validation = SimpleNamespace(
             missing=["include_patterns"],
             field_info={"include_patterns": {}},
@@ -843,14 +871,14 @@ class TestPromptMissingFilesFields:
     @patch("indexed.cli.knowledge.commands.create.get_config")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_exclude_patterns_split_by_comma(
-        self, mock_console, mock_config_service, mock_execute
+        self, mock_console, mock_config_service, mock_execute, text_prompt
     ):
         from types import SimpleNamespace
 
         prompt_fn, mock_config = _capture_prompt_fn(
             create_files, self._default_kwargs, mock_config_service, mock_execute
         )
-        mock_console.input.return_value = "*.log, *.tmp"
+        text_prompt.return_value = "*.log, *.tmp"
         validation = SimpleNamespace(
             missing=["exclude_patterns"],
             field_info={"exclude_patterns": {}},
@@ -863,14 +891,14 @@ class TestPromptMissingFilesFields:
     @patch("indexed.cli.knowledge.commands.create.get_config")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_empty_exclude_patterns_defaults_to_empty_list(
-        self, mock_console, mock_config_service, mock_execute
+        self, mock_console, mock_config_service, mock_execute, text_prompt
     ):
         from types import SimpleNamespace
 
         prompt_fn, mock_config = _capture_prompt_fn(
             create_files, self._default_kwargs, mock_config_service, mock_execute
         )
-        mock_console.input.return_value = ""
+        text_prompt.return_value = ""
         validation = SimpleNamespace(
             missing=["exclude_patterns"],
             field_info={"exclude_patterns": {}},
@@ -883,14 +911,14 @@ class TestPromptMissingFilesFields:
     @patch("indexed.cli.knowledge.commands.create.get_config")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_yes_input_for_fail_fast_sets_true(
-        self, mock_console, mock_config_service, mock_execute
+        self, mock_console, mock_config_service, mock_execute, text_prompt
     ):
         from types import SimpleNamespace
 
         prompt_fn, mock_config = _capture_prompt_fn(
             create_files, self._default_kwargs, mock_config_service, mock_execute
         )
-        mock_console.input.return_value = "yes"
+        text_prompt.return_value = "yes"
         validation = SimpleNamespace(
             missing=["fail_fast"], field_info={"fail_fast": {}}, present={}
         )
@@ -901,14 +929,14 @@ class TestPromptMissingFilesFields:
     @patch("indexed.cli.knowledge.commands.create.get_config")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_no_input_for_fail_fast_sets_false(
-        self, mock_console, mock_config_service, mock_execute
+        self, mock_console, mock_config_service, mock_execute, text_prompt
     ):
         from types import SimpleNamespace
 
         prompt_fn, mock_config = _capture_prompt_fn(
             create_files, self._default_kwargs, mock_config_service, mock_execute
         )
-        mock_console.input.return_value = "no"
+        text_prompt.return_value = "no"
         validation = SimpleNamespace(
             missing=["fail_fast"], field_info={"fail_fast": {}}, present={}
         )
@@ -919,14 +947,14 @@ class TestPromptMissingFilesFields:
     @patch("indexed.cli.knowledge.commands.create.get_config")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_unknown_field_uses_generic_prompt(
-        self, mock_console, mock_config_service, mock_execute
+        self, mock_console, mock_config_service, mock_execute, text_prompt
     ):
         from types import SimpleNamespace
 
         prompt_fn, mock_config = _capture_prompt_fn(
             create_files, self._default_kwargs, mock_config_service, mock_execute
         )
-        mock_console.input.return_value = "custom_value"
+        text_prompt.return_value = "custom_value"
         validation = SimpleNamespace(
             missing=["some_field"], field_info={"some_field": {}}, present={}
         )
@@ -938,7 +966,7 @@ class TestPromptMissingFilesFields:
     @patch("indexed.cli.knowledge.commands.create.console")
     @patch("indexed.cli.knowledge.commands.create.is_verbose_mode")
     def test_verbose_mode_still_populates_present(
-        self, mock_verbose, mock_console, mock_config_service, mock_execute
+        self, mock_verbose, mock_console, mock_config_service, mock_execute, text_prompt
     ):
         from types import SimpleNamespace
 
@@ -946,7 +974,7 @@ class TestPromptMissingFilesFields:
         prompt_fn, mock_config = _capture_prompt_fn(
             create_files, self._default_kwargs, mock_config_service, mock_execute
         )
-        mock_console.input.return_value = "/verbose/path"
+        text_prompt.return_value = "/verbose/path"
         validation = SimpleNamespace(
             missing=["path"], field_info={"path": {}}, present={}
         )
@@ -991,7 +1019,12 @@ class TestPromptMissingJiraFields:
     @patch("indexed.cli.knowledge.commands.create.console")
     @patch("indexed.cli.knowledge.commands.create.is_credential_field")
     def test_jql_query_input_stored_in_present(
-        self, mock_is_credential, mock_console, mock_config_service, mock_execute
+        self,
+        mock_is_credential,
+        mock_console,
+        mock_config_service,
+        mock_execute,
+        text_prompt,
     ):
         from types import SimpleNamespace
 
@@ -999,7 +1032,7 @@ class TestPromptMissingJiraFields:
         prompt_fn, mock_config = _capture_prompt_fn(
             create_jira, self._jira_kwargs, mock_config_service, mock_execute
         )
-        mock_console.input.return_value = "project = PROJ"
+        text_prompt.return_value = "project = PROJ"
         validation = SimpleNamespace(
             missing=["query"], field_info={"query": {}}, present={}
         )
@@ -1011,7 +1044,12 @@ class TestPromptMissingJiraFields:
     @patch("indexed.cli.knowledge.commands.create.console")
     @patch("indexed.cli.knowledge.commands.create.is_credential_field")
     def test_unknown_field_uses_generic_prompt(
-        self, mock_is_credential, mock_console, mock_config_service, mock_execute
+        self,
+        mock_is_credential,
+        mock_console,
+        mock_config_service,
+        mock_execute,
+        text_prompt,
     ):
         from types import SimpleNamespace
 
@@ -1019,7 +1057,7 @@ class TestPromptMissingJiraFields:
         prompt_fn, mock_config = _capture_prompt_fn(
             create_jira, self._jira_kwargs, mock_config_service, mock_execute
         )
-        mock_console.input.return_value = "some_value"
+        text_prompt.return_value = "some_value"
         validation = SimpleNamespace(
             missing=["custom_field"], field_info={"custom_field": {}}, present={}
         )
@@ -1038,6 +1076,7 @@ class TestPromptMissingJiraFields:
         mock_console,
         mock_config_service,
         mock_execute,
+        text_prompt,
     ):
         from types import SimpleNamespace
 
@@ -1114,7 +1153,7 @@ class TestCreateOutline:
     @patch("indexed.cli.knowledge.commands.create.is_verbose_mode")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_create_outline_prompts_for_url_when_missing(
-        self, mock_console, mock_verbose, mock_config_service, mock_execute
+        self, mock_console, mock_verbose, mock_config_service, mock_execute, text_prompt
     ):
         """Should prompt for URL and default to Cloud if Enter is pressed."""
         from indexed.cli.knowledge.commands.create import create_outline
@@ -1123,13 +1162,11 @@ class TestCreateOutline:
         mock_config.get.return_value = None
         mock_config_service.return_value = mock_config
         mock_verbose.return_value = False
-        mock_console.input.return_value = (
-            ""  # User presses Enter → use default Cloud URL
-        )
+        text_prompt.return_value = ""  # User presses Enter → use default Cloud URL
 
         create_outline(**self._default_kwargs)
 
-        mock_console.input.assert_called()
+        text_prompt.assert_called()
         mock_execute.assert_called_once()
         call_kwargs = mock_execute.call_args.kwargs
         assert (
@@ -1142,7 +1179,7 @@ class TestCreateOutline:
     @patch("indexed.cli.knowledge.commands.create.is_verbose_mode")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_create_outline_uses_provided_url(
-        self, mock_console, mock_verbose, mock_config_service, mock_execute
+        self, mock_console, mock_verbose, mock_config_service, mock_execute, text_prompt
     ):
         """Should use self-hosted URL without prompting."""
         from indexed.cli.knowledge.commands.create import create_outline
@@ -1156,7 +1193,7 @@ class TestCreateOutline:
             **{**self._default_kwargs, "url": "https://outline.mycompany.com"}
         )
 
-        mock_console.input.assert_not_called()
+        text_prompt.assert_not_called()
         mock_execute.assert_called_once()
         call_kwargs = mock_execute.call_args.kwargs
         assert (
@@ -1223,7 +1260,7 @@ class TestCreateOutline:
     @patch("indexed.cli.knowledge.commands.create.is_verbose_mode")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_create_outline_url_from_config(
-        self, mock_console, mock_verbose, mock_config_service, mock_execute
+        self, mock_console, mock_verbose, mock_config_service, mock_execute, text_prompt
     ):
         """Should use URL from config when CLI URL not provided."""
         from indexed.cli.knowledge.commands.create import create_outline
@@ -1235,7 +1272,7 @@ class TestCreateOutline:
 
         create_outline(**self._default_kwargs)
 
-        mock_console.input.assert_not_called()
+        text_prompt.assert_not_called()
         mock_execute.assert_called_once()
 
     @patch("indexed.cli.knowledge.commands.create.execute_create_command")
@@ -1243,7 +1280,7 @@ class TestCreateOutline:
     @patch("indexed.cli.knowledge.commands.create.is_verbose_mode")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_create_outline_custom_url_prompts(
-        self, mock_console, mock_verbose, mock_config_service, mock_execute
+        self, mock_console, mock_verbose, mock_config_service, mock_execute, text_prompt
     ):
         """Should use user-entered custom URL when provided at prompt."""
         from indexed.cli.knowledge.commands.create import create_outline
@@ -1252,7 +1289,7 @@ class TestCreateOutline:
         mock_config.get.return_value = None
         mock_config_service.return_value = mock_config
         mock_verbose.return_value = False
-        mock_console.input.return_value = "https://wiki.myorg.com"
+        text_prompt.return_value = "https://wiki.myorg.com"
 
         create_outline(**self._default_kwargs)
 
@@ -1499,7 +1536,7 @@ class TestCreateGithub:
     @patch("indexed.cli.knowledge.commands.create.is_verbose_mode")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_create_github_default_host_is_github_com(
-        self, mock_console, mock_verbose, mock_config_service, mock_execute
+        self, mock_console, mock_verbose, mock_config_service, mock_execute, text_prompt
     ):
         """Should prompt for host and default to github.com if Enter is pressed."""
         from indexed.cli.knowledge.commands._create_commands import create_github
@@ -1508,13 +1545,13 @@ class TestCreateGithub:
         mock_config.get.return_value = None
         mock_config_service.return_value = mock_config
         mock_verbose.return_value = False
-        mock_console.input.return_value = (
+        text_prompt.return_value = (
             ""  # User presses Enter -> use default github.com host
         )
 
         create_github(**self._default_kwargs)
 
-        mock_console.input.assert_called()
+        text_prompt.assert_called()
         mock_execute.assert_called_once()
         call_kwargs = mock_execute.call_args.kwargs
         assert call_kwargs["cli_overrides"]["host"] == "github.com"
@@ -1524,7 +1561,7 @@ class TestCreateGithub:
     @patch("indexed.cli.knowledge.commands.create.is_verbose_mode")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_create_github_explicit_host_used_without_prompting(
-        self, mock_console, mock_verbose, mock_config_service, mock_execute
+        self, mock_console, mock_verbose, mock_config_service, mock_execute, text_prompt
     ):
         """Should use an explicit self-hosted/GHE host without prompting."""
         from indexed.cli.knowledge.commands._create_commands import create_github
@@ -1536,7 +1573,7 @@ class TestCreateGithub:
 
         create_github(**{**self._default_kwargs, "host": "github.mycompany.com"})
 
-        mock_console.input.assert_not_called()
+        text_prompt.assert_not_called()
         mock_execute.assert_called_once()
         call_kwargs = mock_execute.call_args.kwargs
         assert call_kwargs["cli_overrides"]["host"] == "github.mycompany.com"
@@ -1646,7 +1683,7 @@ class TestCreateGithub:
     @patch("indexed.cli.knowledge.commands.create.is_verbose_mode")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_create_github_host_from_config_not_prompted(
-        self, mock_console, mock_verbose, mock_config_service, mock_execute
+        self, mock_console, mock_verbose, mock_config_service, mock_execute, text_prompt
     ):
         """task-8 review finding 2 regression: a configured
         [sources.github] host must be read via source_path_key ("host"), not
@@ -1664,7 +1701,7 @@ class TestCreateGithub:
 
         create_github(**self._default_kwargs)  # host=None on the CLI
 
-        mock_console.input.assert_not_called()
+        text_prompt.assert_not_called()
         mock_execute.assert_called_once()
         call_kwargs = mock_execute.call_args.kwargs
         assert call_kwargs["cli_overrides"]["host"] == "github.mycompany.com"
@@ -1735,7 +1772,7 @@ class TestPromptMissingOutlineFields:
     @patch("indexed.cli.knowledge.commands.create.is_verbose_mode")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_no_missing_fields_is_noop(
-        self, mock_console, mock_verbose, mock_config_service, mock_execute
+        self, mock_console, mock_verbose, mock_config_service, mock_execute, text_prompt
     ):
         """Should return immediately when no fields are missing."""
         from types import SimpleNamespace
@@ -1747,14 +1784,14 @@ class TestPromptMissingOutlineFields:
         validation = SimpleNamespace(missing=[], field_info={}, present={})
         prompt_fn(validation, mock_config, "sources.outline")
 
-        mock_console.input.assert_not_called()
+        text_prompt.assert_not_called()
 
     @patch("indexed.cli.knowledge.commands.create.execute_create_command")
     @patch("indexed.cli.knowledge.commands.create.get_config")
     @patch("indexed.cli.knowledge.commands.create.is_verbose_mode")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_url_excluded_from_missing_fields(
-        self, mock_console, mock_verbose, mock_config_service, mock_execute
+        self, mock_console, mock_verbose, mock_config_service, mock_execute, text_prompt
     ):
         """Should skip 'url' even if listed in missing fields."""
         from types import SimpleNamespace
@@ -1766,7 +1803,7 @@ class TestPromptMissingOutlineFields:
         validation = SimpleNamespace(missing=["url"], field_info={}, present={})
         prompt_fn(validation, mock_config, "sources.outline")
 
-        mock_console.input.assert_not_called()
+        text_prompt.assert_not_called()
 
     @patch("indexed.cli.knowledge.commands.create.execute_create_command")
     @patch("indexed.cli.knowledge.commands.create.get_config")
@@ -1780,6 +1817,7 @@ class TestPromptMissingOutlineFields:
         mock_verbose,
         mock_config_service,
         mock_execute,
+        text_prompt,
     ):
         """Should call prompt_credential_field for credential fields like api_token."""
         from types import SimpleNamespace
@@ -1804,13 +1842,13 @@ class TestPromptMissingOutlineFields:
     @patch("indexed.cli.knowledge.commands.create.is_verbose_mode")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_non_credential_field_uses_console_input(
-        self, mock_console, mock_verbose, mock_config_service, mock_execute
+        self, mock_console, mock_verbose, mock_config_service, mock_execute, text_prompt
     ):
-        """Should use console.input for non-credential fields."""
+        """Should prompt for non-credential fields."""
         from types import SimpleNamespace
         from indexed.cli.knowledge.commands.create import create_outline
 
-        mock_console.input.return_value = "some-value"
+        text_prompt.return_value = "some-value"
         prompt_fn, mock_config = _capture_prompt_fn(
             create_outline, self._default_kwargs, mock_config_service, mock_execute
         )
@@ -1821,7 +1859,7 @@ class TestPromptMissingOutlineFields:
         )
         prompt_fn(validation, mock_config, "sources.outline")
 
-        mock_console.input.assert_called()
+        text_prompt.assert_called()
         assert validation.present["custom_field"] == "some-value"
 
 
@@ -1892,14 +1930,14 @@ class TestStorageIndicatorOrdering:
     @patch("indexed.cli.knowledge.commands.create.is_verbose_mode")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_jira_indicator_before_configuration_heading(
-        self, mock_console, mock_verbose, mock_config_service, mock_execute
+        self, mock_console, mock_verbose, mock_config_service, mock_execute, text_prompt
     ):
         """Indicator must appear before the Jira create heading."""
         mock_config = Mock()
         mock_config.get.return_value = None
         mock_config_service.return_value = mock_config
         mock_verbose.return_value = False
-        mock_console.input.return_value = "https://jira.example.com"
+        text_prompt.return_value = "https://jira.example.com"
 
         call_order: list[str] = []
 
@@ -1979,13 +2017,14 @@ class TestCreateFailureConfigRestore:
 
     @patch("indexed.cli.knowledge.commands._create_helpers.svc_create")
     def test_failed_jira_create_restores_config_toml(
-        self, mock_svc_create, local_workspace
+        self, mock_svc_create, local_workspace, text_prompt
     ):
         from typer.testing import CliRunner
 
         from indexed.cli.app import app
 
         mock_svc_create.side_effect = RuntimeError("simulated create failure")
+        text_prompt.return_value = "prompted-email@example.com"
 
         config_toml = local_workspace.local_root / "config.toml"
         before = config_toml.read_bytes() if config_toml.exists() else None
@@ -2008,7 +2047,6 @@ class TestCreateFailureConfigRestore:
                 "--token",
                 "fake-token",
             ],
-            input="prompted-email@example.com\n",
         )
 
         assert result.exit_code != 0, result.stdout
@@ -2287,7 +2325,7 @@ def test_create_files_reports_measured_counts_and_effective_inspect_scope(
 
 
 def test_create_default_no_preserves_existing_index(
-    tmp_path, monkeypatch, seed_v2_collection
+    tmp_path, monkeypatch, seed_v2_collection, declined
 ):
     from typer.testing import CliRunner
 
@@ -2314,14 +2352,13 @@ def test_create_default_no_preserves_existing_index(
             "--path",
             str(source),
         ],
-        input="\n",
     )
 
     assert result.exit_code == 0, result.output
     assert data.read_bytes() == before
     assert str(collection) in result.output
     assert "replaces its stored index" in result.output
-    assert "[y/N]" in result.output
+    declined.assert_called_once_with("Overwrite?")
     assert "Cancelled" in result.output
 
 
@@ -2333,7 +2370,7 @@ class TestCreateNotion:
     @patch("indexed.cli.knowledge.commands.create.get_config")
     @patch("indexed.cli.knowledge.commands.create.console")
     def test_create_notion_passes_selection(
-        self, mock_console, mock_config_service, mock_execute
+        self, mock_console, mock_config_service, mock_execute, text_prompt
     ):
         from indexed.cli.knowledge.commands.create import create_notion
 
@@ -2344,7 +2381,7 @@ class TestCreateNotion:
             exclude_id=["x1"],
         )
 
-        mock_console.input.assert_not_called()
+        text_prompt.assert_not_called()
         call = mock_execute.call_args.kwargs
         assert call["collection"] == "notion"
         assert call["source_type"] == "notion"

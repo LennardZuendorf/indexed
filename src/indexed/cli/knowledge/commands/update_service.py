@@ -20,13 +20,14 @@ from __future__ import annotations
 
 import fnmatch
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NoReturn
 
 import typer
 from rich.markup import escape
 from rich.text import Text
 
 from indexed.core.errors import CoreError, UnsafeDeletionError
+from ...utils.prompts import CANCEL_EXIT_CODE
 from ...utils.simple_output import print_json
 from ...utils.components.theme import (
     get_heading_style,
@@ -320,6 +321,15 @@ def _report_read_only(cmd: Any, name: str, *, simple: bool) -> None:
         cmd.console.print(message, soft_wrap=True)
 
 
+def _stop(cmd: Any, message: str, *, simple: bool) -> NoReturn:
+    """End the update as text: a JSON error object, or a printed one."""
+    if simple:
+        print_json({"status": "error", "error": message})
+    else:
+        cmd.print_error(message)
+    raise typer.Exit(1)
+
+
 def resolve_collections_to_update(
     cmd: Any,
     *,
@@ -375,13 +385,7 @@ def resolve_collections_to_update(
 
     statuses = cmd.svc_status([collection], collections_path=collections_path)
     if not statuses:
-        if simple:
-            print_json(
-                {"status": "error", "error": f"Collection '{collection}' not found"}
-            )
-        else:
-            cmd.print_error(f"Collection '{collection}' not found")
-        raise typer.Exit(1)
+        _stop(cmd, f"Collection '{collection}' not found", simple=simple)
 
     if _foreign([collection], collections_path):
         if simple:
@@ -401,16 +405,14 @@ def capture_before_state(
     Raises ``typer.Exit(1)`` if any collection cannot be inspected before the
     update — the update deltas can't be computed without a baseline.
     """
+    from ._checkout_index import inspect_bound
+
     before_data: dict[str, Any] = {}
     for coll_name in collections:
-        inspect_result = cmd.inspect([coll_name], collections_path=collections_path)
+        inspect_result = inspect_bound(cmd.inspect, coll_name, collections_path)
         if not inspect_result:
             msg = f"Cannot inspect collection '{coll_name}' before update"
-            if simple:
-                print_json({"status": "error", "error": msg})
-            else:
-                cmd.print_error(msg)
-            raise typer.Exit(1)
+            _stop(cmd, msg, simple=simple)
         before_data[coll_name] = inspect_result[0]
     return before_data
 
@@ -476,7 +478,16 @@ def run_update_loop(
         # Ensure credentials are available for this source type
         source_type = getattr(coll_status, "source_type", None) or "localFiles"
         if source_type:
-            ensure_credentials(source_type, config_service)
+            try:
+                ensure_credentials(source_type, config_service)
+            except typer.Exit as exc:
+                if exc.exit_code == CANCEL_EXIT_CODE:
+                    raise
+                # The reason is already printed; name the collection it cost.
+                if not simple:
+                    cmd.print_error(f"Collection '{coll_name}' was not updated")
+                outcome.failed_collections.append(coll_name)
+                continue
 
         if not coll_status.indexers:
             cmd.print_error(f"Collection '{coll_name}' has no indexers configured")

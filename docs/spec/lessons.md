@@ -8,6 +8,17 @@ updated: 2026-12-25
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Drive a terminal feature through a real terminal and a real checkout (2026-12-24)
+
+**Pattern:** unit tests were green while `search -i` could not expand hits in Git-checkout
+collections, a wizard raised tracebacks on ordinary input, and a secret reached stderr
+under the JSON mode. Each was found by running the real CLI.
+
+- **Run new interactive and machine paths as a subprocess or pseudo-terminal**, with a
+  built collection of each kind, including a managed checkout.
+- **A redaction rule has one implementation**, used by every surface and both streams.
+**Tags:** cli, testing, security
+
 ## Move the race to every gap between two locks (2026-12-24)
 
 **Pattern:** retry designs for reads during an index swap each missed a path, because their
@@ -3757,6 +3768,15 @@ project-init R2. When a change keys stored data to a repository, add an end-to-e
 that reads and bulk-updates from another repository, a folder outside Git and an owner
 worktree.
 **Tags:** checkout, workspace, testing
+### Closing a pipe to a dead child can raise (2026-12-24)
+
+`test_eof_fails_pending_request` failed only under load: the peer had closed its
+pipes but `poll()` still said alive, so `shutdown` left unflushed bytes and the
+later `stdin.close()` raised `BrokenPipeError`. Suppress `OSError` on that close
+(the descriptor is closed anyway), and force such windows in tests with a child
+that drops its pipes and stays alive.
+**Tags:** testing, lsp, subprocess, race
+
 
 ### A repository with no commits has no git baseline — fall back to stored hashes (2026-12-25)
 

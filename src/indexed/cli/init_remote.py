@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 import typer
 
+from indexed.cli.utils import prompts
 from indexed.cli.utils.components.theme import locator_heading
 from indexed.cli.utils.console import console, render_user_text
 from indexed.cli.utils.progress_bar import build_progress_title, create_phased_progress
@@ -179,7 +180,7 @@ class TrustGate:
     def _confirm(self, source: SourceDeclaration, origin: str, variables: str) -> bool:
         if not self._interactive or origin in self._declined:
             return False
-        approved = typer.confirm(
+        approved = prompts.confirm(
             f"'{source.name}' sends {variables} to {origin}, a host you have not "
             "trusted yet. Trust it?",
             default=False,
@@ -266,7 +267,10 @@ def _credentials(
             ensure_credentials_for_source(
                 source_type, ctx.config_service, namespace=namespace
             )
-        except typer.Exit, EOFError:
+        except typer.Exit as exc:
+            if exc.exit_code == prompts.CANCEL_EXIT_CODE:
+                raise
+        except EOFError:
             pass
         needed = missing()
     if needed:

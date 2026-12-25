@@ -852,6 +852,7 @@ indexed index search "who wrote this" --git-provenance
 indexed index search "who wrote these lines" --git-line-blame
 indexed index search "what changed lately" --git-rerank
 indexed index search "auth" --freshness                    # warn if the index is behind
+indexed index search "authentication flow" -i            # browse the hits
 # A filter a collection cannot honour warns per collection, never silently
 
 # Manage collections
@@ -860,7 +861,7 @@ indexed index inspect my-project         # inspect specific collection (+ freshn
 indexed index update my-project          # update a collection
 indexed index update                     # those indexed.toml selects (all without one)
 indexed index update --all               # the whole store
-indexed index remove my-project          # delete a collection
+indexed index remove my-project          # delete a collection (asks first)
 
 # Keep a collection fresh while you work (opt-in, foreground)
 indexed index watch my-project           # Ctrl-C to stop
@@ -874,6 +875,62 @@ indexed config set core.v2.ranking.mode dense    # opt in to cosine-only ranking
 # Editor integration (Language Server Protocol, stdio)
 indexed lsp                              # point your editor's LSP client here
 ```
+
+### Search results
+
+Each hit is named by its section, with the collection and relative path below it, an
+excerpt around the query words, and the next command at the end:
+
+```text
+⌜▪⌟ "how are failed requests retried" · demo · 1 hit · 0.1s
+
+ 1  Retry policy                                                   0.68 ⣿⣿⣿⣿⣿⣀⣀⣀
+    demo · retry.md
+    │ Requests are retried three times with exponential backoff. A 429
+    │ response resets the backoff window instead of failing the call.
+
+Next  indexed index expand iref1.eyJjIjoiZGVtbyIsImQiOiJyZXRyeS5tZCIsImgiOiJjMDdjM2Y3YWE0ODRkYTQ1IiwibiI6MSwidiI6MX0
+      -i to browse
+```
+
+Piped output, `NO_COLOR` and ASCII terminals get the same layout with ASCII characters.
+`indexed index search "your query" -i` lets you pick a hit and then expand it, open it,
+print its reference or search again. It needs a terminal and cannot be combined with
+`--json` or `--simple-output`. "Open" runs `$VISUAL` or `$EDITOR` for a
+local file (without one, the path is printed) and your browser for a web address.
+
+### Bare commands
+
+On a terminal, a command that is missing an argument asks for it:
+
+| Command | Asks for |
+|---|---|
+| `indexed index create` | source, its fields, a name, then a review; prints the equivalent command |
+| `indexed index search` | the query, then the collection when there is more than one |
+| `indexed index remove`, `indexed index watch` | which collection |
+| `indexed index expand` | a result reference |
+| `indexed config get`, `indexed config set` | a key, and for `set` a value |
+| `indexed install` | which agents, then a preview and a confirmation |
+
+`indexed index update` and `indexed index inspect` still act on all collections.
+Ctrl+C at a question cancels and exits 130.
+
+### Scripts and agents
+
+Nothing prompts without a terminal on stdin and stdout, when `CI` or `INDEXED_NO_INPUT`
+is set, or in a machine output mode. The command fails and names the flag or variable
+that supplies the value.
+
+> **Breaking change:** without a terminal, `index remove` and an `index create` that
+> would overwrite a collection no longer read a piped `y`. Pass `--force`:
+>
+> ```bash
+> indexed index remove my-project --force
+> indexed index create files --collection my-project --path ./src --force
+> ```
+
+The `--json` and `--simple-output` payloads and the MCP tools are unchanged;
+`--simple-output` still removes a collection without `--force`.
 
 ### Remote embeddings and other vector stores (opt-in)
 
