@@ -595,7 +595,7 @@ def _file_change(
     try:
         current = read_text(path)
         mode = path.stat().st_mode
-    except (OSError, ConfigFileError):
+    except OSError, ConfigFileError:
         return Change(label, path, "updated", text, executable)
     if current != text:
         return Change(label, path, "updated", text, executable)
