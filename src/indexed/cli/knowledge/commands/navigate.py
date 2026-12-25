@@ -8,6 +8,7 @@ from indexed.config.checkout_generations import lease_checkout
 from indexed.config.errors import IndexedError
 from indexed.core import engine
 from indexed.protocols.navigation import workspace_path
+from ... import output
 from ...utils.simple_output import print_json
 
 
@@ -74,6 +75,7 @@ def navigate(
         resolved = resolve_collections_context(
             mode_override=(ctx.obj or {}).get("mode_override")
         )
+        output.set_store(resolved)
         if resolved.selection is not None and collection not in resolved.selection:
             raise ValueError("Collection outside workspace scope")
         payload = navigate_scoped(
@@ -88,8 +90,13 @@ def navigate(
             results,
         )
     except (ValueError, OSError, IndexedError) as error:
+        if output.active():
+            if isinstance(error, ValueError):
+                output.fail("usage_error", output.clean_external(str(error)))
+            output.fail_exception(error, exit_code=1)
         print_json({"error": str(error)})
         raise typer.Exit(1) from error
-    print_json(payload)
+    output.emit(payload)
     if payload["continuation"] in {"stale", "unsupported", "failed", "cancelled"}:
+        output.error("collection_unavailable", f"Navigation {payload['continuation']}.")
         raise typer.Exit(1)

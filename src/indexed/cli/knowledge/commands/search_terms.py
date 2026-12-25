@@ -46,6 +46,11 @@ def term_spans(text: str, terms: set[str]) -> list[tuple[int, int]]:
     return sorted(set(spans))
 
 
+def matched_terms(text: str, terms: set[str]) -> list[str]:
+    """The query words ``text`` holds, folded and sorted."""
+    return sorted({_fold(text[start:end]) for start, end in term_spans(text, terms)})
+
+
 def excerpt_lines(passage: str, *, prose: bool) -> list[str]:
     """The passage's non-blank lines; only hard-wrapped ``prose`` is joined again."""
     lines: list[str] = []

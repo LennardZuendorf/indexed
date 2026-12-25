@@ -416,6 +416,10 @@ class ConfigService:
         finally:
             self._overlay, self._replaced = previous, replaced
 
+    def env_path(self) -> str:
+        """The ``.env`` file a secret is written to."""
+        return self._resolved_env_path()
+
     def resolve_sensitive_env_var(self, dot_path: str) -> Optional[str]:
         """Resolve the connector-declared `.env` key for a sensitive dot-path.
 

@@ -1,27 +1,45 @@
 ---
 type: concept
-updated: 2026-12-22
+updated: 2026-12-25
 ---
 
 # Output Formats
 
 | Format | Use Case | Example |
 |--------|----------|---------|
-| **Ranked passages** | Search with locators and excerpts | Default for `index search` |
+| **Ranked passages** | Search by section, path and excerpt | Default for `index search` |
 | **Table** | Structured comparison | `inspect` collections |
 | **Compact** | Quick scanning | `index search --compact` lists ranked documents and scores |
 | **JSON** | Scripting/piping | `--json` flag |
+| **Machine envelope** | Every command, one schema | `--output json` / `INDEXED_OUTPUT=json` |
+
+The envelope is `indexed.cli/1`; see
+[CLI machine output](../tech/app/app-cli-machine-output.md). `--json`,
+`--simple-output` and MCP payloads keep their own shapes.
 
 ## Search output (`indexed index search`)
 
-Search shows the displayed and total counts when results are capped. Every
-row shares the same rank and filename columns. The relevance score and
-eight-cell meter move below the filename on narrow terminals. Compact and
-no-content views show collection names alongside relevance; the raw engine
-score is a `--verbose` view on every surface, labelled with its scale.
-The passage view adds available locators and excerpts. When the first hit has
-a valid reference, a copyable `indexed index expand` command follows the list
-and includes `--local` for a local-store search.
+The human view is a heading, ranked hits and the next command:
+
+- **Heading:** query, collections, hit count (`N of M` when cut), the cap note
+  and elapsed time.
+- **Hit:** rank and section headings (else the document name), relevance to two
+  decimals with an eight-cell meter; then collection, relative path and line span
+  or page; then up to three rows of literal passage around the first query word,
+  query words bold.
+- **Next:** `indexed index expand <ref>` for hit 1 (with `--local` for a local
+  store), then `-i to browse` and `-l N for more` where they apply. Without an
+  expand command, a cut result prints the wider search instead.
+
+Width stops at 100 columns; under 72 the score moves below the title. A pipe,
+`NO_COLOR` or a stream that cannot encode the glyphs gets the same layout with
+ASCII and no styling. `--compact` and `--no-content` list one row per document
+without excerpts. `--verbose` adds the raw engine score with its scale, document
+and match ids and commit rows.
+
+`-i` picks a hit to expand, open, print its reference or search again. It exits
+2 without a terminal or with machine output. Search without `-i` never waits for
+input.
 
 A document row in the compact and no-content views carries its best
 **passage**: the identity chunk (`chunk 0`, whose text is only the file path)

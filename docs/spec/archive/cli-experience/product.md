@@ -3,15 +3,16 @@ type: feature-product
 feature: cli-experience
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Feature: CLI Experience — Product
 
 **Tech:** [tech.md](tech.md) · **Plan:** [plan.md](plan.md)
 
-**Status:** IN REVIEW. Units 1–4 and 7 are built here (R1, R2, R4, R5); nothing is merged.
-R3, the machine envelope, is delivered by the stacked branch `claude/cli-experience`.
+**Status:** DONE, archived. Live facts:
+[output formats](../../concepts/output-formats.md),
+[envelope and prompt gate](../../tech/app/app-cli-machine-output.md).
 
 ## Context
 
@@ -61,8 +62,6 @@ or search again. Without `-i`, search SHALL never wait for input.
 - Then it exits 2 and names the reason
 
 ### Requirement: One versioned machine envelope (R3)
-
-Not in this branch; delivered by the stacked branch.
 
 With `--output json` or `INDEXED_OUTPUT=json`, every command that does not speak a protocol
 on stdout SHALL print `indexed.cli/1` documents only, including for errors.

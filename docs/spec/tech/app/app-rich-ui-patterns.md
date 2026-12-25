@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-23
+updated: 2026-12-25
 applies: "src/indexed/cli/**"
 ---
 
@@ -8,7 +8,7 @@ applies: "src/indexed/cli/**"
 
 Rich groups human output with short headings, indented rows and blank lines.
 Typer help uses the command tree to group commands and options by task. The
-first search passage has open corners in the shared result grid. Notices use
+search view puts the `⌜▪⌟` marker on its heading. Notices use
 a status word and symbol, with the reason and any available next step on
 separate lines.
 
@@ -28,6 +28,11 @@ The `INDEXED` wordmark uses `text2art("INDEXED", font="tarty1")` in the
 terminal foreground on stderr. Bare `indexed`, root `indexed --help` and
 first `indexed init` display it with both output streams attached to a
 terminal and stderr at least 72 columns wide. CI and machine modes omit it.
+
+## Prompts
+
+`cli/utils/prompts.py` asks every question; see
+[the prompt gate](app-cli-machine-output.md#prompt-gate).
 
 ## Progress
 
@@ -49,7 +54,7 @@ brackets and check the rendered key text.
 
 ## Narrow terminals
 
-Help can move descriptions below long option names. Search can move scores
-below filenames for the whole grid. Inspect can stack facts below each name.
+Help can move descriptions below long option names. Search moves scores
+below titles under 72 columns. Inspect can stack facts below each name.
 Command hints use shell-quoted arguments and soft wrapping so paths and
 commands stay copyable.

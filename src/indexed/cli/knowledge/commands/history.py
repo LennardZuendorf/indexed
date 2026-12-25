@@ -11,6 +11,7 @@ from indexed.config.developer import get_developer_config
 from indexed.config.errors import ConfigurationError, IndexedError
 from indexed.core import engine
 from indexed.core.result_identity import strip_control
+from ... import output
 from ...utils.console import console
 from ...utils.simple_output import print_json
 
@@ -33,6 +34,7 @@ def _run(
         resolved = resolve_collections_context(
             mode_override=(ctx.obj or {}).get("mode_override")
         )
+        output.set_store(resolved)
         settings = get_developer_config()
         if not settings.history:
             raise ConfigurationError(
@@ -42,6 +44,7 @@ def _run(
             raise ConfigurationError(
                 "Enable developer.semantic_history and update the code index first."
             )
+        output.require_usable_name(collection)
         engine.validate_collection_name(collection)
         if resolved.selection is not None and collection not in resolved.selection:
             raise ConfigurationError("Collection outside workspace scope.")
@@ -59,8 +62,20 @@ def _run(
                     context, directory, query, limit, semantic=semantic
                 )
     except (IndexedError, ValueError, OSError) as exc:
+        if output.active():
+            if isinstance(exc, ValueError):
+                output.fail("usage_error", output.clean_external(str(exc)))
+            output.fail_exception(exc, exit_code=1)
         payload = {"status": "error", "error": str(exc)}
-    if json_output:
+    if output.active():
+        output.set_data(payload)
+        if payload["status"] != "ok":
+            output.error(
+                "collection_unavailable",
+                str(payload.get("error", payload["status"])),
+                "indexed index update",
+            )
+    elif json_output:
         print_json(payload)
     elif payload["status"] != "ok":
         console.print(Text(strip_control(payload.get("error", payload["status"]))))

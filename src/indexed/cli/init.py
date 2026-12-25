@@ -11,6 +11,7 @@ from typing import Optional
 import typer
 from rich.text import Text
 
+from indexed.cli import output
 from indexed.cli.init_definition import check_writable, offer_definition
 from indexed.cli.init_sources import SourcesOutcome, build_sources
 from indexed.cli.utils.banner import print_indexed_banner, should_print_banner
@@ -110,7 +111,16 @@ def init(
         )
     finally:
         console.quiet = was_quiet
-    if simple:
+    if output.active():
+        for source in outcome.sources:
+            if source.result == "failed":
+                output.error(
+                    "source_failed",
+                    output.clean_external(f"{source.name}: {source.detail}"),
+                    f"indexed index create {source.type}",
+                )
+        output.data().update(outcome.payload())
+    elif simple:
         print_json(outcome.payload())
     if outcome.failed:
         raise typer.Exit(1)
@@ -169,6 +179,18 @@ def _run(
         if isinstance(configured, str) and configured:
             model_name = configured
 
+    output.set_store(context, include_unresolved=False)
+    model_report = {"name": model_name, "action": "skipped"}
+    output.set_data(
+        {
+            "paths": {
+                "root": str(root),
+                "collections": str(context.collections_path),
+            },
+            "model": model_report,
+        }
+    )
+
     with create_phased_progress(
         title=locator_heading("Initializing Indexed")
     ) as progress:
@@ -180,6 +202,7 @@ def _run(
         if skip_model:
             progress.log("Model download skipped (--skip-model)")
         elif is_model_cached(model_name) and not force:
+            model_report["action"] = "cached"
             progress.log(f"Model {model_name} already cached")
             phase_name = "Checking ONNX model export"
             progress.start_phase(phase_name)
@@ -193,6 +216,7 @@ def _run(
             phase_name = f"{action} model {model_name}"
             progress.start_phase(phase_name)
             ensure_model(model_name, force=force)
+            model_report["action"] = "downloaded"
             progress.finish_phase(phase_name, transient=True)
             print_success(f"Model {model_name} downloaded")
 
@@ -203,6 +227,7 @@ def _run(
             context = resolve_collections_context(
                 mode_override=mode, strict_selection=False
             )
+            output.set_store(context, include_unresolved=False)
             # A definition moves this repository to the global store.
             if context.collections_path != before:
                 if not is_simple_output():
@@ -215,6 +240,9 @@ def _run(
         skip=skip_sources,
         trust_hosts=trusted,
     )
+    for entry in getattr(context.selection, "unresolved", ()):
+        if entry.name in outcome.missing:
+            output.warn("collection_unavailable", str(entry.reason))
 
     if not skip_model:
         from indexed.core.engine import start_runtime

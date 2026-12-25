@@ -66,6 +66,13 @@ def list_config(
     if is_simple_output():
         if engine is None:
             raw = deep_merge(raw, {"core": {"engine": DEFAULT_ENGINE}})
+        from indexed.cli import output
+
+        if output.active():
+            from . import _envelope
+
+            _envelope.listing(raw, config, section)
+            return
         # Mask secrets so a value reaching merged config is never dumped (C1).
         print_json(_mask_sensitive_raw(raw))
         return

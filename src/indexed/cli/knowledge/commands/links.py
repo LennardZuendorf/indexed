@@ -13,9 +13,9 @@ import typer
 
 from indexed.config.errors import IndexedError
 
+from ... import output
 from ...utils.components.theme import get_dim_style, get_heading_style
 from ...utils.console import console
-from ...utils.simple_output import print_json
 from .trail import _fail, _gaps, _label, _line, _proof
 
 app = typer.Typer()
@@ -80,6 +80,7 @@ def links(
         resolved = resolve_collections_context(
             mode_override=(ctx.obj or {}).get("mode_override"), strict_selection=False
         )
+        output.set_store(resolved)
         payload = engine.query_links(
             node,
             link_scope_names(resolved),
@@ -93,8 +94,8 @@ def links(
     except (IndexedError, ValueError, OSError) as exc:
         _fail(exc, json_output)
 
-    if json_output:
-        print_json(payload)
+    if json_output or output.active():
+        output.emit(payload)
     else:
         _render(payload)
         if html is not None:

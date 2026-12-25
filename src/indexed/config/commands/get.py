@@ -73,7 +73,14 @@ def get_config(
             else normalize_engine_selector(value, persisted=True)
         )
 
+    from indexed.cli import output
     from indexed.cli.utils.simple_output import is_simple_output, print_json
+
+    if output.active():
+        from . import _envelope
+
+        _envelope.value(key, value, config, is_default=is_default)
+        return
 
     if is_simple_output():
         # Never dump secrets in cleartext (C1). A dict value (the key is a

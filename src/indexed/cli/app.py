@@ -22,6 +22,7 @@ from indexed.config.errors import IndexedError  # noqa: E402
 
 from indexed.utils import bootstrap_logging, get_current_log_level  # noqa: E402
 
+from . import output as machine  # noqa: E402
 from .help import IndexedRootGroup  # noqa: E402
 from .utils.banner import print_indexed_banner, should_print_banner  # noqa: E402
 from .utils.components.alerts import print_error  # noqa: E402
@@ -49,6 +50,15 @@ THEME_STYLES: dict[str, str] = {
 }
 
 
+#: What bare ``indexed`` suggests.
+_NEXT_COMMANDS = (
+    ("init", "Prepare storage and models"),
+    ("index create", "Build a collection"),
+    ("index search", "Find a passage"),
+    ("install", "Connect a coding agent"),
+)
+
+
 def _version_callback(value: bool) -> None:
     """Print the installed distribution version and exit (``--version``).
 
@@ -61,7 +71,10 @@ def _version_callback(value: bool) -> None:
         return
     from indexed.utils.version import installed_version
 
-    typer.echo(installed_version())
+    if machine.active():
+        machine.set_data({"version": installed_version()})
+    else:
+        typer.echo(installed_version())
     raise typer.Exit()
 
 
@@ -120,11 +133,20 @@ def _init_app(
         "--engine",
         help="Confirm the collection engine (v2)",
     ),
+    output: str = typer.Option(
+        "text",
+        "--output",
+        help="Output format: text, or json (the indexed.cli/1 envelope; "
+        "also INDEXED_OUTPUT=json)",
+    ),
 ) -> None:
     """Initialize logging and handle storage flags. ConfigService is deferred to commands."""
     from indexed.config import get_collections_path, get_global_root
 
     ctx.ensure_object(dict)
+    # `json` is acted on before parsing (output_runner); only the value is checked.
+    if isinstance(output, str) and output.lower() not in ("text", "json"):
+        raise typer.BadParameter("use 'text' or 'json'", param_hint="--output")
     # A stdio server owns stdout; `main` reports errors through this console.
     console.stderr = ctx.meta.get("indexed.protocol_stdout") is True
     if ctx.invoked_subcommand == "init":
@@ -141,6 +163,17 @@ def _init_app(
     # human at a wide enough terminal: never piped, under a machine payload, or
     # in CI. Root --help uses the same banner gate.
     if ctx.invoked_subcommand is None and not ctx.resilient_parsing:
+        if machine.active():
+            machine.set_data(
+                {
+                    "commands": [
+                        {"command": f"indexed {name}", "summary": summary}
+                        for name, summary in _NEXT_COMMANDS
+                    ]
+                    + [{"command": "indexed --help", "summary": "All commands"}]
+                }
+            )
+            return
         if should_print_banner(json_mode=is_simple_output()):
             print_indexed_banner()
         if not is_simple_output():
@@ -149,10 +182,8 @@ def _init_app(
                     "indexed", "Local search for code and docs", target=console
                 )
             )
-            console.print("  init          Prepare storage and models", highlight=False)
-            console.print("  index create  Build a collection", highlight=False)
-            console.print("  index search  Find a passage", highlight=False)
-            console.print("  install       Connect a coding agent", highlight=False)
+            for name, summary in _NEXT_COMMANDS:
+                console.print(f"  {name:<14}{summary}", highlight=False)
             console.print("\n  indexed --help", highlight=False)
         return
 
