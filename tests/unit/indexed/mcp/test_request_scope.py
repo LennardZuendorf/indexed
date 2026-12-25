@@ -576,7 +576,7 @@ def test_a_definition_inside_the_installed_package_is_not_a_workspace(
 ) -> None:
     """A toml shipped inside the installed package describes the installation."""
     _store(home, "wiki")
-    site_packages = tmp_path / "venv" / "lib" / "python3.13" / "site-packages"
+    site_packages = tmp_path / "venv" / "lib" / "python3.14" / "site-packages"
     package = site_packages / "indexed"
     package.mkdir(parents=True)
     definition = _define(package, "wiki")

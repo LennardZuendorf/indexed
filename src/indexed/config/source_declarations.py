@@ -226,14 +226,14 @@ def _inside(value: str, *, base: Path, root: Path) -> bool:
     try:
         resolved = (base / value).resolve()
         boundary = root.resolve()
-        # Before 3.13 a loop stops link following, so a second pass moves on.
+        # Reject paths whose resolution is unstable.
         if resolved.resolve() != resolved:
             return False
-    except OSError, RuntimeError:  # a symlink loop, before Python 3.13
+    except OSError:
         return False
     try:
         resolved.stat()
-    except OSError as exc:  # 3.13+ leaves a loop unresolved instead of raising
+    except OSError as exc:  # Non-strict resolution can leave a loop unresolved.
         if exc.errno == errno.ELOOP:
             return False
     return resolved.is_relative_to(boundary)
