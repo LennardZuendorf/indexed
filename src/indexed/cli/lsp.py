@@ -13,12 +13,40 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
 from loguru import logger
 from indexed.config import provider_executable
+from indexed.config.developer import get_developer_config
+
+if TYPE_CHECKING:
+    from indexed.cli.composition import CliContext
+    from indexed.lsp.history import TrailFor
+
+
+def history_reader(context: CliContext) -> TrailFor:
+    """``trail_for`` over the language server's own selection."""
+    from indexed.cli.composition import link_scope_names
+    from indexed.cli.links_wiring import holds_file, make_trail_for
+
+    def trail_for(uri: str, line: int):
+        # Naming the scope reads every manifest, so ask only when it is used.
+        if not get_developer_config().history:
+            return None
+        store = str(context.collections_path)
+        if context.selection is None and not holds_file(uri, store, context.workspace):
+            return None
+        # Resolved per request: a collection built mid-session must count.
+        reader = make_trail_for(
+            link_scope_names(context),
+            store,
+            context.workspace,
+        )
+        return reader(uri, line)
+
+    return trail_for
 
 
 def lsp(
@@ -95,6 +123,7 @@ def lsp(
             formatters,
             workspace_root or [cli_ctx.workspace],
             sys.stdout.buffer,
+            trail_for=history_reader(cli_ctx),
         )
         raise typer.Exit(semantic.serve(sys.stdin.buffer))
 
@@ -104,4 +133,4 @@ def lsp(
         selected_names=cli_ctx.selection.names if cli_ctx.selection else None,
         workspace=cli_ctx.workspace,
     )
-    raise typer.Exit(serve(backend))
+    raise typer.Exit(serve(backend, trail_for=history_reader(cli_ctx)))
