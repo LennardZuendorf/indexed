@@ -17,6 +17,7 @@ from indexed.connectors.files._parsed_file import parsed_file_record
 from indexed.connectors.files.files_document_converter import FilesDocumentConverter
 from indexed.parsing import ParsingModule
 from indexed.parsing.schema import ParsedDocument
+from tests.conftest import run_git
 
 # Root of the indexed project (two levels up from tests/integration/)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -280,6 +281,25 @@ class TestChangeTrackingE2E:
         # Get deletions
         deletions = connector.get_deletions(state)
         assert "doc2.md" in deletions
+
+    def test_git_repo_without_commits_reports_deletions(self, tmp_path: Path):
+        """#478: `git init`, index, `rm` — the document must be reported deleted.
+
+        With no HEAD there is nothing to diff, so only the saved hashes can say
+        what was indexed and is now gone.
+        """
+        run_git(tmp_path, "init")
+        (tmp_path / "gone.md").write_text("zebra migration notes")
+        (tmp_path / "keep.md").write_text("apple pie recipe")
+
+        connector = FileSystemConnector(path=str(tmp_path), change_tracking="git")
+        connector.save_state(str(tmp_path / ".indexed"))
+        state = connector.load_state(str(tmp_path / ".indexed"))
+        assert state is not None
+
+        (tmp_path / "gone.md").unlink()
+
+        assert connector.get_deletions(state) == ["gone.md"]
 
     def test_state_persistence_roundtrip(self, tmp_path: Path):
         """Verify state saves and loads correctly."""

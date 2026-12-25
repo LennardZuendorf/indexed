@@ -259,6 +259,74 @@ class TestChangeTrackerGit:
         )
 
 
+class TestChangeTrackerNoCommits:
+    """#478: a repository with no commits yet has no HEAD, so git cannot diff.
+
+    The stored hashes are then the only record of what was indexed. Before the
+    fix these paths returned "every current file is added" and a deleted
+    document stayed searchable forever.
+    """
+
+    @staticmethod
+    def _repo(tmp_path):
+        run_git(tmp_path, "init")
+        keep = tmp_path / "keep.md"
+        keep.write_text("apple pie recipe")
+        gone = tmp_path / "gone.md"
+        gone.write_text("zebra migration notes")
+        return ChangeTracker(str(tmp_path), strategy="git"), keep, gone
+
+    def test_deleted_file_is_reported_without_commits(self, tmp_path):
+        tracker, keep, gone = self._repo(tmp_path)
+        state = tracker.build_state([str(keep), str(gone)])
+
+        gone.unlink()
+
+        changes = {
+            ch.path: ch.status for ch in tracker.detect_changes([str(keep)], state)
+        }
+        # Only the deleted file is a change: the untouched survivor is not
+        # re-announced as added on every update in a repo with no commits.
+        assert changes == {"gone.md": "deleted"}, changes
+
+    def test_unchanged_file_is_not_reported_without_commits(self, tmp_path):
+        tracker, keep, _gone = self._repo(tmp_path)
+        state = tracker.build_state([str(keep)])
+
+        assert tracker.detect_changes([str(keep)], state) == []
+
+    def test_rename_is_a_delete_and_an_add_without_commits(self, tmp_path):
+        tracker, keep, _gone = self._repo(tmp_path)
+        state = tracker.build_state([str(keep)])
+
+        renamed = tmp_path / "renamed.md"
+        keep.rename(renamed)
+
+        changes = {
+            ch.path: ch.status for ch in tracker.detect_changes([str(renamed)], state)
+        }
+        assert changes.get("keep.md") == "deleted", changes
+        assert changes.get("renamed.md") == "added", changes
+
+    def test_first_commit_after_indexing_neither_loses_nor_duplicates(self, tmp_path):
+        """Acceptance 3: the first commit must not re-add or drop documents."""
+        run_git(tmp_path, "init")
+        doc = tmp_path / "doc.md"
+        doc.write_text("alpha")
+        tracker = ChangeTracker(str(tmp_path), strategy="git")
+        state = tracker.build_state([str(doc)])
+
+        run_git(tmp_path, "add", ".")
+        run_git(tmp_path, "commit", "-m", "first")
+
+        assert tracker.detect_changes([str(doc)], state) == []
+
+        # ...and a delete after that first commit is still a delete.
+        doc.unlink()
+        changes = {ch.path: ch.status for ch in tracker.detect_changes([], state)}
+        assert changes.get("doc.md") == "deleted", changes
+
+
 class TestParseDiffNameStatus:
     """Unit tests for _parse_diff_name_status without a real git repo."""
 

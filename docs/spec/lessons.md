@@ -3657,3 +3657,14 @@ project-init R2. When a change keys stored data to a repository, add an end-to-e
 that reads and bulk-updates from another repository, a folder outside Git and an owner
 worktree.
 **Tags:** checkout, workspace, testing
+
+### A repository with no commits has no git baseline — fall back to stored hashes (2026-12-25)
+
+`ChangeTracker._git_changes` treated "no HEAD" as "every current file is added" and
+returned before consulting `state.file_hashes`, so `git init` → index → `rm` →
+`index update` left the deleted document searchable forever; `git status` is no help
+either, since before the first commit it lists every file as untracked. When git
+cannot supply a baseline, reconcile against the stored fingerprints the way the
+content-hash strategy does, and only treat a run with no stored hashes at all as a
+first run.
+**Tags:** git, connectors, change-tracking, testing
