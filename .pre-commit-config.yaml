@@ -37,12 +37,12 @@ repos:
         args: [--fix]
         stages: [pre-commit, pre-push]
         # Byte-locked fixtures: reformatting them invalidates the corpus manifest.
-        exclude: ^(?:eval/[^/]+/corpus/|tests/benchmarks/fixtures/)
+        exclude: ^(?:eval/(?:[^/]+/)?corpus/|tests/benchmarks/fixtures/)
       # Run the formatter on pre-commit and pre-push
       - id: ruff-format
         name: ruff (format)
         stages: [pre-commit, pre-push]
-        exclude: ^(?:eval/[^/]+/corpus/|tests/benchmarks/fixtures/)
+        exclude: ^(?:eval/(?:[^/]+/)?corpus/|tests/benchmarks/fixtures/)
 
   # ty for type checking (pinned to match the `ty` dev dependency in pyproject.toml)
   - repo: https://github.com/astral-sh/ty-pre-commit

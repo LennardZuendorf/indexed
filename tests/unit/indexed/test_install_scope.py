@@ -19,8 +19,6 @@ from indexed.cli.installer import plugin
 runner = CliRunner()
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-# Looked up here: the `home` fixture makes `shutil.which` find nothing.
-NODE = shutil.which("node")
 
 ENTRIES = {
     "claude-code": (".claude.json", ("mcpServers", "indexed"), "env"),
@@ -266,7 +264,20 @@ console.log(JSON.stringify(out))
 """
 
 
-def _fires(host: str, payload: Path, home: Path, cwd: Path, **env: str) -> bool:
+@pytest.fixture(scope="module")
+def node() -> str:
+    # Resolve version-manager shims before the home fixture isolates the environment.
+    executable = shutil.which("node")
+    if executable is None:
+        pytest.skip("needs node")
+    return subprocess.check_output(
+        [executable, "-p", "process.execPath"], text=True
+    ).strip()
+
+
+def _fires(
+    node: str, host: str, payload: Path, home: Path, cwd: Path, **env: str
+) -> bool:
     suffix = ".ts" if payload.suffix == ".ts" else ".mjs"
     module = payload.parent.parent / f"under-test{suffix}"
     shutil.copy(payload, module)
@@ -274,7 +285,7 @@ def _fires(host: str, payload: Path, home: Path, cwd: Path, **env: str) -> bool:
     driver.write_text(_DRIVER, encoding="utf-8")
     flags = ["--experimental-strip-types"] if suffix == ".ts" else []
     out = subprocess.run(
-        [str(NODE), *flags, str(driver), str(module), host],
+        [node, *flags, str(driver), str(module), host],
         capture_output=True,
         text=True,
         check=True,
@@ -286,13 +297,12 @@ def _fires(host: str, payload: Path, home: Path, cwd: Path, **env: str) -> bool:
     return results.pop()
 
 
-@pytest.mark.skipif(NODE is None, reason="needs node")
 @pytest.mark.parametrize("host", JS_HOSTS)
 def test_js_nudge_needs_collections_and_a_scope(
-    host: str, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    host: str, home: Path, tmp_path: Path, node: str
 ):
     if host in ("pi", "omp"):
-        probe = subprocess.run([str(NODE), "--experimental-strip-types", "-e", ""])
+        probe = subprocess.run([node, "--experimental-strip-types", "-e", ""])
         if probe.returncode:
             pytest.skip("node cannot run TypeScript")
     _run(host)
@@ -303,7 +313,7 @@ def test_js_nudge_needs_collections_and_a_scope(
     (plain / ".indexed/collections.json").write_text("{}", encoding="utf-8")
 
     def fires(cwd: Path, **env: str) -> bool:
-        return _fires(host, payload, home, cwd, **env)
+        return _fires(node, host, payload, home, cwd, **env)
 
     assert not fires(repo), "no collections"
     _collections(home)

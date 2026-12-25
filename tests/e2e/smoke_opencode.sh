@@ -95,6 +95,18 @@ assert "ollama-cloud" in data["provider"], "foreign provider block lost"
 print("opencode installer smoke ok:", entry["command"][0])
 PY
 
+# Separate XDG roots still share the default port with a running OpenCode.
+port="$("$PYTHON" - <<'PY'
+import socket
+
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    print(sock.getsockname()[1])
+PY
+)"
+timeout 30 opencode service set port "$port"
+trap 'timeout 30 opencode service stop >/dev/null 2>&1 || true' EXIT
+
 # The real host: it must read our flat `mcp.indexed`, connect to it, and
 # load the plugin from the plugins dir with no registration and no trust
 # prompt. The service is per state root, so it is started explicitly and

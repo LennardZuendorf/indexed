@@ -1,12 +1,19 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## Temporary XDG roots still share the OpenCode service port (2026-12-25)
+
+**Pattern:** a test with temporary XDG directories can connect to the user's running
+OpenCode service on the default port.
+**Rule:** start the test service on a separate loopback port and stop it on exit.
+**Tags:** testing, opencode, isolation
 
 ## A repository's `.env` is input from its author (2026-12-24)
 
