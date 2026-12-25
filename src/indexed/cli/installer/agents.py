@@ -148,7 +148,7 @@ def with_plugin(host: str, command: Callable[..., None]) -> Callable[..., None]:
     def wrapped(**options: Any) -> None:
         try:
             install(**options)
-        except (typer.Exit, click.ClickException, click.Abort):
+        except typer.Exit, click.ClickException, click.Abort:
             raise
         except Exception as exc:
             report_failure(host, exc)
