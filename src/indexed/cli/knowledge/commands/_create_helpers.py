@@ -13,6 +13,8 @@ from pydantic import BaseModel
 if TYPE_CHECKING:
     from indexed.core.engine import SourceConfig
 
+from ... import output
+from ...collection_report import CollectionReport
 from indexed.config import ConfigService, StorageMode, ValidationResult
 from indexed.config.errors import IndexedError
 
@@ -192,6 +194,11 @@ def execute_create_command(
     )
     config = cli_ctx.config_service
     collections_path = str(cli_ctx.collections_path)
+    output.set_store(cli_ctx)
+    output.require_usable_name(collection)
+    report = CollectionReport(
+        collection, collections_path, done="created", source_type=source_type
+    )
     caches_path = str(cli_ctx.caches_path)
     show_files_context = (
         source_type == "localFiles" and not is_simple_output() and not is_verbose_mode()
@@ -219,7 +226,9 @@ def execute_create_command(
         if not prompts.can_prompt():
             prompts.refuse(
                 f"Collection '{collection}' already exists; "
-                "pass --force to overwrite it."
+                "pass --force to overwrite it.",
+                "confirmation_required",
+                hint="--force",
             )
         if not prompts.confirm("Overwrite?"):
             console.print("Cancelled")
@@ -393,6 +402,11 @@ def execute_create_command(
                 if hint:
                     print_warning(hint)
                 raise creation_error
+            report.fail(
+                f"{output.classify(creation_error)[1]} {hint}"
+                if hint
+                else creation_error
+            )
             print_error(
                 f"Failed to create collection: {creation_error} {hint}".rstrip()
             )
@@ -449,6 +463,7 @@ def execute_create_command(
             raise typer.Exit(1)
 
         run_succeeded = True
+        report.succeed()
 
         selection = getattr(cli_ctx, "selection", None)
         # Membership is judged on the *intended* scope: a collection the
@@ -463,6 +478,7 @@ def execute_create_command(
                 "so searches in this repository will not include it until the "
                 "definition lists it."
             )
+            output.warn("outside_selection", notice)
             if is_simple_output():
                 typer.echo(notice, err=True)
             else:

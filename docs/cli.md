@@ -74,7 +74,7 @@ Next  indexed index expand iref1.eyJjIjoiZGVtbyIsImQiOiJyZXRyeS5tZCIsImgiOiJjMDd
 Piped output, `NO_COLOR` and ASCII terminals get the same layout with ASCII characters.
 `indexed index search "your query" -i` lets you pick a hit and then expand it, open it,
 print its reference or search again. It needs a terminal and cannot be combined with
-`--json` or `--simple-output`. "Open" runs `$VISUAL` or `$EDITOR` for a
+`--json`, `--simple-output` or `--output json`. "Open" runs `$VISUAL` or `$EDITOR` for a
 local file (without one, the path is printed) and your browser for a web address.
 
 ## Bare commands
@@ -107,8 +107,34 @@ that supplies the value.
 > indexed index create files --collection my-project --path ./src --force
 > ```
 
-The `--json` and `--simple-output` payloads and the MCP tools are unchanged;
-`--simple-output` still removes a collection without `--force`.
+For one versioned JSON shape from every command, errors included, put `--output json`
+before the command or set `INDEXED_OUTPUT=json`:
+
+```bash
+indexed --output json index search "your query" -c nope
+```
+
+```json
+{
+  "schema": "indexed.cli/1",
+  "command": "index search",
+  "ok": false,
+  "exit_code": 1,
+  "elapsed_ms": 184,
+  "version": "0.0.11",
+  "store": { "mode": "global", "path": "/home/me/.indexed/data/collections", "definition": null },
+  "data": null,
+  "warnings": [],
+  "errors": [
+    { "code": "collection_not_found", "message": "Collection 'nope' not found", "hint": "indexed index inspect" }
+  ]
+}
+```
+
+Error codes and the `data` of each command:
+[`reference/cli-output.md`](reference/cli-output.md). The `--json` and
+`--simple-output` payloads and the MCP tools are unchanged; `--simple-output` still
+removes a collection without `--force`.
 
 ## Without a definition file
 

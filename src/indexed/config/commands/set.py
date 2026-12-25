@@ -7,6 +7,8 @@ from loguru import logger
 
 # Import get_config at module level so tests can patch it.
 from indexed.config import get_config
+from indexed.cli import output
+from indexed.protocols.cli_output import ErrorCode
 from indexed.config.trust import REMOTE_SECTIONS
 from indexed.cli.utils.console import console, render_user_text
 from indexed.cli.utils.components import (
@@ -19,6 +21,7 @@ from indexed.cli.utils.components import (
 from indexed.cli.utils.components.info_row import print_fact_rows
 from indexed.cli.utils.components.theme import locator_heading
 
+from . import _envelope
 from ._helpers import (
     setup_command_logging,
     _coerce_value,
@@ -78,26 +81,26 @@ def set_config(
         try:
             coerced = composition.normalize_engine_selector(str(value))
         except ConfigurationError as exc:
+            output.error("config_invalid", str(exc), "indexed config set")
             console.print()
             print_error(str(exc))
             raise typer.Exit(1)
 
     if key.startswith("core.v2.") and _is_sensitive_key(key):
         console.print()
-        print_error(
+        output.refuse(
+            "config_invalid",
             "Keys for embedding providers and vector stores are not config. Set "
             "OPENAI_API_KEY or the INDEXED_* key of the backend (see the README) "
-            "in the environment or ~/.indexed/.env."
+            "in the environment or ~/.indexed/.env.",
         )
-        raise typer.Exit(1)
 
     if key in ("core", "core.v2") or key.startswith(REMOTE_SECTIONS):
         # Before the preview too, so a rejected value is never echoed.
         reason = config.rejection(key, coerced)
         if reason:
             console.print()
-            print_error(reason)
-            raise typer.Exit(1)
+            output.refuse("config_invalid", reason, "indexed config validate")
 
     # Get old value if exists
     try:
@@ -113,6 +116,7 @@ def set_config(
         ("Previous", _masked_config_value(key, old_value)),
     ]
     if dry_run:
+        _envelope.change(key, old_value, coerced, applied=False, path=None)
         console.print(locator_heading("Configuration Preview", target=console))
         print_fact_rows(
             console, [*rows, ("Proposed", _masked_config_value(key, coerced))]
@@ -156,7 +160,13 @@ def set_config(
         config.set_value(key, write_value, field_info=field_info)
 
         errs = config.validate(field_errors=True)
+        written = str(
+            config.env_path() if is_secret else config.store.resolved_config_path()
+        )
+        _envelope.change(key, old_value, write_value, applied=True, path=written)
         if errs:
+            for path, message in errs if output.active() else ():
+                output.warn("validation", output.clean_external(f"{path}: {message}"))
             print_warning("Validation warnings detected")
             print_fact_rows(console, errs)
 
@@ -174,6 +184,10 @@ def set_config(
             print_fact_rows(console, [("Location", str(target_path))])
 
     except Exception as e:
+        code: ErrorCode = (
+            "storage_error" if isinstance(e, OSError) else "config_invalid"
+        )
+        output.error(code, output.clean_external(str(e)))
         console.print()
         print_error(f"Error: {e}")
         raise typer.Exit(1)

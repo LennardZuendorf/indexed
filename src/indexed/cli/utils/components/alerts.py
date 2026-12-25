@@ -24,6 +24,9 @@ def print_success(message: str) -> None:
 
 
 def print_error(message: str) -> None:
+    from ... import output
+
+    output.note(message)
     _notice(ICON_ERROR, "Error", get_error_style(), message)
 
 

@@ -174,6 +174,8 @@ Add `-i` to browse the hits. On a terminal, a command that is missing an argumen
 [scripts get no prompts](https://github.com/LennardZuendorf/indexed/blob/main/docs/cli.md#scripts-and-agents), so `remove` needs `--force` there.
 
 `--json` prints the payload that the MCP search tools return, so scripts and agents read one format.
+`--output json` before any command gives one
+[versioned envelope](https://github.com/LennardZuendorf/indexed/blob/main/docs/reference/cli-output.md), errors included.
 Details: [search results](https://github.com/LennardZuendorf/indexed/blob/main/docs/reference/search-output.md),
 [expanding a result](https://github.com/LennardZuendorf/indexed/blob/main/docs/reference/expand-output.md) and
 [all commands](https://github.com/LennardZuendorf/indexed/blob/main/docs/cli.md).

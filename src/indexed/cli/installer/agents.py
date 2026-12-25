@@ -11,6 +11,7 @@ import click
 import typer
 
 from indexed.cli import install as base
+from indexed.cli import install_report
 from indexed.cli.installer import plugin
 from indexed.cli.installer.spec import HOSTS
 from indexed.cli.utils.components import (
@@ -136,6 +137,7 @@ def with_plugin(host: str, command: Callable[..., None]) -> Callable[..., None]:
         base.reset_backups()
         if plugin.other_owner(host):
             # The MCP entry in a shared directory is the owner's too.
+            install_report.start(host, remove=extra["remove"], dry_run=extra["dry_run"])
             run_plugin(host, **extra)
         elif extra["remove"]:
             run_plugin(host, **extra)

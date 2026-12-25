@@ -37,6 +37,7 @@ from typing import Any, Callable, NoReturn, Optional, Sequence
 
 import typer
 
+from indexed.cli import install_report, output
 from indexed.cli.utils.components import (
     get_dim_style,
     print_error,
@@ -701,11 +702,29 @@ def print_install_fact(label: str, value: object) -> None:
 
 
 def refuse_foreign_registration(path: Path, key: str) -> NoReturn:
+    output.error(
+        "confirmation_required",
+        f"MCP registration {key} in {path} belongs to another server",
+        "--force",
+    )
     print_error("MCP registration belongs to another server")
     print_install_fact("File", path)
     print_install_fact("Entry", key)
     print_warning(
         "Re-run with --force to replace it (a .bak copy of the file is kept)."
+    )
+    raise typer.Exit(1)
+
+
+def refuse_foreign_file(path: Path, headline: str) -> NoReturn:
+    """A file indexed did not write, which --force may replace."""
+    output.error("confirmation_required", f"{headline}: {path}", "--force")
+    print_error(headline)
+    print_install_fact("File", path)
+
+    print_warning(
+        "Refusing to replace it. Re-run with --force to install over it "
+        "(a .bak copy of the file is kept)."
     )
     raise typer.Exit(1)
 
@@ -725,10 +744,12 @@ def print_install_preview_scope(
 
 def print_install_heading(host: str, *, remove: bool, dry_run: bool) -> None:
     action = "Remove" if remove else "Install"
+    install_report.start(host, remove=remove, dry_run=dry_run)
     console.print(locator_heading(f"{action} · {host}", "preview" if dry_run else ""))
 
 
 def print_change_plan(changes: Sequence[Change], *, preview: bool = False) -> None:
+    install_report.changes(changes)
     for change in changes:
         action = change.action
         if action == "skipped":
@@ -756,6 +777,7 @@ def print_change_plan(changes: Sequence[Change], *, preview: bool = False) -> No
 def nothing_to_remove(host: str, changes: Sequence[Change]) -> bool:
     if any(change.writes or change.action == "removed" for change in changes):
         return False
+    install_report.changes(changes)
     skipped = [change for change in changes if change.action == "skipped"]
     if skipped:
         print_warning(f"No owned artifacts to remove from {host}")
@@ -1012,14 +1034,9 @@ def claude_code(
             home_override, hook_text = kept, installed_hook_text(kept)
 
     if foreign_hook is not None and not force:
-        print_error("Hook script already exists and was not written by indexed")
-        print_install_fact("File", hook_path)
-
-        print_warning(
-            "Refusing to replace it. Re-run with --force to install over it "
-            "(a .bak copy of the file is kept)."
+        refuse_foreign_file(
+            hook_path, "Hook script already exists and was not written by indexed"
         )
-        raise typer.Exit(1)
 
     edited_hook = (
         not force

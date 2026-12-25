@@ -48,6 +48,7 @@ from typing import Any, Optional, Sequence
 
 import typer
 
+from indexed.cli import install_report
 from indexed.cli import install as base
 from indexed.cli.installer import spec as hosts
 from indexed.cli.installer.formats import FormatError
@@ -1180,28 +1181,18 @@ def codex(
             home_override, hook_text = kept, installed_hook_text(kept)
 
     if foreign_hook is not None and not force:
-        print_error("Hook script already exists and was not written by indexed")
-        base.print_install_fact("File", hook_path)
-
-        print_warning(
-            "Refusing to replace it. Re-run with --force to install over it "
-            "(a .bak copy of the file is kept)."
+        base.refuse_foreign_file(
+            hook_path, "Hook script already exists and was not written by indexed"
         )
-        raise typer.Exit(1)
 
     # A skill we installed and they edited is kept; the rest still upgrades.
     edited_skill = foreign_skill is not None and not force
     if edited_skill and manifest.get("skill") != str(skill_path):
         # A user's own skill directory named index-use is theirs: without this
         # check a routine upgrade silently replaces the file they wrote.
-        print_error("Skill already exists and was not written by indexed")
-        base.print_install_fact("File", skill_path)
-
-        print_warning(
-            "Refusing to replace it. Re-run with --force to install over it "
-            "(a .bak copy of the file is kept)."
+        base.refuse_foreign_file(
+            skill_path, "Skill already exists and was not written by indexed"
         )
-        raise typer.Exit(1)
 
     edited_hook = (
         not force
@@ -1345,6 +1336,7 @@ def _record_hook_trust(
 
 
 def _report_hook_trust(trust_note: str) -> None:
+    install_report.hook_trust(trust_note)
     if trust_note == "trusted":
         console.print(
             "[dim]Trusted that hook with Codex (one-time hash recorded).[/dim]"

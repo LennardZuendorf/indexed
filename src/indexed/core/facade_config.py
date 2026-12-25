@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from indexed.config.errors import ConfigurationError
 from indexed.config.store import read_user_settings
+from indexed.core.v2._common import resolve_rerank_config as resolve_rerank_config
 from indexed.core.v2._common import resolve_search_config as resolve_search_config
 from indexed.core.v2.config_models import CoreV2SearchConfig as CoreV2SearchConfig
 from indexed.utils.duration import parse_interval

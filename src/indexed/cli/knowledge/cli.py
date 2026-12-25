@@ -20,6 +20,7 @@ from .commands import (
     trail,
     links,
 )
+from .. import output
 from ..utils.console import console
 from ..utils.components.theme import get_success_style, get_secondary_style
 
@@ -46,6 +47,9 @@ def docs() -> None:
     Prints a success message and the documentation URL when the browser is opened. If opening the browser fails, prints an error and the URL and exits the process with code 1.
     """
     url = "https://indexed.ignitr.dev/docs/indexing"
+    if output.active():
+        output.set_data({"url": url, "opened": False})
+        return
     try:
         webbrowser.open(url)
         console.print()
