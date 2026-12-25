@@ -88,7 +88,7 @@ def order_content_first(document: Dict[str, Any], hits: List[Hit]) -> List[Hit]:
     names the file it out-scores every passage of that document (a near-pure
     vector: the query terms *are* the name). The name match is real — filename
     search is a capability, pinned by
-    ``tests/system/test_path_independent_relevance.py`` — but it must not stand
+    ``tests/integration/test_path_independent_relevance.py`` — but it must not stand
     where the passage should: ``hits[0].text`` is what a reader and an agent
     read first, and a path teaches nothing. Stable sort: relevance order is kept
     within each group.

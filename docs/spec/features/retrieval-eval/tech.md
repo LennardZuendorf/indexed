@@ -3,7 +3,7 @@ type: feature-tech
 feature: retrieval-eval
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-11-06
+updated: 2026-12-23
 ---
 
 # Feature: Retrieval Evaluation Baseline — Architecture
@@ -159,7 +159,7 @@ produce a warning without changing phase-one evaluation semantics.
 
 ## Same-job gate and canonical context
 
-`python-eval.yml` measures the captured event base and its corresponding PR
+The `eval` job of `ci.yml` measures the captured event base and its corresponding PR
 merge result in one job. It fetches immutable SHAs, verifies both merge parents,
 and verifies each measured HEAD. Each side uses its own detached worktree and
 `uv sync --locked` environment. Dispatch measures its captured revision twice;

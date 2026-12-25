@@ -221,7 +221,7 @@ def read_history(
         if not (shallow and not parents):
             try:
                 _changes(context, row, reader)
-            except (OSError, ValueError, subprocess.TimeoutExpired, StopIteration):
+            except OSError, ValueError, subprocess.TimeoutExpired, StopIteration:
                 row.changes.clear()
                 row.omissions.append("diff_unavailable")
         result.commits.append(row)
@@ -449,7 +449,7 @@ def read_blame(
                             + ("\n" if n > previous.start_line else "")
                             + current[n - 1].decode("utf-8")
                         )[:512]
-        except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        except OSError, ValueError, KeyError, subprocess.TimeoutExpired:
             del rows[start_index:]
             omissions.add("blame_unavailable")
         else:

@@ -102,7 +102,7 @@ def get_storage_indicator(
 def _storage_path_display(path: Path) -> str:
     try:
         relative = path.resolve().relative_to(Path.home().resolve())
-    except (OSError, RuntimeError, ValueError):
+    except OSError, RuntimeError, ValueError:
         return str(path)
     return str(Path("~") / relative)
 

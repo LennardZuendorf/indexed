@@ -6,7 +6,7 @@ configuration files. All tests run against temporary, empty TOML files
 created inside a sandbox dir.
 
 It also exposes the shared behavior-net scaffolding used by the
-``tests/characterization`` suite (foundation/1): an isolated local workspace,
+``tests/integration/characterization`` suite (foundation/1): an isolated local workspace,
 a real files corpus with a known "needle" document, and a collection builder
 that drives the *real* engine (``DocumentCollectionCreator`` via
 ``create_collection_creator``) so tests exercise real FAISS + embeddings.
@@ -24,6 +24,10 @@ from types import SimpleNamespace
 
 import pytest
 from pytest import MonkeyPatch
+
+# Rich reads COLUMNS once, when the CLI's shared consoles are imported. A width
+# inherited from the shell or the CI runner would override what a test sets.
+os.environ.pop("COLUMNS", None)
 
 from indexed.config import reload as reload_config
 
@@ -277,7 +281,7 @@ def no_relevance_floor(monkeypatch: pytest.MonkeyPatch):
     `docs/spec/eval/abstention-floor-2026-12-02.md`) is dropped so an
     unanswerable query abstains. That policy is exercised end to end by
     `tests/unit/indexed/mcp/test_search_abstention.py` and
-    `tests/system/test_abstention_floor_real_corpus.py`.
+    `tests/integration/test_abstention_floor_real_corpus.py`.
 
     Tests that pin *storage, watching, connector or scope plumbing* on tiny
     synthetic corpora opt out here, because their subject is not relevance and

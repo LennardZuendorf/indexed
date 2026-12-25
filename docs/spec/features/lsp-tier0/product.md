@@ -3,7 +3,7 @@ type: feature-product
 feature: lsp-tier0
 sibling: tech.md
 parent: ../../plan.md
-updated: 2026-11-14
+updated: 2026-12-23
 ---
 
 # `indexed lsp` — Tier 0 (product)
@@ -65,7 +65,7 @@ is deferred to Tier 1; in Tier 0 the cross-collection surface is
 
 | # | Claim | Evidence |
 |---|-------|----------|
-| 1 | `indexed lsp` starts, completes `initialize`, shuts down cleanly | `tests/system/test_lsp_out_of_process.py` (exit code 0 after `shutdown`/`exit`) |
+| 1 | `indexed lsp` starts, completes `initialize`, shuts down cleanly | `tests/integration/test_lsp_out_of_process.py` (exit code 0 after `shutdown`/`exit`) |
 | 2 | `workspace/symbol` → real file uri + range from chunk metadata | golden `tests/unit/indexed/lsp/golden/symbols.json` + system test |
 | 3 | `textDocument/hover` → chunk text + collection + source type + freshness | golden `tests/unit/indexed/lsp/golden/hover.md` |
 | 4 | Unsupported request → MethodNotFound, never a silent empty result | `tests/unit/indexed/lsp/test_server.py` |

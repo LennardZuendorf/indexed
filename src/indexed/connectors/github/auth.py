@@ -53,7 +53,7 @@ def _gh_cli_token(host: str | None = None) -> str | None:
             text=True,
             timeout=_GH_AUTH_TIMEOUT_SECONDS,
         )
-    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+    except FileNotFoundError, OSError, subprocess.SubprocessError:
         return None
 
     if result.returncode == 0 and result.stdout.strip():

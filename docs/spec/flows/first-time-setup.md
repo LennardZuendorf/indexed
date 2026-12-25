@@ -5,7 +5,7 @@ updated: 2026-12-24
 
 # First-Time Setup
 
-1. Install: `uv tool install indexed-sh`
+1. Install: `uv tool install --python 3.14 indexed-sh`
 2. Verify: `indexed --version`
 3. In the repository: `indexed init --write-definition` (on a terminal, `indexed init`
    offers the same). It fetches the model, writes `indexed.toml` and builds it.

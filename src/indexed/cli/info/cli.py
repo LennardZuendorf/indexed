@@ -123,7 +123,7 @@ def license_terms() -> None:
         with urllib.request.urlopen(license_url, timeout=5) as response:
             license_content = response.read().decode("utf-8")
             source = "remote"
-    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError):
+    except urllib.error.URLError, urllib.error.HTTPError, TimeoutError:
         # Remote fetch failed, fall back to local file
         pass
 
@@ -138,7 +138,7 @@ def license_terms() -> None:
                 .read_text(encoding="utf-8")
             )
             source = "package"
-        except (FileNotFoundError, ModuleNotFoundError, AttributeError):
+        except FileNotFoundError, ModuleNotFoundError, AttributeError:
             # Fall back to file system paths
             possible_paths = [
                 # From repository root (4 levels up from src/indexed/info/cli.py)

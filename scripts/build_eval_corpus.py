@@ -37,9 +37,8 @@ CORPUS_ID = "indexed-docs"
 #: Repo file -> pinned corpus name. Flat names, no dot-directories: the files
 #: connector does not promise to walk hidden trees, and a flat corpus keeps the
 #: document ids in the case set readable.
-#: ``AGENTS.md`` is pinned as ``agents-doc.md`` so the corpus copy does not trip
-#: the one-real-AGENTS.md size gate (`scripts/check_sizes.py`); the manifest's
-#: ``source`` keeps the provenance unambiguous.
+#: ``AGENTS.md`` is pinned as ``agents-doc.md`` so no tool reads the corpus copy
+#: as an agent guide; the manifest's ``source`` keeps the provenance unambiguous.
 SOURCES = {
     "README.md": "README.md",
     "AGENTS.md": "agents-doc.md",

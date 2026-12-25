@@ -1,0 +1,508 @@
+# Every check for PRs and main. `changes` picks the parts a change can affect
+# (scripts/changes.py); `ci` is the one check to require. See
+# docs/spec/tech/ci.md. Local equivalent: `task check`.
+name: ci
+
+on:
+  workflow_dispatch:
+    inputs:
+      variance_repeats:
+        description: Measure the head tree this many times and report the spread.
+        type: number
+        default: 1
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A shared group drops queued runs, so each run on main gets its own.
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      lint: ${{ steps.detect.outputs.lint }}
+      spec: ${{ steps.detect.outputs.spec }}
+      audit: ${{ steps.detect.outputs.audit }}
+      test: ${{ steps.detect.outputs.test }}
+      e2e: ${{ steps.detect.outputs.e2e }}
+      eval: ${{ steps.detect.outputs.eval }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # hatch-vcs reads the version from tags.
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Select the parts to run
+      id: detect
+      env:
+        # A PR is checked out as its merge commit, whose first parent is the base.
+        BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+      run: python3 scripts/changes.py detect --event "$GITHUB_EVENT_NAME" --base "$BASE"
+
+  spec:
+    needs: changes
+    if: needs.changes.outputs.spec == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VIBE_VERSION: "0.9.0"
+      VIBE_SHA256: 1ad53cdea70ac7afa21f6d295708b9c45e0473a5a7f4d2c63512472a4524e6c7
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Validate the spec tree
+      # Not --strict: the tree still carries warnings.
+      run: |
+        set -euo pipefail
+        archive="vibe-${VIBE_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+        cd "$RUNNER_TEMP"
+        curl -sSfLO "https://github.com/LennardZuendorf/vibe/releases/download/v${VIBE_VERSION}/${archive}"
+        echo "${VIBE_SHA256}  ${archive}" | sha256sum -c -
+        tar -xzf "$archive" vibe
+        cd "$GITHUB_WORKSPACE"
+        "$RUNNER_TEMP/vibe" spec validate
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.lint == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # hatch-vcs reads the version from tags.
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+    - name: Install dependencies
+      run: |
+        python -m pip install uv
+        python -m uv sync --locked
+    - name: Format, lint, types, import graph and workflows
+      run: uv run task lint
+
+  audit:
+    needs: changes
+    if: needs.changes.outputs.audit == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # hatch-vcs reads the version from tags.
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+    - name: Install dependencies
+      run: |
+        python -m pip install uv
+        python -m uv sync --locked
+    - name: Dependency audit
+      run: uv run task audit
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.test == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # hatch-vcs reads the version from tags.
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+    - name: Install dependencies
+      run: |
+        python -m pip install uv
+        python -m uv sync --locked
+    - name: Unit and integration tests with coverage
+      env:
+        # A skipped live-model test proves nothing.
+        INDEXED_REQUIRE_LIVE_MODEL: "1"
+      run: uv run task test
+
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # hatch-vcs reads the version from tags.
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+    - name: Install dependencies
+      run: |
+        python -m pip install uv
+        python -m uv sync --locked
+    - name: Install the OpenCode host
+      run: npm i -g @opencode/cli@2.3.2
+    - name: Wheel, installer and host smokes
+      run: uv run task e2e
+
+  eval:
+    # Retrieval quality: captured base and merge result, measured back to back
+    # on this runner. See docs/spec/tech/retrieval-eval-gate/README.md.
+    needs: changes
+    if: needs.changes.outputs.eval == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      # One interpreter for both measured sides, whatever the base pins.
+      UV_PYTHON: "3.14"
+      BASE_REPORT: eval-ab-base.json
+      HEAD_REPORT: eval-ab-head.json
+      # The head's own code measured under the captured base configuration. It
+      # exists only when the two sides disagree on the retrieval configuration.
+      HEAD_BASE_CONFIG_REPORT: eval-ab-head-base-config.json
+      AB_RESULT: eval-ab.json
+      # Absolute metric points; derived next to the constant in
+      # scripts/benchmark_ab.py (measured base/head boundary + margin).
+      AB_TOLERANCE: "0.04"
+      # Tolerance provenance on manual runs: raise to report run-to-run spread.
+      REPEATS: ${{ inputs.variance_repeats || '1' }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Capture evaluation revisions
+      id: revisions
+      env:
+        EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        MERGE_SHA: ${{ github.sha }}
+      run: |
+        set -euo pipefail
+        BASE_SHA="$EVENT_BASE_SHA"
+        if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          BASE_SHA="$MERGE_SHA"
+          PR_HEAD_SHA="$MERGE_SHA"
+        fi
+        for revision in "$BASE_SHA" "$MERGE_SHA" "$PR_HEAD_SHA"; do
+          if [[ ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error title=Same-job measurement invalid::missing event revision"
+            exit 2
+          fi
+        done
+        {
+          echo "base=$BASE_SHA"
+          echo "merge=$MERGE_SHA"
+          echo "head=$PR_HEAD_SHA"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+
+    # Pin and validate one model cache before either measured side parses.
+
+    - name: Install dependencies
+      run: |
+        python -m pip install uv
+        python -m uv sync --locked --all-groups
+
+    - name: Unit tests for the PR report
+      run: uv run node --test .github/scripts/eval-comment.test.cjs
+
+    - name: Verify the pinned corpus has not drifted
+      id: corpus
+      run: uv run python scripts/build_eval_corpus.py --check
+
+    - name: Pin retrieval model cache
+      id: model_cache_pin
+      run: |
+        uv run --no-sync python - <<'PYCODE'
+        import os
+        from pathlib import Path
+        home = (Path(os.environ["RUNNER_TEMP"]) / "indexed-eval-hf").resolve()
+        with Path(os.environ["GITHUB_ENV"]).open("a") as env:
+            env.write(f"HF_HOME={home}\nHF_HUB_CACHE={home / 'hub'}\n")
+        PYCODE
+
+    - name: Prepare retrieval model cache
+      id: model_preflight
+      if: ${{ !cancelled() && steps.corpus.outcome == 'success' && steps.revisions.outcome == 'success' && steps.model_cache_pin.outcome == 'success' }}
+      run: |
+        uv run --no-sync python - <<'PYCODE'
+        import json
+        import os
+        from pathlib import Path
+        from docling_core.transforms.chunker import HybridChunker
+        from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
+        from transformers import AutoConfig, AutoTokenizer
+        from indexed.core.model_cache import ensure_model
+        from indexed.eval.runner import DEFAULT_MODEL
+        from indexed.parsing._model_window import DEFAULT_MODEL_MAX_SEQ_LENGTH, DEFAULT_TOKENIZER_MODEL
+
+        cache = Path(os.environ["HF_HUB_CACHE"])
+        if not cache.is_absolute():
+            raise ValueError("HF_HUB_CACHE must be absolute")
+        snapshots = {DEFAULT_MODEL: ensure_model(DEFAULT_MODEL)}
+        if DEFAULT_TOKENIZER_MODEL != DEFAULT_MODEL:
+            snapshots[DEFAULT_TOKENIZER_MODEL] = ensure_model(DEFAULT_TOKENIZER_MODEL)
+        config = AutoConfig.from_pretrained(DEFAULT_TOKENIZER_MODEL, local_files_only=True)
+        tokenizer = AutoTokenizer.from_pretrained(DEFAULT_TOKENIZER_MODEL, local_files_only=True)
+        declared_vocab = getattr(config, "vocab_size", None)
+        tokenizer_vocab = getattr(tokenizer, "vocab_size", None)
+        actual_vocab = len(tokenizer.get_vocab())
+        if (type(declared_vocab) is not int or declared_vocab <= 0
+                or type(tokenizer_vocab) is not int or tokenizer_vocab != declared_vocab
+                or actual_vocab < declared_vocab):
+            raise ValueError(f"tokenizer vocab incomplete: config={declared_vocab}, tokenizer={tokenizer_vocab}, actual={actual_vocab}")
+        chunker = HybridChunker(tokenizer=HuggingFaceTokenizer(
+            tokenizer=tokenizer, max_tokens=DEFAULT_MODEL_MAX_SEQ_LENGTH
+        ))
+        print(json.dumps({
+            "cache": str(cache.resolve()),
+            "embedding_model": DEFAULT_MODEL,
+            "tokenizer_model": DEFAULT_TOKENIZER_MODEL,
+            "snapshots": snapshots,
+            "tokenizer_revision": getattr(tokenizer, "init_kwargs", {}).get("_commit_hash"),
+            "tokenizer_type": type(tokenizer).__name__,
+            "vocab_size": declared_vocab,
+            "actual_vocab_size": actual_vocab,
+            "chunker_type": type(chunker).__name__,
+        }, sort_keys=True), flush=True)
+        PYCODE
+
+    # The held-out mixed-source assertions run through the product engine and the
+    # model cache pinned above: one project scope, three source types, and the
+    # abstention behaviour any future ranking (#205) has to preserve.
+    - name: Held-out mixed-source assertions
+      id: mixed
+      if: ${{ !cancelled() && steps.model_preflight.outcome == 'success' }}
+      run: uv run --no-sync pytest tests/eval -q
+
+    # Both genuine revisions keep their own frozen dependencies and evaluator.
+    # One common captured launcher injects only the canonical connector factory.
+    - name: Measure captured base and merge result in this job
+      id: measure
+      if: ${{ !cancelled() && steps.corpus.outcome == 'success' && steps.revisions.outcome == 'success' && steps.model_cache_pin.outcome == 'success' && steps.model_preflight.outcome == 'success' }}
+      env:
+        BASE_SHA: ${{ steps.revisions.outputs.base }}
+        MERGE_SHA: ${{ steps.revisions.outputs.merge }}
+        PR_HEAD_SHA: ${{ steps.revisions.outputs.head }}
+        BASE_DIR: ${{ runner.temp }}/eval-ab-base
+        MERGE_DIR: ${{ runner.temp }}/eval-ab-merge
+      run: |
+        set -Eeuo pipefail
+        trap 'echo "::error title=Same-job measurement invalid::A/B setup or measurement did not complete; no verdict."; exit 2' ERR
+        # The merge commit is the immutable
+        # statement of what is compared, so its first parent is the measured
+        # base. The event payload's base SHA is an earlier snapshot and can lag
+        # the merge GitHub actually built. See docs/spec/tech/retrieval-eval-gate/README.md.
+        verify_pr_merge() {
+          local parents first revision
+          local -a merge_parents
+          provenance_invalid() {
+            echo "::error title=Same-job measurement invalid::$1; captured base=$BASE_SHA merge=$MERGE_SHA head=$PR_HEAD_SHA"
+            exit 2
+          }
+          parents=$(git show -s --format=%P "$MERGE_SHA")
+          read -r -a merge_parents <<< "$parents"
+          if [[ "${#merge_parents[@]}" -ne 2 || "${merge_parents[1]:-missing}" != "$PR_HEAD_SHA" ]]; then
+            provenance_invalid "expected two merge parents ending in captured head; actual parents=$parents"
+          fi
+          first=${merge_parents[0]}
+          for revision in "$first" "$MERGE_SHA" "$PR_HEAD_SHA"; do
+            if ! git cat-file -e "${revision}^{commit}"; then
+              provenance_invalid "missing commit object=$revision"
+            fi
+          done
+          AB_BASE_SHA=$first
+          if [[ "$first" != "$BASE_SHA" ]]; then
+            echo "::notice::Event base=$BASE_SHA is not this merge's first parent; measuring first parent=$first, the base the merge was built on."
+          fi
+          echo "::notice::Verified PR merge=$MERGE_SHA parents=[$first $PR_HEAD_SHA]; measuring base=$AB_BASE_SHA and merge=$MERGE_SHA"
+        }
+        AB_BASE_SHA=$BASE_SHA
+        git fetch --no-tags --depth=3 origin "$BASE_SHA" "$MERGE_SHA"
+        [[ "$(git rev-parse HEAD)" == "$MERGE_SHA" ]]
+        if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+          verify_pr_merge
+        fi
+        [[ "$REPEATS" =~ ^[1-9][0-9]*$ && "$REPEATS" -le 10 ]]
+        LAUNCHER="$GITHUB_WORKSPACE/scripts/eval_ab_run.py"
+        [[ -f "$LAUNCHER" ]]
+        measure() {
+          local directory=$1 revision=$2 output=$3
+          git worktree add --detach "$directory" "$revision"
+          [[ "$(git -C "$directory" rev-parse HEAD)" == "$revision" ]]
+          echo "Measuring revision: $revision in $directory"
+          (
+            cd "$directory"
+            unset PYTHONPATH
+            UV_PROJECT_ENVIRONMENT="$directory/.venv" python -m uv sync --locked
+            UV_PROJECT_ENVIRONMENT="$directory/.venv" GIT_COMMIT="$revision" python -m uv run --no-sync python "$LAUNCHER" \
+              --root "$directory" --out "$output" \
+              --harness-revision "$MERGE_SHA" --engine-revision "$revision"
+          )
+        }
+        measure "$BASE_DIR" "$AB_BASE_SHA" "$GITHUB_WORKSPACE/$BASE_REPORT"
+        measure "$MERGE_DIR" "$MERGE_SHA" "$GITHUB_WORKSPACE/$HEAD_REPORT"
+        [[ -s "$BASE_REPORT" && -s "$HEAD_REPORT" ]]
+        # A configuration change is judged against the same code under both
+        # configurations, never across revisions (docs/spec/tech/retrieval-eval-gate).
+        # When the two sides disagree on the retrieval configuration, measure the
+        # merge result a SECOND time under the captured base configuration — same
+        # binary, same corpus, same machine, only the switch moved. An ordinary PR
+        # answers "false" here and pays nothing.
+        CONFIG_DIFF=$(uv run --no-sync python scripts/benchmark_ab.py \
+          --base "$GITHUB_WORKSPACE/$BASE_REPORT" \
+          --head "$GITHUB_WORKSPACE/$HEAD_REPORT" --diff-config)
+        echo "retrieval configuration differs: $CONFIG_DIFF"
+        BASE_LABEL="merge first parent @ $AB_BASE_SHA"
+        HEAD_LABEL="captured PR merge result @ $MERGE_SHA"
+        if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          BASE_LABEL="captured dispatch revision @ $BASE_SHA"
+          HEAD_LABEL="captured dispatch revision @ $MERGE_SHA"
+        fi
+        if [[ "$CONFIG_DIFF" == "true" ]]; then
+          (
+            cd "$MERGE_DIR"
+            unset PYTHONPATH
+            UV_PROJECT_ENVIRONMENT="$MERGE_DIR/.venv" GIT_COMMIT="$MERGE_SHA" python -m uv run --no-sync python "$LAUNCHER" \
+              --root "$MERGE_DIR" --out "$GITHUB_WORKSPACE/$HEAD_BASE_CONFIG_REPORT" \
+              --harness-revision "$MERGE_SHA" --engine-revision "$MERGE_SHA" \
+              --config-from "$GITHUB_WORKSPACE/$BASE_REPORT"
+          )
+          [[ -s "$HEAD_BASE_CONFIG_REPORT" ]]
+          BASE_LABEL="merge result @ $MERGE_SHA under the captured base configuration"
+          HEAD_LABEL="merge result @ $MERGE_SHA under this diff's configuration"
+        fi
+        {
+          echo "BASE_LABEL=$BASE_LABEL"
+          echo "HEAD_LABEL=$HEAD_LABEL"
+          if [[ "$CONFIG_DIFF" == "true" ]]; then
+            echo "HEAD_BASE_CONFIG_PATH=$GITHUB_WORKSPACE/$HEAD_BASE_CONFIG_REPORT"
+          fi
+        } >> "$GITHUB_ENV"
+        echo "$HEAD_REPORT" > "$RUNNER_TEMP/head-reports.txt"
+        for ((index=2; index<=REPEATS; index++)); do
+          (
+            cd "$MERGE_DIR"
+            unset PYTHONPATH
+            UV_PROJECT_ENVIRONMENT="$MERGE_DIR/.venv" GIT_COMMIT="$MERGE_SHA" python -m uv run --no-sync python "$LAUNCHER" \
+              --root "$MERGE_DIR" --out "$GITHUB_WORKSPACE/eval-ab-head-${index}.json" \
+              --harness-revision "$MERGE_SHA" --engine-revision "$MERGE_SHA"
+          )
+          echo "eval-ab-head-${index}.json" >> "$RUNNER_TEMP/head-reports.txt"
+        done
+
+    # The verdict: two files from this job, nothing else. The comparator prints
+    # both revisions and both fingerprints, and refuses to turn a machine
+    # mismatch into a pass (exit 2, "this is a harness bug, not a verdict").
+    - name: Retrieval gate (captured base vs merge result)
+      id: gate
+      if: ${{ !cancelled() && steps.measure.outcome == 'success' }}
+      run: |
+        HOST_FP=$(uv run --no-sync python scripts/benchmark_ab.py --show-host-fingerprint)
+        echo "job CPU fingerprint: ${HOST_FP}"
+        # Only a diff that changes the retrieval configuration produces this
+        # second head measurement; without it the comparator judges the two
+        # revisions as it always has.
+        CONFIG_AB=()
+        if [[ -n "${HEAD_BASE_CONFIG_PATH:-}" && -s "${HEAD_BASE_CONFIG_PATH}" ]]; then
+          CONFIG_AB+=(--head-base-config "${HEAD_BASE_CONFIG_PATH}")
+        fi
+        uv run --no-sync python scripts/benchmark_ab.py \
+          --base "${BASE_REPORT}" \
+          --head "${HEAD_REPORT}" \
+          "${CONFIG_AB[@]}" \
+          --tolerance "${AB_TOLERANCE}" \
+          --require-common-harness \
+          --host-fingerprint "${HOST_FP}" \
+          --base-label "${BASE_LABEL}" \
+          --head-label "${HEAD_LABEL}" \
+          --out "${AB_RESULT}" \
+          --summary "${GITHUB_STEP_SUMMARY}"
+
+    - name: Run-to-run spread of the same tree
+      if: ${{ !cancelled() && steps.measure.outcome == 'success' && inputs.variance_repeats > 1 }}
+      run: |
+        mapfile -t reports < "$RUNNER_TEMP/head-reports.txt"
+        uv run --no-sync python scripts/benchmark_ab.py --spread "${reports[@]}"
+
+    - name: Upload eval artifacts
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: retrieval-eval
+        path: |
+          eval-ab-base.json
+          eval-ab-head*.json
+          eval-ab.json
+        if-no-files-found: warn
+
+    - name: Publish eval summary and PR comment
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        MEASURE_OUTCOME: ${{ steps.measure.outcome }}
+        GATE_OUTCOME: ${{ steps.gate.outcome }}
+      with:
+        script: |
+          await require('./.github/scripts/eval-comment.cjs').publishReport({
+            github, context, core,
+            outcomes: {
+              measure: process.env.MEASURE_OUTCOME,
+              gate: process.env.GATE_OUTCOME,
+            },
+          });
+
+  ci:
+    needs: [changes, spec, lint, audit, test, e2e, eval]
+    if: >-
+      always()
+      && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Every requested job passed
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+      run: python3 scripts/changes.py gate

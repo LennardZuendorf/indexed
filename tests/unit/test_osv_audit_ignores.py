@@ -18,7 +18,6 @@ from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "osv_audit_ignores.py"
-WORKFLOW = ROOT / ".github" / "workflows" / "python-cov.yml"
 
 UNPATCHED = ("CVE-2026-137940",)
 
@@ -75,13 +74,3 @@ def test_exemption_expires() -> None:
         "Check whether a fixed pillow exists; if it does, raise the floor and delete "
         "the entry. If it does not, move REVIEW_BY and say why in docs/spec/lessons.md."
     )
-
-
-def test_workflow_consults_the_script_and_hardcodes_no_advisory_id() -> None:
-    workflow = WORKFLOW.read_text(encoding="utf-8")
-    assert "scripts/osv_audit_ignores.py" in workflow
-    assert "PIL.__version__" in workflow
-    # The ID lives in the script, next to the version it belongs to; a copy in
-    # the workflow is the one that would survive the fix.
-    for advisory in UNPATCHED:
-        assert advisory not in workflow

@@ -6,10 +6,10 @@ repos:
       - id: trailing-whitespace
         stages: [pre-commit]
         # Byte-locked fixtures: rewriting them breaks their sha256 lock.
-        exclude: ^(?:\.benchmarks/baselines/|eval/(?:corpus|sources)/|eval/[^/]+/corpus/|tests/benchmarks/fixtures/)
+        exclude: ^(?:eval/(?:corpus|sources)/|eval/[^/]+/corpus/|tests/benchmarks/fixtures/)
       - id: end-of-file-fixer
         stages: [pre-commit]
-        exclude: ^(?:\.benchmarks/baselines/|eval/(?:corpus|sources)/|eval/[^/]+/corpus/|tests/benchmarks/fixtures/)
+        exclude: ^(?:eval/(?:corpus|sources)/|eval/[^/]+/corpus/|tests/benchmarks/fixtures/)
       - id: check-yaml
         stages: [pre-commit]
       - id: check-toml
@@ -57,7 +57,7 @@ repos:
     hooks:
       - id: pytest
         name: pytest (unit)
-        entry: uv run pytest tests/unit/ -q --no-cov
+        entry: uv run task test:unit
         language: system
         stages: [pre-push]
         pass_filenames: false

@@ -1,18 +1,9 @@
 from __future__ import annotations
 
 import os
-import sys
+import tomllib
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional
-
-# TOML read (tomllib on 3.11+, fallback to tomli)
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    try:
-        import tomli as tomllib
-    except Exception:
-        tomllib = None
 
 import tomlkit
 from dotenv import dotenv_values
@@ -167,22 +158,16 @@ class TomlStore:
         """
         Read and parse a TOML file at the given path and return its contents as a dictionary.
 
-        If the file does not exist, returns an empty dictionary. Raises RuntimeError if a TOML parser
-        (tomllib or tomli) is not available.
+        If the file does not exist, returns an empty dictionary.
 
         Parameters:
             path (Path): Filesystem path to the TOML file.
 
         Returns:
             Dict[str, Any]: Parsed TOML data as a mapping; empty dict when the file is missing.
-
-        Raises:
-            RuntimeError: If no TOML parser (tomllib/tomli) is available for reading.
         """
         if not path.exists():
             return {}
-        if tomllib is None:
-            raise RuntimeError("tomllib/tomli not available for reading TOML")
         with open(path, "rb") as f:
             return tomllib.load(f)
 

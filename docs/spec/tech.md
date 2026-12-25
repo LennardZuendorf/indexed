@@ -51,10 +51,9 @@ High-level architecture summary: cross-cutting concerns plus one spec per `src/i
 
 ## Testing, CI and release
 
-- [Testing strategy](tech/testing-strategy.md) and [System tests in CI](tech/system-tests-ci.md).
-- [CI benchmarking](tech/ci-benchmarking/README.md): the same-job A/B gate and refresh lane.
+- [Testing strategy](tech/testing-strategy.md) and [CI](tech/ci.md).
+- [Benchmarking](tech/ci-benchmarking/README.md): the weekly A/B against the last release.
 - [Retrieval evaluation gate](tech/retrieval-eval-gate/README.md)
-- [Size-gate CI](tech/size-gate-ci.md) and [Spec-root CI](tech/spec-root-ci.md).
 - [Wheel build](tech/wheel-build.md) and [Release](tech/release/README.md).
 
 ## Open

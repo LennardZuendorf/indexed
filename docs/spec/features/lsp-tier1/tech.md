@@ -3,7 +3,7 @@ type: feature-tech
 feature: lsp-tier1
 sibling: product.md
 parent: ../../plan.md
-updated: 2026-11-14
+updated: 2026-12-23
 ---
 
 # `indexed lsp` — Tier 1 (architecture)
@@ -191,7 +191,7 @@ What it deliberately does **not** claim:
 - System: the existing out-of-process stdio session asserts the capability set
   verbatim, so `definitionProvider` and `referencesProvider` are proven
   advertised by a real `initialize` over a pipe.
-- Evidence (`tests/system/lsp_evidence/`): one committed stdio transcript per
+- Evidence (`tests/integration/lsp_evidence/`): one committed stdio transcript per
   new method plus golden payloads, both captured from the real subprocess and
   both asserted on every run. No capability in this diff is advertised without
   a line in this table:

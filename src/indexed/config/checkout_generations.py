@@ -298,7 +298,7 @@ def _latest(collection: Path, data: dict[str, Any]) -> CheckoutContext:
         manifest = _generation(collection, row["generation"]) / "manifest.json"
         try:
             when = datetime.fromisoformat(_read(manifest)["updatedTime"])
-        except (ConfigurationError, KeyError, TypeError, ValueError):
+        except ConfigurationError, KeyError, TypeError, ValueError:
             continue
         built.append((not row["pending"], when, row["generation"], row))
     if not built:

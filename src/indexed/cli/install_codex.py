@@ -1339,7 +1339,7 @@ def _record_hook_trust(
             base.backup_file(config_path)
             write_text_raw_atomic(config_path, updated)
         base.write_text_atomic(manifest_path, base.dump_config(document))
-    except (OSError, base.ConfigFileError, CodexConfigError):
+    except OSError, base.ConfigFileError, CodexConfigError:
         return "failed"
     return "trusted"
 

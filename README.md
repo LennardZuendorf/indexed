@@ -5,10 +5,10 @@
 ### Context for coding agents.
 
 [![License: Sustainable Use](https://img.shields.io/badge/License-Sustainable%20Use-blue)](#license)
-[![Python 3.11–3.14](https://img.shields.io/badge/Python-3.11%E2%80%933.14-3776AB?logo=python&logoColor=white)](#)
+[![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)](#)
 [![MCP Compatible](https://img.shields.io/badge/MCP-Compatible-5A45FF)](#mcp-integration)
 
-[![Python Full Test Suite with Coverage](https://github.com/LennardZuendorf/indexed/actions/workflows/python-cov.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/python-cov.yml) [![Python Build and System Tests](https://github.com/LennardZuendorf/indexed/actions/workflows/python-ci.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/python-ci.yml) [![Python Performance Benchmarks](https://github.com/LennardZuendorf/indexed/actions/workflows/python-benchmark.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/python-benchmark.yml) [![codecov](https://codecov.io/gh/LennardZuendorf/indexed/graph/badge.svg?token=6P99FW1Z1A)](https://codecov.io/gh/LennardZuendorf/indexed)
+[![ci](https://github.com/LennardZuendorf/indexed/actions/workflows/ci.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/ci.yml) [![weekly](https://github.com/LennardZuendorf/indexed/actions/workflows/weekly.yml/badge.svg)](https://github.com/LennardZuendorf/indexed/actions/workflows/weekly.yml)
 
 [Quickstart](#quick-start) · [Documentation](https://indexed.sh/docs) · [Guides](https://indexed.sh/guides)
 
@@ -32,7 +32,7 @@ From a clone of your repository to an agent that can search it:
 
 ```bash
 # 1. Install indexed globally
-uv tool install indexed-sh
+uv tool install --python 3.14 indexed-sh
 
 # 2. In your repository: write indexed.toml (if there is none) and build what it declares
 cd my-repo
@@ -579,12 +579,13 @@ again to change it.
 
 ## Installation
 
-Requires **Python 3.11–3.14** and **[uv](https://docs.astral.sh/uv/)**. The upper
-bound is temporary: `onnxruntime` publishes no `cp315` wheel yet, so a 3.15
-interpreter cannot resolve the dependency set.
+Requires **Python 3.14** and **[uv](https://docs.astral.sh/uv/)**. Pass `--python 3.14`:
+without it, uv may quietly install an older release that still accepts your
+default interpreter. 3.15 is not supported yet, because `onnxruntime` publishes
+no `cp315` wheel.
 
 ```bash
-uv tool install indexed-sh
+uv tool install --python 3.14 indexed-sh
 ```
 
 This installs `indexed` as a global CLI tool from [PyPI](https://pypi.org/project/indexed-sh/).
@@ -618,7 +619,7 @@ search path over — no `--force`, no weight re-download.
 <summary>Alternative: run without installing</summary>
 
 ```bash
-uvx --from indexed-sh indexed index search "your query"
+uvx --python 3.14 --from indexed-sh indexed index search "your query"
 ```
 
 </details>
@@ -894,16 +895,12 @@ vs. planned.
 git clone https://github.com/LennardZuendorf/indexed.git
 cd indexed
 uv sync --all-groups
-uv run pytest -q
+uv run task check            # what a PR runs for your changes
+uv run task check -- --all   # everything
 ```
 
-Performance benchmarks (`tests/benchmarks/`, `tests/system/`) run in CI via
-[`pytest-bench-action`](https://github.com/LennardZuendorf/pytest-bench-action)
-— see `.github/workflows/python-benchmark.yml`. Run them locally with:
-
-```bash
-uv run pytest tests/system tests/benchmarks --benchmark-only
-```
+`task lint`, `task test` and `task e2e` run the parts on their own. A weekly
+workflow benchmarks `main` against the last release (`task bench`).
 
 Retrieval quality has its own measurement: a pinned corpus and judged query set
 with hit-rate@k / MRR, so a ranking change can be compared instead of argued

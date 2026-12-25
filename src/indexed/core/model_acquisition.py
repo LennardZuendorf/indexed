@@ -117,7 +117,7 @@ def _status_code(exc: BaseException) -> int | None:
         return None
     try:
         return int(status)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -156,7 +156,7 @@ def _retry_after_seconds(exc: BaseException) -> float | None:
         return None
     try:
         return float(value) if value is not None else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 

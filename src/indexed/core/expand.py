@@ -54,7 +54,7 @@ def _clamp(value: Optional[int], default: int, low: int, high: int) -> int:
         value = default
     try:
         number = int(value)
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         number = default
     return max(low, min(number, high))
 

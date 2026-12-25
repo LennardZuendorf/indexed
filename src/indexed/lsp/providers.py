@@ -231,7 +231,7 @@ class Provider:
                 elif not method and (future := self._pending.get(frame.get("id"))):
                     if not future.done():
                         future.set_result(frame)
-        except (OSError, ValueError, KeyError, protocol.RpcError):
+        except OSError, ValueError, KeyError, protocol.RpcError:
             pass
         finally:
             for future in self._pending.copy().values():
@@ -281,7 +281,9 @@ class Provider:
         self._process.wait()
         self._reader.join(timeout=1)
         if self._process.stdin:
-            self._process.stdin.close()
+            # A dead provider leaves unsent bytes that close() cannot flush.
+            with suppress(BrokenPipeError):
+                self._process.stdin.close()
         if self._process.stdout:
             self._process.stdout.close()
 
@@ -309,7 +311,7 @@ def navigate_file(
         return {"edges": [], "continuation": "stale"}
     try:
         provider = Provider(Path(executable), root)
-    except (OSError, ValueError, protocol.RpcError):
+    except OSError, ValueError, protocol.RpcError:
         return {"edges": [], "continuation": "failed", "error": "Provider unavailable"}
     opened: dict[Path, str] = {}
 

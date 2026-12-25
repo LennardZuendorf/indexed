@@ -64,5 +64,5 @@ in the record of a renamed collection. `name` counts only without a `path`. Othe
 
 ## Evidence
 
-`tests/system/test_collection_registry.py` and
+`tests/integration/test_collection_registry.py` and
 `tests/unit/indexed/config/test_collections_registry.py`.

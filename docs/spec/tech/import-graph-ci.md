@@ -1,12 +1,12 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: [scripts/check_imports.py, "src/indexed/**"]
 ---
 
 # Import-Graph CI
 
-`scripts/check_imports.py` (also run in CI, alongside `scripts/check_sizes.py`)
+`scripts/check_imports.py` (part of `task lint`)
 AST-walks `src/indexed` and fails on forbidden edges — the four rules above,
 expanded:
 

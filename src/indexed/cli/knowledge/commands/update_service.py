@@ -298,7 +298,7 @@ def _foreign(names: list[str], collections_path: str) -> list[str]:
         try:
             if reads_foreign(None, Path(collections_path) / name):
                 found.append(name)
-        except (ConfigurationError, OSError):
+        except ConfigurationError, OSError:
             pass  # The update itself reports what is wrong.
     return found
 

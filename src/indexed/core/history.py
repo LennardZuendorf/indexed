@@ -78,7 +78,7 @@ def build_history(
 def _live(context: CheckoutContext, directory: Path) -> tuple[History | None, str]:
     try:
         history = _snapshot(directory)
-    except (ValueError, OSError):
+    except ValueError, OSError:
         return None, "unavailable"
     if not history:
         return None, "missing"

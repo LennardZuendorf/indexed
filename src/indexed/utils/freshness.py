@@ -119,7 +119,7 @@ def read_baseline(
     """
     try:
         raw = json.loads((Path(collection_dir) / "state.json").read_text("utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None, None
     if not isinstance(raw, dict):
         return None, None

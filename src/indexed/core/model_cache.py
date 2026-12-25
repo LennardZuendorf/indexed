@@ -88,7 +88,7 @@ def _referenced_module_dirs(snapshot: Path) -> list[str]:
         return []
     try:
         entries = json.loads(modules_file.read_text())
-    except (OSError, ValueError):
+    except OSError, ValueError:
         # An unreadable registry is a broken repository, not a filtered
         # download: a wider snapshot cannot fix it, so do not retry.
         return []

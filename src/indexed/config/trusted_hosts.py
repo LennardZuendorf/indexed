@@ -55,7 +55,7 @@ class TrustedHosts:
     def origins(self) -> set[str]:
         try:
             stored = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError, RecursionError):
+        except OSError, ValueError, RecursionError:
             return set()
         if not isinstance(stored, list) or not all(isinstance(o, str) for o in stored):
             return set()

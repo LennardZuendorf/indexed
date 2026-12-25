@@ -92,7 +92,7 @@ def build(
                     _text(row): vec
                     for row, vec in zip(old.rows, _vectors(previous, old), strict=True)
                 }
-        except (ValueError, OSError, EOFError):
+        except ValueError, OSError, EOFError:
             pass
     attribution = reader(history.context, manifest, _spans(directory), prior)
     rows = attribution.rows
@@ -189,7 +189,7 @@ def search(history: History, directory: Path, query: str, limit: int) -> dict[st
 def open_range(history: History, directory: Path, handle: str) -> OpenOutcome:
     try:
         index = _read(directory)
-    except (ValueError, OSError):
+    except ValueError, OSError:
         return {"status": "unavailable"}
     ctx = history.context
     if index.context != ctx or index.policy != history.policy:
@@ -229,7 +229,7 @@ def open_range(history: History, directory: Path, handle: str) -> OpenOutcome:
                 .replace("\r\n", "\n")
                 .split("\n")[row.start_line - 1 : row.end_line]
             )
-        except (OSError, ValueError):
+        except OSError, ValueError:
             return {"status": "missing"}
         lines = original.split("\n")[row.original_start - 1 : row.original_end]
         if lines != current or len(lines) != row.end_line - row.start_line + 1:

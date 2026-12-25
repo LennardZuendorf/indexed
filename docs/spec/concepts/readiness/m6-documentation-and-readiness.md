@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-11-23
+updated: 2026-12-23
 ---
 
 # Documentation and Readiness (M6)
@@ -18,6 +18,6 @@ A developer can understand the product from the README or site and complete the 
 
 **Acceptance.** A new user follows published examples in a clean environment from the wheel to the end-to-end workflow. Independently replay the before/after agent tasks for implementation, rationale, exact-identifier lookup, changed-source evidence and an unanswerable request. Verify all commands, links and support claims against the selected release evidence. Report first-run model download separately from warmed setup and search timing.
 
-The readiness copy is now bounded in the repository: [README](../../../../README.md) states Python 3.11–3.14, and [pyproject](../../../../pyproject.toml) carries the same range. What remains is the published v0.0.11 site ([#336](https://github.com/LennardZuendorf/indexed/issues/336), [#218](https://github.com/LennardZuendorf/indexed/issues/218)).
+The readiness copy is now bounded in the repository: [README](../../../../README.md) states Python 3.14, and [pyproject](../../../../pyproject.toml) carries the same range. What remains is the published v0.0.11 site ([#336](https://github.com/LennardZuendorf/indexed/issues/336), [#218](https://github.com/LennardZuendorf/indexed/issues/218)).
 
 Issues: [#218 public docs and product copy](https://github.com/LennardZuendorf/indexed/issues/218) · [#174 CLI onboarding](https://github.com/LennardZuendorf/indexed/issues/174) · [#220 installed workflow and task trial](https://github.com/LennardZuendorf/indexed/issues/220) · [#336 Python support](https://github.com/LennardZuendorf/indexed/issues/336).

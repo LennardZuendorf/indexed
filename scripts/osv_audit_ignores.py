@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """Print the ``--ignore-vuln`` arguments the CI OSV audit may pass, for one pillow version.
 
-Usage in ``.github/workflows/python-cov.yml``::
-
-    ignores=$(python scripts/osv_audit_ignores.py "$pillow_version")
-    uv tool run pip-audit --vulnerability-service osv ${ignores:+$ignores} --path "$site_packages"
+Used by ``scripts/audit.sh`` (``task audit``).
 
 An advisory with no published fix cannot be satisfied by upgrading, so the only
 two moves are to stop failing on it or to stop auditing. This script makes the

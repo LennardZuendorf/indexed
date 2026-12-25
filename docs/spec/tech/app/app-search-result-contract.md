@@ -66,7 +66,7 @@ Rules the shape encodes — each one exists because the old flat payload got it 
   so it out-scores every passage of the same document: measured on the dogfood
   scope, `chunk 0` of `abstention-floor-2026-12-02.md` at `0.7676` against that
   document's best passage at `0.4315`. The name match is real (filename search is
-  a pinned capability, `tests/system/test_path_independent_relevance.py`) and is
+  a pinned capability, `tests/integration/test_path_independent_relevance.py`) and is
   still emitted, floor included; it is only ordered after the passages of its own
   document (`mcp.formatting.order_content_first`), so `hits[0].text` — what a
   reader and an agent read first — is never a path when a passage exists. When the

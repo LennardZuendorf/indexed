@@ -29,11 +29,10 @@ LOGO_PNG = DOCS_DIR / "img" / "logo.png"
 
 # Pinned benchmark corpus: a frozen snapshot of the docs tree, never the live
 # spec tree. Measuring the repo's own documents would slow this benchmark by
-# construction whenever a PR adds a spec file, while the baseline-guard forbids
-# that PR from absorbing the difference — a red gate with no in-PR fix. The
-# bytes are locked by fixtures/parsing_corpus.sha256 and enforced by
-# tests/unit/test_benchmark_corpus_pin.py; refresh the corpus only as a
-# deliberate change, followed by a benchmark baseline refresh.
+# construction whenever a PR adds a spec file. The bytes are locked by
+# fixtures/parsing_corpus.sha256 and enforced by
+# tests/unit/test_benchmark_corpus_pin.py; a corpus change makes the weekly A/B
+# refuse to compare until the next release.
 CORPUS_DIR = Path(__file__).resolve().parent / "fixtures" / "parsing_corpus"
 
 

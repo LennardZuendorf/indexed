@@ -61,7 +61,7 @@ def identity(model: str) -> str | None:
                 )
             )
         return hashlib.sha256(repr((snapshot.resolve(), stamps)).encode()).hexdigest()
-    except (OSError, ValueError, RuntimeError):
+    except OSError, ValueError, RuntimeError:
         return None
 
 
@@ -139,7 +139,7 @@ def _generation(
             os.pread(fd, 1, 0)
             stamps.append((info.st_ctime_ns, info.st_size))
         return stamps
-    except (OSError, ValueError, CoreV2Error, RuntimeError):
+    except OSError, ValueError, CoreV2Error, RuntimeError:
         return None
 
 
@@ -189,7 +189,7 @@ def try_search(
                 descriptors.append(stream.fileno())
                 if path.name == "manifest.json" and not _matches_model(path, model):
                     return None
-        except (OSError, ValueError, CoreV2Error, RuntimeError):
+        except OSError, ValueError, CoreV2Error, RuntimeError:
             return None
         return runtime_transport.request(root, model, search.model_dump(), descriptors)
 
@@ -214,7 +214,7 @@ def execute(
             for name in search.names
         ):
             return None
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     with services._wrap("search"):
         options = retrieval._SearchOptions(

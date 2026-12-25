@@ -260,7 +260,7 @@ def _credentials(
             ensure_credentials_for_source(
                 source_type, ctx.config_service, namespace=namespace
             )
-        except (typer.Exit, EOFError):
+        except typer.Exit, EOFError:
             pass
         needed = missing()
     if needed:

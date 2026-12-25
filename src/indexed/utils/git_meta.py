@@ -229,7 +229,7 @@ def _iso_time(epoch: str, tz: str) -> str:
         stamp = datetime.fromtimestamp(
             int(epoch), tz=timezone(timedelta(seconds=offset_seconds))
         )
-    except (TypeError, ValueError, OSError):
+    except TypeError, ValueError, OSError:
         return ""
     rendered = stamp.isoformat(timespec="seconds")
     return _zulu(rendered)
@@ -425,7 +425,7 @@ def recent_commit_count(repo: str, path: str, since_epoch: int) -> Optional[int]
     """
     try:
         since = datetime.fromtimestamp(int(since_epoch), tz=timezone.utc)
-    except (OverflowError, OSError, ValueError):
+    except OverflowError, OSError, ValueError:
         return None
     out = _run(
         repo,
@@ -539,7 +539,7 @@ def _parse_iso(value: str | None) -> datetime | None:
         return None
     try:
         return datetime.fromisoformat(str(value))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 

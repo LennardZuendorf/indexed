@@ -3,7 +3,7 @@ type: feature-plan
 feature: expand-context
 sibling: tech.md
 parent: ../../plan.md
-updated: 2026-11-30
+updated: 2026-12-23
 ---
 
 # Feature: Expand Context — Plan
@@ -36,7 +36,7 @@ updated: 2026-11-30
 | Requirement | Proof |
 |---|---|
 | R1 hit carries a storable reference | `tests/unit/indexed/protocols/test_reference.py`, `tests/unit/indexed/mcp/test_search_payload_golden.py` (golden gains `ref`/`chunk`) |
-| R2 bounded window honours before/after | `tests/system/test_expand_context.py::test_expand_returns_bounded_context_around_the_reference` |
+| R2 bounded window honours before/after | `tests/integration/test_expand_context.py::test_expand_returns_bounded_context_around_the_reference` |
 | R3 match vs added context | same test: anchor `role == "match"`, neighbours `before`/`after` |
 | R4 stale reference refused | `::test_expand_refuses_a_stale_reference` |
 | R5 deleted collection named | `::test_expand_of_a_deleted_collection_names_the_collection` |

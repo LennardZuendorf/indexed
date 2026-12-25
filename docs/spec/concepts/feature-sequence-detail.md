@@ -48,8 +48,8 @@ table tracks whether its live surface is complete, these track when the bytes sh
 | github-connector | SHIPPED, SPEC WRAP-UP OPEN | [GitHub connector](../../../src/indexed/connectors/github/), [#200](https://github.com/LennardZuendorf/indexed/pull/200) |
 | retrieval-eval | SHIPPED, SPEC WRAP-UP OPEN | [Harness and evidence](../../../eval/README.md), [#297](https://github.com/LennardZuendorf/indexed/pull/297) |
 | lsp-tier0 | SHIPPED, SPEC WRAP-UP OPEN | [Editor server](../../../src/indexed/lsp/), [#303](https://github.com/LennardZuendorf/indexed/pull/303) |
-| lsp-tier1 | SHIPPED, SPEC WRAP-UP OPEN | [Editor system tests](../../../tests/system/test_lsp_out_of_process.py), [#303](https://github.com/LennardZuendorf/indexed/pull/303) |
-| file-watcher | SHIPPED, CATCH-UP OPEN | [CLI #278](https://github.com/LennardZuendorf/indexed/pull/278), [MCP #316](https://github.com/LennardZuendorf/indexed/pull/316), [catch-up test](../../../tests/system/test_mcp_watch_freshness.py) |
+| lsp-tier1 | SHIPPED, SPEC WRAP-UP OPEN | [Editor system tests](../../../tests/integration/test_lsp_out_of_process.py), [#303](https://github.com/LennardZuendorf/indexed/pull/303) |
+| file-watcher | SHIPPED, CATCH-UP OPEN | [CLI #278](https://github.com/LennardZuendorf/indexed/pull/278), [MCP #316](https://github.com/LennardZuendorf/indexed/pull/316), [catch-up test](../../../tests/integration/test_mcp_watch_freshness.py) |
 | Canonical search, Git provenance and Claude Code installer | DONE | [Search contract](../../reference/search-output.md), [Git #293](https://github.com/LennardZuendorf/indexed/pull/293), [installer #317](https://github.com/LennardZuendorf/indexed/pull/317) |
 
 #### On `main` since `v0.0.11`

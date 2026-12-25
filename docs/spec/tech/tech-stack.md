@@ -8,7 +8,7 @@ applies: pyproject.toml
 
 | Library | Version | Purpose |
 |---------|---------|---------|
-| **Python** | 3.11–3.14 | Language runtime |
+| **Python** | 3.14 only | Language runtime |
 | **uv** | 0.5+ | Package manager |
 | **LlamaIndex** | latest | Vector and document storage |
 | **sentence-transformers** | latest | Embedding generation |

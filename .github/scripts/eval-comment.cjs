@@ -71,9 +71,8 @@ function renderReport({ ab, runUrl, headSha, outcomes = {}, errors = [] }) {
       `[Workflow run](${runUrl}) · [Report artifacts](${runUrl}#artifacts)`,
     );
   }
-  lines.push('', `Steps: ${['harness', 'measure', 'gate'].map(key => `${key}: ${escape(outcomes[key] || 'unavailable')}`).join(' · ')}`);
+  lines.push('', `Steps: ${['measure', 'gate'].map(key => `${key}: ${escape(outcomes[key] || 'unavailable')}`).join(' · ')}`);
   if (!ok) lines.push('', 'Gate verdict unavailable: missing or malformed `eval-ab.json` — both sides must be measured in this job.');
-  if (outcomes.harness === 'failure') lines.push('', '**Warning: harness tests failed.**');
   if (ok && ab.verdict === 'invalid') {
     lines.push('', '**Measurement invalid — this is a harness bug, not a verdict.**', '');
     lines.push(...ab.invalid_reasons.slice(0, 10).map(reason => `- ${escape(reason)}`));

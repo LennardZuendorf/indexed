@@ -387,7 +387,7 @@ class NotionDocumentReader:
             )
             try:
                 return self._files.send(request, stream=True)
-            except (httpx.ConnectError, httpx.ConnectTimeout):
+            except httpx.ConnectError, httpx.ConnectTimeout:
                 if number == len(addresses):
                     raise
         raise _Refused("unknown host")

@@ -1,7 +1,7 @@
 ---
 type: tech
-updated: 2026-11-30
-applies: [.github/workflows/python-eval.yml, scripts/eval_ab_run.py, "eval/**", "src/indexed/eval/**"]
+updated: 2026-12-23
+applies: [.github/workflows/ci.yml, scripts/eval_ab_run.py, "eval/**", "src/indexed/eval/**"]
 ---
 
 # Retrieval evaluation gate: comparator

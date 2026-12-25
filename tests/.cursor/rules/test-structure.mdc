@@ -5,22 +5,19 @@ alwaysApply: false
 # Test Structure and Organization Rules
 
 Single `indexed` package (`src/indexed/`) — tests mirror it under `tests/unit/indexed/`.
-There is no separate `tests/integration/` directory; unit vs. integration vs. other
-test kinds are distinguished by **pytest markers**, not by directory, except for
-`tests/system/` and `tests/characterization/`, which are their own top-level dirs.
+The directory says what a test needs; markers are secondary.
 
 ## Directory Structure
 
 ```text
 tests/
-├── unit/                 # tests/unit/indexed/{package}/{module}/test_{component}.py
-│                          # mirrors src/indexed/ — most tests live here, marker-classified
-├── system/                # CLI-driven, multi-module workflow tests (real components,
-│                          # mocked external services only)
-├── characterization/      # smoke tests against a real on-disk collection, built through
-│                          # the real engine — regression-guard behavior, not unit isolation
-├── benchmarks/             # performance tests (pytest-benchmark)
-└── fixtures/               # shared test fixtures/data
+├── unit/          # tests/unit/indexed/{package}/{module}/test_{component}.py, run in parallel
+├── integration/   # real components across CLI → storage; run serially
+│   └── characterization/  # behaviour guards on a real on-disk collection
+├── e2e/           # shell smokes against the installed wheel (`task e2e`)
+├── eval/          # retrieval assertions on pinned corpora (`task eval`)
+├── benchmarks/    # performance tests (`task bench`)
+└── fixtures/      # shared test data
 ```
 
 ## Test Type Definitions
@@ -29,20 +26,11 @@ tests/
 **Scope:** a single class/function in isolation, all dependencies mocked, fast
 (target < 100ms/test).
 
-### Integration tests (`tests/unit/`, `@pytest.mark.integration`)
-**Scope:** multiple real components exercised together (e.g. real FAISS index +
-real embeddings), still discovered under `tests/unit/` but marked so they can be
-excluded from a fast-only run (`pytest -m unit`) and skip gracefully when a
-dependency they need (e.g. a cached embedding model) isn't available.
-
-### System tests (`tests/system/`)
+### Integration tests (`tests/integration/`)
 **Scope:** complete user-facing workflows spanning CLI → service → engine →
 storage, real components throughout, mocking only external services (Jira/
-Confluence APIs).
-
-### Characterization tests (`tests/characterization/`)
-**Scope:** smoke tests against a real, on-disk collection built through the real
-engine — regression guards for end-to-end behavior, not isolated unit coverage.
+Confluence APIs). `characterization/` holds regression guards built through the
+real engine.
 
 ## Test Markers
 
@@ -50,7 +38,7 @@ Registered in `pyproject.toml` (`[tool.pytest.ini_options] markers`) —
 `--strict-markers` rejects anything else:
 - `unit` — fast, fully mocked
 - `unit_api` — unit tests exercising a mocked API surface
-- `integration` — multiple real components, still under `tests/unit/`
+- `integration` — multiple real components
 - `api` — tests exercising a connector API surface
 - `connectors` — connector functionality tests
 - `indexed` — main app integration tests

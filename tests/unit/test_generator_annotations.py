@@ -1,4 +1,4 @@
-"""``typing.Generator[X]`` raises at import on 3.11 and 3.12; CI runs 3.13."""
+"""``typing.Generator[X]`` raises at import before Python 3.13."""
 
 import ast
 from pathlib import Path

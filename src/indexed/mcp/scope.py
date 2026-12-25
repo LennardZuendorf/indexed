@@ -113,7 +113,7 @@ def _declares_indexed_itself(root: Path) -> bool:
     manifest = root / "pyproject.toml"
     try:
         project = tomllib.loads(manifest.read_text(encoding="utf-8")).get("project")
-    except (OSError, tomllib.TOMLDecodeError):
+    except OSError, tomllib.TOMLDecodeError:
         return False
     return isinstance(project, dict) and project.get("name") == _OWN_DISTRIBUTION
 
@@ -318,7 +318,7 @@ async def request_roots(ctx: Any) -> Optional[tuple[Path, ...]]:
     """
     try:
         session = ctx.session
-    except (AttributeError, RuntimeError):
+    except AttributeError, RuntimeError:
         return None
     if not _client_advertises_roots(session):
         logger.debug("MCP client did not advertise the roots capability")
@@ -327,7 +327,7 @@ async def request_roots(ctx: Any) -> Optional[tuple[Path, ...]]:
         declared = await asyncio.wait_for(
             session.list_roots(), timeout=ROOTS_TIMEOUT_SECONDS
         )
-    except (asyncio.TimeoutError, TimeoutError):
+    except asyncio.TimeoutError, TimeoutError:
         # Advertised but silent: the failure this fix exists for. Do not hang
         # the tool call; let the configured/toml sources answer instead.
         logger.debug(

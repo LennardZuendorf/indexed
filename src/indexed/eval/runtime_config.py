@@ -42,7 +42,7 @@ def source_environment() -> dict[str, Any]:
                 timeout=5,
             )
             return result.stdout.strip()
-        except (OSError, subprocess.SubprocessError):
+        except OSError, subprocess.SubprocessError:
             return None
 
     versions = {}

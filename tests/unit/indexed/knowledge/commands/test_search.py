@@ -212,7 +212,7 @@ class TestNameMatchKeepsItsDocument:
     The identity chunk is filtered out of the card view so a filename never
     leads a document's own passages — but that filter must not delete a whole
     document the payload returned. Measured on the dogfood scope: the query
-    "abstention floor" listed `tests/system/test_v2_abstention_floor.py` at
+    "abstention floor" listed `tests/integration/test_v2_abstention_floor.py` at
     `0.6125` by name, and the card view dropped it while `--compact` printed it
     first and `--json` counted it.
     """

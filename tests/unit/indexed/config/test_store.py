@@ -30,33 +30,6 @@ def test_toml_store_read_toml_file_not_found():
     assert result == {}
 
 
-def test_toml_store_read_toml_file_no_tomllib():
-    """Test _read_toml_file raises RuntimeError when tomllib not available."""
-    store = TomlStore()
-
-    # Create a file path that exists but will trigger the tomllib check
-    # We need to ensure the file exists so it doesn't return early
-    with tempfile.NamedTemporaryFile(mode="wb", suffix=".toml", delete=False) as f:
-        fake_path = Path(f.name)
-
-    try:
-        # Mock the module-level tomllib to be None
-        import indexed.config.store
-
-        original_tomllib = indexed.config.store.tomllib
-        indexed.config.store.tomllib = None
-
-        try:
-            with pytest.raises(RuntimeError, match="tomllib/tomli not available"):
-                store._read_toml_file(fake_path)
-        finally:
-            indexed.config.store.tomllib = original_tomllib
-    finally:
-        # Clean up
-        if fake_path.exists():
-            fake_path.unlink()
-
-
 def test_toml_store_env_to_mapping():
     """Test _env_to_mapping converts env vars correctly."""
     store = TomlStore()

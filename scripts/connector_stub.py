@@ -109,7 +109,7 @@ def main() -> None:
 
         try:
             input()
-        except (KeyboardInterrupt, EOFError):
+        except KeyboardInterrupt, EOFError:
             pass
     finally:
         httpserver.stop()

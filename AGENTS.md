@@ -1,6 +1,6 @@
 # AGENTS.md — indexed Engineering Guide
 
-**indexed** · Python 3.11–3.14 single-package project (`uv`, one wheel `indexed-sh`) ·
+**indexed** · Python 3.14 single-package project (`uv`, one wheel `indexed-sh`) ·
 local-first semantic search over files/Jira/Confluence/Outline, served by a Typer **CLI**
 and a FastMCP **server**. This is the operating contract for any agent in this repo. The design
 source of truth is `docs/spec/`; earned lessons are in `docs/spec/lessons.md` — read both at
@@ -22,7 +22,7 @@ src/indexed/           the single package (one wheel: indexed-sh)
   utils/               logging · retry · batching
   cli/                 Typer app · composition.py (the single wiring site)
   mcp/                 FastMCP server
-tests/                 unit/ · system/ · characterization/ · benchmarks/
+tests/                 unit/ · integration/ · e2e/ · eval/ · benchmarks/
 docs/spec/            design source of truth (root specs + features/<name>/)
 ```
 
@@ -33,6 +33,7 @@ Collections persist under `~/.indexed/data/collections/<name>/`
 
 ```bash
 uv sync --all-groups
+uv run task check        # what a PR runs for your changes (`-- --all` for all)
 uv run indexed index create my-docs --source files --source-path ./docs
 uv run indexed index search "query" --collection my-docs
 uv run indexed-mcp run
@@ -42,7 +43,7 @@ uv run indexed-mcp run
 
 **MUST** — run the full Workflow cycle; read `docs/spec/` before coding and cite it; run
 everything via `uv run` from the PROJECT ROOT; keep ty clean (0 diagnostics) and
-ruff clean; hold coverage >85% and run the full suite before any push; commit
+ruff clean; hold coverage >85% and run `task check` before any push; commit
 `uv.lock` with dependency changes; keep the four module edges (`core ↛ connectors`,
 `connectors ↛ core`, and `config`/`utils`/`parsing`/`protocols` never import up); route
 config through `ConfigService`; lazy-load heavy ML imports inside functions; bump
@@ -55,6 +56,20 @@ commit subject or add a body/footer; leave a spec drifting from the code; over-c
 
 **Commit** (only when asked; one line, ≤50 chars, imperative):
 `<type>(<scope>): <subject>` — feat/fix/refactor/perf/style/test/docs/build/ci/chore.
+
+## CI and tests
+
+CI runs only what the changed files can affect. The contract is [docs/spec/tech/ci.md](docs/spec/tech/ci.md). Keep it that way:
+
+- **One pull request workflow.** Add a step or job to `ci.yml`, never a second workflow for pull requests. Scheduled checks go in
+  `weekly.yml`; `python-release-ci.yml` releases to PyPI.
+- **Shared names only.** Jobs are `changes`, `spec`, `lint`, `audit`, `test`, `e2e`, `eval` and `ci`. `ci` is the one check a ruleset requires.
+- **The rules say what to skip.** They live in `scripts/changes.py`. When you add a top-level folder, add a
+  rule and a case in `tests/unit/test_changes.py`. A path without a rule runs everything.
+- **Tests have a place.** `tests/unit/` runs in parallel, `tests/integration/` serially, `tests/e2e/` against the installed
+  wheel. Name a test after the behaviour it covers.
+- **Test the product.** Do not add tests that pin docs wording, source text or the shape of CI.
+- **Run `task check` before you push.** It picks the same checks as a pull request.
 
 ## Learnings
 

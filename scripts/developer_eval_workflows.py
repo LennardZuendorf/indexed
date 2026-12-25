@@ -422,7 +422,7 @@ def watch_budget(runs: list) -> bool:
             if _p95(watch["warm_ns"]) > 1.05 * _p95(control["warm_ns"]):
                 return False
         return True
-    except (ValueError, TypeError, KeyError):
+    except ValueError, TypeError, KeyError:
         return False
 
 
@@ -448,7 +448,7 @@ def default_eligible(reports: list) -> bool:
                 for r in reports
             )
         )
-    except (KeyError, TypeError):
+    except KeyError, TypeError:
         return False
 
 

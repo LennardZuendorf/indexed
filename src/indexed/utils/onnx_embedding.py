@@ -326,7 +326,7 @@ class OnnxEmbeddingModel:
 def _read_json(path: Path) -> dict:
     try:
         return json.loads(path.read_text())
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
 
 

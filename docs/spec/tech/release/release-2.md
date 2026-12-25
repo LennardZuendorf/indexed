@@ -1,19 +1,15 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-23
 applies: [".github/workflows/**", pyproject.toml]
 ---
 
 # Release (2)
 
-`python-ci.yml`, `python-cov.yml`, and `python-release-ci.yml` check out at
-`fetch-depth: 0`. On a shallow tagless checkout hatch-vcs resolves to
+`ci.yml`, `weekly.yml` and `python-release-ci.yml` check out at `fetch-depth: 0`
+wherever they build. On a shallow tagless checkout hatch-vcs resolves to
 `0.0.0.postN+g<sha>` with only a `UserWarning`, and `validate_wheel.py` and
 `twine check --strict` both still pass — a wrong version that goes green.
-`python-benchmark.yml` is the exception: `pytest-bench-action` checks out at a
-hardcoded `fetch-depth: 2` that no input overrides, so its install carries a
-non-tag version. Nothing in the benchmark suite reads the version, so this is
-tolerated rather than fixed.
 
 Building from a tree with **no** `.git` (GitHub's auto-generated source tarball,
 a vendored copy) resolves to the `fallback_version` of `0.0.0`. Without that

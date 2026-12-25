@@ -90,7 +90,7 @@ def _serve(listener: socket.socket, endpoint: Endpoint) -> None:
                             reply = {"error": str(exc)}
                     stream.settimeout(1)
                     send(stream, reply)
-            except (OSError, ValueError, TypeError, RecursionError):
+            except OSError, ValueError, TypeError, RecursionError:
                 # A disconnected or malformed client cannot end another session.
                 continue
 

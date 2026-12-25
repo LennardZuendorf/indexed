@@ -66,7 +66,7 @@ def _import_origin(file: Path, position: dict) -> bool:
         prefix = encoded[: units * 2].decode("utf-16-le")
         byte = len(prefix.encode("utf-8"))
         tree = parser.parse(source.encode("utf-8"))
-    except (OSError, ImportError, UnicodeError, IndexError, ValueError):
+    except OSError, ImportError, UnicodeError, IndexError, ValueError:
         return False
     node = tree.root_node.descendant_for_point_range((line, byte), (line, byte + 1))
     if not node or node.type not in {

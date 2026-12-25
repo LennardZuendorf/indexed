@@ -234,7 +234,7 @@ def host_fingerprint() -> str:
             if line.lower().startswith("model name"):
                 brand = line.split(":", 1)[1].strip()
                 break
-    except (OSError, IndexError):
+    except OSError, IndexError:
         pass
     brand = brand or platform.processor() or "?"
     return "|".join([brand, platform.machine(), str(os.cpu_count()), platform.system()])
