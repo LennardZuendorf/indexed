@@ -418,6 +418,8 @@ class NotionDocumentConverter:
 
     def convert(self, doc: dict[str, Any]) -> Iterator[dict[str, Any]]:
         """Yield the one indexed document of a page."""
+        from .notion_links import document_links  # it imports this module
+
         page = doc["page"]
         meta = {
             "sourceId": page["id"],
@@ -475,6 +477,7 @@ class NotionDocumentConverter:
                 filter(None, [header, body, *(text for text, _ in comments)])
             ),
             "chunks": head + chunks,
+            "links": document_links(doc, relations),
         }
         # Last line of defence: nothing signed leaves, whatever path it took.
         yield _scrub(document)

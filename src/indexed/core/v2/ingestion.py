@@ -153,6 +153,7 @@ def _create_one(
 ) -> None:
     from indexed.core.v2 import backends, egress
     from indexed.core.v2.adapter import to_nodes
+    from indexed.core.v2.links_store import write_links
     from indexed.core.v2.embedding.local import (
         build_embed_model,
         embed_content_only,
@@ -253,6 +254,7 @@ def _create_one(
     staging.mkdir(parents=True, exist_ok=False)
     try:
         persist(storage_context, staging / "storage")
+        write_links(staging / "storage", None, documents, [], created=True)
         (staging / "manifest.json").write_text(
             _json_dumps(manifest.to_disk()), encoding="utf-8"
         )
@@ -304,6 +306,7 @@ def _update_one(
     from indexed.core.v2.adapter import to_nodes
     from indexed.core.v2.config_models import CoreV2EmbeddingConfig
     from indexed.core.v2.embedding.local import build_embed_model, embed_content_only
+    from indexed.core.v2.links_store import write_links
     from indexed.core.v2.manifest import V2Manifest
     from indexed.core.v2.stores import load_storage_context, persist
 
@@ -360,7 +363,9 @@ def _update_one(
     # The collection's OWN recorded embedding model is used (never the currently
     # configured default) so vectors stay consistent within the collection.
     embed_model = build_embed_model(embed_config)
-    storage_context = load_storage_context(collection_dir / "storage", manifest)
+    storage_context = load_storage_context(
+        collection_dir / "storage", manifest, skip_graph=True
+    )
 
     from llama_index.core import load_index_from_storage
 
@@ -438,6 +443,14 @@ def _update_one(
     staging.mkdir(parents=True, exist_ok=False)
     try:
         persist(storage_context, staging / "storage")
+        # Every document read, not only re-embedded ones: links change on their own.
+        write_links(
+            staging / "storage",
+            collection_dir / "storage",
+            documents,
+            deletions,
+            created=False,
+        )
         (staging / "manifest.json").write_text(
             _json_dumps(manifest.to_disk()), encoding="utf-8"
         )

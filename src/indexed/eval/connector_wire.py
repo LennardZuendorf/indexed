@@ -332,6 +332,33 @@ def _outline(request: WireRequest, records: List[Record]) -> Optional[Dict]:
     return None
 
 
+def _github_link_fields(record: Record) -> Dict[str, Any]:
+    """The pull-request fields the link graph reads, from ``@merged``,
+    ``@commits``, ``@files`` and ``@closes owner/repo#N`` (comma separated)."""
+
+    def listed(key: str) -> List[str]:
+        return [v for v in record.attributes.get(key, "").split(", ") if v]
+
+    def connection(nodes: List[Dict]) -> Dict[str, Any]:
+        return {"nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": None}}
+
+    merge = record.attributes.get("merged")
+    closes = [ref.split("#") for ref in listed("closes")]
+    return {
+        "merged": bool(merge),
+        "baseRefName": "main",
+        "mergeCommit": {"oid": merge} if merge else None,
+        "commits": connection([{"commit": {"oid": o}} for o in listed("commits")]),
+        "files": connection([{"path": p} for p in listed("files")]),
+        "closingIssuesReferences": connection(
+            [
+                {"number": int(number), "repository": {"nameWithOwner": repo}}
+                for repo, number in closes
+            ]
+        ),
+    }
+
+
 def _github(request: WireRequest, records: List[Record]) -> Optional[Dict]:
     query = request.body.get("query", "")
     if request.path != "/graphql":
@@ -350,16 +377,18 @@ def _github(request: WireRequest, records: List[Record]) -> Optional[Dict]:
         repo, number = record.id.split(separator)
         url = f"https://github.com/{repo}/{route}/{number}"
         labels = record.attributes.get("labels", "").split(", ")
+        links = _github_link_fields(record) if route == "pull" else {}
         return {
+            **links,
             "id": f"NODE_{number}",
             "number": int(number),
             "title": record.title,
             "body": record.body,
-            "state": "OPEN",
+            "state": record.attributes.get("state", "OPEN"),
             "url": url,
             "updatedAt": record.updated,
             "createdAt": record.updated,
-            "author": {"login": "robin"},
+            "author": {"login": record.attributes.get("author", "robin")},
             "labels": {"nodes": [{"name": label} for label in labels if label]},
             "comments": {
                 "nodes": [

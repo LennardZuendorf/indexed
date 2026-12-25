@@ -7,8 +7,14 @@ Uses ParsingModule for intelligent chunking instead of RecursiveCharacterTextSpl
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlsplit
 
 from loguru import logger
+
+from indexed.protocols.links import NodeKey, link_record
+from indexed.utils.links import extract_references, normalise_url
+
+from .link_text import drop_adf_labels, scannable_wiki
 
 
 class UnifiedJiraDocumentConverter:
@@ -58,7 +64,7 @@ class UnifiedJiraDocumentConverter:
             document: Jira issue document as dictionary.
 
         Returns:
-            Single-element list with id, url, modifiedTime, text, chunks.
+            Single-element list with id, url, modifiedTime, text, chunks, links.
         """
         return [
             {
@@ -67,8 +73,57 @@ class UnifiedJiraDocumentConverter:
                 "modifiedTime": document["fields"]["updated"],
                 "text": self._build_document_text(document),
                 "chunks": self._split_to_chunks(document),
+                "links": self._links(document),
             }
         ]
+
+    def _links(self, document: dict) -> dict:
+        key, fields = document["key"], document["fields"]
+        url = self._build_url(document)
+        normal = normalise_url(url)
+        source = NodeKey("ticket", urlsplit(normal or url).netloc, key)
+        # The namespace-less key is what a bare mention in other sources targets.
+        own = NodeKey("ticket", "", key)
+        comments = (fields.get("comment") or {}).get("comments", [])
+        texts = [
+            ("summary", fields["summary"], fields["summary"]),
+            ("description", *self._link_texts(fields.get("description"))),
+            *(("comment", *self._link_texts(c.get("body"))) for c in comments),
+        ]
+        refs = [
+            ref
+            for field, text, original in texts
+            if text
+            for ref in extract_references(
+                text,
+                source=source,
+                field=field,
+                locator=url,
+                repo=None,
+                quote_from=original,
+                indented_code=False,
+            )
+            if ref.target != own
+        ]
+        comment = fields.get("comment") or {}
+        withheld = comment.get("total", 0) > len(comment.get("comments", []))
+        return link_record(
+            source,
+            title=fields["summary"],
+            url=url,
+            updated_at=fields["updated"],
+            keys=[own, *([NodeKey("url", "", normal)] if normal else [])],
+            refs=refs,
+            truncated=["comments"] if withheld else [],
+        )
+
+    def _link_texts(self, body: Any) -> tuple[str, str]:
+        """Return a body without link labels, to scan, and whole, to quote."""
+        if isinstance(body, dict):
+            scanned = self._parse_adf_content(drop_adf_labels(body))
+            return scanned, self._parse_adf_content(body)
+        original = str(body) if body else ""
+        return scannable_wiki(original), original
 
     # ------------------------------------------------------------------
     # Text building (unchanged logic)
@@ -191,7 +246,7 @@ class UnifiedJiraDocumentConverter:
                 # attrs, not content — dropped without this (D3).
                 texts.append(node.get("attrs", {}).get("text", ""))
 
-            elif node_type in ("inlineCard", "blockCard"):
+            elif node_type in ("inlineCard", "blockCard", "embedCard"):
                 # Linked URLs live in attrs; the card has no text content.
                 texts.append(node.get("attrs", {}).get("url", ""))
 

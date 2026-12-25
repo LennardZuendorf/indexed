@@ -1,0 +1,940 @@
+{
+ "bot_comments_dropped": {
+  "Copilot": 12,
+  "codecov[bot]": 213,
+  "coderabbitai[bot]": 347,
+  "cursor[bot]": 3,
+  "dependabot[bot]": 68,
+  "gitguardian[bot]": 1,
+  "github-actions[bot]": 409,
+  "openhands-ai[bot]": 2,
+  "qodo-code-review[bot]": 4
+ },
+ "captured_at": "2026-12-24T17:14:59+00:00",
+ "code_revision": "ab1e2fc22faf42d459176d089196660ce2f7e1fa",
+ "comments_kept": 312,
+ "files": {
+  "src/indexed/__init__.py": {
+   "blob": "47161107a43bf14406cf36b0102f903c838b7a54",
+   "lines": 6
+  },
+  "src/indexed/cli/__init__.py": {
+   "blob": "a3ba1f69ba5376beb4147de80bb7902f860ed41f",
+   "lines": 1
+  },
+  "src/indexed/cli/_app_setup.py": {
+   "blob": "5518778f401997f0576297b1c9aeb5acbcfc1039",
+   "lines": 194
+  },
+  "src/indexed/cli/app.py": {
+   "blob": "dbe3b8b965aa86f7e98cb85f9caf49ccb0582bab",
+   "lines": 292
+  },
+  "src/indexed/cli/composition.py": {
+   "blob": "b545a70b9a4269804826d5eeb1b5f9b59dbe056f",
+   "lines": 367
+  },
+  "src/indexed/cli/debug.py": {
+   "blob": "e554cf7f45dc23895fd192d1664c3cfea9b0f7af",
+   "lines": 80
+  },
+  "src/indexed/cli/errors.py": {
+   "blob": "b3ce6d3d7cdfb7fb6f1c888e038d340b1cd483a4",
+   "lines": 48
+  },
+  "src/indexed/cli/help.py": {
+   "blob": "f92444c8bb4aa8b5a49df9f289151717390956ff",
+   "lines": 166
+  },
+  "src/indexed/cli/info/__init__.py": {
+   "blob": "cbb90ea343cd4b1628f06b824bcc21fa3105e33f",
+   "lines": 8
+  },
+  "src/indexed/cli/info/cli.py": {
+   "blob": "38711762201064fb474dd91ee80755703335e1ac",
+   "lines": 217
+  },
+  "src/indexed/cli/init.py": {
+   "blob": "a221909ab3b3118d00f672473da5afd6a000033e",
+   "lines": 232
+  },
+  "src/indexed/cli/init_sources.py": {
+   "blob": "5e779c0e55aceccbfaa7a65e644da1f6aad998fd",
+   "lines": 582
+  },
+  "src/indexed/cli/install.py": {
+   "blob": "1f6fcad6b4127732979058fab109a0a4d08028d1",
+   "lines": 986
+  },
+  "src/indexed/cli/install_codex.py": {
+   "blob": "042361e6b9bfb8e8e1d9f6aac0702f2e6f2e31dc",
+   "lines": 1235
+  },
+  "src/indexed/cli/install_opencode.py": {
+   "blob": "29c54ff077606c59c0279387abda4bfe2faa72e4",
+   "lines": 1542
+  },
+  "src/indexed/cli/installer/__init__.py": {
+   "blob": "9f70ae91184f7080dee4e2c89f6ced9e30bef57e",
+   "lines": 22
+  },
+  "src/indexed/cli/installer/cli.py": {
+   "blob": "6ac7f6425023fec65e2761364734d2df093819f8",
+   "lines": 107
+  },
+  "src/indexed/cli/installer/engine.py": {
+   "blob": "dfdabb9ede2fcf1e4877ab085dbba7719fc62883",
+   "lines": 360
+  },
+  "src/indexed/cli/installer/formats.py": {
+   "blob": "5dbd2833cf59668abf49a0e95dcc8e782972cf95",
+   "lines": 488
+  },
+  "src/indexed/cli/installer/spec.py": {
+   "blob": "db0621b452c3dcf632bf925fdc4d2622674fbe68",
+   "lines": 395
+  },
+  "src/indexed/cli/knowledge/__init__.py": {
+   "blob": "5248182ab48b481202fe6fb0b445dee3c84d56d9",
+   "lines": 55
+  },
+  "src/indexed/cli/knowledge/cli.py": {
+   "blob": "e12b03ecf721deac9e53fceee4160827336afb58",
+   "lines": 61
+  },
+  "src/indexed/cli/knowledge/commands/__init__.py": {
+   "blob": "5ac100ca8f9f52edfa24bff5bf5e8caa972e8564",
+   "lines": 13
+  },
+  "src/indexed/cli/knowledge/commands/_checkout_index.py": {
+   "blob": "b6cf20d7ab775a2e416c404ed11269de93efc37a",
+   "lines": 145
+  },
+  "src/indexed/cli/knowledge/commands/_create_commands.py": {
+   "blob": "d4208a7bd3ac31f4437f9634115982a04936cb7a",
+   "lines": 318
+  },
+  "src/indexed/cli/knowledge/commands/_create_helpers.py": {
+   "blob": "0c5a8809e2abcb0eb0cbb2823e78a1fe3decfd05",
+   "lines": 482
+  },
+  "src/indexed/cli/knowledge/commands/_create_options.py": {
+   "blob": "4095f7dfae83411380da067c21276d0497bd7619",
+   "lines": 374
+  },
+  "src/indexed/cli/knowledge/commands/_create_schema.py": {
+   "blob": "98cd1b4f062ed8f462cc6680b50538f2a198170c",
+   "lines": 433
+  },
+  "src/indexed/cli/knowledge/commands/create.py": {
+   "blob": "03de2699d944cea5b3be058ea45bdf354b4002b8",
+   "lines": 304
+  },
+  "src/indexed/cli/knowledge/commands/expand.py": {
+   "blob": "3609342a84ff664c6e5f2af0b6da1076b4d708ef",
+   "lines": 143
+  },
+  "src/indexed/cli/knowledge/commands/history.py": {
+   "blob": "82c525532a835c1e7bf4334638666f891424c8c0",
+   "lines": 110
+  },
+  "src/indexed/cli/knowledge/commands/inspect.py": {
+   "blob": "d452809ab57f85d98a7b3ed74f802dda42436db9",
+   "lines": 461
+  },
+  "src/indexed/cli/knowledge/commands/navigate.py": {
+   "blob": "4ff12413af0f16410206582831ec78378d655b73",
+   "lines": 95
+  },
+  "src/indexed/cli/knowledge/commands/remove.py": {
+   "blob": "557d7a9821bcbea7491a7f112fb43ab28cf1a46d",
+   "lines": 295
+  },
+  "src/indexed/cli/knowledge/commands/search.py": {
+   "blob": "b71174364f06575552f85f7a7da1d4cc106f5d75",
+   "lines": 682
+  },
+  "src/indexed/cli/knowledge/commands/search_render.py": {
+   "blob": "845b0a200c4e76c7815b73e6d5bd3a60e4fc0545",
+   "lines": 706
+  },
+  "src/indexed/cli/knowledge/commands/update.py": {
+   "blob": "c068a6cbd6da02d00f4db3b1d78578ff04274a57",
+   "lines": 272
+  },
+  "src/indexed/cli/knowledge/commands/update_service.py": {
+   "blob": "910aa47ecebe4204d2025daeeda241e65e0de9e9",
+   "lines": 537
+  },
+  "src/indexed/cli/knowledge/commands/watch.py": {
+   "blob": "c8c73697f14060763b0384eff0baa9028205bb34",
+   "lines": 304
+  },
+  "src/indexed/cli/knowledge/commands/watch_service.py": {
+   "blob": "73984d617e76447772b7e83bd115ed22f01bddd3",
+   "lines": 418
+  },
+  "src/indexed/cli/lsp.py": {
+   "blob": "daa4c7b14430b7dfbe6fe893a2ed236eb4f32fb3",
+   "lines": 107
+  },
+  "src/indexed/cli/runtime.py": {
+   "blob": "a8ddbf8967b946bf72b32fce679c42ba49cdacae",
+   "lines": 48
+  },
+  "src/indexed/cli/search_sources.py": {
+   "blob": "a2b9ef129cc0d6c08dcc028142dfcbd9fa5c1ad7",
+   "lines": 100
+  },
+  "src/indexed/cli/usage_errors.py": {
+   "blob": "6cf4c142134720dceff56e3e03f9e8d8f5e0510d",
+   "lines": 98
+  },
+  "src/indexed/cli/utils/__init__.py": {
+   "blob": "f1e09318924b1e8a56522ad3f21fda0fc9b39cd4",
+   "lines": 24
+  },
+  "src/indexed/cli/utils/banner.py": {
+   "blob": "71c094af19e233b0beb3368a5ce46c459f3a1be5",
+   "lines": 55
+  },
+  "src/indexed/cli/utils/components/__init__.py": {
+   "blob": "4b66faf58839b4fef97cf267628ce5d38c0b5863",
+   "lines": 69
+  },
+  "src/indexed/cli/utils/components/alerts.py": {
+   "blob": "d9d82cdaadafd1802a32ea90fdeb1d529dbba70a",
+   "lines": 35
+  },
+  "src/indexed/cli/utils/components/info_row.py": {
+   "blob": "407c8f7e132d5ac9ad65cd6c0c75d2440dbc63ee",
+   "lines": 62
+  },
+  "src/indexed/cli/utils/components/summary.py": {
+   "blob": "99aafcddfea8d48e5b803f5619ad0d8ce465ea3b",
+   "lines": 29
+  },
+  "src/indexed/cli/utils/components/theme.py": {
+   "blob": "3bca35bc8f6a8e7c03e1276c5daac3f721ea846c",
+   "lines": 150
+  },
+  "src/indexed/cli/utils/console.py": {
+   "blob": "328edc1efb49f90e7ed2382345d7ceeb3e7b3aa5",
+   "lines": 80
+  },
+  "src/indexed/cli/utils/context_managers.py": {
+   "blob": "c1786e0af0c53f3ab4bacedc820ca1e2f0798c8f",
+   "lines": 25
+  },
+  "src/indexed/cli/utils/credentials.py": {
+   "blob": "5b486572b9f27af393d6fc235c4e60f93686b7e5",
+   "lines": 611
+  },
+  "src/indexed/cli/utils/files_source_display.py": {
+   "blob": "8e3f705b16543ceebd5d914f546cff9dd6b2f7a8",
+   "lines": 60
+  },
+  "src/indexed/cli/utils/format.py": {
+   "blob": "60c33ed48d315bde4111d2fbb2e223aa7929d8ce",
+   "lines": 101
+  },
+  "src/indexed/cli/utils/logging.py": {
+   "blob": "f358094ea7581f9651f47002ff9219122cc7009d",
+   "lines": 20
+  },
+  "src/indexed/cli/utils/progress_bar.py": {
+   "blob": "8519099bd1f6be91100aaca6864bd3b6158b38ec",
+   "lines": 242
+  },
+  "src/indexed/cli/utils/simple_output.py": {
+   "blob": "22f0f08dee80a8b8981f717d512f4e44cd8f5cd8",
+   "lines": 81
+  },
+  "src/indexed/cli/utils/storage_info.py": {
+   "blob": "99583f121d358bc69ffe993e135741ea1c763798",
+   "lines": 382
+  },
+  "src/indexed/cli/watch_config.py": {
+   "blob": "6bd7d27633ab9117041124b0a86ce5a3e9353386",
+   "lines": 59
+  },
+  "src/indexed/config/__init__.py": {
+   "blob": "f9361322bea80644d19b5df13e4bed52355c7aa2",
+   "lines": 50
+  },
+  "src/indexed/config/checkout_generations.py": {
+   "blob": "5db22adb2b05e27c81e7a1f58218b1c9ad76b356",
+   "lines": 491
+  },
+  "src/indexed/config/cli.py": {
+   "blob": "dabf6048d3d576d63d4e894d79ed8d0fea751bb7",
+   "lines": 47
+  },
+  "src/indexed/config/collection_names.py": {
+   "blob": "a08d3467bbd63649337431df190ad9ca7892001d",
+   "lines": 30
+  },
+  "src/indexed/config/collections_registry.py": {
+   "blob": "36699cb76c71e6157e2c82a6214259281e4649e5",
+   "lines": 151
+  },
+  "src/indexed/config/commands/__init__.py": {
+   "blob": "ff9a09bfc8bf39ab13d6ce6afbfb0acecb9584af",
+   "lines": 5
+  },
+  "src/indexed/config/commands/_helpers.py": {
+   "blob": "978cc5141c5c0d5c187321791de904813b4b61df",
+   "lines": 276
+  },
+  "src/indexed/config/commands/_render.py": {
+   "blob": "6850b3c46cbe402836a9b3afd3a0f2c678ae0d18",
+   "lines": 82
+  },
+  "src/indexed/config/commands/get.py": {
+   "blob": "5150e2a3fa4539f61192895f6ccdb1bb59494b68",
+   "lines": 102
+  },
+  "src/indexed/config/commands/list.py": {
+   "blob": "ffcc9aa865786742e90e381de227e8d4d8aae978",
+   "lines": 73
+  },
+  "src/indexed/config/commands/set.py": {
+   "blob": "1780f346b52b446df3ab9edc6faa85c97899023f",
+   "lines": 154
+  },
+  "src/indexed/config/commands/validate.py": {
+   "blob": "a0cc606464285ccb218b9b88d116240177d3de90",
+   "lines": 59
+  },
+  "src/indexed/config/developer.py": {
+   "blob": "b7e0eddd022c6f41acb098b526d040df7e4f776b",
+   "lines": 52
+  },
+  "src/indexed/config/env_writer.py": {
+   "blob": "19ba59547badee55187bf062d7767e2380bd150f",
+   "lines": 103
+  },
+  "src/indexed/config/errors.py": {
+   "blob": "19f7bde0b73aac21e9c866e4d1ac145cb858acb0",
+   "lines": 39
+  },
+  "src/indexed/config/path_utils.py": {
+   "blob": "8de33f31cc8dacb025bc00a8597265233e5ccd55",
+   "lines": 118
+  },
+  "src/indexed/config/provider.py": {
+   "blob": "ca56d28f1e383d137ea9e90ea8be901caf198b2d",
+   "lines": 81
+  },
+  "src/indexed/config/registry.py": {
+   "blob": "f083a3fc63648cc3f3fede5a660876813631b8ff",
+   "lines": 29
+  },
+  "src/indexed/config/service.py": {
+   "blob": "10273968ce3fe4d2c3da7a147bd05243b482ddba",
+   "lines": 426
+  },
+  "src/indexed/config/source_declarations.py": {
+   "blob": "7773f07bd344e764d5e1d7e653cf7290c0a8fc11",
+   "lines": 239
+  },
+  "src/indexed/config/storage.py": {
+   "blob": "28aef735ca91a70d9ea2de9a8e3f3cd6b597413d",
+   "lines": 419
+  },
+  "src/indexed/config/store.py": {
+   "blob": "ccc219ffd37cded43b7c09734300d5e9888d78d5",
+   "lines": 535
+  },
+  "src/indexed/config/workspace.py": {
+   "blob": "cc84a883cd1aed3f58e5fc36b638aa60a2c6316d",
+   "lines": 139
+  },
+  "src/indexed/config/workspace_selection.py": {
+   "blob": "7a6ae89d4fd91b0a7729227c18fff2bff7012374",
+   "lines": 462
+  },
+  "src/indexed/connectors/__init__.py": {
+   "blob": "62b33f1213c5412d1e11614b4ee3fe37ee342f92",
+   "lines": 41
+  },
+  "src/indexed/connectors/_incremental.py": {
+   "blob": "87acce046f328817329d5644479d451c46548a19",
+   "lines": 115
+  },
+  "src/indexed/connectors/_url_guard.py": {
+   "blob": "014f5c0a55b9b314f7072290ef3322e57acbf764",
+   "lines": 132
+  },
+  "src/indexed/connectors/confluence/__init__.py": {
+   "blob": "33d284154fa22051105f7ab04193e8c678de6462",
+   "lines": 14
+  },
+  "src/indexed/connectors/confluence/async_confluence_cloud_reader.py": {
+   "blob": "7e8e68a97c7d4bb1bc52c10bf78cd320e545d05c",
+   "lines": 457
+  },
+  "src/indexed/connectors/confluence/confluence_document_reader.py": {
+   "blob": "d38d411b76abc79afde484ce515c670fc1e234e7",
+   "lines": 345
+  },
+  "src/indexed/connectors/confluence/connector.py": {
+   "blob": "7b38191b5417d229daa2ecfd7fbabe4f0181f950",
+   "lines": 465
+  },
+  "src/indexed/connectors/confluence/schema.py": {
+   "blob": "a6573043585d451a965eb8c97068e1cc7482aad5",
+   "lines": 120
+  },
+  "src/indexed/connectors/confluence/unified_confluence_document_converter.py": {
+   "blob": "5af4a46dc6ad3dedce97612a5a320f056f250017",
+   "lines": 207
+  },
+  "src/indexed/connectors/files/__init__.py": {
+   "blob": "ff24856ff1c016a4dd2144bc6970c51b54237562",
+   "lines": 6
+  },
+  "src/indexed/connectors/files/_parsed_file.py": {
+   "blob": "dc48b4738a7e92c07035c493e57dd839b7f54668",
+   "lines": 54
+  },
+  "src/indexed/connectors/files/change_tracker.py": {
+   "blob": "00712df30bae31dd52c8995767e26c7142f5d768",
+   "lines": 495
+  },
+  "src/indexed/connectors/files/connector.py": {
+   "blob": "3b1f91d74dab5c786ee4d674414f09d3f7b6fb8a",
+   "lines": 347
+  },
+  "src/indexed/connectors/files/files_document_converter.py": {
+   "blob": "2e94fcaf2a2851d205558c14c8303d826560b161",
+   "lines": 53
+  },
+  "src/indexed/connectors/files/files_document_reader.py": {
+   "blob": "8b902fa1b45b7c4343330c33901d9e68019d4ce5",
+   "lines": 417
+  },
+  "src/indexed/connectors/files/schema.py": {
+   "blob": "ed3c989dfb61d497fc5e04cd5a8b2d5e8def4d6b",
+   "lines": 124
+  },
+  "src/indexed/connectors/git_history.py": {
+   "blob": "b8c86d5e2a48532acfa70ea614218ad3c5e80106",
+   "lines": 464
+  },
+  "src/indexed/connectors/github/__init__.py": {
+   "blob": "dad5e7d7ce9a06d4b43ebf67f80b9ac524690090",
+   "lines": 5
+  },
+  "src/indexed/connectors/github/auth.py": {
+   "blob": "87c9bec0778827126dd787644fc5283e3c48d22e",
+   "lines": 61
+  },
+  "src/indexed/connectors/github/connector.py": {
+   "blob": "e73d409b58ec93832e8e000c73ea026d39bd20fa",
+   "lines": 236
+  },
+  "src/indexed/connectors/github/github_document_converter.py": {
+   "blob": "8ee797bec8e40473280b20c3e8bb79ef4b59d443",
+   "lines": 170
+  },
+  "src/indexed/connectors/github/github_graphql_reader.py": {
+   "blob": "f45d5a17fe54c281f08922d0d1df07ae66b874f7",
+   "lines": 629
+  },
+  "src/indexed/connectors/github/queries.py": {
+   "blob": "3f9a3eaa03d28c06ed692d0d320307bac574bfed",
+   "lines": 203
+  },
+  "src/indexed/connectors/github/schema.py": {
+   "blob": "7aa091816e4ae096b7d106bfd05a1db5eb5fffa4",
+   "lines": 107
+  },
+  "src/indexed/connectors/jira/__init__.py": {
+   "blob": "a1eead162e9a6c72cc1c6aaa939a5de5329c64c8",
+   "lines": 5
+  },
+  "src/indexed/connectors/jira/async_jira_cloud_reader.py": {
+   "blob": "c2111bb9dda4e67da32403835eb41e9324eb0191",
+   "lines": 277
+  },
+  "src/indexed/connectors/jira/connector.py": {
+   "blob": "8ec6d414604454f57e008a3d137d2d160639db14",
+   "lines": 422
+  },
+  "src/indexed/connectors/jira/schema.py": {
+   "blob": "6e219398d12065cfbc2d5c869905014b8a1ffaa1",
+   "lines": 113
+  },
+  "src/indexed/connectors/jira/unified_jira_document_converter.py": {
+   "blob": "07a14efbc7b7cc7eded1dcb8e1598990f62cce9e",
+   "lines": 312
+  },
+  "src/indexed/connectors/jira/unified_jira_document_reader.py": {
+   "blob": "c5581936e56d87b80c5fd018391c503a4bb32bfd",
+   "lines": 404
+  },
+  "src/indexed/connectors/notion/__init__.py": {
+   "blob": "0264ad523067c912d68e445d06b249197249d22b",
+   "lines": 13
+  },
+  "src/indexed/connectors/notion/connector.py": {
+   "blob": "2bee5348578b720dfa3c81179d080209ba8bd7ca",
+   "lines": 119
+  },
+  "src/indexed/connectors/notion/notion_document_converter.py": {
+   "blob": "ecf6da31bd9fcb35ba9ba2636540a3deb56916c2",
+   "lines": 594
+  },
+  "src/indexed/connectors/notion/notion_document_reader.py": {
+   "blob": "1ba2cda93521f2c31e0a6918cc128e3a51a2c5e0",
+   "lines": 573
+  },
+  "src/indexed/connectors/notion/notion_state.py": {
+   "blob": "1cf6079434d29f78b20354530fd5a5ef05cd4e0c",
+   "lines": 433
+  },
+  "src/indexed/connectors/notion/schema.py": {
+   "blob": "1e7ec8d1da29e638e0516be10575f7861e359812",
+   "lines": 83
+  },
+  "src/indexed/connectors/outline/__init__.py": {
+   "blob": "b59856de120b2ba27a97558f21990519cf4e6f29",
+   "lines": 6
+  },
+  "src/indexed/connectors/outline/connector.py": {
+   "blob": "b611ad69121289ad44d3027ac3e1cae6dbdd4651",
+   "lines": 179
+  },
+  "src/indexed/connectors/outline/outline_document_converter.py": {
+   "blob": "73c5aa3fa84ddebfb17712a072a6c2eb66a3b835",
+   "lines": 188
+  },
+  "src/indexed/connectors/outline/outline_document_reader.py": {
+   "blob": "aa069b0425e7179a5202fab20ca604ec2a736f43",
+   "lines": 535
+  },
+  "src/indexed/connectors/outline/schema.py": {
+   "blob": "f3402b582ea3c7102e8fc5442b2eb7459a93f8a9",
+   "lines": 80
+  },
+  "src/indexed/connectors/registry.py": {
+   "blob": "0e0298422cb09891b5f30f6c0332e7aa61c3894b",
+   "lines": 126
+  },
+  "src/indexed/core/__init__.py": {
+   "blob": "4ac133e507ed27629517694799c1aaf5995dfdab",
+   "lines": 2
+  },
+  "src/indexed/core/_runtime_wire.py": {
+   "blob": "b4bfb34a5752019f723d7938bffc686f177b237e",
+   "lines": 90
+  },
+  "src/indexed/core/_runtime_worker.py": {
+   "blob": "e4905eca9f917a0851d42d455a7b63d764e81588",
+   "lines": 132
+  },
+  "src/indexed/core/collection_guard.py": {
+   "blob": "fb2235bb92c10cfd614d76a70c41fa3c106a2265",
+   "lines": 151
+  },
+  "src/indexed/core/collection_models.py": {
+   "blob": "b264dfb2b160b88db8a6ed41ec0bd5a292b6814a",
+   "lines": 54
+  },
+  "src/indexed/core/engine.py": {
+   "blob": "fac78226a399e9add5e5940f2bbb9010dfc37346",
+   "lines": 1077
+  },
+  "src/indexed/core/errors.py": {
+   "blob": "13a3e6d15a0cff94494f4e8014a2204e0bfd1b1b",
+   "lines": 286
+  },
+  "src/indexed/core/expand.py": {
+   "blob": "1796c3fd5abcb62894a9904dc2834e9af42f8cd4",
+   "lines": 270
+  },
+  "src/indexed/core/facade_config.py": {
+   "blob": "de1e5232d2acd3f9238d2cbc58dc3882d46cde4d",
+   "lines": 128
+  },
+  "src/indexed/core/history.py": {
+   "blob": "e5a3deed6687d6ec4946fc5f21494d9c652458ae",
+   "lines": 349
+  },
+  "src/indexed/core/model_acquisition.py": {
+   "blob": "08e9d3c913847eda0d6e3b10d77e23ad6fd58176",
+   "lines": 450
+  },
+  "src/indexed/core/model_cache.py": {
+   "blob": "d003f9fa70139d64ce02f9d523e33f9874c6064f",
+   "lines": 434
+  },
+  "src/indexed/core/navigation.py": {
+   "blob": "a5ee2aa029162419d434f2cd88785918c22bcab0",
+   "lines": 199
+  },
+  "src/indexed/core/provenance_index.py": {
+   "blob": "07a72be26d2fc5c4167d30b79f4ebe38c0ce0f04",
+   "lines": 244
+  },
+  "src/indexed/core/recovery.py": {
+   "blob": "9d89004daa5ab9a55db195aa5bf5c6794a6b3c01",
+   "lines": 664
+  },
+  "src/indexed/core/result_identity.py": {
+   "blob": "1c683470be874c6eca6950d04217a692daeeca9f",
+   "lines": 434
+  },
+  "src/indexed/core/runtime.py": {
+   "blob": "76aa1f0de86857b3d5cfbf5a5d45ec3ba84fc404",
+   "lines": 73
+  },
+  "src/indexed/core/runtime_search.py": {
+   "blob": "7497bd67857f9629ca72fc0ca422b84c620f9a06",
+   "lines": 239
+  },
+  "src/indexed/core/runtime_transport.py": {
+   "blob": "670a566ac4a3557a3c43fc22971f1c2ed45a09a7",
+   "lines": 296
+  },
+  "src/indexed/core/source_metadata.py": {
+   "blob": "183adda82fa74d0d8450d3591420672890e06a9e",
+   "lines": 67
+  },
+  "src/indexed/core/v2/__init__.py": {
+   "blob": "b6f13844a3352980d536d2f4fd4a33e523e8aa6a",
+   "lines": 74
+  },
+  "src/indexed/core/v2/_common.py": {
+   "blob": "7018274d4e1dd627597fa81167cb7cddd5779bb7",
+   "lines": 175
+  },
+  "src/indexed/core/v2/adapter.py": {
+   "blob": "6fdcff3356d39838bc95652951767d70dda091cb",
+   "lines": 74
+  },
+  "src/indexed/core/v2/config_models.py": {
+   "blob": "c1556f3c8f7cb2b6698a00ea46516d146dc6fddb",
+   "lines": 161
+  },
+  "src/indexed/core/v2/embedding/__init__.py": {
+   "blob": "7b05d19d6a0d27d8c226a643b0f2eb68b01d0daa",
+   "lines": 6
+  },
+  "src/indexed/core/v2/embedding/local.py": {
+   "blob": "9524a792f1c0c50fcff991e9f3a7630f91a5555d",
+   "lines": 260
+  },
+  "src/indexed/core/v2/embedding/onnx.py": {
+   "blob": "e663019d504aa2e5832f19077217fe7a451aac6b",
+   "lines": 61
+  },
+  "src/indexed/core/v2/evidence.py": {
+   "blob": "9b022ea3e53fed15f1316fc916b95aeca168d09e",
+   "lines": 450
+  },
+  "src/indexed/core/v2/ingestion.py": {
+   "blob": "b8c056aecc55c788f0c00b805bee51a0d1149457",
+   "lines": 465
+  },
+  "src/indexed/core/v2/lexical.py": {
+   "blob": "c9abda249f22eb197e1c4d6ebcd50a6392771f54",
+   "lines": 384
+  },
+  "src/indexed/core/v2/loaded.py": {
+   "blob": "7244839f9f973cf735e71221bb676afa546ba0b1",
+   "lines": 159
+  },
+  "src/indexed/core/v2/manifest.py": {
+   "blob": "e99031a0e547ee02a913abb511948ef243f98647",
+   "lines": 165
+  },
+  "src/indexed/core/v2/persist.py": {
+   "blob": "2364aaf6bec830c6d358487b9f845e1e9c44d54c",
+   "lines": 57
+  },
+  "src/indexed/core/v2/retrieval.py": {
+   "blob": "9c2bbeee413a5cfb6f8b611b7d56fc9e32f7733b",
+   "lines": 1148
+  },
+  "src/indexed/core/v2/services/__init__.py": {
+   "blob": "c84dad625d19f43104685cf1dc1e865f1d2d3546",
+   "lines": 301
+  },
+  "src/indexed/core/v2/services/expand_service.py": {
+   "blob": "5e9d5b2ab9b2c77070556d933f8a3cc63175dfeb",
+   "lines": 94
+  },
+  "src/indexed/core/v2/stores.py": {
+   "blob": "09db76887ec61439ac98967f480484a50bac59ae",
+   "lines": 116
+  },
+  "src/indexed/core/versioning.py": {
+   "blob": "a8356c59b186ed2eae0fa099c228fb86b9b64e48",
+   "lines": 45
+  },
+  "src/indexed/eval/__init__.py": {
+   "blob": "81538fd8ae16e9fa6a38c42a4b347cf597767b55",
+   "lines": 25
+  },
+  "src/indexed/eval/adapter.py": {
+   "blob": "56596430eaa63920afa007ad4521eb5e02302021",
+   "lines": 180
+  },
+  "src/indexed/eval/canonical.py": {
+   "blob": "5329faae4d157a9afea06e2acbde5f2cb40f35d6",
+   "lines": 97
+  },
+  "src/indexed/eval/cases.py": {
+   "blob": "966058a2266ab37f5f4377dc8ad04ba41ffa43da",
+   "lines": 325
+  },
+  "src/indexed/eval/cli.py": {
+   "blob": "313f527a574316418781bcc816422c831d92b431",
+   "lines": 184
+  },
+  "src/indexed/eval/compare.py": {
+   "blob": "76fe08e7f1c022dc935e05d4618187e9fcb11586",
+   "lines": 342
+  },
+  "src/indexed/eval/connector_suite.py": {
+   "blob": "b0884efaa498ba7069bdda0060b301b8cbfad501",
+   "lines": 348
+  },
+  "src/indexed/eval/connector_wire.py": {
+   "blob": "9c429e6719707320750dfab16e0fe66186dfd67b",
+   "lines": 578
+  },
+  "src/indexed/eval/metrics.py": {
+   "blob": "d700dce4d9d03182cb300764763aac438aef840a",
+   "lines": 183
+  },
+  "src/indexed/eval/mixed.py": {
+   "blob": "754b599aa2224c4022ff52acce7abf25917a673c",
+   "lines": 444
+  },
+  "src/indexed/eval/mixed_run.py": {
+   "blob": "d5ea898baeba03989eb864a2317d5426c23d38b7",
+   "lines": 189
+  },
+  "src/indexed/eval/mixed_scope.py": {
+   "blob": "516a9444c4f3683a7da5e25c5856e3215c12222e",
+   "lines": 275
+  },
+  "src/indexed/eval/report_validation.py": {
+   "blob": "728eb07348ff11a5faca8f07cd60c1b0df2053f1",
+   "lines": 240
+  },
+  "src/indexed/eval/runner.py": {
+   "blob": "63b0e272d7f9390389f2306b94bc13e6769610e2",
+   "lines": 421
+  },
+  "src/indexed/eval/runtime_config.py": {
+   "blob": "4ffe127da20e4853800c12dfe7c42bb09ceae37b",
+   "lines": 104
+  },
+  "src/indexed/lsp/__init__.py": {
+   "blob": "844ea5cde692b36ea94d8760444d640fc0de3706",
+   "lines": 12
+  },
+  "src/indexed/lsp/backend.py": {
+   "blob": "ee6b45ca65d0ad02ba81b0ff9a3da34da5421d61",
+   "lines": 325
+  },
+  "src/indexed/lsp/diagnostics.py": {
+   "blob": "f631c89306d2c43d14f246996280034edec12944",
+   "lines": 132
+  },
+  "src/indexed/lsp/positions.py": {
+   "blob": "d0c4eebf7a0839863004e0d269a52a4d5b6a7b6a",
+   "lines": 17
+  },
+  "src/indexed/lsp/protocol.py": {
+   "blob": "5c7360b204eaf8674211a0b0492495d9cb5adfa0",
+   "lines": 148
+  },
+  "src/indexed/lsp/providers.py": {
+   "blob": "6eea1035e86a5582b79828dafcdd97f010506614",
+   "lines": 356
+  },
+  "src/indexed/lsp/resolver.py": {
+   "blob": "deced5e5481c7b99c9f620e867a663a81877004e",
+   "lines": 337
+  },
+  "src/indexed/lsp/results.py": {
+   "blob": "f81ae065bff47b2af78a219a57a919c9dd758ad5",
+   "lines": 381
+  },
+  "src/indexed/lsp/semantic.py": {
+   "blob": "4f804c32947ed3863f801b5dabd644d0bed0aac2",
+   "lines": 403
+  },
+  "src/indexed/lsp/server.py": {
+   "blob": "a58f92aa7bd2c4abe24771585cfb445aad75c3fc",
+   "lines": 503
+  },
+  "src/indexed/mcp/__init__.py": {
+   "blob": "00bda66ec297def5dd27ae43925a4287df6469ca",
+   "lines": 18
+  },
+  "src/indexed/mcp/cli.py": {
+   "blob": "fe6d8dcb38cb6ffa1ff13e5f829d21f99f5791f0",
+   "lines": 395
+  },
+  "src/indexed/mcp/collection_errors.py": {
+   "blob": "b2a8beb1da50c22121d2038d288d2a98be8ca7c6",
+   "lines": 33
+  },
+  "src/indexed/mcp/config.py": {
+   "blob": "c0be69650dc916edd7d28f9cf5e2e1cb4115b8a1",
+   "lines": 69
+  },
+  "src/indexed/mcp/formatting.py": {
+   "blob": "8f830ebbd505388ec31e12d9ff0779fb7395bba9",
+   "lines": 708
+  },
+  "src/indexed/mcp/resources.py": {
+   "blob": "5fa7663d6eaba3d18c625ac0101e0134ab3193d8",
+   "lines": 188
+  },
+  "src/indexed/mcp/scope.py": {
+   "blob": "84293f98d8ff7215093d18fc6652475ad4d2daa7",
+   "lines": 465
+  },
+  "src/indexed/mcp/server.py": {
+   "blob": "2694ebe8f67bee69ca7cb63ac1c85f4e086eb293",
+   "lines": 134
+  },
+  "src/indexed/mcp/tools.py": {
+   "blob": "1855dc264291dc968c071d84987da3f1431a22ce",
+   "lines": 623
+  },
+  "src/indexed/mcp/watch.py": {
+   "blob": "559dde6a6ab5b32a8ec62ab784a022f7bd8dfadf",
+   "lines": 345
+  },
+  "src/indexed/parsing/__init__.py": {
+   "blob": "6c4fff5d2617a45aaaf569e26ae2867a09a31b3f",
+   "lines": 92
+  },
+  "src/indexed/parsing/_model_window.py": {
+   "blob": "5fa22508be7e82b9366b8249103ffa8e87ead934",
+   "lines": 172
+  },
+  "src/indexed/parsing/code_chunker.py": {
+   "blob": "6da003a533e5497c53838430edabdb5b9421c55f",
+   "lines": 515
+  },
+  "src/indexed/parsing/docling_parser.py": {
+   "blob": "06b371670cf3cbc0c447301ffb941ce60cf36be8",
+   "lines": 146
+  },
+  "src/indexed/parsing/plaintext_parser.py": {
+   "blob": "330a35741effdeb48d3e0ad8436b11cc6bee8005",
+   "lines": 237
+  },
+  "src/indexed/parsing/router.py": {
+   "blob": "1a55253dee0f1fa2730b4bb328cc7c9368f2487b",
+   "lines": 108
+  },
+  "src/indexed/parsing/schema.py": {
+   "blob": "b491b9cf8785964a27c4e5f024a688db752109df",
+   "lines": 52
+  },
+  "src/indexed/parsing/version.py": {
+   "blob": "5ee2ddeec36cf919637752c0e1b5edf6e21b1225",
+   "lines": 26
+  },
+  "src/indexed/protocols/__init__.py": {
+   "blob": "b37ce888ba1ae9f37cc3be02b41d247611121b10",
+   "lines": 37
+  },
+  "src/indexed/protocols/connectors.py": {
+   "blob": "95cf98690ceea51151b61ce790d15fe36ed92c51",
+   "lines": 208
+  },
+  "src/indexed/protocols/developer.py": {
+   "blob": "1d282cda40ccd8269edef51120f856c039493a16",
+   "lines": 20
+  },
+  "src/indexed/protocols/history.py": {
+   "blob": "d6351397f18e633744d2a82a790b41e6c6068976",
+   "lines": 86
+  },
+  "src/indexed/protocols/metadata.py": {
+   "blob": "36850794c668ef7ebae9ea584e703b134d5c3509",
+   "lines": 44
+  },
+  "src/indexed/protocols/models.py": {
+   "blob": "22afa5e8db3917b9e495a9a514a88dc73bd06841",
+   "lines": 191
+  },
+  "src/indexed/protocols/navigation.py": {
+   "blob": "4b0c0f78f1bd315b2e097f80158ba8e87aefe5bf",
+   "lines": 36
+  },
+  "src/indexed/protocols/reference.py": {
+   "blob": "cdfcb58c2c22806f67c585e88f77469fefa76d6b",
+   "lines": 156
+  },
+  "src/indexed/protocols/results.py": {
+   "blob": "b05248b3a680ab242f6aff356baa1c490a0ac344",
+   "lines": 296
+  },
+  "src/indexed/utils/__init__.py": {
+   "blob": "77b05470cc7b56ef5f99e3cd1e02ddbb72bebccc",
+   "lines": 42
+  },
+  "src/indexed/utils/batch.py": {
+   "blob": "f882e97db8445d7035fef042a2bbe022de4b6be2",
+   "lines": 82
+  },
+  "src/indexed/utils/fingerprint.py": {
+   "blob": "a2b9b24f6b80804720ac5700ea2fda3cc8069697",
+   "lines": 38
+  },
+  "src/indexed/utils/freshness.py": {
+   "blob": "dee90ff64de45b257b0a36cc27a8330e79337cb0",
+   "lines": 330
+  },
+  "src/indexed/utils/git_meta.py": {
+   "blob": "381ae952ff3705dd6d1f0d23c55ea4ec8846f637",
+   "lines": 631
+  },
+  "src/indexed/utils/logger.py": {
+   "blob": "9900047ead49e7ca32c4e395f8f87eb4928abac9",
+   "lines": 471
+  },
+  "src/indexed/utils/onnx_embedding.py": {
+   "blob": "a08d7b0728dc899758b30944e66a8c749ee51670",
+   "lines": 506
+  },
+  "src/indexed/utils/performance.py": {
+   "blob": "4f84dcd56291dee7d9f76f18e8e6f4f9999e17b7",
+   "lines": 42
+  },
+  "src/indexed/utils/provenance.py": {
+   "blob": "2a8916b0a98417fcb1f14472d1e9c76cc4fea487",
+   "lines": 132
+  },
+  "src/indexed/utils/relevance.py": {
+   "blob": "88dfa377c65b9a3a69977cc2a1bd8f4b7ae8b03e",
+   "lines": 53
+  },
+  "src/indexed/utils/retry.py": {
+   "blob": "63f6b633fcd79b5520d286b066ce0ee98491323f",
+   "lines": 65
+  },
+  "src/indexed/utils/version.py": {
+   "blob": "013a7162011de2cf8ac6603e7e0fb039f6f5474a",
+   "lines": 31
+  }
+ },
+ "items": {
+  "issue": 103,
+  "pull_request": 390
+ },
+ "repo": "LennardZuendorf/indexed",
+ "schema": "indexed.eval.links-snapshot.v1"
+}

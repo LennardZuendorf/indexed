@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 from typing import Iterator
 
+from .links import document_links
+
 logger = logging.getLogger(__name__)
 
 
@@ -43,13 +45,17 @@ class GitHubDocumentConverter:
         chunks.extend(self._body_chunks(document, src_meta))
         chunks.extend(self._comment_chunks(document, src_meta))
 
-        yield {
+        converted = {
             "id": document["id"],
             "url": document["url"],
             "modifiedTime": document["modifiedTime"],
             "text": document.get("body") or document["title"],
             "chunks": chunks,
         }
+        # Without a host no node id is right; the graph then reads as incomplete.
+        if host := document.get("host"):
+            converted["links"] = document_links(document, host)
+        yield converted
 
     def _build_header(self, document: dict) -> str:
         labels = ", ".join(document.get("labels") or []) or "none"
