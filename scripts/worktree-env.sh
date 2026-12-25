@@ -27,15 +27,13 @@ if [ ! -f "$main/pyproject.toml" ]; then
   main=$(
     git worktree list --porcelain -z |
       while IFS= read -r -d '' record; do
-        case $record in
-          'worktree '*)
-            candidate=${record#worktree }
-            if [ "$candidate" != "$root" ] && [ -f "$candidate/pyproject.toml" ]; then
-              printf '%s' "$candidate"
-              break
-            fi
-            ;;
-        esac
+        if [[ $record == 'worktree '* ]]; then
+          candidate=${record#worktree }
+          if [ "$candidate" != "$root" ] && [ -f "$candidate/pyproject.toml" ]; then
+            printf '%s' "$candidate"
+            break
+          fi
+        fi
       done
   )
 fi

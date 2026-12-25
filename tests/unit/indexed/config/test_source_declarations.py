@@ -392,7 +392,6 @@ def test_without_git_the_files_directory_is_the_boundary(tmp_path: Path):
         "escape/x",
         "loop",
         "loop/x",
-        # before 3.13, a non-strict resolve stops following links at a loop
         "loop/../escape",
         "loop/../escape/x",
         "l2/../escape",
@@ -414,6 +413,20 @@ def test_path_outside_or_unportable_is_refused(repo: Path, value: str):
     (repo / "docs" / "l3").symlink_to("l2/../escape")
 
     assert "'path'" in refused(repo / "docs", files_at(value))
+
+
+def test_unstable_path_is_refused(repo: Path, monkeypatch: pytest.MonkeyPatch):
+    target = repo.resolve() / "target"
+    (repo / "link").symlink_to(target)
+    resolve = Path.resolve
+
+    def changed_target(path: Path, strict: bool = False) -> Path:
+        if path == target:
+            return target.with_name("changed")
+        return resolve(path, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", changed_target)
+    assert "'path'" in refused(repo, files_at("link"))
 
 
 def test_nul_in_a_path_is_refused(repo: Path):

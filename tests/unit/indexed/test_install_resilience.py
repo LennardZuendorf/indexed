@@ -70,7 +70,7 @@ def test_a_broken_config_fails_only_its_host(
 
     assert isinstance(result.exception, SystemExit), repr(result.exception)
     assert result.exit_code == 1, result.output
-    assert Path(name).name in result.output
+    assert Path(name).name in "".join(result.output.splitlines())
     assert "Reason" in result.output or "denied" in result.output.lower()
     if bare:
         assert "Not completed:" in result.output
