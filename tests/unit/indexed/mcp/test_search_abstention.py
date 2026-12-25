@@ -119,6 +119,8 @@ def _statuses(*names: str) -> list[Any]:
         status.name = name
         status.indexers = ["default"]
         status.source_type = "localFiles"
+        # The same age the MCP status fixture states, so both surfaces agree.
+        status.updated_time = "2026-11-26T09:00:00+00:00"
         statuses.append(status)
     return statuses
 

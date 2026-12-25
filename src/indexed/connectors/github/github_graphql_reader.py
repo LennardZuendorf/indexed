@@ -8,6 +8,7 @@ from typing import Iterator
 
 import httpx
 from loguru import logger
+from indexed.utils.strict_reads import fail_if_strict
 
 from . import queries
 from .link_fallback import post_link_query
@@ -25,7 +26,11 @@ class GitHubGraphQLError(Exception):
     """Raised when the GitHub GraphQL API returns an error response."""
 
     def __init__(
-        self, status_code: int, message: str, errors: list[dict] | None = None
+        self,
+        status_code: int,
+        message: str,
+        errors: list[dict] | None = None,
+        data: dict | None = None,
     ) -> None:
         super().__init__(f"GitHub GraphQL error ({status_code}): {message}")
         self.status_code = status_code
@@ -33,6 +38,7 @@ class GitHubGraphQLError(Exception):
         # Raw GraphQL `errors` entries, so callers can branch on their `type`/
         # `path` (see `_is_organization_not_found`) instead of parsing `message`.
         self.errors = errors
+        self.data = data  # partial result that came with the errors
 
 
 def _is_organization_not_found(error: GitHubGraphQLError) -> bool:
@@ -95,7 +101,6 @@ class GitHubGraphQLReader:
         page_size: Nodes per GraphQL page request.
         max_concurrent_requests: Max concurrent in-flight GraphQL requests.
         verify_ssl: Verify TLS certificates (set False for self-signed CAs).
-        modified_since: ISO timestamp cutoff for incremental updates.
         number_of_retries: Max attempts per request before raising.
         retry_delay: Base delay in seconds between retries (doubles each attempt).
     """
@@ -114,7 +119,6 @@ class GitHubGraphQLReader:
         page_size: int = 100,
         max_concurrent_requests: int = 5,
         verify_ssl: bool = True,
-        modified_since: str | None = None,
         number_of_retries: int = 3,
         retry_delay: float = 1.0,
     ) -> None:
@@ -133,7 +137,6 @@ class GitHubGraphQLReader:
         self._page_size = page_size
         self._max_concurrent_requests = max_concurrent_requests
         self._verify_ssl = verify_ssl
-        self._modified_since = modified_since
         self._number_of_retries = number_of_retries
         self._retry_delay = retry_delay
         self._cached_documents: list[dict] | None = None
@@ -231,8 +234,8 @@ class GitHubGraphQLReader:
     # Fetching
     # ------------------------------------------------------------------
 
-    async def _read_all_async(self) -> list[dict]:
-        async with httpx.AsyncClient(
+    def _client(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
             headers=self._auth_headers,
             timeout=30.0,
             verify=self._verify_ssl,
@@ -240,7 +243,10 @@ class GitHubGraphQLReader:
                 max_connections=self._max_concurrent_requests,
                 max_keepalive_connections=5,
             ),
-        ) as client:
+        )
+
+    async def _read_all_async(self) -> list[dict]:
+        async with self._client() as client:
             semaphore = asyncio.Semaphore(self._max_concurrent_requests)
             tasks = []
             for owner, name in self._repos:
@@ -288,7 +294,6 @@ class GitHubGraphQLReader:
                     "after": after,
                     "states": states,
                     "labels": self._labels,
-                    "since": self._modified_since,
                 },
             )
             issues = data["repository"]["issues"]
@@ -375,11 +380,19 @@ class GitHubGraphQLReader:
                 except GitHubGraphQLError as exc:
                     if not _is_node_not_found(exc):
                         raise
+                    fail_if_strict(
+                        f"GitHub: could not read comments of {document['id']}", exc
+                    )
                     # The thread vanished mid-crawl: keep what was collected and
                     # let the truncation branch below report incomplete coverage.
+                    document["_incomplete"] = True
                     break
                 connection = (data.get("node") or {}).get("comments")
                 if connection is None:
+                    fail_if_strict(
+                        f"GitHub: could not read comments of {document['id']}"
+                    )
+                    document["_incomplete"] = True
                     break
                 for comment in connection.get("nodes") or []:
                     comment_id = comment.get("id")
@@ -643,7 +656,10 @@ class GitHubGraphQLReader:
                         await self._backoff(response, attempt)
                         continue
                     raise GitHubGraphQLError(
-                        response.status_code, str(errors), errors=errors
+                        response.status_code,
+                        str(errors),
+                        errors=errors,
+                        data=payload.get("data"),
                     )
                 return payload["data"]
             raise last_error or GitHubGraphQLError(

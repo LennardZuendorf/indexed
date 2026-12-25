@@ -341,8 +341,8 @@ def test_outline_e2e_pagination_multi_page(
     Regression guard: the stub used to echo the same static first page for
     every request regardless of the requested offset, so a >1-page dataset
     would come back truncated/duplicated instead of exercising real
-    pagination. ``page_size=1`` here forces 3 requests even though the
-    reader asks for its normal (50-doc) batch size.
+    pagination. A batch size of 1 forces one request per document, plus the
+    empty page that ends the listing.
     """
     base_url = httpserver.url_for("").rstrip("/")
 
@@ -356,10 +356,10 @@ def test_outline_e2e_pagination_multi_page(
         httpserver,
         documents=docs,
         expected_token=_STUB_TOKEN,
-        page_size=1,
     )
 
     monkeypatch.setenv("OUTLINE_API_TOKEN", _STUB_TOKEN)
+    monkeypatch.setenv("INDEXED__SOURCES__OUTLINE__BATCH_SIZE", "1")
 
     runner = CliRunner()
     create_result = runner.invoke(

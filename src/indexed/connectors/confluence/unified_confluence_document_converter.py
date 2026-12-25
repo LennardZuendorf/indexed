@@ -123,6 +123,8 @@ class UnifiedConfluenceDocumentConverter:
         )
 
     def _withheld_comments(self, document: dict) -> bool:
+        if document.get("commentsUnread"):
+            return True
         listed = self._get_page(document).get("children", {}).get("comment", {})
         fetched = len(document.get("comments", []))
         if fetched < listed.get("size", 0):

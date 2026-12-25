@@ -30,7 +30,8 @@ indexed index search "how is the cache keyed and invalidated" -c docs-demo --jso
 ```
 
 (`document_label` and `label_source` were added by issue #109; their values are
-what the builder derives from the same captured hits. Each document's filename
+what the builder derives from the same captured hits. `sources[].refreshed_at`
+was added later too; its value is illustrative. Each document's filename
 hit is shown last, not in raw score order: a name match never stands in front of
 a passage of the same document.)
 
@@ -51,6 +52,7 @@ a passage of the same document.)
       "collection": "docs-demo",
       "source_type": "localFiles",
       "status": "ok",
+      "refreshed_at": "2026-12-01T10:00:00+00:00",
       "hits": 8
     }
   ],
@@ -179,7 +181,7 @@ re-rank and freshness are all off by default, so none of them appears in it.
 | `refs` | object, optional | `{admitted, omitted}` — how many hits kept their `ref` handle and how many lost it to the payload's size ceiling. Present **only when at least one handle was dropped**; an answer that keeps every handle omits the key for byte-identical output. `omitted > 0` means `expand` cannot open those hits at this `--limit` — lower the limit or narrow the scope to get handles back. |
 | `collections` | string[] | Collections that were **searched and answered**. Empty means nothing was searched or nothing answered, which is not the same as "searched and nothing matched". A source whose `sources.status` is not `ok` (`empty`, `missing`, `unusable`, `failed`) is **not** listed here — it answered nothing, and `sources` says why. A collection whose *requested option* was skipped is still listed here, because it was searched and its documents are in the payload; it then also appears in `collection_errors`. |
 | `collection_errors` | object[] | Always present, `[]` when every request was carried out as asked. Each entry is `{"collection": "<name>", "error": "<message>"}` and means **something was not done as asked** — which is not the same as "this collection failed". Read `collections` to tell the two states apart: a collection that **failed** is absent from `collections` and contributes no documents; a collection whose requested Git option was **skipped** is in `collections` with its documents present, just unfiltered/unranked (see [Requests that were not carried out](#requests-that-were-not-carried-out)). Entries are per request-not-applied, so one collection can have more than one. CLI collections with readable status but no indexers also appear here when other collections are searched. The CLI resolves `collections` through status, so a collection with an unreadable manifest is omitted from both arrays. MCP `search` enumerates every collection directory, so a collection it cannot search is reported here; `search_collection` checks status first and returns a top-level error for a present but unusable named collection (see Failures). |
-| `sources` | object[] | One entry per collection the request meant to search — the `indexed.toml` selection's scope, or the single name given to `--collection` — in that order. It is always present and always a superset of `collections`. Each entry is `{collection, source_type?, status, documents?, hits?, error?}` — `hits` only on `ok`, `error` on every non-`ok` entry, naming the source and the remedy and mirrored into `collection_errors`. `status` is `ok`, `empty`, `missing`, `unusable` or `failed`, and the verdict does not depend on a workspace selection: an undeclared collection whose opened index holds no vectors is `empty` too. This is how "three sources were meant to answer, one did not" becomes visible; before it, a dead source was indistinguishable from a corpus that never had it. See [`sources[]`](#sources-did-every-source-answer). |
+| `sources` | object[] | One entry per collection the request meant to search — the `indexed.toml` selection's scope, or the single name given to `--collection` — in that order. It is always present and always a superset of `collections`. Each entry is `{collection, source_type?, status, documents?, refreshed_at?, hits?, error?}` — `hits` only on `ok`, `error` on every non-`ok` entry, naming the source and the remedy and mirrored into `collection_errors`. `status` is `ok`, `empty`, `missing`, `unusable` or `failed`, and the verdict does not depend on a workspace selection: an undeclared collection whose opened index holds no vectors is `empty` too. This is how "three sources were meant to answer, one did not" becomes visible; before it, a dead source was indistinguishable from a corpus that never had it. See [`sources[]`](#sources-did-every-source-answer). |
 | `documents` | object[] | Matched documents, best first. A document's position reflects its **best** hit; full-precision ties keep discovery order. Ranking happens before output scores are rounded. |
 | `min_relevance` | number, optional | The relevance floor this search applied, in unified relevance (`relevance`, 0–1). Present **only when a floor was configured**; omitted when it is disabled (`0`), which restores the pre-#397 shape. Default `0.45` from `[core.v2.search] min_relevance` — measured on a real corpus, not on the synthetic M2 golden set (see [Abstention](#abstention--nothing-cleared-the-floor)). `--min-relevance` (CLI) and the `min_relevance` kwarg (MCP, see [MCP parameters](#mcp-parameters)) override it for one call; `0` disables it. The value is always the **effective** floor — the one applied — so a consumer cannot tell which surface set it, and does not need to. |
 | `abstained` | bool, optional | Present exactly with `min_relevance`. `true` means candidates were retrieved but none cleared the floor — a healthy "nothing here answers this". `false` with `documents: []` means nothing matched at all, and a source that failed is still a `failed` source in `collection_errors`. |
@@ -195,6 +197,14 @@ workspace `indexed.toml` selection, or the one name passed to `--collection`.
 The list is always present, follows declaration order, and is a superset of
 `collections` (a collection the engine answered but the caller never declared is
 appended as `ok`).
+
+`refreshed_at` is how old the answer is: the collection manifest's
+`updatedTime`, unchanged (ISO 8601). It is omitted — never `null` — when the
+manifest states no parseable time, and on `missing` and `unusable` sources. A
+collection with one index per checkout states the time of this checkout's index,
+and omits the key when that index could not be searched.
+`expand` states the same value as
+[`document.refreshed_at`](expand-output.md#top-level).
 
 | `status` | Meaning | `error` |
 |---|---|---|

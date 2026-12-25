@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-23
+updated: 2026-12-24
 applies: ["src/indexed/mcp/**", src/indexed/protocols/results.py, src/indexed/core/result_identity.py, src/indexed/core/engine.py, src/indexed/cli/knowledge/commands/search_render.py]
 ---
 
@@ -25,7 +25,7 @@ provenance shape.
   "collection_errors": [{"collection": "jira", "error": "…"}],
   "sources": [
     {"collection": "indexed-src", "source_type": "localFiles", "status": "ok",
-     "documents": 42, "hits": 3},
+     "documents": 42, "refreshed_at": "2026-12-01T10:00:00+00:00", "hits": 3},
     {"collection": "jira", "status": "missing",
      "error": "Workspace definition '/repo/indexed.toml' selects collection 'jira', which is not in the store at '…'."}
   ],
@@ -105,6 +105,15 @@ Rules the shape encodes — each one exists because the old flat payload got it 
   text's missing vector and
   reported the arithmetic as a *collection* failure — so a machine consumer read
   "the source broke" when the request had never been meaningful.
+- **A result states its age.** `sources[].refreshed_at` and, on
+  `indexed.expand/1`, `document.refreshed_at` are the manifest's `updatedTime`,
+  unchanged. The key is omitted, never `null` or an error, when that value is
+  empty or not ISO 8601, and on a source that could not be inspected (`missing`,
+  `unusable`). A searched source states the time of the index that answered: for a
+  checkout-managed collection, this checkout's version, and nothing when that version
+  could not be searched. Any other source takes it from the status already read
+  (`indexed.cli.search_sources.declare_sources`), so `index search
+  --collection` declares its one source too.
 - **A floor is stated with its cost.** When `[core.v2.search] min_relevance`
   applies, the payload carries `min_relevance` and `abstained` (since #397) and,
   since the real-corpus measurement, `suppressed_hits`, `suppressed_documents`

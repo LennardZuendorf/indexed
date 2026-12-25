@@ -24,7 +24,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 #: Below every reader's own batch size, so each run exercises real pagination.
 PAGE_SIZE = 5
@@ -203,97 +203,202 @@ class WireRequest:
         return parse_qs(urlsplit(self.url).query).get(name, [default])[0]
 
 
+class WireStatus(Exception):
+    """A mocked answer with an error status."""
+
+    def __init__(self, status: int, body: Dict[str, Any]) -> None:
+        super().__init__(status)
+        self.status = status
+        self.body = body
+
+
 class UnmockedRequestError(RuntimeError):
     """A connector asked for something the suite does not serve."""
 
 
-def _window(records: List[Record], start: int) -> List[Record]:
+def _window(records: List[Any], start: int) -> List[Any]:
     return records[start : start + PAGE_SIZE]
 
 
 def _jira_issue(record: Record, host: str, render: Callable[[str], Any]) -> Dict:
     comments = [
-        {"author": {"displayName": author}, "body": render(body)}
-        for author, body in record.comments
+        {"id": str(n), "author": {"displayName": author}, "body": render(body)}
+        for n, (author, body) in enumerate(record.comments)
     ]
+    # Search and bulkfetch embed one page of comments, as Jira Cloud does.
+    issue_id = _jira_id(record)
     return {
+        "id": issue_id,
         "key": record.id,
-        "self": f"https://{host}/rest/api/2/issue/{record.id}",
+        "self": f"https://{host}/rest/api/2/issue/{issue_id}",
         "fields": {
             "summary": record.title,
             "updated": record.updated,
             "description": render(record.body),
-            "comment": {"comments": comments},
+            "comment": {"comments": comments[:PAGE_SIZE], "total": len(comments)},
         },
     }
 
 
+def _jira_id(record: Record) -> str:
+    """Numeric, and stable when other records come and go."""
+    project, _, number = record.id.rpartition("-")
+    return str(sum(map(ord, project)) * 100_000 + int(number))
+
+
+def _jira_matches(records: List[Record], jql: str) -> List[Record]:
+    """Only the clauses partial sync adds are evaluated: ``key in``, ``id in``.
+
+    ``@outside_query yes`` marks an issue that exists but the query leaves out.
+    """
+    if match := re.search(r"\bkey in \(([^)]*)\)", jql):
+        keys = set(re.findall(r"[\w-]+", match[1]))
+        return [r for r in records if r.id in keys]
+    inside = [r for r in records if "outside_query" not in r.attributes]
+    if match := re.search(r"\bid in \(([^)]*)\)", jql):
+        ids = set(re.findall(r"\d+", match[1]))
+        return [r for r in inside if _jira_id(r) in ids]
+    return inside
+
+
+def _jira_common(
+    request: WireRequest,
+    records: List[Record],
+    source: str,
+    render: Callable[[str], Any],
+) -> Optional[Dict]:
+    """``myself``, one issue and its comments, the same in both API versions."""
+    path = re.sub(r"^/rest/api/[23]/", "", request.path)
+    if path == "myself":
+        return {"accountId": "harbor-bot", "name": "harbor-bot"}
+    match = re.fullmatch(r"issue/([\w-]+)(/comment)?", path)
+    if match is None or match[1] == "bulkfetch":
+        return None
+    record = next((r for r in records if r.id == match[1]), None)
+    if record is None:
+        raise WireStatus(404, {"errorMessages": ["Issue Does Not Exist"]})
+    if not match[2]:
+        return _jira_issue(record, HOSTS[source], render)
+    start = int(request.param("startAt", "0"))
+    comments = [
+        {"id": str(n), "author": {"displayName": author}, "body": render(body)}
+        for n, (author, body) in enumerate(record.comments)
+    ]
+    return {"comments": _window(comments, start), "total": len(comments)}
+
+
 def _jira_server(request: WireRequest, records: List[Record]) -> Optional[Dict]:
     if request.path != "/rest/api/2/search":
-        return None
-    start = int(request.param("startAt", "0"))
-    issues = [_jira_issue(r, HOSTS["jira"], to_wiki) for r in _window(records, start)]
-    return {"issues": issues, "startAt": start, "total": len(records)}
+        return _jira_common(request, records, "jira", to_wiki)
+    start = int(request.body.get("startAt", request.param("startAt", "0")))
+    jql = request.body.get("jql") or request.param("jql")
+    matches = _jira_matches(records, jql)
+    issues = [_jira_issue(r, HOSTS["jira"], to_wiki) for r in _window(matches, start)]
+    return {"issues": issues, "startAt": start, "total": len(matches)}
 
 
 def _jira_cloud(request: WireRequest, records: List[Record]) -> Optional[Dict]:
+    def issue(record: Record) -> Dict:
+        return _jira_issue(record, HOSTS["jiraCloud"], to_adf)
+
     if request.path == "/rest/api/3/search/approximate-count":
         return {"count": len(records)}
+    if request.path == "/rest/api/3/issue/bulkfetch":
+        wanted = set(request.body["issueIdsOrKeys"])
+        return {"issues": [issue(r) for r in records if r.id in wanted]}
     if request.path != "/rest/api/3/search/jql":
-        return None
+        return _jira_common(request, records, "jiraCloud", to_adf)
+    matches = _jira_matches(records, request.body["jql"])
     start = int(request.body.get("nextPageToken") or 0)
-    window = _window(records, start)
-    page: Dict[str, Any] = {
-        "issues": [_jira_issue(r, HOSTS["jiraCloud"], to_adf) for r in window]
-    }
-    if start + len(window) < len(records):
+    window = _window(matches, start)
+    page: Dict[str, Any] = {"issues": [issue(r) for r in window]}
+    if start + len(window) < len(matches):
         page["nextPageToken"] = str(start + len(window))
     return page
+
+
+def _confluence_comment(record: Record, index: int, body: str) -> Dict[str, Any]:
+    return {
+        "id": f"{record.id}{index:02d}",
+        "version": {"number": 1},
+        "body": {"storage": {"value": to_storage(body)}},
+    }
 
 
 def _confluence_page(record: Record, base: str) -> Dict[str, Any]:
     ancestors = record.attributes.get("path", "").split(" -> ")
     replies = [
-        {"body": {"storage": {"value": to_storage(b)}}} for _, b in record.comments
+        _confluence_comment(record, index, body)
+        for index, (_, body) in enumerate(record.comments)
     ]
     return {
         "id": record.id,
+        "type": "page",
+        "status": "current",
         "title": record.title,
-        "ancestors": [{"title": title} for title in ancestors if title],
+        "space": {"key": "DOCS"},
+        "ancestors": [{"id": title, "title": title} for title in ancestors if title],
         "body": {"storage": {"value": to_storage(record.body)}},
-        "version": {"when": record.updated},
+        "version": {"number": 1, "when": record.updated},
         "_links": {
             "self": f"{base}/rest/api/content/{record.id}",
-            "webui": f"/pages/{record.id}",
+            "webui": f"/spaces/DOCS/pages/{record.id}",
+        },
+        "childTypes": {
+            "comment": {"value": bool(replies)},
+            "attachment": {"value": False},
         },
         "children": {"comment": {"size": len(replies), "results": replies}},
     }
 
 
-def _confluence_comments(request: WireRequest, records: List[Record], prefix: str):
-    match = re.fullmatch(
-        re.escape(prefix) + r"/rest/api/content/(\d+)/child/comment", request.path
-    )
-    if match is None:
-        return None
-    record = next(r for r in records if r.id == match[1])
-    return _confluence_page(record, "")["children"]["comment"]
+def _confluence_search(
+    request: WireRequest, records: List[Record], base: str
+) -> Dict[str, Any]:
+    """CQL content search: the query, ``id in (...)`` or a page's comments."""
+    if match := re.fullmatch(r"type=comment and container=(\d+)", request.param("cql")):
+        record = next(r for r in records if r.id == match[1])
+        found = _confluence_page(record, base)["children"]["comment"]["results"]
+        return {"results": [{**c, "ancestors": []} for c in found], "_links": {}}
+    if match := re.match(r"id in \(([^)]*)\)", request.param("cql")):
+        wanted = match[1].split(",")
+        records = [r for r in records if r.id in wanted]
+    start = int(request.param("cursor") or request.param("start", "0"))
+    window = _window(records, start)
+    links = {}
+    if start + len(window) < len(records):
+        query = {k: v[0] for k, v in parse_qs(urlsplit(request.url).query).items()}
+        query["cursor"] = str(start + len(window))
+        links["next"] = f"/rest/api/content/search?{urlencode(query)}"
+    return {
+        "results": [_confluence_page(r, base) for r in window],
+        "totalSize": len(records),
+        "_links": links,
+    }
 
 
 def _confluence_server(request: WireRequest, records: List[Record]) -> Optional[Dict]:
-    if request.path != "/rest/api/content/search":
-        return _confluence_comments(request, records, "")
-    start = int(request.param("start", "0"))
     base = f"https://{HOSTS['confluence']}"
-    pages = [_confluence_page(r, base) for r in _window(records, start)]
-    return {"results": pages, "totalSize": len(records)}
+    if request.path == "/rest/api/user/current":
+        return {"type": "known"}
+    if request.path == "/rest/api/content/search":
+        return _confluence_search(request, records, base)
+    if match := re.fullmatch(r"/rest/api/content/(\d+)/child/comment", request.path):
+        record = next(r for r in records if r.id == match[1])
+        return _confluence_page(record, base)["children"]["comment"]
+    return None
 
 
 def _confluence_cloud(request: WireRequest, records: List[Record]) -> Optional[Dict]:
-    if request.path != "/wiki/rest/api/search":
-        return _confluence_comments(request, records, "/wiki")
-    start = int(request.param("cursor") or request.param("start", "0"))
+    """Search and ``user/current``; comments are searched too."""
     base = f"https://{HOSTS['confluenceCloud']}/wiki"
+    if request.path == "/wiki/rest/api/user/current":
+        return {"type": "known"}
+    if request.path == "/wiki/rest/api/content/search":
+        return _confluence_search(request, records, base)
+    if request.path != "/wiki/rest/api/search":
+        return None
+    start = int(request.param("cursor") or request.param("start", "0"))
     window = _window(records, start)
     page: Dict[str, Any] = {
         "results": [{"content": _confluence_page(r, base)} for r in window],
@@ -306,8 +411,14 @@ def _confluence_cloud(request: WireRequest, records: List[Record]) -> Optional[D
 
 
 def _outline(request: WireRequest, records: List[Record]) -> Optional[Dict]:
-    def paged(data: List[Dict[str, Any]], total: int) -> Dict[str, Any]:
-        return {"data": data, "pagination": {"total": total}}
+    def paged(data: List[Dict[str, Any]]) -> Dict[str, Any]:
+        # Like the server: up to ``limit`` rows, and no ``total`` to rely on.
+        start = int(request.body.get("offset", 0))
+        limit = int(request.body.get("limit", 25))
+        return {
+            "data": data[start : start + limit],
+            "pagination": {"offset": start, "limit": limit},
+        }
 
     def document(record: Record) -> Dict[str, Any]:
         return {
@@ -315,20 +426,25 @@ def _outline(request: WireRequest, records: List[Record]) -> Optional[Dict]:
             "title": record.title,
             "text": record.body,
             "url": f"https://{HOSTS['outline']}/doc/{record.id}",
+            "collectionId": "handbook",
             "updatedAt": record.updated,
+            "publishedAt": record.updated,
+            "archivedAt": None,
+            "deletedAt": None,
         }
 
+    if request.path == "/api/auth.info":
+        return {"data": {"user": {"id": "harbor-bot"}}}
     if request.path == "/api/collections.list":
-        return paged([{"id": "handbook"}], 1)
+        return paged([{"id": "handbook"}])
     if request.path == "/api/documents.list":
-        window = _window(records, int(request.body.get("offset", 0)))
-        stubs = [{"id": r.id, "updatedAt": r.updated} for r in window]
-        return paged(stubs, len(records))
+        return paged([{"id": r.id, "updatedAt": r.updated} for r in records])
     if request.path == "/api/documents.info":
         wanted = request.body["id"]
-        return {"data": next(document(r) for r in records if r.id == wanted)}
+        found = next((document(r) for r in records if r.id == wanted), None)
+        return None if found is None else {"data": found}
     if request.path == "/api/attachments.list":
-        return paged([], 0)
+        return paged([])
     return None
 
 
@@ -359,57 +475,72 @@ def _github_link_fields(record: Record) -> Dict[str, Any]:
     }
 
 
+def _github_node(record: Record) -> Dict[str, Any]:
+    # ``!N`` marks a pull request in the corpus; GitHub addresses both as ``#N``.
+    pull = "!" in record.id
+    repo, number = record.id.split("!" if pull else "#")
+    url = f"https://github.com/{repo}/{'pull' if pull else 'issues'}/{number}"
+    labels = record.attributes.get("labels", "").split(", ")
+    comments = [
+        {
+            "id": f"C_{number}_{index}",
+            "url": f"{url}#issuecomment-{number}{index}",
+            "author": {"login": author},
+            "body": body,
+            "createdAt": record.updated,
+            "updatedAt": record.updated,
+        }
+        for index, (author, body) in enumerate(record.comments)
+    ]
+    links = _github_link_fields(record) if pull else {}
+    state = record.attributes.get("state", "OPEN")
+    return {
+        **links,
+        "__typename": "PullRequest" if pull else "Issue",
+        "id": f"NODE_{number}",
+        "number": int(number),
+        "title": record.title,
+        "body": record.body,
+        "state": state,
+        "prState" if pull else "issueState": state,
+        "url": url,
+        "updatedAt": record.updated,
+        "createdAt": record.updated,
+        "author": {"login": record.attributes.get("author", "robin")},
+        "repository": {"nameWithOwner": repo},
+        "labels": {"nodes": [{"name": label} for label in labels if label]},
+        "comments": {
+            "totalCount": len(comments),
+            "nodes": comments,
+            "pageInfo": {"hasNextPage": False, "endCursor": None},
+        },
+    }
+
+
 def _github(request: WireRequest, records: List[Record]) -> Optional[Dict]:
     query = request.body.get("query", "")
+    variables = request.body.get("variables") or {}
     if request.path != "/graphql":
         return None
-    # ``!N`` marks a pull request in the corpus; GitHub addresses both as ``#N``.
-    if "query PullRequests" in query:
-        name, separator, route = "pullRequests", "!", "pull"
-    elif "query Issues" in query:
-        name, separator, route = "issues", "#", "issues"
+    if "query Viewer" in query:
+        return {"data": {"viewer": {"login": "harbor-bot"}}}
+    if "query Nodes" in query:
+        nodes = {node["id"]: node for node in map(_github_node, records)}
+        return {"data": {"nodes": [nodes[i] for i in variables["ids"]]}}
+    # The sync listings, and the full crawls of ``read_all_documents``.
+    if "query PullRequest" in query:
+        name, kind = "pullRequests", "PullRequest"
+    elif "query Issue" in query:
+        name, kind = "issues", "Issue"
     else:
         return None
-    chosen = [record for record in records if separator in record.id]
-    start = int((request.body.get("variables") or {}).get("after") or 0)
-
-    def node(record: Record) -> Dict[str, Any]:
-        repo, number = record.id.split(separator)
-        url = f"https://github.com/{repo}/{route}/{number}"
-        labels = record.attributes.get("labels", "").split(", ")
-        links = _github_link_fields(record) if route == "pull" else {}
-        return {
-            **links,
-            "id": f"NODE_{number}",
-            "number": int(number),
-            "title": record.title,
-            "body": record.body,
-            "state": record.attributes.get("state", "OPEN"),
-            "url": url,
-            "updatedAt": record.updated,
-            "createdAt": record.updated,
-            "author": {"login": record.attributes.get("author", "robin")},
-            "labels": {"nodes": [{"name": label} for label in labels if label]},
-            "comments": {
-                "nodes": [
-                    {
-                        "id": f"C_{number}_{index}",
-                        "url": f"{url}#issuecomment-{number}{index}",
-                        "author": {"login": author},
-                        "body": body,
-                        "createdAt": record.updated,
-                    }
-                    for index, (author, body) in enumerate(record.comments)
-                ],
-                "pageInfo": {"hasNextPage": False, "endCursor": None},
-            },
-        }
-
-    window = _window(chosen, start)
+    nodes = [n for n in map(_github_node, records) if n["__typename"] == kind]
+    start = int(variables.get("after") or 0)
+    window = nodes[start : start + PAGE_SIZE]
     end = start + len(window)
     connection = {
-        "nodes": [node(record) for record in window],
-        "pageInfo": {"hasNextPage": end < len(chosen), "endCursor": str(end)},
+        "nodes": window,
+        "pageInfo": {"hasNextPage": end < len(nodes), "endCursor": str(end)},
     }
     return {"data": {"repository": {name: connection}}}
 
@@ -620,16 +751,19 @@ class MockApis:
         from requests.adapters import HTTPAdapter
 
         def send(_adapter: Any, prepared: Any, **_: Any) -> requests.Response:
-            payload = self.respond(
-                WireRequest(
-                    method=prepared.method,
-                    url=prepared.url,
-                    authorized="Authorization" in prepared.headers,
-                    body=_json_body(prepared.body),
-                )
-            )
             response = requests.Response()
             response.status_code = 200
+            try:
+                payload = self.respond(
+                    WireRequest(
+                        method=prepared.method,
+                        url=prepared.url,
+                        authorized="Authorization" in prepared.headers,
+                        body=_json_body(prepared.body),
+                    )
+                )
+            except WireStatus as error:
+                response.status_code, payload = error.status, error.body
             response.url = prepared.url
             response.request = prepared
             response.headers["Content-Type"] = "application/json"

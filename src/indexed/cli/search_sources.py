@@ -17,6 +17,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+from indexed.utils.provenance import refreshed_at
+
 #: Declaration statuses that mean "this source did not answer". The builder
 #: treats every one of them as an error the payload must also carry.
 NON_ANSWERING = frozenset({"empty", "missing", "unusable", "failed"})
@@ -53,6 +55,10 @@ def declare_sources(
             documents = getattr(status, "number_of_documents", None)
             if isinstance(documents, int):
                 declaration["documents"] = documents
+            stamp = refreshed_at(getattr(status, "updated_time", None))
+            # Each checkout has its own index: only the searched one states its age.
+            if stamp and getattr(status, "managed", False) is not True:
+                declaration["refreshed_at"] = stamp
             declarations.append(declaration)
             continue
         missing: Optional[Any] = unresolved_by_name.get(name)

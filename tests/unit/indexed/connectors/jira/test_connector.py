@@ -132,3 +132,20 @@ def test_jira_cloud_type_connector_config_spec():
     assert spec["email"]["required"] is True
     assert "api_token_env" in spec
     assert spec["api_token_env"]["secret"] is True
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "headers", "auth"),
+    [
+        # A leftover login and password must not override the token.
+        (
+            {"token": "t", "login": "u", "password": "p"},
+            {"Authorization": "Bearer t"},
+            None,
+        ),
+        ({"login": "u", "password": "p"}, {}, ("u", "p")),
+    ],
+)
+def test_jira_requests_use_the_chosen_auth(kwargs, headers, auth):
+    connector = JiraConnector(url="https://jira.example.com", query="", **kwargs)
+    assert connector.reader.request_auth() == (headers, auth)

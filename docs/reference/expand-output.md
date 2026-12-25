@@ -58,6 +58,7 @@ indexed index search "how does retry budget exhaustion surface" --json
 ```
 
 The token is shortened here; a real one is about 109 characters.
+`document.refreshed_at` was added after the capture; its value is illustrative.
 
 ```json
 {
@@ -75,7 +76,8 @@ The token is shortened here; a real one is about 109 characters.
     "path": "/corpus/expand-live/wiki/retry-policy.md",
     "document_label": "The budget",
     "label_source": "heading",
-    "chunk_count": 5
+    "chunk_count": 5,
+    "refreshed_at": "2026-12-01T10:00:00+00:00"
   },
   "anchor": {
     "chunk": 2,
@@ -139,7 +141,7 @@ The token is shortened here; a real one is about 109 characters.
 |---|---|---|
 | `schema` | string | Always `indexed.expand/1`. Branch on it. |
 | `reference` | object | The decoded token: `collection`, `document_id`, `chunk`, `digest`. Echoed so a caller can log what it asked for. |
-| `document` | object | The document, named exactly as `indexed.search/1` names it (`collection`, `source_type`, `id`, `path`/`url`, `document_label`, `label_source`) plus `chunk_count`, the document's total chunks. |
+| `document` | object | The document, named exactly as `indexed.search/1` names it (`collection`, `source_type`, `id`, `path`/`url`, `document_label`, `label_source`) plus `chunk_count`, the document's total chunks, and `refreshed_at`, the collection manifest's `updatedTime` unchanged (omitted when it states no parseable time). |
 | `anchor` | object | `chunk`, `digest` and `returned`. `returned` is always `true`: a refused anchor is an error, never a payload with `returned: false`. |
 | `window` | object | What the window actually covers: `first_chunk`, `last_chunk`, `returned_chunks`, the clamped `requested_before`/`requested_after`, and `chunks_omitted` — chunks inside the request that a cap kept out. |
 | `limits` | object | The caps in force for this call: `max_chunks`, `max_chars`. Always stated, never implicit. |

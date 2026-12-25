@@ -19,7 +19,7 @@ from indexed.config.checkout_generations import (
     lease_checkout,
 )
 from indexed.config.errors import ConfigurationError
-from indexed.core.collection_guard import validate_collection_name
+from indexed.core.collection_guard import reading, validate_collection_name
 from indexed.core.errors import CoreV2Error
 from indexed.core.link_remedies import is_local_store, rebuild_advice, update_advice
 from indexed.core.v2.links_store import Edge, LinksStore
@@ -174,9 +174,13 @@ def open_link_stores(
             logical = Path(collections_path) / name
             try:
                 validate_collection_name(name)
-                if logical.is_symlink() or not (logical / "manifest.json").is_file():
-                    raise ConfigurationError(f"No collection {name}")
-                reader = _reader(logical)
+                with reading(logical):  # an index swap is waited out
+                    if (
+                        logical.is_symlink()
+                        or not (logical / "manifest.json").is_file()
+                    ):
+                        raise ConfigurationError(f"No collection {name}")
+                    reader = _reader(logical)
                 directory, context = stack.enter_context(
                     lease_checkout(workspace, logical)
                 )
@@ -192,7 +196,8 @@ def open_link_stores(
             scope.readers[name] = reader
             if context is not None:
                 scope.code[name] = directory, context
-            store = LinksStore.open(directory / "storage")
+            with reading(directory):
+                store = LinksStore.open(directory / "storage")
             if store is None:
                 scope.problems[name] = "links_not_built"
                 continue

@@ -105,7 +105,8 @@ ancestor.
 ### Requirement: Nothing is deleted on doubt
 
 The system MUST NOT delete a page only because a listing left it out, and MUST abort rather
-than shrink an index on a failure that would hit every page.
+than shrink an index on a failure that would hit every page. Mass deletions need
+`--allow-deletions`.
 
 #### Scenario: Search omits an indexed page
 
@@ -115,7 +116,7 @@ than shrink an index on a failure that would hit every page.
 
 #### Scenario: The run cannot be trusted
 
-- **Given** a rejected token, a forbidden or rate-limited listing that outlasts its retries, a lost network, a token of another workspace (only when Notion reported a workspace id at create), or every indexed page gone with nothing else found
+- **Given** a rejected token, a forbidden or rate-limited listing that outlasts its retries, a lost network, a token of another workspace (only when Notion reported a workspace id at create), a database query cut off at Notion's result limit, or every indexed page gone with nothing else found
 - **When** the collection is updated
 - **Then** the update aborts and the old index stays.
 

@@ -7,20 +7,31 @@ and Jira Cloud.
 
 from typing import Any, ClassVar, Optional
 from indexed.config import ConfigurationError
-from indexed.protocols import BaseConnector, ConnectorMetadata, ConnectorRun, Manifest
-from indexed.connectors._incremental import cutoff_date, incremental_query
+from indexed.protocols import ConnectorMetadata, ConnectorRun, Manifest
 from .unified_jira_document_reader import JiraAuthType, UnifiedJiraDocumentReader
 from .unified_jira_document_converter import UnifiedJiraDocumentConverter
 from .async_jira_cloud_reader import AsyncJiraCloudDocumentReader
 from .schema import JiraConfig, JiraCloudConfig
+from .sync import CloudJiraSync, ServerJiraSync
+
+
+# Manifest ``reader`` key -> config key. Manifests written before these were stored
+# cannot replay them; the configured value applies.
+_CONTENT_SETTINGS = {
+    "maxAttachmentSizeMb": "max_attachment_size_mb",
+    "maxChunkTokens": "max_chunk_tokens",
+    "ocrEnabled": "ocr_enabled",
+}
 
 
 def _jira_from_manifest(
-    connector_cls: type[BaseConnector], manifest: Manifest, config_service: Any
+    connector_cls: "type[JiraConnector | JiraCloudConnector]",
+    manifest: Manifest,
+    config_service: Any,
 ) -> ConnectorRun:
     """Shared manifest→connector rebuild for Jira Server and Cloud.
 
-    Applies the collection's stored baseUrl and an incremental date filter as
+    Applies the collection's stored baseUrl and query as
     in-memory overlays (never persisted — R3), then builds the connector via
     ``from_config`` so credentials and other settings resolve normally.
     """
@@ -31,15 +42,28 @@ def _jira_from_manifest(
             f"Jira manifest for collection '{manifest.collection_name}' is "
             "missing 'baseUrl'; cannot rebuild connector for incremental update"
         )
-    query = incremental_query(
-        rd.get("query"),
-        cutoff_date(manifest.last_modified_document_time),
-        updated_field="updated",
-    )
+    # An empty query would select the whole site.
+    if not rd.get("query"):
+        raise ConfigurationError(
+            f"Jira manifest for collection '{manifest.collection_name}' is "
+            "missing 'query'; rebuild the collection"
+        )
     config_service.set_overlay("sources.jira.url", base_url)
-    config_service.set_overlay("sources.jira.query", query)
-    connector = connector_cls.from_config(config_service)
-    return ConnectorRun(connector.reader, connector.converter, [], None)
+    config_service.set_overlay("sources.jira.query", rd["query"])
+    # Every setting that shapes a document comes from the manifest, so that a
+    # later config or env value cannot change what is already indexed.
+    include_attachments = rd.get("includeAttachments")
+    if include_attachments is None:
+        # Older manifests show the setting only in the requested fields.
+        include_attachments = "attachment" in (rd.get("fields") or "").split(",")
+    config_service.set_overlay("sources.jira.include_attachments", include_attachments)
+    for stored, setting in _CONTENT_SETTINGS.items():
+        if rd.get(stored) is not None:
+            config_service.set_overlay(f"sources.jira.{setting}", rd[stored])
+    connector: Any = connector_cls.from_config(config_service)
+    return ConnectorRun(
+        connector.reader, connector.converter, [], None, sync=connector.sync
+    )
 
 
 class JiraConnector:
@@ -131,11 +155,21 @@ class JiraConnector:
             include_attachments=include_attachments,
             max_attachment_size_mb=max_attachment_size_mb,
         )
+        self._reader.content_settings = {
+            "maxAttachmentSizeMb": max_attachment_size_mb,
+            "maxChunkTokens": max_chunk_tokens,
+            "ocrEnabled": ocr_enabled,
+        }
         self._converter = UnifiedJiraDocumentConverter(
             max_chunk_tokens=max_chunk_tokens,
             ocr=ocr_enabled,
             include_attachments=include_attachments,
         )
+
+    @property
+    def sync(self) -> ServerJiraSync:
+        """Partial sync of the query: list, fetch what changed, confirm deletions."""
+        return ServerJiraSync(self._reader)
 
     @property
     def reader(self) -> UnifiedJiraDocumentReader:
@@ -309,11 +343,21 @@ class JiraCloudConnector:
             include_attachments=include_attachments,
             max_attachment_size_mb=max_attachment_size_mb,
         )
+        self._reader.content_settings = {
+            "maxAttachmentSizeMb": max_attachment_size_mb,
+            "maxChunkTokens": max_chunk_tokens,
+            "ocrEnabled": ocr_enabled,
+        }
         self._converter = UnifiedJiraDocumentConverter(
             max_chunk_tokens=max_chunk_tokens,
             ocr=ocr_enabled,
             include_attachments=include_attachments,
         )
+
+    @property
+    def sync(self) -> CloudJiraSync:
+        """Partial sync of the query: list, fetch what changed, confirm deletions."""
+        return CloudJiraSync(self._reader)
 
     @property
     def reader(self) -> AsyncJiraCloudDocumentReader:

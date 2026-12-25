@@ -16,7 +16,11 @@ from indexed.core.errors import StaleReferenceError
 from indexed.core.result_identity import display_path, result_identity
 from indexed.protocols.reference import ResultReference, chunk_digest
 from indexed.protocols.results import EXPAND_SCHEMA
-from indexed.utils.provenance import build_locator, strip_context_prefix
+from indexed.utils.provenance import (
+    build_locator,
+    refreshed_at,
+    strip_context_prefix,
+)
 
 DEFAULT_BEFORE = 1
 DEFAULT_AFTER = 1
@@ -46,6 +50,7 @@ class DocumentWindow:
     source_type: Optional[str]
     reader: dict
     chunks: List[WindowChunk]
+    refreshed_at: Optional[str] = None
 
 
 def _clamp(value: Optional[int], default: int, low: int, high: int) -> int:
@@ -207,6 +212,9 @@ def build_expand_payload(
     if ident.label_source is not None:
         document["label_source"] = ident.label_source
     document["chunk_count"] = len(chunks)
+    stamp = refreshed_at(window.refreshed_at)
+    if stamp:
+        document["refreshed_at"] = stamp
 
     payload_chunks: List[Dict[str, Any]] = []
     for chunk in returned:

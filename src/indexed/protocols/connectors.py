@@ -21,6 +21,7 @@ from typing import (
 )
 
 from indexed.protocols.models import ConvertedDocument, Manifest
+from indexed.protocols.sync import SourceSync
 
 
 @runtime_checkable
@@ -78,6 +79,10 @@ class ConnectorRun(NamedTuple):
         deletions: document IDs to remove from the index (files only today)
         post_run: optional hook to run after a successful persist
                   (e.g. save the change-tracker state)
+        sync: the partial-sync side of a remote connector, or ``None``. When set,
+              core reads documents through ``sync.fetch`` and decides the
+              deletions itself: the reader's ``read_all_documents`` is not called
+              and ``deletions`` is ignored. See :mod:`indexed.protocols.sync`.
         snapshot: the reader yields the whole source, so stored documents it
                   did not yield are deleted
     """
@@ -87,6 +92,7 @@ class ConnectorRun(NamedTuple):
     deletions: List[str]
     post_run: Optional[Callable[[], None]]
     snapshot: bool = False
+    sync: Optional[SourceSync] = None
 
 
 @runtime_checkable
@@ -102,6 +108,10 @@ class BaseConnector(Protocol):
     The core package only knows about this protocol, not specific implementations,
     enabling a true plugin architecture where new connectors can be added without
     modifying core code.
+
+    A connector that updates partially also has a ``sync`` attribute holding a
+    :class:`~indexed.protocols.sync.SourceSync`; ``create`` then reads through it.
+    It is optional, so it is not a member of this protocol.
 
     Attributes:
         reader: Document reader instance that handles fetching documents

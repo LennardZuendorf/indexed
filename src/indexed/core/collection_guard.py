@@ -6,20 +6,23 @@ and staging directories are still on users' disks: read, never changed.
 
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
-from hashlib import sha256
 import json
 import os
 from pathlib import Path
 from collections.abc import Generator
 
-from unicodedata import normalize
-
 from indexed.config.collection_names import is_valid_collection_name
 from indexed.core.errors import CoreV2Error
+from indexed.utils.publish_lock import (
+    LOCK_DIRECTORY,
+    holds_publication_lock,
+    lock_file,
+    lock_name,
+    reading,
+)
 
 MIGRATION_FIELD = "legacyMigration"
 MIGRATION_DIRECTORY = ".indexed-migrations"
-LOCK_DIRECTORY = ".indexed-locks"
 _LockKey = tuple[int, int, str]
 _held_locks: ContextVar[frozenset[_LockKey]] = ContextVar(
     "collection_mutation_locks", default=frozenset()
@@ -59,8 +62,9 @@ def assert_no_migration_artifacts(
     staging = migration_staging_path(collection_dir)
     backup = migration_backup_path(collection_dir)
     candidates = [staging.parent] if staging.parent.is_symlink() else [staging]
-    if include_backup or not path_exists(collection_dir):
-        candidates.append(backup)
+    with reading(collection_dir):
+        if include_backup or not path_exists(collection_dir):
+            candidates.append(backup)
     for path in candidates:
         if path_exists(path):
             raise CoreV2Error(
@@ -72,7 +76,8 @@ def assert_no_migration_artifacts(
 
 def assert_live_scope(collection_dir: Path) -> None:
     manifest_path = collection_dir / "manifest.json"
-    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    with reading(collection_dir):
+        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
     if MIGRATION_FIELD not in raw:
         return
     metadata = raw[MIGRATION_FIELD]
@@ -114,9 +119,32 @@ def _lock_file(fd: int) -> None:
         fcntl.flock(fd, fcntl.LOCK_EX)
 
 
+def _try_lock_file(fd: int) -> None:
+    """Raise ``BlockingIOError`` when another holder has the lock."""
+    if os.name == "nt":
+        import msvcrt
+
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except OSError as exc:
+            raise BlockingIOError(exc.errno, "Collection is locked") from exc
+    else:
+        import fcntl
+
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
 @contextmanager
-def collection_guard(*paths: Path) -> Generator[None, None, None]:
-    """Lock canonical collection paths in a consistent order across processes."""
+def collection_guard(
+    *paths: Path, blocking: bool = True
+) -> Generator[None, None, None]:
+    """Lock canonical collection paths in a consistent order across processes.
+
+    With ``blocking=False``, ``BlockingIOError`` means that another writer is busy.
+    """
+    if holds_publication_lock():
+        # A writer publishes under the guard, so this order would deadlock.
+        raise RuntimeError("Cannot take the collection guard while reading.")
     targets: dict[_LockKey, Path] = {}
     for path in paths:
         validate_collection_name(path.name)
@@ -128,9 +156,8 @@ def collection_guard(*paths: Path) -> Generator[None, None, None]:
             raise CoreV2Error(f"Collection lock directory '{lock_dir}' is a symlink.")
         identity = lock_dir.stat()
         # Fold names before the collection exists so case aliases share a lock.
-        lock_name = normalize("NFC", path.name.casefold())
-        key = identity.st_dev, identity.st_ino, lock_name
-        targets.setdefault(key, lock_dir / sha256(os.fsencode(lock_name)).hexdigest())
+        key = identity.st_dev, identity.st_ino, lock_name(path.name)
+        targets.setdefault(key, lock_file(lock_dir, path.name))
 
     held = _held_locks.get()
     with ExitStack() as stack:
@@ -141,7 +168,7 @@ def collection_guard(*paths: Path) -> Generator[None, None, None]:
             flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
             fd = os.open(lock_path, flags, 0o600)
             stack.callback(os.close, fd)
-            _lock_file(fd)
+            (_lock_file if blocking else _try_lock_file)(fd)
         for path in paths:
             if path.is_symlink():
                 raise CoreV2Error(f"Collection '{path}' is a symlink.")

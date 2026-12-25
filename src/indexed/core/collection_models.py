@@ -17,6 +17,8 @@ class CollectionStatus:
     disk_size_bytes: int | None = None
     freshness: dict | None = None
     engine_version: str = "2"
+    #: One index per checkout: the times and counts here belong to none of them.
+    managed: bool = False
 
 
 @dataclass
@@ -36,6 +38,8 @@ class CollectionInfo:
     last_modified_document_time: str | None = None
     indexers: list[str] | None = None
     freshness: dict | None = None
+    #: The last failed refresh by a server, when it is still the latest word.
+    refresh: dict | None = None
     avg_chunks_per_doc: float | None = None
     avg_doc_size_bytes: float | None = None
     engine_version: str = "2"

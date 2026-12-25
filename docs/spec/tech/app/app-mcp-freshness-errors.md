@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-24
 applies: "src/indexed/mcp/**"
 ---
 
@@ -9,6 +9,10 @@ applies: "src/indexed/mcp/**"
 - **No response caching.** The server registers no response-caching middleware —
   a `search` after a re-index reflects the latest on-disk index (core's searcher
   cache already provides the latency win and invalidates on load).
+- **Opt-in remote refresh.** With `[mcp] refresh_enabled = true` the server refreshes
+  due remote collections of the scopes it has served, one worker process at a time, and
+  each status resource entry carries a `refresh` block. See
+  [background-refresh](../../features/background-refresh/tech.md).
 - **Opt-in live freshness.** With `[mcp] watch_enabled = true` the lifespan
   starts one `run_watch_loop` thread per `localFiles` collection that exists at
   startup, so local edits reach search without a restart or a manual

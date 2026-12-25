@@ -15,7 +15,7 @@ code: [src/indexed/core, src/indexed/connectors]
 | **Confluence Server/DC** | ✅ Shipped | Index on-premises Confluence with CQL filtering |
 | **Outline Wiki** | ✅ Shipped | Index Outline docs + attachments (Cloud or self-hosted) |
 | **Chunking** | ✅ Shipped | Split documents into searchable chunks (configurable size/overlap) |
-| **Incremental Updates** | ✅ Shipped | Update collections without full re-index |
+| **Incremental Updates** | ✅ Shipped | Update collections without full re-index; remote sources fetch only changes and remove confirmed deletions |
 | **Local watching** | ✅ Shipped | `indexed index watch` keeps a local collection current; MCP watching is opt-in (`[mcp] watch_enabled`) for the local collections present at startup |
 | **Batch Processing** | ✅ Shipped | Efficient batch embedding generation |
 | **GitHub Issues/PRs/Projects** | ◑ Mostly shipped | Index issues, PR threads, and Projects v2 boards ([Feature Sequence](../concepts/feature-sequence.md) Feature 19 — chunk-hash reuse follow-up not yet planned) |
@@ -23,4 +23,4 @@ code: [src/indexed/core, src/indexed/connectors]
 | **Notion** | ✅ Shipped | Index shared Notion pages and databases, with removals on update; awaiting a live-workspace check ([notion-connector](../features/notion-connector/product.md)) |
 | Declared sources | ✅ Shipped | `indexed init` builds the sources declared in `indexed.toml`, local and remote ([project-init](../features/project-init/product.md)) |
 | **Slack** | ✅ Shipped | Index threads and messages of listed channels, with removals on update; awaiting a live-workspace check ([connectors-slack](../tech/connectors/connectors-slack.md)) |
-| Remote refresh | 📋 Planned | Keep remote sources current while MCP runs ([#481](https://github.com/LennardZuendorf/indexed/issues/481)) |
+| **Remote refresh** | ✅ Shipped | Opt-in refresh while MCP runs ([background-refresh](../features/background-refresh/product.md)) |

@@ -415,6 +415,31 @@ def test_a_stored_confluence_query_matches_its_declaration(tmp_path: Path):
     assert init_sources._compare(source, tmp_path, stored) == (True, ["query"])
 
 
+@pytest.mark.parametrize("built", ["", 'refresh = "30m"\n'])
+def test_a_changed_refresh_is_not_a_changed_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, built: str
+):
+    seed_v2_collection(_store(), "acme-wiki", documents=[{"id": "a", "text": "x"}])
+    path = _store() / "acme-wiki" / "manifest.json"
+    manifest = json.loads(path.read_text("utf-8"))
+    manifest["reader"] = {
+        "type": "outline",
+        "baseUrl": "https://wiki.example.com",
+    }
+    path.write_text(json.dumps(manifest), "utf-8")
+    wiki = '[sources.acme-wiki]\ntype = "outline"\nurl = "https://wiki.example.com"\n'
+    repo = _define(tmp_path / "r", wiki + built)
+    assert "acme-wiki: up to date" in _ok(_init(monkeypatch, repo))
+    before = path.read_bytes()
+
+    for refresh in ('"6h"', '"off"'):
+        _define(repo, wiki + f"refresh = {refresh}\n")
+        out = _ok(_init(monkeypatch, repo, "--rebuild-changed"))
+        assert "acme-wiki: up to date" in out
+
+    assert path.read_bytes() == before
+
+
 # --- notion ---------------------------------------------------------------------
 
 PAGE = "11111111-1111-1111-1111-111111111111"

@@ -231,6 +231,18 @@ def write_links(
     (storage / _META_FILE).write_text(json.dumps(meta), encoding="utf-8")
 
 
+def links_changed(storage: Path, documents: list[dict]) -> bool:
+    """Whether :func:`write_links` with ``documents`` would change ``storage``."""
+    import tempfile
+
+    stored = (storage / _META_FILE).is_file()
+    if not stored and all(d.get("links") is None for d in documents):
+        return False
+    with tempfile.TemporaryDirectory() as scratch:
+        write_links(Path(scratch), storage, documents, [], created=False)
+        return not stored or _read_graph(Path(scratch)) != _read_graph(storage)
+
+
 def _clean(value: Any) -> Any:
     """Escape lone surrogates, which the graph file cannot encode."""
     if isinstance(value, str):
@@ -296,4 +308,4 @@ def _check_shape(nodes: _Nodes, proofs: _Proofs) -> None:
             raise ValueError("malformed link proofs")
 
 
-__all__ = ["Edge", "LinksStore", "write_links"]
+__all__ = ["Edge", "LinksStore", "links_changed", "write_links"]

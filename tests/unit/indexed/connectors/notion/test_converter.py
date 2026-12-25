@@ -19,7 +19,7 @@ PAGE_ID = "11111111-1111-1111-1111-111111111111"
 OTHER_ID = "22222222-2222-2222-2222-222222222222"
 OTHER_URL = "https://www.notion.so/22222222222222222222222222222222"
 ISSUE = "https://github.com/acme/api/issues/12"
-SIGNED = "https://files.notion.test/{}?signature=secret"
+SIGNED = "https://file.notion.so/{}?signature=secret"
 
 
 def _rich(text, href=None):

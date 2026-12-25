@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import importlib
+import sys
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 from pydantic import BaseModel, Field, field_validator
 
 from indexed.config.errors import ConfigurationError
+from indexed.config.store import read_user_settings
 from indexed.core.v2._common import resolve_search_config as resolve_search_config
 from indexed.core.v2.config_models import CoreV2SearchConfig as CoreV2SearchConfig
+from indexed.utils.duration import parse_interval
 
 if TYPE_CHECKING:
     from indexed.core.model_cache import (  # noqa: F401
@@ -99,6 +103,24 @@ class MCPConfig(BaseModel):
         description="Seconds between scans of a watched source tree",
     )
 
+    refresh_enabled: bool = Field(
+        default=False,
+        description=(
+            "Refresh remote collections while the server runs (opt-in; read from "
+            "the global config and the environment only)"
+        ),
+    )
+    refresh_interval: str = Field(
+        default="1h",
+        description="Time between refreshes of one collection, at least 5m",
+    )
+
+    @field_validator("refresh_interval")
+    @classmethod
+    def _check_interval(cls, value: str) -> str:
+        parse_interval(value)
+        return value
+
     @property
     def managed_debounce_seconds(self) -> float:
         return (
@@ -106,6 +128,26 @@ class MCPConfig(BaseModel):
             if "watch_debounce_seconds" in self.model_fields_set
             else 5.0
         )
+
+
+def resolve_refresh_interval(
+    environ: Mapping[str, str] | None = None,
+) -> float | None:
+    """Seconds between refreshes, or ``None`` when this server must not refresh.
+
+    A repository's config or ``.env`` cannot turn it on, since a refresh spends the
+    person's token and quota. Windows has no shared publication lock, so it is off.
+    """
+    if sys.platform == "win32":
+        return None
+    try:
+        config = MCPConfig.model_validate(
+            read_user_settings("mcp", ("refresh_enabled", "refresh_interval"), environ)
+        )
+    except (OSError, ValueError) as exc:
+        logger.warning(f"Refresh stays off, its setting cannot be used: {exc}")
+        return None
+    return parse_interval(config.refresh_interval) if config.refresh_enabled else None
 
 
 # Keep the CLI setup entry points lazy.
