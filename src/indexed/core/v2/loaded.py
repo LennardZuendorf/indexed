@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     import numpy as np
     from llama_index.core.base.embeddings.base import BaseEmbedding
 
+    from indexed.core.v2.config_models import CoreV2EmbeddingConfig
     from indexed.core.v2.lexical import LexicalShard
     from indexed.core.v2.manifest import V2Manifest
 
@@ -45,6 +46,8 @@ class LoadedCollection:
     node_ids: List[str]
     vectors: "np.ndarray"
     norms: "np.ndarray"
+    #: Set when the vectors live in an external store instead of ``vectors``.
+    store_dir: Optional[Path] = None
 
     @cached_property
     def lexical(self) -> "LexicalShard":
@@ -61,6 +64,12 @@ class LoadedCollection:
 
         if not self.node_ids:
             return []
+        if self.store_dir is not None:
+            from indexed.core.v2.backends import search
+
+            return search(
+                self.manifest, self.store_dir, query_vector, self.node_ids, limit
+            )
         query = np.asarray(query_vector, dtype=np.float64)
         # einsum, not BLAS: identical rows must score identically wherever they
         # sit, or duplicate chunks would order by floating-point noise.
@@ -109,7 +118,10 @@ def _read_collection(collection_dir: Path) -> LoadedCollection:
     import numpy as np
 
     norms = np.linalg.norm(vectors.astype(np.float64), axis=1)
-    return LoadedCollection(manifest, docs, node_ids, vectors, norms)
+    store_dir = (
+        None if manifest.engine.vector_store == "simple" else collection_dir / "storage"
+    )
+    return LoadedCollection(manifest, docs, node_ids, vectors, norms, store_dir)
 
 
 def load_collection(collection_dir: Path) -> LoadedCollection:
@@ -137,18 +149,23 @@ def load_collection(collection_dir: Path) -> LoadedCollection:
     return loaded
 
 
-def load_embed_model(model_name: str) -> "BaseEmbedding":
+def load_embed_model(
+    model_name: str, config: "CoreV2EmbeddingConfig | None" = None
+) -> "BaseEmbedding":
     """The query embedder for ``model_name``, built once per process."""
     from indexed.core.v2.config_models import CoreV2EmbeddingConfig
+    from indexed.core.v2.egress import endpoint
     from indexed.core.v2.embedding.local import build_embed_model
 
     # Keyed by the builder too, so a substituted factory never sees a stale model.
-    key = (build_embed_model, model_name)
+    if config is None:
+        config = CoreV2EmbeddingConfig(model_name=model_name)
+    key = (build_embed_model, f"{config.provider}\0{endpoint(config)}\0{model_name}")
     with _lock:
         if key in _models:
             _models.move_to_end(key)
             return _models[key]
-    model = build_embed_model(CoreV2EmbeddingConfig(model_name=model_name))
+    model = build_embed_model(config)
     with _lock:
         _models[key] = model
         while len(_models) > _MAX_CACHED_MODELS:

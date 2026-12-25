@@ -33,8 +33,9 @@ def _manifest(vector_store: str = "simple") -> V2Manifest:
     )
 
 
-def test_known_vector_stores_is_simple_only() -> None:
-    assert stores.known_vector_stores() == frozenset({"simple"})
+def test_known_vector_stores_has_simple_and_no_unknown() -> None:
+    known = stores.known_vector_stores()
+    assert "simple" in known and "nonexistent-store" not in known
 
 
 def test_new_storage_context_builds_simple_stores() -> None:
@@ -65,13 +66,13 @@ def test_load_unknown_store_fails_loud_no_fallback(tmp_path: Path) -> None:
     # persist_dir is empty: the error must fire from the manifest dispatch,
     # before any load I/O — proving no silent simple/FAISS substitution.
     with pytest.raises(UnknownVectorStoreError) as excinfo:
-        stores.load_storage_context(tmp_path, _manifest("qdrant"))
+        stores.load_storage_context(tmp_path, _manifest("nonexistent-store"))
 
     message = str(excinfo.value)
-    assert "qdrant" in message  # names the recorded store
+    assert "nonexistent-store" in message  # names the recorded store
     assert "simple" in message  # lists what this install supports
-    assert excinfo.value.store == "qdrant"
-    assert excinfo.value.known == ("simple",)
+    assert excinfo.value.store == "nonexistent-store"
+    assert set(excinfo.value.known) == stores.known_vector_stores()
 
 
 def test_unknown_vector_store_error_is_indexed_error() -> None:

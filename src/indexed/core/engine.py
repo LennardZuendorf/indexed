@@ -310,7 +310,7 @@ def checkout_source(
 @contextmanager
 def changed_reader(
     name: str, collections_path: str | None, updates: Dict[str, Any]
-) -> Generator[None]:
+) -> Generator[None, None, None]:
     """Change a managed collection's reader options; restore them if the body fails."""
     path = _collections_base(collections_path) / name / "manifest.json"
 
@@ -558,6 +558,7 @@ def create(
     caches_path: Optional[str] = None,
     connector_factory: Any,
     cache_decorator_factory: Any = None,
+    rebuild_of: Optional[Path] = None,
 ) -> None:
     from indexed.core.v2 import services
 
@@ -584,6 +585,7 @@ def create(
             caches_path=caches_path,
             connector_factory=connector_factory,
             cache_decorator_factory=cache_decorator_factory,
+            rebuild_of=rebuild_of,
         )
 
 

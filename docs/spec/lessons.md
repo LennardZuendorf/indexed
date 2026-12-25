@@ -38,6 +38,15 @@ a dev machine often does not, so `task lint` could pass locally and fail in CI.
 **Rule:** pin the optional tools a linter picks up from PATH next to the linter itself.
 **Tags:** ci, lint, tooling
 
+## An integration fills unset arguments from the environment (2026-12-24)
+
+**Pattern:** LlamaIndex's OpenAI embedding reads `OPENAI_API_KEY` and `OPENAI_BASE_URL`
+when `api_key` or `api_base` is unset, so a custom endpoint could receive the OpenAI key,
+or text could go to a host no config named.
+**Rule:** pass every endpoint and credential to a third-party client explicitly, and test
+that a key never reaches a host it was not issued for.
+**Tags:** core, security, config
+
 ## Temporary XDG roots still share the OpenCode service port (2026-12-25)
 
 **Pattern:** a test with temporary XDG directories can connect to the user's running

@@ -32,11 +32,12 @@ if TYPE_CHECKING:
 def known_vector_stores() -> frozenset[str]:
     """Vector-store ids this installation can construct and load.
 
-    ``simple`` (SimpleVectorStore) is the only store this feature ships; the
-    manifest's ``vectorStore`` field is the seam for future stores (tech.md —
-    no ``[core.v2.storage]`` config knob until a second store exists).
+    ``simple`` (SimpleVectorStore) is the default; the rest are external search
+    indexes over the same local collection (``backends.py``).
     """
-    return frozenset({"simple"})
+    from indexed.core.v2.backends import BACKENDS
+
+    return frozenset({"simple", *BACKENDS})
 
 
 def new_storage_context() -> "StorageContext":
@@ -85,6 +86,10 @@ def load_search_data(
     from llama_index.core.storage.docstore import SimpleDocumentStore
 
     docstore = SimpleDocumentStore.from_persist_path(str(persist_dir / "docstore.json"))
+    if manifest.engine.vector_store != "simple":
+        # The external store is queried, so the local vectors stay on disk.
+        chunks = dict(docstore.docs)
+        return chunks, list(chunks), np.empty((0, 0), dtype=np.float32)
     stored = json.loads(
         (persist_dir / "default__vector_store.json").read_text(encoding="utf-8")
     )

@@ -144,9 +144,9 @@ def _is_sensitive_key(key: str) -> bool:
     Determine whether a configuration key should be treated as sensitive.
 
     Only the last dot-separated segment is inspected; a key is sensitive when
-    that segment contains any of: "api_token", "token", "password", "secret".
+    that segment contains any of: "api_token", "api_key", "token", "password", "secret".
     """
-    sensitive_patterns = ["api_token", "token", "password", "secret"]
+    sensitive_patterns = ["api_token", "api_key", "token", "password", "secret"]
     key_lower = key.lower()
     key_name = key.split(".")[-1].lower() if "." in key else key_lower
     return any(pattern in key_name for pattern in sensitive_patterns)
