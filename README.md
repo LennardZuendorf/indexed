@@ -889,6 +889,39 @@ vs. planned.
 - [Guides](https://indexed.sh/guides) — tutorials and use cases
 - [Issue Tracker](https://github.com/LennardZuendorf/indexed/issues) — report bugs or request features
 
+
+## Dogfooding
+
+This repository runs on its own index. `indexed.toml` declares the three collections
+that make up the project's working memory:
+
+```toml
+[collections]
+use = ["wiki", "issues", "code"]
+```
+
+| collection | source | what it holds |
+| --- | --- | --- |
+| `code` | this checkout | source, tests, docs — the thing you are editing |
+| `wiki` | the local notes vault | design notes, decisions, the reasoning trail |
+| `issues` | GitHub issues and PRs | what was asked for and what was agreed |
+
+All three live in the global store (`~/.indexed/data/collections`), so a second clone
+reads the same index instead of rebuilding it.
+
+```bash
+indexed init                 # prepare the model, build declared sources
+indexed index update         # refresh all three
+indexed index search "how does the relevance floor work"
+indexed install --help       # connect an agent to this scope
+```
+
+A search from anywhere in this checkout spans all three, so an answer can mix a
+function with the issue that asked for it and the note that explains why. If a
+collection uses the retired v1 engine, the CLI says so and tells you to move the
+directory out and rebuild it — `indexed index create files -c <name> -p <path>`.
+
+
 ## Contributing
 
 ```bash
