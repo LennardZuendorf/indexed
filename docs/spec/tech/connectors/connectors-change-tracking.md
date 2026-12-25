@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-24
+updated: 2026-12-25
 applies: "src/indexed/connectors/**"
 ---
 
@@ -21,7 +21,11 @@ State persisted as `state.json`, updated after each successful run.
 the diff against stored content hashes, so a file edited and then **reverted back to
 its committed state** is still re-indexed (a name-status diff alone would miss it).
 Git **C-quoted non-ASCII paths** (`"\303\244…"`) are unquoted to real filenames
-before tracking.
+before tracking. When there is **no HEAD** (no commits yet, or the collection was
+indexed before the first commit) neither a diff nor `git status` can describe the
+delta — every file is untracked — so the stored fingerprints are reconciled exactly
+as the content-hash strategy does. A deleted file is therefore still reported, and
+the first commit afterwards does not re-add the tree.
 
 ## `state.json` fields
 

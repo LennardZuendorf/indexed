@@ -160,26 +160,32 @@ class ChangeTracker:
     ) -> list[FileChange]:
         last_commit = state.last_indexed_commit
         current_commit = self._current_git_commit()
-        git_toplevel = self._git_toplevel()
 
+        # Nothing recorded by a prior run: every current file is new.
+        if not state.file_hashes:
+            return [
+                FileChange(path=os.path.relpath(p, self._base_path), status="added")
+                for p in file_paths
+            ]
+
+        # No HEAD to diff against (a repository with no commits yet, or one
+        # indexed before its first commit): git status lists every file as
+        # untracked, so neither it nor a diff can say what was indexed and is
+        # now gone. The stored fingerprints are the only record — reconcile
+        # against them as the content-hash strategy does, or a deleted document
+        # stays searchable after `index update` (#478).
         if not current_commit:
-            logger.warning("No git HEAD found; treating all files as added")
-            return [
-                FileChange(path=os.path.relpath(p, self._base_path), status="added")
-                for p in file_paths
-            ]
+            logger.debug("No git HEAD found; reconciling against stored hashes")
+            return self._hash_changes(file_paths, state)
 
-        if not last_commit:
-            return [
-                FileChange(path=os.path.relpath(p, self._base_path), status="added")
-                for p in file_paths
-            ]
-
+        git_toplevel = self._git_toplevel()
         current_rel = {os.path.relpath(p, self._base_path) for p in file_paths}
 
-        # Collect committed changes between last_commit and HEAD
+        # Collect committed changes between last_commit and HEAD. A state with
+        # no commit was written before the repository's first commit; status
+        # and the hash reconcile below catch anything that changed since.
         committed: dict[str, Literal["added", "modified", "deleted"]] = {}
-        if last_commit != current_commit:
+        if last_commit and last_commit != current_commit:
             try:
                 result = subprocess.run(
                     ["git", "diff", "--name-status", last_commit, current_commit],
