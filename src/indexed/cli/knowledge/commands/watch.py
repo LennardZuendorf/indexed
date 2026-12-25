@@ -24,7 +24,7 @@ app = typer.Typer(help="Watch a collection and update it as its files change")
 @app.command()
 def watch(
     ctx: typer.Context,
-    collection: str = typer.Argument(
+    collection: Optional[str] = typer.Argument(
         None, help="Collection to watch (must read from a local directory)"
     ),
     collection_opt: Annotated[
@@ -100,6 +100,10 @@ def watch(
             )
             raise typer.Exit(1)
         collection = collection_opt
+    if not collection:
+        from ...wizards import pick_collection
+
+        collection = pick_collection(ctx, "Watch which collection?", local_only=True)
     if not collection:
         print_error("Name the collection to watch: indexed index watch <collection>")
         raise typer.Exit(1)

@@ -28,8 +28,11 @@ from ._helpers import (
 
 
 def set_config(
-    key: str = typer.Argument(..., help="Dot path (e.g., core.v2.ranking.mode)"),
-    value: str = typer.Argument(..., help="Value (auto-coerced)"),
+    ctx: typer.Context,
+    key: Optional[str] = typer.Argument(
+        None, help="Dot path (e.g., core.v2.ranking.mode)"
+    ),
+    value: Optional[str] = typer.Argument(None, help="Value (auto-coerced)"),
     dry_run: bool = typer.Option(
         False, "--dry-run", help="Preview change without saving"
     ),
@@ -57,6 +60,10 @@ def set_config(
     setup_command_logging(verbose, json_logs, log_level)
 
     config = get_config()
+    if key is None or value is None:
+        from indexed.cli.wizards import ask_setting
+
+        key, value = ask_setting(ctx, config, key, value)
     coerced = _coerce_value(value)
 
     if key == "core.engine":

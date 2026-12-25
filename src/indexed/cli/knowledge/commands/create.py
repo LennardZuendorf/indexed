@@ -20,17 +20,15 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 import typer
 from loguru import logger
-from rich.text import Text
 
 # Imported at module level so the create tests can patch these seams.
 from indexed.config import ConfigService, ValidationResult, get_config
 
 from ...utils.logging import is_verbose_mode
-from ...utils.console import can_encode, console
+from ...utils import prompts
+from ...utils.console import console
 from ...utils.components.theme import (
     get_heading_style,
-    get_accent_style,
-    graphics_style,
     locator_heading,
 )
 from ...utils.simple_output import is_simple_output
@@ -106,6 +104,8 @@ def _resolve_url(
 ) -> Tuple[str, bool]:
     """Resolve the source URL, prompting when unknown.
 
+    Without a terminal a source with a default URL uses it; the others fail.
+
     Atlassian sources reject an empty prompt (they need a real host to detect
     Cloud vs Server); Outline defaults to Cloud on Enter. Returns
     ``(resolved_url, url_was_prompted)``.
@@ -113,16 +113,18 @@ def _resolve_url(
     resolved = url_arg or config.get(f"{spec.namespace}.{spec.source_path_key}")
     prompted = False
     if not resolved:
+        default = spec.url_default_fn() if spec.url_default_fn else None
+        if not prompts.can_prompt():
+            if default is None:
+                prompts.refuse(f"Missing {spec.url_label}: pass {spec.url_flag}.")
+            return default, prompted  # as if Enter was pressed
         if not _is_pre_setup_verbose(verbose, log_level):
             _config_header(spec.display_name)
         if is_verbose_mode():
             logger.info("URL not known, prompting user...")
 
-        default = spec.url_default_fn() if spec.url_default_fn else None
         suffix = f" [{default}]" if default else ""
-        raw = console.input(
-            f"[{get_accent_style()}]{spec.url_label}[/{get_accent_style()}]{suffix}: "
-        )
+        raw = prompts.text(f"{spec.url_label}{suffix}:")
         prompted = True
         if default is not None:
             resolved = raw.strip() or default
@@ -132,6 +134,21 @@ def _resolve_url(
                 print_error(f"{spec.display_name} URL is required")
                 raise typer.Exit(1)
     return resolved, prompted
+
+
+def _refuse_missing_fields(
+    spec: SourceSpec, namespace: str, missing: list[str]
+) -> None:
+    """Fail, naming the flag for each missing non-credential field."""
+    names = [name for name in missing if not is_credential_field(name)]
+    if not names:
+        return
+    fields = [spec.fields_by_name.get(name) for name in names]
+    wanted = [
+        f.flag if f and f.flag else f"{namespace}.{name} in config.toml"
+        for f, name in zip(fields, names)
+    ]
+    prompts.refuse(f"Missing {', '.join(names)}: pass {', '.join(wanted)}.")
 
 
 def _prompt_missing_fields(
@@ -168,6 +185,10 @@ def _prompt_missing_fields(
     if not missing:
         return
 
+    if not prompts.can_prompt():
+        _refuse_missing_fields(spec, namespace, missing)
+        return  # only credentials: ensure_credentials_for_source names them
+
     files_context_shown = spec.namespace == "sources.files" and not is_simple_output()
     if not (header_shown or files_context_shown or is_verbose_mode()):
         _config_header(spec.display_name)
@@ -184,36 +205,17 @@ def _prompt_missing_fields(
         else:
             fs = spec.fields_by_name.get(name)
             if fs is not None:
-                if (
-                    spec.namespace == "sources.files"
-                    and name == "path"
-                    and not is_simple_output()
-                ):
-                    target = (
-                        console
-                        if isinstance(getattr(console, "encoding", None), str)
-                        else None
-                    )
-                    arrow = "›" if target is None or can_encode(target, "›") else ">"
-                    prompt = Text.assemble(
-                        (f"{arrow} ", graphics_style(target or console)),
-                        (fs.label, get_accent_style()),
-                        ": ",
-                    )
-                    raw = console.input(prompt)
-                else:
-                    raw = console.input(
-                        f"[{get_accent_style()}]{fs.label}[/{get_accent_style()}]{fs.suffix}: "
-                    )
+                raw = prompts.text(
+                    f"{fs.label}{fs.suffix}:",
+                    path=spec.namespace == "sources.files" and name == "path",
+                )
                 try:
                     value = fs.parse(raw)
                 except ValueError:
                     print_error(fs.error)
                     raise typer.Exit(1)
             else:
-                value = console.input(
-                    f"[{get_accent_style()}]{name}[/{get_accent_style()}]: "
-                )
+                value = prompts.text(f"{name}:")
             config.set_overlay(f"{namespace}.{name}", value)
 
         validation.present[name] = value

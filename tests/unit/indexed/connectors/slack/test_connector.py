@@ -339,11 +339,10 @@ def test_cli_prompts_for_channels_and_token_saved_only_in_env(
     for name in ("general", "random"):
         fake.post(fake.add_channel(name), "hello")
     monkeypatch.delenv("SLACK_TOKEN")
+    monkeypatch.setattr("indexed.cli.utils.prompts.can_prompt", lambda: True)
+    monkeypatch.setattr("indexed.cli.utils.prompts.secret", lambda *a, **k: _TOKEN)
     monkeypatch.setattr(
-        "indexed.cli.utils.credentials.Prompt.ask", lambda *a, **k: _TOKEN
-    )
-    monkeypatch.setattr(
-        "indexed.cli.utils.console.console.input", lambda *a, **k: "#general, random,"
+        "indexed.cli.utils.prompts.text", lambda *a, **k: "#general, random,"
     )
 
     with mock_embedding():
@@ -368,9 +367,8 @@ def test_cli_prompts_for_channels_and_token_saved_only_in_env(
 
 
 def test_cli_empty_channel_prompt_exits(fake, tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        "indexed.cli.utils.console.console.input", lambda *a, **k: " , "
-    )
+    monkeypatch.setattr("indexed.cli.utils.prompts.can_prompt", lambda: True)
+    monkeypatch.setattr("indexed.cli.utils.prompts.text", lambda *a, **k: " , ")
 
     result = _cli("create", "slack")
 

@@ -6,13 +6,15 @@ services — issue #119).
 """
 
 import json
+import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, NoReturn, Optional
 
 import typer
 
 from ...search_sources import declare_sources, scope_of
 from ...utils.logging import is_verbose_mode
+from ...utils import prompts
 from ...utils.simple_output import is_simple_output, print_json
 from ...utils.console import console
 from contextlib import nullcontext
@@ -29,6 +31,7 @@ from indexed.core.errors import CoreError, EmptyQueryError
 from indexed.config.errors import ConfigurationError
 from indexed.utils.publish_lock import reading
 from .search_render import format_search_results, quota_filled
+from .search_view import rerun_flags, source_roots
 
 app = typer.Typer(help="Search collections")
 
@@ -135,11 +138,20 @@ def _changed_since_problems(
     return problems
 
 
+def _stop(message: str, *, simple: bool, exit_code: int = 1) -> NoReturn:
+    """End the search as text: a JSON error object, or a printed one."""
+    if simple:
+        print_json({"error": message})
+    else:
+        print_error(message)
+    raise typer.Exit(exit_code)
+
+
 @app.command()
 def search(
     ctx: typer.Context,
-    query: str = typer.Argument(..., help="Search query"),
-    collection: str = typer.Option(
+    query: Optional[str] = typer.Argument(None, help="Search query"),
+    collection: Optional[str] = typer.Option(
         None, "--collection", "-c", help="Collection name to search"
     ),
     limit: Optional[int] = typer.Option(
@@ -230,6 +242,12 @@ def search(
     no_content: bool = typer.Option(
         False, "--no-content", help="Hide content previews"
     ),
+    interactive: bool = typer.Option(
+        False,
+        "--interactive",
+        "-i",
+        help="Browse the results: expand, open or reference a hit",
+    ),
     verbose: bool = typer.Option(
         False,
         "--verbose",
@@ -262,6 +280,18 @@ def search(
     # Use module-level lazy-loaded services (supports mocking in tests)
     from . import search as this_module
 
+    if interactive:
+        from ...search_browser import require_browser
+
+        require_browser(ctx, json_output)
+
+    if query is None:
+        from ...wizards import ask_search
+
+        query, collection = ask_search(ctx, collection)
+        # A repeated search from the browser keeps the picked collection.
+        ctx.params["collection"] = collection
+
     if min_relevance is not None and not 0.0 <= min_relevance <= 1.0:
         raise typer.BadParameter("--min-relevance must be between 0 and 1")
 
@@ -286,11 +316,7 @@ def search(
     # "Best Matched Search Result" for a request that matches nothing.
     if not query or not query.strip():
         exc = EmptyQueryError()
-        if simple:
-            print_json({"error": format_cli_error(exc)})
-        else:
-            print_error(format_cli_error(exc))
-        raise typer.Exit(exit_code_for(exc))
+        _stop(format_cli_error(exc), simple=simple, exit_code=exit_code_for(exc))
 
     from indexed.cli.composition import resolve_collections_context
 
@@ -372,15 +398,8 @@ def search(
         # Search specific collection
         statuses = status_svc([collection], collections_path=collections_path)
         if not statuses:
-            if simple:
-                # Simple/JSON output is a machine-readable envelope: report the
-                # error as data (like the "no collections at all" branch above)
-                # — but a JSON error body must still exit non-zero, never 0
-                # (foundation/6 E1: never a traceback, never a silent success).
-                print_json({"error": f"Collection '{collection}' not found"})
-                raise typer.Exit(1)
-            print_error(f"Collection '{collection}' not found")
-            raise typer.Exit(1)
+            # A JSON error body still exits non-zero, never 0 (foundation/6 E1).
+            _stop(f"Collection '{collection}' not found", simple=simple)
 
         # An unusable named collection keeps the error answer below instead.
         if statuses[0].indexers:
@@ -391,11 +410,7 @@ def search(
 
             if is_managed(Path(collections_path) / collection):
                 message = "Checkout collection outside workspace scope."
-                if simple:
-                    print_json({"error": message})
-                else:
-                    print_error(message)
-                raise typer.Exit(1)
+                _stop(message, simple=simple)
             # R5: the definition is a default scope, not an access boundary. An
             # explicit --collection outside it still runs, but never silently.
             notice = (
@@ -552,11 +567,7 @@ def search(
         if not fatal and collection is not None:
             fatal = [msg for _kind, msg in problems]
         if fatal:
-            if simple:
-                print_json({"error": fatal[0]})
-            else:
-                print_error(fatal[0])
-            raise typer.Exit(1)
+            _stop(fatal[0], simple=simple)
 
     # Search the whole selected scope in ONE call (#205). The rank order is
     # fused ACROSS the collections, so a per-collection loop would fuse three
@@ -564,6 +575,7 @@ def search(
     # ordering. Per-collection outcomes still come back keyed by collection,
     # errors included, so a source that failed is reported, never swallowed.
     results = dict(skipped_results)
+    started = time.perf_counter()
     if collections_to_search:
         workspace = getattr(cli_ctx, "workspace", None)
         if isinstance(workspace, Path) and workspace != Path.cwd():
@@ -592,6 +604,7 @@ def search(
             )
             if phased is not None:
                 phased.finish_phase(phase_label, transient=True)
+    elapsed = time.perf_counter() - started
 
     # One floor for both renderings: the human list must never show a hit the
     # JSON payload abstained on.
@@ -628,7 +641,7 @@ def search(
         )
         # Raw document ids are store keys, not names: they only ride along when
         # the caller asked for verbose output (#109).
-        format_search_results(
+        shown = format_search_results(
             query,
             results,
             limit=display_limit,
@@ -637,6 +650,28 @@ def search(
             abstained=floor_outcome.abstained,
             verbose=verbose or is_verbose_mode(),
             capped=capped,
+            elapsed=elapsed,
+            offer_browse=not interactive and prompts.can_prompt(),
+            # Only a collection with hits needs its manifest read for a root.
+            source_roots=source_roots(
+                collections_path,
+                [name for name, found in results.items() if found.get("results")],
+            ),
+            rerun=rerun_flags(
+                {
+                    "-c": collection,
+                    "--compact": compact or None,
+                    "--no-content": no_content or None,
+                    "--min-relevance": min_relevance,
+                    "--rerank": rerank,
+                    "--changed-since": changed_since,
+                    "--git-provenance": git_provenance,
+                    "--git-line-blame": git_line_blame,
+                    "--git-rerank": git_rerank,
+                    "--freshness": freshness or None,
+                    "--verbose": verbose or None,
+                }
+            ),
         )
     if not simple and floor_outcome.abstained:
         # The refusal states its cost, not just its verdict: "nothing cleared
@@ -665,6 +700,24 @@ def search(
         and getattr(status_by_name[collection], "engine_version", "2") == "1"
     ):
         raise typer.Exit(1)
+
+    if interactive:
+        from ...search_browser import browse
+
+        browse(
+            ctx,
+            shown,
+            local_store=local_store,
+            root_of=lambda name: _browse_root(collections_path, name),
+        )
+
+
+def _browse_root(collections_path: str, name: str) -> str | None:
+    """The files source a hit may be opened from; ``None`` for any other."""
+    try:
+        return _files_base_path(collections_path, name)
+    except CoreError, ConfigurationError, OSError, ValueError:
+        return None
 
 
 def __getattr__(name: str):

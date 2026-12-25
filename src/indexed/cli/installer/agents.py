@@ -245,6 +245,14 @@ def install_all(commands: dict[str, Callable[..., None]]) -> Callable[..., None]
                 print_error("Put options after the agent name.")
                 raise typer.Exit(2)
             return
+        from indexed.cli import wizards
+        from indexed.cli.utils import prompts
+
+        # A person with no options picks hosts; scripts and flags act on detection.
+        flags = (dry_run, remove, force, home, workspace, approve_hooks)
+        if prompts.can_prompt() and not any(flags):
+            wizards.install_hosts(ctx)
+            return
         install_detected(
             commands,
             dry_run=dry_run,

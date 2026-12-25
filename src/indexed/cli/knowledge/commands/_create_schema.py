@@ -177,11 +177,29 @@ class FieldSpec:
     suffix: str = ""
     parse: Callable[[str], Any] = lambda raw: raw
     error: str = "Value is required"
+    #: The option that supplies the value without a prompt.
+    flag: str = ""
+
+
+@dataclass(frozen=True)
+class WizardField:
+    """One question of the create wizard; ``param`` is the subcommand parameter."""
+
+    param: str
+    label: str
+    required: bool = True
+    multiple: bool = False
+    #: Skip when this earlier parameter already has a value.
+    unless: str = ""
+    path: bool = False
 
 
 _FILES_FIELDS: Dict[str, FieldSpec] = {
     "path": FieldSpec(
-        "Path to files or directory", parse=_parse_path, error="Path is required"
+        "Path to files or directory",
+        parse=_parse_path,
+        error="Path is required",
+        flag="--path",
     ),
     "include_patterns": FieldSpec(
         "Include patterns (comma-separated)",
@@ -201,14 +219,21 @@ _SLACK_FIELDS: Dict[str, FieldSpec] = {
         "Channels (comma-separated names or IDs)",
         parse=_parse_channels,
         error="At least one channel is required",
+        flag="--channel",
     ),
 }
 
 _JIRA_QUERY = FieldSpec(
-    "JQL query", " [project = PROJ]", partial(_parse_query, default="project = PROJ")
+    "JQL query",
+    " [project = PROJ]",
+    partial(_parse_query, default="project = PROJ"),
+    flag="--jql",
 )
 _CONFLUENCE_QUERY = FieldSpec(
-    "CQL query", " [type=page]", partial(_parse_query, default="type=page")
+    "CQL query",
+    " [type=page]",
+    partial(_parse_query, default="type=page"),
+    flag="--cql",
 )
 
 
@@ -305,6 +330,7 @@ class SourceSpec:
     # url phase --------------------------------------------------------------
     has_url: bool = False
     url_label: str = ""
+    url_flag: str = "--url"
     url_default_fn: Optional[Callable[[], str]] = None
     # server credential check injected into the missing-field loop ----------
     server_auth: bool = False
@@ -314,6 +340,8 @@ class SourceSpec:
     pre_display: Optional[Callable[[Dict[str, Any]], None]] = None
     progress_uses_url: bool = False
     has_query: bool = False
+    # asked by the create wizard, after the URL ---------------------------------
+    wizard_fields: tuple[WizardField, ...] = ()
 
     @property
     def url_excludes(self) -> tuple[str, ...]:
@@ -333,6 +361,7 @@ SOURCE_SPECS: Dict[str, SourceSpec] = {
         default_source_type="localFiles",
         default_config=_files_config,
         pre_display=_display_files_source_summary,
+        wizard_fields=(WizardField("path", "Path to files or directory", path=True),),
     ),
     "jira": SourceSpec(
         key="jira",
@@ -352,6 +381,7 @@ SOURCE_SPECS: Dict[str, SourceSpec] = {
         verbose_log=_jira_verbose_log,
         progress_uses_url=True,
         has_query=True,
+        wizard_fields=(WizardField("jql", "JQL query"),),
     ),
     "confluence": SourceSpec(
         key="confluence",
@@ -373,6 +403,7 @@ SOURCE_SPECS: Dict[str, SourceSpec] = {
         verbose_log=_confluence_verbose_log,
         progress_uses_url=True,
         has_query=True,
+        wizard_fields=(WizardField("cql", "CQL query"),),
     ),
     "outline": SourceSpec(
         key="outline",
@@ -411,6 +442,11 @@ SOURCE_SPECS: Dict[str, SourceSpec] = {
         reader_opts=_slack_reader_opts,
         default_source_type="slack",
         default_config=_slack_config,
+        wizard_fields=(
+            WizardField(
+                "channel", "Channels (comma-separated names or IDs)", multiple=True
+            ),
+        ),
     ),
     "github": SourceSpec(
         key="github",
@@ -424,9 +460,19 @@ SOURCE_SPECS: Dict[str, SourceSpec] = {
         default_config=_github_config,
         has_url=True,
         url_label="GitHub host",
+        url_flag="--host",
         url_default_fn=_github_cloud_host,
         verbose_log=_github_verbose_log,
         progress_uses_url=True,
+        wizard_fields=(
+            WizardField(
+                "repo",
+                "Repositories (owner/repo, comma-separated; empty for a board)",
+                required=False,
+                multiple=True,
+            ),
+            WizardField("project", "Project board (owner/number)", unless="repo"),
+        ),
     ),
 }
 

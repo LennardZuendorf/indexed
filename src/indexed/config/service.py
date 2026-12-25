@@ -115,6 +115,14 @@ class ConfigService:
         """Register canonical keys and their compatible read-only aliases."""
         self._aliases.update(aliases)
 
+    def registered_keys(self) -> list[str]:
+        """Every dot path a registered spec declares."""
+        return sorted(
+            f"{path}.{name}"
+            for path, spec in self._registry.specs.items()
+            for name in spec.model_fields
+        )
+
     # ── I/O ──────────────────────────────────────────────────────────────
 
     def _resolved_env_path(self) -> str:

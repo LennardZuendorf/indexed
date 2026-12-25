@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 from indexed.config import ConfigService, StorageMode, ValidationResult
 from indexed.config.errors import IndexedError
 
+from ...utils import prompts
 from ...utils.logging import is_verbose_mode, setup_root_logger
 from ...utils.console import console, render_user_text
 from ...utils.context_managers import NoOpContext
@@ -215,7 +216,12 @@ def execute_create_command(
         )
         target = Path(collections_path) / collection
         console.print(render_user_text(f"  {target}", target=console), soft_wrap=True)
-        if not typer.confirm("Overwrite?", default=False):
+        if not prompts.can_prompt():
+            prompts.refuse(
+                f"Collection '{collection}' already exists; "
+                "pass --force to overwrite it."
+            )
+        if not prompts.confirm("Overwrite?"):
             console.print("Cancelled")
             raise typer.Exit(0)
 

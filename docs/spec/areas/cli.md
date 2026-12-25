@@ -23,5 +23,7 @@ code: [src/indexed/cli]
 | **Shared Collections** | ✅ Shipped | Collections in the global store, selected per repository by a committed `indexed.toml`; stable ids written by earlier releases still resolve |
 | **Prepare** | ✅ Shipped | `indexed init` — model, directories and the declared sources that are missing |
 | Project setup | ✅ Shipped | `indexed init` writes the first `indexed.toml` and builds every declared source; `index update` follows the repository ([project-init](../features/project-init/product.md)) |
+| **Prompts and wizards** | ✅ Shipped | Bare commands ask on a terminal; never without one; `--force` is needed to remove or overwrite from a script |
+| **Machine envelope** | 🚧 In progress | `--output json` / `indexed.cli/1`, built in the next branch ([cli-experience](../features/cli-experience/tech.md)) |
 | Interactive TUI | 📋 Planned | Full-screen interactive mode |
 | Progress Indicators | ✅ Shipped | Spinner for unknown totals, count and meter for measured progress, static lines in CI and pipes |

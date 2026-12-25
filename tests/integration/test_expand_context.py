@@ -344,9 +344,11 @@ def test_human_search_command_expands_in_the_effective_store(
         app, ["--local", "index", "search", "Passage", "--min-relevance", "0"]
     )
     assert result.exit_code == 0, result.output
-    assert "Expand hit 1" in result.stdout
+    assert "Next  indexed" in result.stdout
     command = shlex.split(
-        next(line for line in result.stdout.splitlines() if line.startswith("indexed "))
+        next(
+            line for line in result.stdout.splitlines() if line.startswith("Next  ")
+        ).removeprefix("Next  ")
     )
     expected = "global" if definition else "local"
     assert ("--local" in command) == (not definition)
@@ -388,15 +390,11 @@ def test_document_search_lists_one_row_per_hit(
     ]
     result = runner.invoke(app, args)
     assert result.exit_code == 0, result.output
-    listing = (
-        result.stdout.split("2 documents across 1 collection")[1].strip().splitlines()
-    )
-    assert len(listing) == 2
-    assert {row.split(" / ")[1].split()[0] for row in listing} == {
-        "notes.md",
-        "other.md",
-    }
-    assert all("rel 1.0000  ⣿⣿⣿⣿⣿⣿⣿⣿" in row for row in listing)
+    assert "docs-demo - 2 documents" in " ".join(result.stdout.split())
+    rows = [row for row in result.stdout.splitlines() if "1.00 ########" in row]
+    assert len(rows) == 2
+    for name in ("notes.md", "other.md"):
+        assert f"docs-demo - /corpus/{name}" in result.stdout
 
     verbose = runner.invoke(app, [*args, "--verbose"])
     assert verbose.exit_code == 0, verbose.output
@@ -405,4 +403,4 @@ def test_document_search_lists_one_row_per_hit(
     )
     assert "Score 1.0000 (cosine)" in verbose.stdout
     assert "A long matching passage" not in verbose.stdout
-    assert "Expand hit" not in verbose.stdout
+    assert "index expand" not in verbose.stdout
