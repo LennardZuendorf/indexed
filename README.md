@@ -291,14 +291,18 @@ rules and HTTP mode are in
 
 ## How it works
 
-| Step | What happens |
-|---|---|
-| Read | A connector reads files, issues or pages |
-| Split | Code is split along functions and classes with tree-sitter, documents along headings and pages with Docling |
-| Embed | A small local model, `all-MiniLM-L6-v2`, turns each piece into a vector |
-| Store | Vectors, text and keyword data go to `~/.indexed/data/collections/` |
-| Search | Vector and keyword matches are merged into one ranking, and weak matches are left out |
-| Serve | The CLI, the MCP server and the language server read the same store |
+```mermaid
+flowchart TB
+    sources["Files, issues, wiki pages"] -->|"read by a connector"| split["Split<br/>code with tree-sitter, documents with Docling"]
+    split --> embed["Embed<br/>local model all-MiniLM-L6-v2"]
+    embed --> store[("Local index<br/>~/.indexed/data/collections/")]
+    query["Your query<br/>CLI, MCP or language server"] --> vector["Vector matches"]
+    query --> keyword["Keyword matches"]
+    store --> vector
+    store --> keyword
+    vector --> merge["One ranking<br/>weak matches left out"]
+    keyword --> merge
+```
 
 ## Good to know
 
