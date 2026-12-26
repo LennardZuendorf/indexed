@@ -109,9 +109,7 @@ class Result:
     rows: list[Row] = field(default_factory=list)
     regressions: list[Row] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
-    skipped: list[str] = field(default_factory=list)
     cases: list[dict[str, Any]] = field(default_factory=list)
-    unit: str = "points"
     #: What the two sides are: two revisions, or one revision under two
     #: configurations. Named so the verdict cannot hide which experiment ran.
     comparison: str = "revisions"
@@ -685,12 +683,12 @@ def verdict_line(result: Result, tolerance: float) -> str:
         worst = max(result.regressions, key=lambda row: row.worse_by)
         return (
             f"gate verdict: FAIL ({len(result.regressions)}/{len(result.gating_rows)} "
-            f"{result.unit} over {tolerance:g} of the captured base; worst "
+            f"points over {tolerance:g} of the captured base; worst "
             f"{worst.name} {worst.worse_by:+.4g})"
         )
     return (
         f"gate verdict: PASS ({len(result.gating_rows)} measurements within "
-        f"{tolerance:g} of the captured base, {result.unit})"
+        f"{tolerance:g} of the captured base, points)"
     )
 
 
@@ -795,7 +793,7 @@ def result_json(
         "kind": EVAL_SHAPE,
         "verdict": "fail" if result.regressions else "pass",
         "tolerance": tolerance,
-        "unit": result.unit,
+        "unit": "points",
         "comparison": result.comparison,
         "config_changes": result.config_changes,
         "base": _side(base_doc, base_label),
@@ -990,13 +988,13 @@ def main(argv: list[str] | None = None) -> int:
             raise MeasurementInvalid("tolerance must be finite and nonnegative.")
         base_doc = json.loads(Path(args.base).read_text())
         head_doc = json.loads(Path(args.head).read_text())
-        documents = [base_doc, head_doc]
+        documents = [("captured base", base_doc), ("head", head_doc)]
         if args.head_base_config:
             head_base_config = json.loads(Path(args.head_base_config).read_text())
-            documents.append(head_base_config)
-        for doc in documents:
-            require_report(doc, "report")
-            problems = report_problems(doc, "report")
+            documents.append(("second head measurement", head_base_config))
+        for label, doc in documents:
+            require_report(doc, label)
+            problems = report_problems(doc, label)
             if problems:
                 raise MeasurementInvalid("; ".join(problems))
             note = adopt_host_machine(doc, args.host_fingerprint or "")

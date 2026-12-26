@@ -203,6 +203,72 @@ def test_eval_different_machine_is_an_invalid_measurement(tmp_path: Path):
     assert "gate verdict" not in proc.stdout
 
 
+@pytest.mark.parametrize(
+    "path,values",
+    [
+        (("cpu", "count"), [0, -4, True, "4", 4.0, None]),
+        (("cpu", "brand_raw"), ["", " ", 7, None]),
+        (("cpu", "arch"), ["", None]),
+        (("system",), ["", None]),
+    ],
+)
+def test_eval_unnamed_machine_is_invalid_even_when_both_sides_agree(
+    tmp_path: Path, path, values
+):
+    """Two equal gaps do not prove that both sides ran on one machine."""
+    for value in values:
+        reports = eval_report(0.82, 0.69), eval_report(0.82, 0.69)
+        for report in reports:
+            parent = report["environment"]["machine"]
+            for key in path[:-1]:
+                parent = parent[key]
+            parent[path[-1]] = value
+        proc = run(tmp_path, *reports)
+        assert_invalid(proc)
+        assert ".".join(path) in proc.stdout, value
+
+
+@pytest.mark.parametrize(
+    "head,verdict,row",
+    [
+        (0.77, "**Verdict: FAIL**", "| -0.0500 | **over tolerance** |"),
+        (0.81, "**Verdict: PASS**", "| -0.0100 | within |"),
+    ],
+)
+def test_eval_summary_is_appended_with_verdict_and_sources(
+    tmp_path: Path, head: float, verdict: str, row: str
+):
+    """The job summary names both sources, their machine and the verdict."""
+    summary = tmp_path / "summary.md"
+    summary.write_text("earlier step\n")
+    run(
+        tmp_path,
+        eval_report(0.82, 0.69),
+        eval_report(head, 0.69),
+        *("--summary", str(summary)),
+        *("--base-label", "origin/main @ abc1234", "--head-label", "merge @ def5678"),
+    )
+
+    text = summary.read_text()
+    assert text.startswith("earlier step\n## Retrieval gate: same-job A/B")
+    machine = f"`{EVAL_CPU}|x86_64|4|Linux` |"
+    assert f"| captured base | `origin/main @ abc1234` | {machine}" in text
+    assert f"| merge result | `merge @ def5678` | {machine}" in text
+    assert f"| `hit_rate` | 0.8200 | {head:.4f} {row}" in text
+    assert verdict in text
+
+
+@pytest.mark.parametrize("side", ["captured base", "head"])
+def test_a_file_that_is_no_eval_report_is_named(tmp_path: Path, side: str):
+    other = {"benchmarks": []}
+    report = eval_report(0.82, 0.69)
+    pair = (other, report) if side == "captured base" else (report, other)
+    proc = run(tmp_path, *pair)
+
+    assert_invalid(proc)
+    assert f"the {side} is not an indexed eval report" in proc.stdout
+
+
 def test_eval_different_case_set_is_an_invalid_measurement(tmp_path: Path):
     """Two different experiments are not a verdict on this diff."""
     proc = run(
