@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Feature Sequence
@@ -37,3 +37,4 @@ is the truth. Cross-feature order is a whole-feature gate, never a unit edge.
 | 24 | collection-registry (issue #346) | stable collection ids in the global store; two projects read one on-disk copy; the local→global migration was removed 2026-12-23 | IN REVIEW | [features/collection-registry/](../features/collection-registry/product.md) · `config/collections_registry.py`, `cli/composition.py` |
 | 25 | workspace-selection (issues #229, #344) | a committed `indexed.toml` at the worktree root selects collections from the one global store; CLI, LSP and MCP resolve it the same way; the workspace pointer becomes a read-only compatibility path | IN REVIEW | [features/workspace-selection/](../features/workspace-selection/product.md) · `config/workspace_selection.py`, `cli/composition.py`, `cli/knowledge/commands/search.py`, `lsp/backend.py` |
 | 26 | project-init (issue #476) | `indexed init` builds every source a repository declares; CLI, MCP and LSP search them with no further setup | DONE | [features/project-init/](../features/project-init/product.md) · [plan](../features/project-init/plan.md) |
+| 27 | slack-connector (issue #479) | listed channels indexed as threads, with files and canvases; edits and deletions picked up on update | ◑ MOSTLY DONE | [connectors-slack](../tech/connectors/connectors-slack.md) · live-workspace check open |

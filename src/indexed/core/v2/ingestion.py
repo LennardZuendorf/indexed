@@ -17,8 +17,9 @@ incoming document keyed on ``ref_doc_id`` via the docstore's per-doc hash
 (DocstoreStrategy.UPSERTS semantics): an unchanged hash SKIPS the document (no
 re-embed, node ids stay stable), a changed hash deletes the old ref-doc nodes
 and re-embeds, a new document is inserted. ``ConnectorRun.deletions`` are honored
-via ``delete_ref_doc`` (the document becomes unfindable). Only the changed/new
-set is ever embedded (R5).
+via ``delete_ref_doc`` (the document becomes unfindable), and under
+``ConnectorRun.snapshot`` so is every stored document the reader did not yield.
+Only the changed/new set is ever embedded (R5).
 
 Durability: both paths build into a staging dir and atomically rename-swap into
 place (:func:`indexed.core.v2.persist.replace_dir`); the prior collection is
@@ -344,7 +345,8 @@ def _update_one(
     # Empty-body: no new/changed documents AND no deletions → timestamp-only
     # manifest bump. No index load, no embedding (v1 invariant carried over — an
     # empty update is a no-op, never a crash).
-    if not documents and not deletions:
+    # A snapshot run is never short-cut: an empty read means the source is empty.
+    if not documents and not deletions and not run.snapshot:
         manifest.updated_time = now
         _atomic_write(manifest_path, _json_dumps(manifest.to_disk()))
         if post_run is not None:
@@ -364,6 +366,12 @@ def _update_one(
 
     index = load_index_from_storage(storage_context, embed_model=embed_model)
     docstore = index.docstore
+
+    # Absence proves deletion only here: a failed read raised before this point.
+    if run.snapshot:
+        read_ids = {doc["id"] for doc in documents}
+        stored = docstore.get_all_ref_doc_info() or {}
+        deletions += [doc_id for doc_id in stored if doc_id not in read_ids]
 
     # Deletions first (ConnectorRun.deletions → delete_ref_doc): the document and
     # its nodes leave BOTH the docstore and the vector store, so it becomes

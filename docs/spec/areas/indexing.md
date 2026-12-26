@@ -1,6 +1,6 @@
 ---
 type: area
-updated: 2026-12-24
+updated: 2026-12-25
 code: [src/indexed/core, src/indexed/connectors]
 ---
 
@@ -21,6 +21,6 @@ code: [src/indexed/core, src/indexed/connectors]
 | **GitHub Issues/PRs/Projects** | ◑ Mostly shipped | Index issues, PR threads, and Projects v2 boards ([Feature Sequence](../concepts/feature-sequence.md) Feature 19 — chunk-hash reuse follow-up not yet planned) |
 | Google Drive | 📋 Planned | Index Google Docs, Sheets, Slides |
 | **Notion** | ✅ Shipped | Index shared Notion pages and databases, with removals on update; awaiting a live-workspace check ([notion-connector](../features/notion-connector/product.md)) |
-| Slack | 📋 Planned | Index threads from listed Slack channels, after Notion ([#479](https://github.com/LennardZuendorf/indexed/issues/479)) |
 | Declared sources | ✅ Shipped | `indexed init` builds the sources declared in `indexed.toml`, local and remote ([project-init](../features/project-init/product.md)) |
+| **Slack** | ✅ Shipped | Index threads and messages of listed channels, with removals on update; awaiting a live-workspace check ([connectors-slack](../tech/connectors/connectors-slack.md)) |
 | Remote refresh | 📋 Planned | Keep remote sources current while MCP runs ([#481](https://github.com/LennardZuendorf/indexed/issues/481)) |

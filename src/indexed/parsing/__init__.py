@@ -11,12 +11,13 @@ import tempfile
 from pathlib import Path
 
 from .code_chunker import CodeChunker
-from .docling_parser import DoclingParser
+from .docling_parser import BadInputError, DoclingParser
 from .plaintext_parser import PlaintextParser
 from .router import FileRouter, ParsingStrategy
 from .schema import ParsedChunk, ParsedDocument
 
 __all__ = [
+    "BadInputError",
     "ParsingModule",
     "ParsedChunk",
     "ParsedDocument",
@@ -51,8 +52,11 @@ class ParsingModule:
         # CodeChunker: same file, paragraph windows instead of AST boundaries.
         self._code_chunking = code_chunking
 
-    def parse(self, path: Path) -> ParsedDocument:
-        """Parse a file and return a ``ParsedDocument``."""
+    def parse(self, path: Path, *, strict: bool = False) -> ParsedDocument:
+        """Parse a file and return a ``ParsedDocument``.
+
+        ``strict`` makes a failed or partial Docling conversion raise.
+        """
         strategy = self._router.route(path)
 
         if strategy == ParsingStrategy.CODE_AST:
@@ -69,14 +73,16 @@ class ParsingModule:
             )
 
         if strategy == ParsingStrategy.DOCLING:
-            return self._docling.parse(path)
+            return self._docling.parse(path, strict=strict)
 
         if strategy == ParsingStrategy.PLAINTEXT:
             return self._plaintext.parse(path)
 
         raise ValueError(f"Unsupported parsing strategy: {strategy}")
 
-    def parse_bytes(self, data: bytes, filename: str) -> ParsedDocument:
+    def parse_bytes(
+        self, data: bytes, filename: str, *, strict: bool = False
+    ) -> ParsedDocument:
         """Parse in-memory bytes (e.g. from Confluence attachments)."""
         suffix = Path(filename).suffix
         fd, tmp_name = tempfile.mkstemp(suffix=suffix)
@@ -84,7 +90,7 @@ class ParsingModule:
         try:
             with os.fdopen(fd, "wb") as tmp:
                 tmp.write(data)
-            doc = self.parse(tmp_path)
+            doc = self.parse(tmp_path, strict=strict)
             # Replace temp path with the original filename
             doc.file_path = filename
             return doc

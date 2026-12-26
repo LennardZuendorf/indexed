@@ -34,6 +34,7 @@ EXPECTED = {
         "indexed.connectors.outline.connector:OutlineConnector",
         "sources.outline",
     ),
+    "slack": ("indexed.connectors.slack.connector:SlackConnector", "sources.slack"),
     "github": (
         "indexed.connectors.github.connector:GitHubConnector",
         "sources.github",

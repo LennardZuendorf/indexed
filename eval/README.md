@@ -15,7 +15,7 @@ Public website documentation remains a paired `indexed-web` follow-up to #204.
 | `eval/baseline.json` | Measured report at the product's default rank order (`hybrid` since #205). |
 | `eval/rerank-baseline.json` | Measured hybrid-plus-rerank report over identical cases. |
 | `eval/experiment.json` | Report hashes, configuration differences and per-case rank movement between modes. |
-| `eval/connectors/` | All eight connector types over a mocked wire: 96 authored documents, 160 judged cases, `report.json` as the committed measurement. |
+| `eval/connectors/` | All nine connector types over a mocked wire: 108 authored documents, 180 judged cases, `report.json` as the committed measurement. |
 
 Code and documentation bytes come from `git show <source_repo_rev>:<source>`.
 The revision identifies the bytes actually read; it does not describe an
@@ -41,7 +41,7 @@ uv run python scripts/build_eval_corpus.py --rev <full-git-revision>
 
 `eval/connectors/` answers "is what a connector indexes findable?" for every type
 in `CONNECTOR_REGISTRY`. The product's own readers run against mocked Jira,
-Confluence, Outline, GitHub and Notion APIs (`indexed.eval.connector_wire`); only the HTTP
+Confluence, Outline, GitHub, Notion and Slack APIs (`indexed.eval.connector_wire`); only the HTTP
 transport is replaced, and an unmocked request raises.
 
 ```bash
@@ -50,7 +50,8 @@ HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run python scripts/measure_connectors
 
 - A document is `=== <id> | <title>`, optional `@key value` lines, Markdown, then
   `--- comment <author>` blocks. Each API's own body format is rendered from it.
-- `scope` searches all eight collections at once, `solo` only the case's source.
+  In Slack a record is one thread and the comments are its replies.
+- `scope` searches all nine collections at once, `solo` only the case's source.
 - Tune on `dev`; `holdout` is for reporting.
 - A new connector fails `test_every_registered_connector_is_judged` until it has
   a corpus and answerable and unanswerable cases in both splits.

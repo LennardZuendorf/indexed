@@ -28,19 +28,25 @@ import sys
 from functools import partial
 from pathlib import Path
 from typing import Iterator
+from unittest.mock import Mock
 
 import pytest
 from pytest_httpserver import HTTPServer
+from rich.prompt import Prompt
 from typer.testing import CliRunner
 
 from indexed.cli.app import app
+from indexed.cli.utils.simple_output import reset_simple_output
 from indexed.config.service import reload as reload_config
 from indexed.connectors.notion import connector as notion_connector
 from indexed.connectors.notion.notion_document_reader import NotionDocumentReader
+from indexed.connectors.slack import connector as slack_connector
+from indexed.connectors.slack.slack_reader import SlackReader
 
 from tests.fixtures.connectors import payloads, stub_routes
 from tests.integration._v2_storage import stored_chunks
 from tests.unit.indexed.connectors.notion.fake_notion import FakeNotion
+from tests.unit.indexed.connectors.slack.fake_slack import FakeSlack
 
 pytestmark = [
     pytest.mark.connectors,
@@ -691,3 +697,78 @@ def test_notion_e2e_create_search_update(
     run("update", "nt-e2e")
 
     _assert_pipeline_artifacts(coll, expected_doc_id=page, seed_phrase="Tuesdays")
+
+
+# --------------------------------------------------------------------------- #
+# Slack (no base URL: the stub replaces the reader's HTTP transport)          #
+# --------------------------------------------------------------------------- #
+def test_slack_e2e_create_search_update(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeSlack()
+    channel = fake.add_channel("ops")
+    root = fake.post(channel, "Always rotate the vault token monthly.")
+    monkeypatch.setenv("SLACK_TOKEN", _STUB_TOKEN)
+    monkeypatch.setattr(
+        slack_connector,
+        "SlackReader",
+        partial(SlackReader, transport=fake.transport, clock=fake.time),
+    )
+    runner = CliRunner()
+
+    def run(*args: str) -> str:
+        result = runner.invoke(app, ["index", *args], catch_exceptions=False)
+        assert result.exit_code == 0, result.stdout
+        return result.stdout
+
+    run("create", "slack", "-ch", "ops", "-c", "sl-e2e", "--no-cache", "--force")
+    coll = _collection_dir(isolated_home, "sl-e2e")
+    doc_id = f"slack:{channel}:day:2026-01-01"
+    _assert_pipeline_artifacts(
+        coll, expected_doc_id=doc_id, seed_phrase="rotate the vault token"
+    )
+    assert _STUB_TOKEN not in (coll / "manifest.json").read_text()
+    search = ("search", "vault token", "--collection", "sl-e2e", "--compact")
+    assert doc_id in run(*search, "--verbose")
+
+    fake.edit(channel, root, "The deploy window opens on Tuesdays.")
+    run("update", "sl-e2e")
+
+    _assert_pipeline_artifacts(coll, expected_doc_id=doc_id, seed_phrase="Tuesdays")
+
+
+def test_slack_local_simple_update_finds_the_saved_token(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeSlack()
+    fake.post(fake.add_channel("ops"), "Always rotate the vault token monthly.")
+    monkeypatch.setenv("SLACK_TOKEN", _STUB_TOKEN)
+    monkeypatch.setattr(
+        slack_connector,
+        "SlackReader",
+        partial(SlackReader, transport=fake.transport, clock=fake.time),
+    )
+    runner = CliRunner()
+
+    def run(*args: str, flags: tuple[str, ...] = ()) -> str:
+        result = runner.invoke(
+            app, ["--local", *flags, "index", *args], catch_exceptions=False
+        )
+        assert result.exit_code == 0, result.stdout
+        return result.stdout
+
+    run("create", "slack", "-ch", "ops", "-c", "sl-env", "--no-cache", "--force")
+    (isolated_home / ".indexed" / ".env").write_text(f"SLACK_TOKEN={_STUB_TOKEN}\n")
+    monkeypatch.delenv("SLACK_TOKEN")
+    prompt = Mock(return_value="")
+    monkeypatch.setattr(Prompt, "ask", prompt)
+    reload_config()
+
+    reset_simple_output()
+    try:
+        output = run("update", "sl-env", flags=("--simple-output",))
+    finally:
+        reset_simple_output()
+
+    prompt.assert_not_called()
+    assert '"status": "updated"' in output

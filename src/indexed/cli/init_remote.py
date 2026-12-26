@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from indexed.cli.composition import CliContext
     from indexed.config.source_declarations import SourceDeclaration
 
-_NAMESPACES = ("files", "github", "jira", "confluence", "outline", "notion")
+_NAMESPACES = ("files", "github", "jira", "confluence", "outline", "notion", "slack")
 
 
 class BuildRefused(Exception):
@@ -43,8 +43,8 @@ def github_host(source: SourceDeclaration) -> str:
 
 
 def source_url(source: SourceDeclaration) -> str:
-    """What ``index create`` takes as the URL (GitHub: the host); "" for Notion."""
-    if source.type == "notion":
+    """What ``index create`` takes as the URL (GitHub: the host); "" for Notion and Slack."""
+    if source.type in ("notion", "slack"):
         return ""
     if source.type == "github":
         return github_host(source)
@@ -77,6 +77,12 @@ def _overlay(source: SourceDeclaration) -> dict[str, Any]:
             key: GitHubConfig.model_fields[key].default for key in unset
         }
         values |= {"repos": list(options["repos"]), "host": github_host(source)}
+    elif source.type == "slack":
+        from indexed.connectors.slack.schema import SlackConfig
+
+        unset = ("max_age_days", "max_threads", "include_files", "url")
+        values = {key: SlackConfig.model_fields[key].default for key in unset}
+        values |= options
     elif source.type == "notion":
         keys = ("pages", "databases", "exclude", "database_filters")
         values = {key: options.get(key) or None for key in keys}
@@ -107,7 +113,7 @@ def _tls_overlay(kind: str) -> dict[str, bool]:
 
 def _endpoint(source: SourceDeclaration) -> str | None:
     """The URL the token goes to; ``None`` when the API address is fixed."""
-    if source.type == "notion":
+    if source.type in ("notion", "slack"):
         return None
     if source.type != "github":
         return source_url(source)

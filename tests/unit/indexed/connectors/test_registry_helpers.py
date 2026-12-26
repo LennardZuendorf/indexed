@@ -29,6 +29,7 @@ def test_get_source_path_key_unknown_raises() -> None:
     [
         ("localFiles", "path"),
         ("github", "host"),
+        ("slack", "url"),
         ("jira", "url"),
         ("jiraCloud", "url"),
         ("confluence", "url"),

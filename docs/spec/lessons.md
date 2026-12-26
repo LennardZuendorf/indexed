@@ -8,6 +8,14 @@ updated: 2026-12-25
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Under deletion-by-absence, a swallowed failure destroys data (2026-12-25)
+
+**Pattern:** the Slack reader passed its tests but could drop live replies (a short `replies`
+answer), and a swallowed parser error replaced indexed file text with a file name.
+**Rule:** when an update deletes or replaces what a run did not yield, every fallback in the
+read path must either prove the item is gone or unreadable for good, or raise.
+**Tags:** connectors, incremental-update, data-safety
+
 ## An integration fills unset arguments from the environment (2026-12-24)
 
 **Pattern:** LlamaIndex's OpenAI embedding reads `OPENAI_API_KEY` and `OPENAI_BASE_URL`

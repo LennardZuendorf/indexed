@@ -58,3 +58,7 @@ A modified-since cutoff cannot see a removed page, so `NotionConnector` lists wh
 every update and compares it with `notion_state.json` in the collection directory. It
 returns the deletions and reads only new or changed pages. Rules:
 [Notion tech](../../features/notion-connector/tech.md#incremental-update).
+
+## Snapshot deletions
+
+`ConnectorRun.snapshot=True`: core deletes stored documents the read did not yield, only after a complete read. `SlackConnector` uses it.
