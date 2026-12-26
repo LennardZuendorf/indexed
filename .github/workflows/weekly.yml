@@ -49,7 +49,7 @@ jobs:
         tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
         echo "tag=$tag" >> "$GITHUB_OUTPUT"
     - name: Measure the last release and main
-      uses: lennardzuendorf/pytest-bench-action@9423d7754095f4fdb8125da2b834450367583c65 # pytest-bench-action PR 21; repin to the release
+      uses: lennardzuendorf/pytest-bench-action@530d48330f6cba3a4cdc9b7dc19ffd74778549b0 # main; newer than v1.0.3
       with:
         compare: base
         base-ref: ${{ steps.release.outputs.tag }}
