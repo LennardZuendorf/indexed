@@ -97,12 +97,13 @@ RULES: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
     (
         (
             "src/indexed/core/*",
-            "src/indexed/connectors/*",
             "src/indexed/parsing/*",
         ),
         CODE | {"eval", "bench"},
     ),
-    (("src/indexed/eval/*",), CODE | {"eval"}),
+    (("src/indexed/eval/*", "src/indexed/connectors/*"), CODE | {"eval"}),
+    # The config CLI is loaded by the timed code but never runs in it.
+    (("src/indexed/config/cli.py", "src/indexed/config/commands/*"), CODE),
     # The rest of what `index search` runs, which the e2e benchmark times.
     (
         (
