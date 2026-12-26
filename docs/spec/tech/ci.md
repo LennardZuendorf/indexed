@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-24
+updated: 2026-12-26
 applies: [".github/workflows/**", Taskfile.yml, scripts/changes.py]
 ---
 
@@ -17,7 +17,7 @@ Each name is a job and a Task command.
 | --- | --- | --- |
 | `changes` | `scripts/changes.py detect` | which parts run |
 | `spec` | `task spec` | `vibe spec validate` (no Python; not `--strict` while warnings remain) |
-| `lint` | `task lint` | ruff, ty, import graph, actionlint |
+| `lint` | `task lint` | ruff, ty, import graph, actionlint with a pinned shellcheck (it silently uses whichever is on PATH, so local and CI results differed) |
 | `audit` | `task audit` | OSV, for dependency changes |
 | `test` | `task test` | unit (parallel) + integration (serial), coverage ≥85% over both |
 | `e2e` | `task e2e` | the wheel installed in a venv, installer and OpenCode host smokes |

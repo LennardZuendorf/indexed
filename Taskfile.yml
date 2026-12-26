@@ -9,7 +9,7 @@ tasks:
       - uv run ruff format --check
       - uv run ty check src/indexed
       - uv run python scripts/check_imports.py
-      - uvx --from actionlint-py==1.7.12.25 actionlint
+      - uvx --with shellcheck-py==0.12.0.1 --from actionlint-py==1.7.12.25 actionlint
 
   spec:
     desc: Validate the spec tree

@@ -1,12 +1,19 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## actionlint runs whatever shellcheck is on PATH (2026-12-26)
+
+**Pattern:** actionlint silently adds shellcheck when it finds one. GitHub runners have it,
+a dev machine often does not, so `task lint` could pass locally and fail in CI.
+**Rule:** pin the optional tools a linter picks up from PATH next to the linter itself.
+**Tags:** ci, lint, tooling
 
 ## Temporary XDG roots still share the OpenCode service port (2026-12-25)
 
