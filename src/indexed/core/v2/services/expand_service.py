@@ -16,17 +16,10 @@ from indexed.core.v2._common import collections_base
 
 
 def _load_docstore(storage_dir: Path) -> Any:
-    """Load only a v2 collection's document store, without an embed model."""
-    from llama_index.core import StorageContext
+    """Load only a v2 collection's document store: no vectors, no link graph."""
+    from llama_index.core.storage.docstore import SimpleDocumentStore
 
-    try:
-        storage_context = StorageContext.from_defaults(persist_dir=str(storage_dir))
-        return storage_context.docstore
-    except Exception:
-        # A store that needs more state than the docstore: read the JSON directly.
-        from llama_index.core.storage.docstore import SimpleDocumentStore
-
-        return SimpleDocumentStore.from_persist_path(str(storage_dir / "docstore.json"))
+    return SimpleDocumentStore.from_persist_path(str(storage_dir / "docstore.json"))
 
 
 def expand_document(

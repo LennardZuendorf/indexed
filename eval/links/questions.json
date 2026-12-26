@@ -1,0 +1,365 @@
+{
+ "schema": "indexed.eval.links-questions.v1",
+ "questions": [
+  {
+   "id": "q01",
+   "question": "Why is there a separate reader and converter for pulling wiki documents and their attachments out of a self-hosted Outline server?",
+   "issue": 89,
+   "pr": 87,
+   "relation": "closes",
+   "evidence": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q02",
+   "question": "Why does the Jira Cloud reader fetch issues through POST requests with continuation tokens instead of offset based paging?",
+   "issue": 129,
+   "pr": 130,
+   "relation": "closes",
+   "evidence": "Closes #129",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q03",
+   "question": "Why does attachment downloading refuse to send credentials when the file address points at a different origin than the server?",
+   "issue": 123,
+   "pr": 149,
+   "relation": "closes",
+   "evidence": "#123",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q04",
+   "question": "Why do the connectors print a warning when certificate verification is switched off?",
+   "issue": 124,
+   "pr": 149,
+   "relation": "closes",
+   "evidence": "#124",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q05",
+   "question": "Why does the index creation command group offer an option to pick the engine right where the user creates a collection?",
+   "issue": 188,
+   "pr": 191,
+   "relation": "closes",
+   "evidence": "#188",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q06",
+   "question": "Why does a bulk update keep going through the remaining collections when one of them uses a different engine?",
+   "issue": 186,
+   "pr": 199,
+   "relation": "closes",
+   "evidence": "Closes #186",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q07",
+   "question": "Why are engine mismatch errors rendered inside the same error panel as every other failure?",
+   "issue": 187,
+   "pr": 198,
+   "relation": "mentions",
+   "evidence": "#187",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q08",
+   "question": "Why can the GitHub token be taken from the gh command line tool when no token is configured?",
+   "issue": 90,
+   "pr": 200,
+   "relation": "closes",
+   "evidence": "resolves #90",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q09",
+   "question": "Why are model download failures sorted into categories such as network or corrupt cache before they are reported?",
+   "issue": 210,
+   "pr": 228,
+   "relation": "closes",
+   "evidence": "#210",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q10",
+   "question": "Why does the logging setup take over the Hugging Face library handler and lower its level?",
+   "issue": 211,
+   "pr": 230,
+   "relation": "closes",
+   "evidence": "#211",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q11",
+   "question": "Why does the MCP server answer with a distinct failure when a collection cannot be read, rather than saying it was not found?",
+   "issue": 112,
+   "pr": 232,
+   "relation": "mentions",
+   "evidence": "#112",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q12",
+   "question": "Why is there a recovery step that restores or quarantines leftover temporary directories inside the collections folder?",
+   "issue": 126,
+   "pr": 244,
+   "relation": "closes",
+   "evidence": "#126",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q13",
+   "question": "Why is the benchmark job on pull requests given only read access to repository contents?",
+   "issue": 253,
+   "pr": 254,
+   "relation": "closes",
+   "evidence": "#253",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q14",
+   "question": "Why does the performance gate fail when the baseline comparison was skipped?",
+   "issue": 267,
+   "pr": 268,
+   "relation": "closes",
+   "evidence": "#267",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q15",
+   "question": "Why do the parsing benchmarks read a fixed corpus of files instead of the live specification folder?",
+   "issue": 280,
+   "pr": 281,
+   "relation": "closes",
+   "evidence": "#280",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q16",
+   "question": "Why does the search output reference say that a collection can appear in the errors list while its results are still returned?",
+   "issue": 320,
+   "pr": 321,
+   "relation": "closes",
+   "evidence": "#320",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q17",
+   "question": "Why is the tokenizer import guarded by a lock and retried once?",
+   "issue": 335,
+   "pr": 337,
+   "relation": "closes",
+   "evidence": "Fixes #335",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q18",
+   "question": "Why does the Claude Code installer print the parse error of a broken configuration file on its own line, apart from the file location?",
+   "issue": 357,
+   "pr": 359,
+   "relation": "closes",
+   "evidence": "#357",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q19",
+   "question": "Why does the MCP server load the heavy libraries once before it creates any folder watcher?",
+   "issue": 358,
+   "pr": 362,
+   "relation": "closes",
+   "evidence": "#358",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q20",
+   "question": "Why do collections carry a stable identifier in a registry that several project directories can point to?",
+   "issue": 346,
+   "pr": 363,
+   "relation": "closes",
+   "evidence": "#346",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q21",
+   "question": "Why does installing into Claude Code also add hook scripts, and remove only the files it owns afterwards?",
+   "issue": 347,
+   "pr": 364,
+   "relation": "closes",
+   "evidence": "#347",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q22",
+   "question": "Why is there a dedicated installer for Codex that records trust for its hook in that tool's settings file?",
+   "issue": 349,
+   "pr": 365,
+   "relation": "closes",
+   "evidence": "#349",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q23",
+   "question": "Why does the OpenCode installation ship a small plugin that nudges the agent toward project context?",
+   "issue": 350,
+   "pr": 368,
+   "relation": "closes",
+   "evidence": "#350",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q24",
+   "question": "Why do MCP resources wrap every exception in the same error envelope?",
+   "issue": 125,
+   "pr": 374,
+   "relation": "closes",
+   "evidence": "#125",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q25",
+   "question": "Why does the GitHub reader follow comment cursors and mark a thread as truncated past a cap?",
+   "issue": 356,
+   "pr": 386,
+   "relation": "closes",
+   "evidence": "#356",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q26",
+   "question": "Why does lexical ranking treat a dotted version string as one identity token?",
+   "issue": 463,
+   "pr": 464,
+   "relation": "closes",
+   "evidence": "#463",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q27",
+   "question": "Why is the notice about a capped result fetch judged before the relevance floor removes documents?",
+   "issue": 470,
+   "pr": 472,
+   "relation": "closes",
+   "evidence": "#470",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q28",
+   "question": "Why does the repository keep a pinned corpus with judged queries and a committed retrieval report?",
+   "issue": 204,
+   "pr": 265,
+   "relation": "mentions",
+   "evidence": "#204",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q29",
+   "question": "Why can the MCP server run file watchers that keep local collections fresh while it is alive?",
+   "issue": 67,
+   "pr": 316,
+   "relation": "mentions",
+   "evidence": "#67",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q30",
+   "question": "Why is there an install command that registers the MCP server and copies a usage skill for an agent client?",
+   "issue": 222,
+   "pr": 317,
+   "relation": "mentions",
+   "evidence": "#222",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q31",
+   "question": "Why can a committed file at the worktree root name which collections a repository searches?",
+   "issue": 344,
+   "pr": 372,
+   "relation": "mentions",
+   "evidence": "#344",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q32",
+   "question": "Why does the MCP server resolve which collections are visible separately for every request?",
+   "issue": 345,
+   "pr": 382,
+   "relation": "mentions",
+   "evidence": "#345",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q33",
+   "question": "Why does the search response list a status for each source, so that one that failed to answer is named?",
+   "issue": 340,
+   "pr": 383,
+   "relation": "mentions",
+   "evidence": "#340",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q34",
+   "question": "Why does the inspect command show where a collection's data came from, such as its server address and query?",
+   "issue": 108,
+   "pr": 389,
+   "relation": "mentions",
+   "evidence": "#108",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q35",
+   "question": "Why are search hits labelled with a title or file name instead of the internal collection key?",
+   "issue": 109,
+   "pr": 390,
+   "relation": "mentions",
+   "evidence": "#109",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q36",
+   "question": "Why does search combine dense vectors with a keyword index into one rank order by default?",
+   "issue": 205,
+   "pr": 394,
+   "relation": "mentions",
+   "evidence": "#205",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q37",
+   "question": "Why can a search come back with no documents and a flag saying it abstained?",
+   "issue": 397,
+   "pr": 398,
+   "relation": "mentions",
+   "evidence": "#397",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q38",
+   "question": "Why does the command line tool and its readme carry the new locator style marks and banner colour?",
+   "issue": 424,
+   "pr": 426,
+   "relation": "mentions",
+   "evidence": "#424",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q39",
+   "question": "Why does project initialisation build the declared file sources that are missing?",
+   "issue": 476,
+   "pr": 496,
+   "relation": "mentions",
+   "evidence": "#476",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "q40",
+   "question": "Why is there a connector that indexes workspace pages and database rows and fetches only what changed?",
+   "issue": 91,
+   "pr": 497,
+   "relation": "mentions",
+   "evidence": "implementing #91",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-11-23
+updated: 2026-12-24
 ---
 
 # Code Graph and Language Server (M4)
@@ -18,6 +18,6 @@ A developer can move from search evidence to code structure, language-aware rela
 
 **Acceptance.** Start with the search hit in an editor, find the enclosing function, follow a semantically resolved caller and cite the associated commit or issue. Repeat traversal through CLI and MCP. Include same-named symbols in different scopes, a cycle, cancellation, a stale range, unsaved editor changes, Unicode positions and an unsupported edge. Test advertised editor capabilities, including editing operations where declared, against the same language support matrix.
 
-The feature design chooses the initial supported languages and the semantic providers. The milestone owns a tested capability matrix and distinguishes semantic resolution from approximate search navigation.
+The feature design chooses the initial supported languages and the semantic providers.
 
-Issues: [#241 LSP capabilities](https://github.com/LennardZuendorf/indexed/issues/241) · [#148 linked evidence](https://github.com/LennardZuendorf/indexed/issues/148). [#353 code graph traversal](https://github.com/LennardZuendorf/indexed/issues/353) owns semantic code relationships and search-to-tree exploration.
+Issues: [#241 LSP capabilities](https://github.com/LennardZuendorf/indexed/issues/241) · [#148 knowledge graph](https://github.com/LennardZuendorf/indexed/issues/148), which owns linked evidence and the semantic code graph with search-to-tree traversal. The milestone owns a tested capability matrix and distinguishes semantic resolution from approximate search navigation.
