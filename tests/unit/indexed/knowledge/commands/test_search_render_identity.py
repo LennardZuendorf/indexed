@@ -16,6 +16,7 @@ import pytest
 from rich.console import Console
 
 from indexed.cli.knowledge.commands import search_render
+from indexed.cli.utils.components.theme import locator_heading
 
 pytestmark = pytest.mark.unit
 
@@ -68,8 +69,8 @@ class TestTopResultCard:
         search_render.format_search_results("query", results=_results(), limit=5)
 
         text = record_console.export_text()
-        assert "notes / Cross-engine relevance" in text
-        assert "Cross-engine relevance" in text
+        assert "Rerank > Cross-engine relevance" in text
+        assert "notes - https://outline.example/page-42" in text
         assert _DOC_UUID not in text
         assert "Document" not in text
 
@@ -82,7 +83,7 @@ class TestTopResultCard:
         assert "Document" in text
         assert _DOC_UUID in text
         # The human label stays the primary identity row.
-        assert "notes / Cross-engine relevance" in text
+        assert "1  Rerank > Cross-engine relevance" in text
 
     def test_files_result_shows_a_path_row_not_a_file_url(self, record_console) -> None:
         search_render.format_search_results(
@@ -99,8 +100,8 @@ class TestTopResultCard:
         )
 
         text = record_console.export_text()
-        assert "src / search.md" in text
-        assert "/repo/docs/search.md" in text
+        assert "1  search.md" in text
+        assert "src - /repo/docs/search.md" in text
         assert "file://" not in text
         # No heading and no document text -> the file's basename is the label.
         assert "search.md" in text
@@ -210,7 +211,7 @@ class TestTopResultCard:
         )
 
         text = record_console.export_text()
-        section = text[text.index("⌜\n") :]
+        section = text[text.index("    | ") :]
         assert "InvalidationEntries" not in section
         assert "are dropped" in section
         assert "\x1b" not in section
@@ -221,7 +222,7 @@ class TestCompactMatchPreview:
     def _other_lines(self, console: Console) -> List[str]:
         output = console.export_text()
         lines = output.splitlines()
-        start = next(i for i, line in enumerate(lines) if line.strip() == "⌟")
+        start = next(i for i, line in enumerate(lines) if line.startswith(" 2  "))
         return lines[start:]
 
     def test_line_uses_the_label_and_keeps_collection_chunk_and_score(
@@ -246,10 +247,9 @@ class TestCompactMatchPreview:
         )
 
         lines = self._other_lines(record_console)
-        match_line = next(line for line in lines if "Invalidation" in line)
-        assert "notes" in match_line  # collection
-        assert "0.5000" in match_line
-        assert "page-77" not in match_line
+        assert "Invalidation" in lines[0]
+        assert "0.50 " in lines[0]
+        assert lines[1].strip() == "notes - https://outline.example/page-77"
 
     def test_second_indented_line_is_a_one_line_preview(self, record_console) -> None:
         other = {
@@ -274,8 +274,8 @@ class TestCompactMatchPreview:
         preview_line = next(
             line for line in lines[match_index + 1 :] if "Entries" in line
         )
-        assert preview_line.startswith("     ")
-        assert "Entries are dropped when the hash changes." in preview_line
+        assert preview_line == "    | Entries are dropped"
+        assert "    | when the hash changes." in lines
 
     def test_preview_is_capped_and_ellipsised(self, record_console) -> None:
         other = {
@@ -285,7 +285,7 @@ class TestCompactMatchPreview:
                     "chunkNumber": 2,
                     "score": 0.5,
                     "content": {
-                        "indexedData": "word " * 100,
+                        "indexedData": "word " * 200,
                         "metadata": {"headings": ["Invalidation"]},
                     },
                 }
@@ -295,13 +295,9 @@ class TestCompactMatchPreview:
             "query", results=_results(extra_docs=[other]), limit=5
         )
 
-        lines = self._other_lines(record_console)
-        match_index = next(i for i, line in enumerate(lines) if "Invalidation" in line)
-        preview = next(
-            line for line in lines[match_index + 1 :] if "word " in line
-        ).strip()
-        assert len(preview) <= 120
-        assert preview.endswith("...")
+        rows = [line for line in self._other_lines(record_console) if "word " in line]
+        assert len(rows) == 3
+        assert rows[-1].endswith("...")
 
     def test_preview_without_content_says_something_honest(
         self, record_console
@@ -374,7 +370,7 @@ class TestListOnlyViews:
 
         text = record_console.export_text()
         assert "Invalidation" in text
-        assert "0.5000" in text
+        assert "0.50 ####" in text
         assert _DOC_UUID not in text
 
 
@@ -499,8 +495,8 @@ class TestADocumentRowIsNeverItsFilenameChunk:
         text = record_console.export_text()
         # The document's best passage (0.8777 -> rel 0.5612), not the name
         # match's 0.3676 -> rel 0.8162.
-        assert "rel 0.5612" in text
-        assert "rel 0.8162" not in text
+        assert "0.56 ####" in text
+        assert "0.82" not in text
         # And the list is ranked by that column: the stronger passage lists first.
         assert text.index("test_v2_abstention_floor.py") < text.index(
             "abstention-floor-2026-12-02.md"
@@ -581,6 +577,7 @@ def test_document_lists_fold_long_filenames_and_keep_collection(
                 collection=collection,
                 url=f"file:///corpus/{collection}/{filename}",
                 text="This passage should stay hidden.",
+                headings=None,
                 score=0.75,
             )
         )
@@ -596,25 +593,22 @@ def test_document_lists_fold_long_filenames_and_keep_collection(
     for collection, rows in zip(
         ("manual", "archive"), (lines[first:second], lines[second:])
     ):
-        title_row = rows[0]
-        assert title_row[6:].startswith(f"{collection} /")
-        title_text = "".join(
-            row[6:].split("  ")[0].rstrip()
-            for row in rows
-            if row == title_row or "rel " not in row
-        )
+        meta = next(n for n, row in enumerate(rows) if f"{collection} - " in row)
+        score_row = next(row for row in rows if "0.75 " in row)
+        title_rows = [row for row in rows[:meta] if not row.startswith("    0.75")]
+        title_text = "".join(row[4:].split("  ")[0].strip() for row in title_rows)
         assert filename in title_text
-        relevance_row = next(row for row in rows if "rel 0.7500" in row)
+        assert any(row.startswith(f"    {collection} -") for row in rows)
         if width == 48:
-            assert relevance_row != title_row and relevance_row.startswith(" " * 6)
+            assert score_row not in title_rows and score_row.startswith("    0.75")
         else:
-            assert relevance_row == title_row
-            assert cell_len(relevance_row) == width
+            assert score_row == rows[0]
+            assert cell_len(score_row) == width
         assert all(cell_len(row) <= width for row in rows)
     assert "This passage should stay hidden." not in output
 
 
-def test_one_document_keeps_one_label_across_its_matched_chunks(
+def test_each_matched_chunk_is_titled_by_its_section_and_names_its_document(
     record_console,
 ) -> None:
     top = {
@@ -660,12 +654,9 @@ def test_one_document_keeps_one_label_across_its_matched_chunks(
     search_render.format_search_results("query", results=results, limit=5)
 
     output = record_console.export_text()
-    section = output[output.index("⌟\n") + 2 :]
-    # The same document must not be named by two different chunk headings.
-    assert "Overview" in section
-    assert "notes / Details" not in section
-    assert section.count("notes / Overview") == 2
-    assert "Details" in section
+    for title in ("Overview", "Details"):
+        assert f"  {title}" in output
+    assert output.count("notes - https://outline.example/page-1\n") == 2
 
 
 @pytest.mark.parametrize("width", [48, 80, 120])
@@ -691,30 +682,21 @@ def test_shared_columns_and_locators(width, monkeypatch):
 
     search_render.format_search_results("query", data, limit=10)
     output = target.export_text()
-    assert "10 of 11 hits across 11 collections" in output
+    assert "11 collections - 10 of 11 hits" in " ".join(output.split())
     lines = output.splitlines()
-    starts = []
-    meters = []
-    score_starts = []
+    scores = []
     for i in range(10):
-        row = next(line for line in lines if f"col{i} /" in line)
-        start = cell_len(row[: row.index(f"col{i} /")])
-        assert row[:start].strip() == str(i + 1)
-        starts.append(start)
-        for value in (f"https://example.org/comments/{i}", f"passage {i}"):
+        title = next(n for n, line in enumerate(lines) if line[:4] == f"{i + 1:>3} ")
+        score = next(line for line in lines[title:] if f"{1.2 - i / 10:.2f} " in line)
+        scores.append(cell_len(score[: score.index(f"{1.2 - i / 10:.2f} ")]))
+        meter = score.split()[-1]
+        assert len(meter) == 8 and set(meter) <= set("#-")
+        assert (score == lines[title]) is (width >= 72)
+        for value in (f"col{i} - https://example.org/comments/{i}", f"| passage {i}"):
             line = next(line for line in lines if value in line)
-            assert line.index(value) == start
-        score_row = next(line for line in lines if f"rel {1.2 - i / 10:.4f}" in line)
-        score_starts.append(cell_len(score_row[: score_row.index("rel ")]))
-        meter = score_row.split()[-1]
-        assert len(meter) == 8 and set(meter) <= set("⣿⣀")
-        meters.append(cell_len(score_row[: score_row.index(meter)]))
-        if width == 48:
-            assert score_row != row and score_row.index("rel ") == start
-        else:
-            assert score_row == row
-    assert len(set(starts)) == len(set(meters)) == len(set(score_starts)) == 1
-    assert "rel 1.2000" in output and "⣿" * 8 in output
+            assert line.index(value) == 5
+    assert len(set(scores)) == 1
+    assert "1.20 ########" in output
 
 
 @pytest.mark.parametrize("missing", ["id", "chunkNumber", "content"])
@@ -723,7 +705,7 @@ def test_missing_identity_omits_expand_command(record_console, missing):
     doc = data["notes"]["results"][0]
     del (doc if missing == "id" else doc["matchedChunks"][0])[missing]
     search_render.format_search_results("query", data)
-    assert "Expand hit" not in record_console.export_text()
+    assert "index expand" not in record_console.export_text()
 
 
 def test_ascii_console_uses_encodable_graphics_and_locators(monkeypatch):
@@ -737,13 +719,13 @@ def test_ascii_console_uses_encodable_graphics_and_locators(monkeypatch):
     stream.seek(0)
     output = stream.read()
     assert "Rerank > Cross-engine relevance" in output
-    assert "#######-" in output
+    assert "0.91 #######-" in output
 
 
 @pytest.mark.parametrize(
     ("meta", "expected"),
     [
-        ({"file_path": "/repo/client.py", "start_line": 47, "end_line": 70}, "L48–71"),
+        ({"file_path": "/repo/client.py", "start_line": 47, "end_line": 70}, "L48-71"),
         ({"page": 8}, "page 8"),
     ],
 )
@@ -753,7 +735,7 @@ def test_location_uses_the_stored_chunk_metadata(record_console, meta, expected)
     search_render.format_search_results("query", data)
     output = record_console.export_text()
     assert expected in output
-    assert "notes / client.py" in output
+    assert "1  client.py" in output
 
 
 def test_boolean_chunk_number_cannot_produce_a_reference(record_console):
@@ -798,13 +780,13 @@ def test_excerpt_omits_only_its_repeated_heading(record_console, prefix):
     )
     search_render.format_search_results("query", data)
     output = record_console.export_text()
-    assert "Retry policy › Backoff" in output
+    assert "Retry policy > Backoff" in output
     assert "Wait a moment." in output
     assert output.count("Backoff") == 2
 
     from indexed.protocols.reference import chunk_digest, decode_reference
 
-    token = output.split("indexed index expand ")[1].strip()
+    token = output.split("indexed index expand ")[1].split()[0]
     assert decode_reference(token).digest == chunk_digest(raw)
 
 
@@ -812,9 +794,9 @@ def test_excerpt_omits_only_its_repeated_heading(record_console, prefix):
 @pytest.mark.parametrize(
     ("kind", "raw", "relevance", "filled"),
     [
-        (None, 0.75, "0.6250", 5),
-        ("cosine", 0.75, "0.7500", 6),
-        ("rerank", -1.0, "0.2689", 2),
+        (None, 0.75, "0.62", 5),
+        ("cosine", 0.75, "0.75", 6),
+        ("rerank", -1.0, "0.27", 2),
     ],
 )
 def test_compact_meter_shares_its_displayed_relevance(
@@ -828,11 +810,12 @@ def test_compact_meter_shares_its_displayed_relevance(
     else:
         data["docs"]["scoreKind"] = kind
     search_render.format_search_results_compact("q", data)
-    heading, title_row, *continuation = target.export_text().strip().splitlines()
-    assert "1 document" in heading and "retry.md" in title_row
-    assert len(continuation) == (1 if width == 48 else 0)
-    score_row = title_row if width > 48 else continuation[0]
-    assert score_row.endswith(f"rel {relevance}  " + "⣿" * filled + "⣀" * (8 - filled))
+    heading, _, title_row, *rest = target.export_text().strip().splitlines()
+    assert "1 document" in heading and "retry.md" not in heading
+    score_row = title_row if width >= 72 else rest[0]
+    meter = "#" * filled + "-" * (8 - filled)
+    assert score_row.endswith(f"{relevance} {meter}")
+    assert rest[-1] == "    docs - /corpus/retry.md"
 
     search_render.format_search_results_compact("q", data, verbose=True)
     assert f"Score {raw:.4f} ({kind or 'l2_squared'})" in target.export_text()
@@ -847,7 +830,7 @@ def test_compact_narrow_score_keeps_the_meter_beside_relevance(monkeypatch):
     search_render.format_search_results_compact("q", data)
 
     output = target.export_text()
-    assert "      rel 0.9241  ⣿⣿⣿⣿⣿⣿⣿⣀" in output
+    assert "    0.92 #######-" in output
     # The raw logit is a --verbose view — never a second number on the default row.
     assert "2.5000" not in output
 
@@ -885,7 +868,7 @@ def test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill(monkeypatc
         no_color=False,
     )
     plain = Console(file=StringIO(), color_system=None)
-    eight_bit.print(search_render.locator_heading("Collection", target=plain))
+    eight_bit.print(locator_heading("Collection", target=plain))
 
     stream = StringIO()
     tty = Console(
@@ -898,7 +881,7 @@ def test_truecolor_meter_has_dim_label_and_track_but_full_cobalt_fill(monkeypatc
     monkeypatch.setattr(search_render, "console", tty)
     search_render.format_search_results("query", _results(score=0.5))
     parsed = Text.from_ansi(stream.getvalue())
-    score = parsed.get_style_at_offset(tty, parsed.plain.index("rel 0.5000"))
+    score = parsed.get_style_at_offset(tty, parsed.plain.index("0.50 "))
     fill = parsed.get_style_at_offset(tty, parsed.plain.index("⣿"))
     track = parsed.get_style_at_offset(tty, parsed.plain.index("⣀"))
     assert score.dim and track.dim
@@ -952,17 +935,17 @@ def test_limit_caps_the_total_in_the_passage_view_and_per_collection_in_the_list
     target = fresh()
     search_render.format_search_results("query", data, limit=2)
     passage = target.export_text()
-    assert "2 of 6 hits across 3 collections" in passage
-    assert "wiki / a.md" in passage
-    assert "code / a.md" not in passage
+    assert "wiki, issues, code - 2 of 6 hits" in passage
+    assert "wiki - /corpus/wiki/a.md" in passage
+    assert "code - /corpus/code/a.md" not in passage
 
     target = fresh()
     search_render.format_search_results_compact("query", data, limit=2)
     listing = target.export_text()
-    assert "6 documents across 3 collections" in listing
+    assert "wiki, issues, code - 6 documents" in listing
     for collection in ("wiki", "issues", "code"):
-        assert f"{collection} / a.md" in listing
-        assert f"{collection} / b.md" in listing
+        assert f"{collection} - /corpus/{collection}/a.md" in listing
+        assert f"{collection} - /corpus/{collection}/b.md" in listing
 
 
 def _docs(collection: str, count: int) -> Dict[str, Any]:
@@ -1015,10 +998,10 @@ def test_a_filled_quota_is_announced_in_both_shapes(monkeypatch) -> None:
         return target
 
     for render, expected in (
-        (search_render.format_search_results, "2 of 6 hits across 3 collections"),
+        (search_render.format_search_results, "wiki, issues, code - 2 of 6 hits"),
         (
             search_render.format_search_results_compact,
-            "6 documents across 3 collections",
+            "wiki, issues, code - 6 documents",
         ),
     ):
         target = fresh()
@@ -1040,7 +1023,7 @@ def test_an_unfilled_quota_stays_quiet(monkeypatch) -> None:
     target = fresh()
     search_render.format_search_results_compact("query", data, limit=2)
     listing = target.export_text()
-    assert "3 documents across 3 collections" in listing
+    assert "wiki, issues, code - 3 documents" in listing
     assert "more may match" not in listing
 
     target = fresh()
@@ -1078,10 +1061,10 @@ def test_the_cap_note_survives_the_relevance_floor(monkeypatch) -> None:
     data = _after_the_floor()
 
     for render, expected in (
-        (search_render.format_search_results, "2 of 5 hits across 3 collections"),
+        (search_render.format_search_results, "wiki, issues, code - 2 of 5 hits"),
         (
             search_render.format_search_results_compact,
-            "5 documents across 3 collections",
+            "wiki, issues, code - 5 documents",
         ),
     ):
         target = _recorder(monkeypatch)
@@ -1102,7 +1085,7 @@ def test_the_cap_note_follows_the_fetch_not_the_floor(monkeypatch) -> None:
     target = _recorder(monkeypatch)
     search_render.format_search_results_compact("query", data, limit=2, capped=False)
     listing = target.export_text()
-    assert "5 documents across 3 collections" in listing
+    assert "wiki, issues, code - 5 documents" in listing
     assert "more may match" not in listing
 
     target = _recorder(monkeypatch)
@@ -1111,10 +1094,10 @@ def test_the_cap_note_follows_the_fetch_not_the_floor(monkeypatch) -> None:
 
     filled = _three_collections(docs_each=2)
     for render, expected in (
-        (search_render.format_search_results, "2 of 6 hits across 3 collections"),
+        (search_render.format_search_results, "wiki, issues, code - 2 of 6 hits"),
         (
             search_render.format_search_results_compact,
-            "6 documents across 3 collections",
+            "wiki, issues, code - 6 documents",
         ),
     ):
         target = _recorder(monkeypatch)

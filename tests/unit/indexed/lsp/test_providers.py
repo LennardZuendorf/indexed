@@ -13,7 +13,9 @@ from indexed.lsp.providers import Provider, navigate_file
 from indexed.protocols.developer import CheckoutContext
 
 _PEER = """
+import os
 import sys
+import time
 sys.path.insert(0, sys.argv[1])
 from protocol import read_message, write_message, response, error_response, notification
 
@@ -43,6 +45,10 @@ while (frame := read_message(sys.stdin.buffer)) is not None:
         send(response(frame["id"], {"uri": doc["uri"], "range": {"start": point, "end": point}}))
     elif method == "error":
         send(error_response(frame["id"], -32001, "bad request"))
+    elif method == "hangup":
+        os.close(0)
+        os.close(1)
+        time.sleep(60)
     elif method == "shutdown":
         send(response(frame["id"], None))
     elif method in ("exit", "crash"):
@@ -136,6 +142,14 @@ def test_eof_fails_pending_request(peer, tmp_path):
     with closing(Provider(executable, tmp_path)) as provider:
         with pytest.raises(BrokenPipeError, match="stopped"):
             provider.request("crash", {})
+
+
+def test_close_after_provider_drops_pipes_while_alive(peer, tmp_path):
+    executable, children = peer
+    with closing(Provider(executable, tmp_path)) as provider:
+        with pytest.raises(BrokenPipeError, match="stopped"):
+            provider.request("hangup", {})
+        assert children[0].poll() is None
 
 
 def test_close_survives_bytes_a_dead_provider_never_read(peer, tmp_path):

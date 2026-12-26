@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 from pathlib import Path
 import shutil
@@ -10,11 +11,13 @@ from typing import Any, Callable
 
 from indexed.config.checkout_generations import (
     CheckoutSnapshot,
+    generation_directory,
     initialize_checkout,
     is_managed,
     lease_checkout,
     reconcile,
     refresh_checkout,
+    resolve_checkout,
 )
 from indexed.config.errors import ConfigurationError
 from indexed.config.workspace_selection import find_git_root
@@ -145,3 +148,31 @@ def inspect_active(cmd: Any, name: str, collections_path: str) -> list:
         with lease_checkout(None, collection) as (directory, _):
             return cmd.inspect([name], collections_path=str(directory.parent))
     return cmd.inspect([name], collections_path=collections_path)
+
+
+def inspect_bound(
+    inspect: Callable[..., list],
+    name: str,
+    collections_path: str,
+    workspace: Path | None = None,
+) -> list:
+    """``inspect`` what this checkout has indexed, current or stale."""
+    collection = Path(collections_path) / name
+    try:
+        if not is_managed(collection):
+            return inspect([name], collections_path=collections_path)
+        ctx = resolve_checkout(workspace, collection)
+        if ctx is not None and ctx.generation:
+            directory = generation_directory(collection, ctx.generation)
+            # No rows means an unreadable manifest: the update reports it.
+            return inspect([name], collections_path=str(directory.parent)) or inspect(
+                [name], collections_path=collections_path
+            )
+    except ConfigurationError, OSError:
+        # The update that follows reports why the checkout is unusable.
+        return inspect([name], collections_path=collections_path)
+    # Nothing is indexed for this checkout yet.
+    return [
+        replace(row, number_of_documents=0, number_of_chunks=0)
+        for row in inspect([name], collections_path=collections_path)
+    ]

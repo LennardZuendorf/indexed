@@ -205,7 +205,9 @@ def _terminal(monkeypatch: pytest.MonkeyPatch, answer: bool) -> list[tuple[str, 
         return answer
 
     monkeypatch.setattr(init_sources, "_interactive", lambda: True)
-    monkeypatch.setattr(init_remote.typer, "confirm", confirm)
+    # Credential prompts are gated on their own.
+    monkeypatch.setattr(init_remote.prompts, "can_prompt", lambda: True)
+    monkeypatch.setattr(init_remote.prompts, "confirm", confirm)
     return asked
 
 
@@ -505,7 +507,7 @@ def test_on_a_terminal_a_missing_credential_is_prompted(
     monkeypatch.delenv("NOTION_TOKEN")
     _terminal(monkeypatch, True)
     monkeypatch.setattr(
-        "indexed.cli.utils.credentials.Prompt.ask", lambda *a, **k: "typed-token"
+        "indexed.cli.utils.prompts.secret", lambda *a, **k: "typed-token"
     )
 
     out = _ok(_init(monkeypatch, _define(tmp_path / "r", NOTION)))
@@ -523,7 +525,7 @@ def test_end_of_input_at_a_prompt_fails_only_that_source(
     def end(*args: Any, **kwargs: Any) -> str:
         raise EOFError
 
-    monkeypatch.setattr("indexed.cli.utils.credentials.Prompt.ask", end)
+    monkeypatch.setattr("indexed.cli.utils.prompts.secret", end)
 
     result = _init(monkeypatch, _define(tmp_path / "r", NOTION, GITHUB))
 
@@ -559,7 +561,7 @@ def test_a_token_typed_at_the_prompt_is_kept_outside_the_repository(
     monkeypatch.delenv("NOTION_TOKEN")
     _terminal(monkeypatch, True)
     monkeypatch.setattr(
-        "indexed.cli.utils.credentials.Prompt.ask", lambda *a, **k: "typed-token"
+        "indexed.cli.utils.prompts.secret", lambda *a, **k: "typed-token"
     )
     repo = _define(tmp_path / "r", NOTION)
     (repo / ".indexed").mkdir()

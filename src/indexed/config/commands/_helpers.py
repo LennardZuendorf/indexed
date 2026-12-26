@@ -9,8 +9,11 @@ imports.
 
 import json
 import re
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 from collections import defaultdict
+
+from indexed.config.env_writer import is_token_count
+from indexed.utils.retry import URL_USERINFO
 
 
 # ---------------------------------------------------------------------------
@@ -139,17 +142,36 @@ def _format_config_value(value: Any) -> str:
 # ---------------------------------------------------------------------------
 
 
+#: Matched against the end of a key segment on a ``_`` boundary, so that
+#: ``path`` is not ``pat`` and ``oauth_url`` is not ``auth``.
+_SECRET_NAMES = (
+    "api_key",
+    "access_key",
+    "private_key",
+    "cookie",
+    "auth",
+    "authorization",
+    "pat",
+    "passwd",
+    "pwd",
+    "credentials",
+)
+
+
 def _is_sensitive_key(key: str) -> bool:
     """
     Determine whether a configuration key should be treated as sensitive.
 
-    Only the last dot-separated segment is inspected; a key is sensitive when
-    that segment contains any of: "api_token", "api_key", "token", "password", "secret".
+    Every dot-separated segment counts, so whatever sits under a secret is one.
     """
-    sensitive_patterns = ["api_token", "api_key", "token", "password", "secret"]
-    key_lower = key.lower()
-    key_name = key.split(".")[-1].lower() if "." in key else key_lower
-    return any(pattern in key_name for pattern in sensitive_patterns)
+    for part in key.lower().replace("-", "_").split("."):
+        if is_token_count(part):
+            continue
+        if any(word in part for word in ("token", "password", "secret", "apikey")):
+            return True
+        if any(part == name or part.endswith(f"_{name}") for name in _SECRET_NAMES):
+            return True
+    return False
 
 
 def _masked_config_value(key: str, value: Any) -> str:
@@ -157,29 +179,29 @@ def _masked_config_value(key: str, value: Any) -> str:
 
     A sensitive key (per ``_is_sensitive_key``) with a real value shows a
     fixed mask instead of the plaintext; unset/empty values still show as such.
+    Credentials inside a URL are masked under any key.
     """
     formatted = _format_config_value(value)
     if _is_sensitive_key(key) and formatted not in ("(not set)", "(empty)"):
         return "*****"
-    return formatted
+    return URL_USERINFO.sub("//***@", formatted)
 
 
-def _mask_sensitive_raw(data: dict) -> dict:
-    """Return a deep copy of a raw config dict with sensitive leaves masked.
+def _mask_sensitive_raw(
+    value: Any, path: str = "", leaf: Callable[[str, Any], Any] | None = None
+) -> Any:
+    """Copy ``value`` with every secret masked, for machine-readable output (C1).
 
-    Used for machine-readable output (``--simple-output`` JSON) so a secret
-    that reached the merged config (e.g. via an ``INDEXED__*`` env override)
-    is never dumped in cleartext (C1).
+    ``leaf`` rewrites what is not a secret.
     """
-    masked: dict[str, Any] = {}
-    for key, value in data.items():
-        if isinstance(value, dict):
-            masked[key] = _mask_sensitive_raw(value)
-        elif _is_sensitive_key(key) and value not in (None, ""):
-            masked[key] = "*****"
-        else:
-            masked[key] = value
-    return masked
+    if isinstance(value, dict):
+        return {
+            key: _mask_sensitive_raw(item, f"{path}.{key}" if path else str(key), leaf)
+            for key, item in value.items()
+        }
+    if _is_sensitive_key(path) and value not in (None, ""):
+        return "*****"
+    return leaf(path, value) if leaf else value
 
 
 def _describe_value_origin(key: str, layers: dict[str, dict[str, Any]]) -> str:

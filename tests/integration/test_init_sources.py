@@ -18,7 +18,9 @@ from indexed.cli import init_sources
 from indexed.cli.app import app
 from indexed.config.source_declarations import SourceDeclaration
 from indexed.config.storage import get_collections_path, get_global_root
+from indexed.cli.utils import prompts
 from indexed.cli.utils.simple_output import reset_simple_output
+from indexed.protocols.reference import decode_reference
 from tests.conftest import seed_v2_collection
 
 pytestmark = pytest.mark.indexed
@@ -184,8 +186,8 @@ def test_on_a_terminal_a_changed_source_is_confirmed(
         asked.append(message)
         return answer
 
-    monkeypatch.setattr(init_sources, "_interactive", lambda: True)
-    monkeypatch.setattr(init_sources.typer, "confirm", confirm)
+    monkeypatch.setattr(init_sources.prompts, "can_prompt", lambda: True)
+    monkeypatch.setattr(init_sources.prompts, "confirm", confirm)
 
     _ok(_init(monkeypatch, repo))
 
@@ -702,3 +704,30 @@ def test_a_checkout_without_a_version_is_not_reported_as_fine(
     assert _versions(DOCS) == before
     _ok(_init(monkeypatch, linked, "--rebuild-changed"))
     assert len(_versions(DOCS)) == 2
+
+
+def test_search_references_expand_in_a_managed_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _committed(tmp_path / "repo")
+    _ok(_init(monkeypatch, repo))
+    monkeypatch.setenv("COLUMNS", "1000")
+    monkeypatch.setattr(prompts, "can_prompt", lambda: True)
+    picks = iter(["0", "expand", "reference", "quit"])
+    monkeypatch.setattr(prompts, "select", lambda *a, **kw: next(picks))
+
+    result = runner.invoke(
+        app, ["--log-level", "ERROR", "index", "search", "penguin", "-i"]
+    )
+
+    out = _ok(result)
+    (generation,) = [row["generation"] for row in _versions(DOCS).values()]
+    token = out.split("Next indexed index expand ")[1].split()[0]
+    assert decode_reference(token).generation == generation
+    assert f"indexed index expand {token}" in out.split("Next ")[1]
+    assert "stale" not in out.lower() and "penguin migration survey" in out
+    expanded = runner.invoke(
+        app, ["--log-level", "ERROR", "index", "expand", token, "--json"]
+    )
+    assert "penguin migration survey" in _ok(expanded)
+    assert next(picks, None) is None

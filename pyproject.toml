@@ -85,6 +85,7 @@ dependencies = [
     "llama-index-embeddings-huggingface>=0.8.0,<0.15",
     "markdown-it-py>=4.0.0",
     "notion-client>=3.1,<4",
+    "questionary>=2.1",
 ]
 
 # Opt-in backends. Nothing here is imported unless config selects it.
