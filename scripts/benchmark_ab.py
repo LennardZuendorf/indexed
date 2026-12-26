@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
-"""Same-job A/B comparator for the PR benchmark and retrieval gates.
+"""Same-job A/B comparator for the retrieval gate.
 
-Reads two measurement files taken back to back on one runner — the captured event base
-and corresponding PR merge result — and turns their ratio into the gate's
-only verdict. No committed baseline is read here: a cross-run number carries the
-machine that produced it, so it can report drift but cannot decide a PR
-(docs/spec/tech/ci-benchmarking/README.md).
-
-Two shapes are accepted, because both gates answer the same question:
-
-* **pytest-benchmark results** (``benchmarks``) — seconds, lower is better, and
-  the tolerance is a percentage of the captured base.
-* **``indexed.eval.report.v1``** retrieval reports — hit-rate@k and MRR, higher
-  is better, and the tolerance is an absolute metric delta.
+Reads two ``indexed.eval.report.v1`` files taken back to back on one runner — the
+captured event base and corresponding PR merge result — and turns their
+difference into the gate's only verdict: hit-rate@k and MRR, higher is better,
+with an absolute metric delta as the tolerance. No committed baseline is read
+here: a cross-run number carries the machine that produced it, so it can report
+drift but cannot decide a PR
+(docs/spec/tech/retrieval-eval-gate/README.md). Speed is compared by
+pytest-bench-action (docs/spec/tech/ci-benchmarking/README.md).
 
 Two failure modes are kept apart on purpose:
 
@@ -33,17 +29,7 @@ same binary, same corpus, same machine, only the switch moved. Without that
 third measurement a configuration change is refused, naming what is missing.
 See docs/spec/tech/retrieval-eval-gate/retrieval-eval-comparator.md.
 
-The benchmark lane is refused too when a result file cannot say what it
-measured: every benchmark must report at least :data:`MIN_ROUNDS` repeats, and
-both files must carry the job-stamped fixture-set identity (``--stamp-corpus``,
-see :func:`corpus_identity`). One round is the runner's mood rather than the
-diff, and a comparison over an unnamed corpus measures nothing — an absent
-identity is a refusal, never a pass.
-
 Usage::
-
-    python scripts/benchmark_ab.py --base base.json --head head.json \\
-        --tolerance 20 --summary "$GITHUB_STEP_SUMMARY"
 
     python scripts/benchmark_ab.py --base base.json --head head.json \\
         --tolerance 0.04 --out eval-ab.json
@@ -56,7 +42,6 @@ Exit codes: 0 pass, 1 regression, 2 measurement invalid (or unusable input).
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import os
@@ -71,22 +56,7 @@ PASS_EXIT = 0
 REGRESSION_EXIT = 1
 INVALID_EXIT = 2
 
-BENCHMARK_SHAPE = "pytest-benchmark"
 EVAL_SHAPE = "indexed-eval"
-
-#: Repeats a benchmark row needs before it may decide anything. pytest-benchmark
-#: records the achieved count per row; a single round is the runner's mood, not
-#: the diff, so a file carrying fewer is refused rather than compared.
-MIN_ROUNDS = 3
-
-#: Top-level key the measuring job stamps into its own pytest-benchmark JSON.
-CORPUS_KEY = "benchmark_corpus"
-
-#: Fixture set the A/B benchmarks read, relative to the measured tree. Each side
-#: digests its own copy, so a PR that changes the corpus cannot be compared.
-DEFAULT_CORPUS_ROOT = Path(__file__).resolve().parents[1] / Path(
-    "tests/benchmarks/fixtures"
-)
 
 #: Retained approved absolute-point policy. Historical CI boundary movement
 #: was 0.0307 MRR (run 41422911438); that did not diagnose its cause. A later
@@ -127,15 +97,9 @@ class Row:
         return self.head - self.base
 
     @property
-    def change_pct(self) -> float:
-        """Relative change; positive is slower for a duration benchmark."""
-        return (self.head - self.base) / self.base * 100.0
-
-    def worse_by(self, unit: str) -> float:
-        """How far the head moved the wrong way, in the tolerance's unit."""
-        if unit == "points":
-            return -self.delta if self.higher_is_better else self.delta
-        return self.change_pct
+    def worse_by(self) -> float:
+        """How far the head moved the wrong way, in metric points."""
+        return -self.delta if self.higher_is_better else self.delta
 
 
 @dataclass
@@ -147,9 +111,7 @@ class Result:
     warnings: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     cases: list[dict[str, Any]] = field(default_factory=list)
-    shape: str = BENCHMARK_SHAPE
-    stat: str = "min"
-    unit: str = "pct"
+    unit: str = "points"
     #: What the two sides are: two revisions, or one revision under two
     #: configurations. Named so the verdict cannot hide which experiment ran.
     comparison: str = "revisions"
@@ -162,34 +124,21 @@ class Result:
 
     def decide(self, tolerance: float) -> None:
         """Split the gating rows into within-tolerance and over-tolerance."""
-        self.regressions = [
-            row for row in self.gating_rows if row.worse_by(self.unit) > tolerance
-        ]
+        self.regressions = [row for row in self.gating_rows if row.worse_by > tolerance]
 
 
-def shape(doc: dict) -> str:
-    """Which gate produced this file."""
-    doc = object_value(doc, "report")
-    if str(doc.get("schema", "")).startswith("indexed.eval.report"):
-        return EVAL_SHAPE
-    if isinstance(doc.get("benchmarks"), list):
-        return BENCHMARK_SHAPE
-    raise MeasurementInvalid(
-        "one of the two files is neither a pytest-benchmark result nor an "
-        "indexed eval report, so there is nothing to compare."
-    )
+def require_report(doc: object, label: str) -> None:
+    """Only the retrieval gate's own reports can be compared."""
+    schema = object_value(doc, label).get("schema", "")
+    if not str(schema).startswith("indexed.eval.report"):
+        raise MeasurementInvalid(
+            f"the {label} is not an indexed eval report, so there is nothing to compare."
+        )
 
 
 def _machine(doc: dict) -> dict:
-    """Machine block of either shape, in pytest-benchmark's layout.
-
-    Retrieval reports record the same block under ``environment.machine`` so one
-    fingerprint function serves both gates.
-    """
+    """Machine block under ``environment.machine``; empty in an older report."""
     doc = object_value(doc, "report")
-    info = doc.get("machine_info")
-    if isinstance(info, dict):
-        return info
     environment = doc.get("environment")
     if isinstance(environment, dict) and isinstance(environment.get("machine"), dict):
         return environment["machine"]
@@ -211,10 +160,6 @@ def fingerprint(doc: dict) -> str:
 
 def interpreter(doc: dict) -> str:
     """Require the producing Python identity."""
-    if shape(doc) == BENCHMARK_SHAPE:
-        return text_value(
-            _machine(doc).get("python_version"), "machine_info.python_version"
-        )
     return text_value(
         object_value(doc.get("environment"), "environment").get("python"),
         "environment.python",
@@ -337,139 +282,6 @@ def text_value(value: object, label: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise MeasurementInvalid(f"{label} must be a nonempty string.")
     return value
-
-
-def benchmark_name(value: object) -> str:
-    """pytest-benchmark fullnames can omit the common tests/ prefix."""
-    return text_value(value, "benchmark fullname").removeprefix("tests/")
-
-
-def corpus_identity(root: Path) -> dict[str, Any]:
-    """Identity of the frozen fixture set a benchmark run measured.
-
-    The digest names every file by relative path and content, so a run over a
-    different corpus cannot be compared as if only the diff moved. The job that
-    produced the numbers stamps this into its own result file; the comparator
-    only requires that both sides agree on it.
-    """
-    entries = sorted(
-        (
-            path.relative_to(root).as_posix(),
-            hashlib.sha256(path.read_bytes()).hexdigest(),
-        )
-        for path in root.rglob("*")
-        if path.is_file()
-    )
-    if not entries:
-        raise MeasurementInvalid(
-            f"the benchmark corpus {root} contains no files, so a run over it "
-            "cannot name what it measured."
-        )
-    digest = hashlib.sha256()
-    for relative, content in entries:
-        digest.update(f"{relative}\0{content}\n".encode())
-    return {"files": len(entries), "sha256": digest.hexdigest()}
-
-
-def recorded_corpus(doc: dict, side: str) -> dict[str, Any]:
-    """Require the identity the measuring job stamped into its result file."""
-    identity = doc.get(CORPUS_KEY)
-    if identity is None:
-        raise MeasurementInvalid(
-            f"the {side} benchmark result carries no {CORPUS_KEY} identity, so "
-            "the corpus it measured is unknown. Same-job measurement invalid — "
-            "a comparison over an unnamed corpus measures nothing."
-        )
-    identity = object_value(identity, f"the {side} {CORPUS_KEY}")
-    files = identity.get("files")
-    if type(files) is not int or files <= 0:
-        raise MeasurementInvalid(
-            f"the {side} {CORPUS_KEY}.files must be a positive integer."
-        )
-    return {
-        "files": files,
-        "sha256": _hash_identity(identity.get("sha256"), 64, f"{CORPUS_KEY}.sha256"),
-    }
-
-
-def _check_same_benchmark_corpus(base_doc: dict, head_doc: dict) -> None:
-    """Refuse to compare two runs over different fixture sets."""
-    was = recorded_corpus(base_doc, "captured base")
-    now = recorded_corpus(head_doc, "head")
-    if was != now:
-        raise MeasurementInvalid(
-            f"the captured base measured corpus {was['sha256'][:12]} "
-            f"({was['files']} files), the head {now['sha256'][:12]} "
-            f"({now['files']} files). Same-job measurement invalid — a corpus "
-            "change is a different experiment, not a verdict on this diff."
-        )
-
-
-def samples(doc: dict, stat: str = "min", side: str = "result") -> dict[str, float]:
-    """Require unique complete rows and finite positive selected durations."""
-    benchmarks = object_value(doc, "result").get("benchmarks")
-    if not isinstance(benchmarks, list) or not benchmarks:
-        raise MeasurementInvalid("benchmarks must be a nonempty list.")
-    out: dict[str, float] = {}
-    for bench in benchmarks:
-        bench = object_value(bench, "benchmark")
-        name = benchmark_name(bench.get("fullname"))
-        if name in out:
-            raise MeasurementInvalid(f"duplicate benchmark fullname: {name}.")
-        stats = object_value(bench.get("stats"), f"{name} stats")
-        rounds = stats.get("rounds")
-        if type(rounds) is not int or rounds < MIN_ROUNDS:
-            counted = (
-                f"{rounds} round{'' if rounds == 1 else 's'}"
-                if type(rounds) is int
-                else "no usable round count"
-            )
-            raise MeasurementInvalid(
-                f"the {side} reports {counted} for {name}; the gate needs at least "
-                f"{MIN_ROUNDS} repeats to separate this diff from the runner. "
-                "Same-job measurement invalid."
-            )
-        value = stats.get(stat)
-        if not isinstance(value, (int, float)) or isinstance(value, bool):
-            raise MeasurementInvalid(f"{name} {stat} must be a numeric duration.")
-        try:
-            valid = math.isfinite(value) and value > 0
-        except OverflowError:
-            valid = False
-        if not valid:
-            raise MeasurementInvalid(
-                f"{name} {stat} must be a finite positive duration."
-            )
-        out[name] = float(value)
-    return out
-
-
-def _benchmark_result(
-    base_doc: dict,
-    head_doc: dict,
-    stat: str,
-    expected_benchmarks: Iterable[str] | None = None,
-) -> Result:
-    """Require the identical selected benchmark set on both sides."""
-    base_rows = samples(base_doc, stat, "captured base")
-    head_rows = samples(head_doc, stat, "head")
-    if base_rows.keys() != head_rows.keys():
-        raise MeasurementInvalid(
-            "base and merge result must contain identical benchmark sets."
-        )
-    expected = {benchmark_name(name) for name in expected_benchmarks or ()}
-    missing = expected - base_rows.keys()
-    if missing:
-        raise MeasurementInvalid(
-            f"selected benchmarks were not measured: {', '.join(sorted(missing))}."
-        )
-    result = Result(shape=BENCHMARK_SHAPE, unit="pct", stat=stat)
-    for name in sorted(base_rows):
-        row = Row(name, base_rows[name], head_rows[name])
-        if not math.isfinite(row.change_pct):
-            raise MeasurementInvalid(f"{name} ratio is not finite.")
-        result.rows.append(row)
-    return result
 
 
 def _gate_numbers(value: object) -> None:
@@ -755,10 +567,8 @@ def compare(
     base_doc: dict,
     head_doc: dict,
     *,
-    stat: str = "min",
     metrics: Iterable[str] = EVAL_GATE_METRICS,
     host: str | None = None,
-    expected_benchmarks: Iterable[str] | None = None,
     require_common_harness: bool = False,
     head_base_config: dict | None = None,
 ) -> Result:
@@ -769,127 +579,102 @@ def compare(
     retrieval configuration, because that is the one case where comparing the
     base revision with the head measures the wrong thing.
     """
-    base_shape, head_shape = shape(base_doc), shape(head_doc)
-    if base_shape != head_shape:
-        raise MeasurementInvalid(
-            f"the captured base is a {base_shape} file, the head a {head_shape} "
-            "file. Same-job measurement invalid — the two sides measured "
-            "different things."
-        )
-    if head_base_config is not None and shape(head_base_config) != EVAL_SHAPE:
-        raise MeasurementInvalid(
-            "the second head measurement is not an indexed eval report, so it "
-            "cannot be the same code under another configuration."
-        )
-    if base_shape == EVAL_SHAPE:
-        from indexed.eval.report_validation import report_problems
+    require_report(base_doc, "captured base")
+    require_report(head_doc, "head")
+    if head_base_config is not None:
+        require_report(head_base_config, "second head measurement")
 
-        sides = [("base", base_doc), ("head", head_doc)]
-        if head_base_config is not None:
-            sides.append(("head-base-config", head_base_config))
-        problems = [
-            problem for label, doc in sides for problem in report_problems(doc, label)
-        ]
-        if problems:
-            raise MeasurementInvalid("; ".join(problems))
-        for label, doc in sides:
-            if doc["config"]["rerank"]:
-                text_value(doc["config"].get("reranker_model"), "config.reranker_model")
-        for cache_name in ("embedding_model_cache", "reranker_model_cache"):
-            identities = [
-                _cache_identity(
-                    doc,
-                    cache_name,
-                    required=cache_name == "embedding_model_cache"
-                    or doc["config"]["rerank"],
-                )
-                for _, doc in sides
-            ]
-            if len(set(identities)) != 1:
-                raise MeasurementInvalid(f"{cache_name} model identity differs.")
+    from indexed.eval.report_validation import report_problems
+
+    sides = [("base", base_doc), ("head", head_doc)]
+    if head_base_config is not None:
+        sides.append(("head-base-config", head_base_config))
+    problems = [
+        problem for label, doc in sides for problem in report_problems(doc, label)
+    ]
+    if problems:
+        raise MeasurementInvalid("; ".join(problems))
+    for _, doc in sides:
+        if doc["config"]["rerank"]:
+            text_value(doc["config"].get("reranker_model"), "config.reranker_model")
+    for cache_name in ("embedding_model_cache", "reranker_model_cache"):
         identities = [
-            _harness_identity(doc, required=require_common_harness) for _, doc in sides
+            _cache_identity(
+                doc,
+                cache_name,
+                required=cache_name == "embedding_model_cache"
+                or doc["config"]["rerank"],
+            )
+            for _, doc in sides
         ]
         if len(set(identities)) != 1:
-            raise MeasurementInvalid("common evaluator harness identity differs.")
-        for label, doc in sides:
-            if doc["metrics"]["errors"]:
-                raise MeasurementInvalid(
-                    f"{label} report contains errored cases; gate denominators are incomplete."
-                )
+            raise MeasurementInvalid(f"{cache_name} model identity differs.")
+    identities = [
+        _harness_identity(doc, required=require_common_harness) for _, doc in sides
+    ]
+    if len(set(identities)) != 1:
+        raise MeasurementInvalid("common evaluator harness identity differs.")
+    for label, doc in sides:
+        if doc["metrics"]["errors"]:
+            raise MeasurementInvalid(
+                f"{label} report contains errored cases; gate denominators are incomplete."
+            )
     _gate_numbers(base_doc)
     _gate_numbers(head_doc)
     if head_base_config is not None:
         _gate_numbers(head_base_config)
     _check_same_machine(base_doc, head_doc, host, also=head_base_config)
 
-    if base_shape == EVAL_SHAPE:
-        _check_same_experiment(base_doc, head_doc)
-        changed = configuration_changes(base_doc, head_doc)
-        result = Result(shape=EVAL_SHAPE, unit="points", stat="metric")
-        if changed:
-            if head_base_config is None:
-                raise MeasurementInvalid(
-                    f"the retrieval configuration differs "
-                    f"({describe_configuration(changed)}), so the base revision and "
-                    "the head are two different experiments. A configuration change "
-                    "is judged against the same code under both configurations, never "
-                    "across revisions: this run needs a second head measurement under "
-                    "the captured base configuration (--head-base-config), and none "
-                    "was supplied. Same-job measurement invalid — no verdict on this diff."
-                )
-            result.config_changes = _check_configuration_ab(
-                base_doc, head_base_config, head_doc, changed
-            )
-            result.comparison = "configurations"
-            before_doc, after_doc = head_base_config, head_doc
-        else:
-            if head_base_config is not None:
-                result.warnings.append(
-                    "the two sides share a retrieval configuration, so the second "
-                    "head measurement was not used; two revisions were compared."
-                )
-            before_doc, after_doc = base_doc, head_doc
-        result.rows = _eval_rows(before_doc, after_doc, metrics)
-        result.cases = _case_movement(before_doc, after_doc)
-        if not result.gating_rows:
+    _check_same_experiment(base_doc, head_doc)
+    changed = configuration_changes(base_doc, head_doc)
+    result = Result()
+    if changed:
+        if head_base_config is None:
             raise MeasurementInvalid(
-                "the two reports share no gating metric, so the A/B measured "
-                "nothing. Same-job measurement invalid — this is a harness bug, "
-                "not a verdict."
+                f"the retrieval configuration differs "
+                f"({describe_configuration(changed)}), so the base revision and "
+                "the head are two different experiments. A configuration change "
+                "is judged against the same code under both configurations, never "
+                "across revisions: this run needs a second head measurement under "
+                "the captured base configuration (--head-base-config), and none "
+                "was supplied. Same-job measurement invalid — no verdict on this diff."
             )
-        return result
-
-    _check_same_benchmark_corpus(base_doc, head_doc)
-    return _benchmark_result(base_doc, head_doc, stat, expected_benchmarks)
+        result.config_changes = _check_configuration_ab(
+            base_doc, head_base_config, head_doc, changed
+        )
+        result.comparison = "configurations"
+        before_doc, after_doc = head_base_config, head_doc
+    else:
+        if head_base_config is not None:
+            result.warnings.append(
+                "the two sides share a retrieval configuration, so the second "
+                "head measurement was not used; two revisions were compared."
+            )
+        before_doc, after_doc = base_doc, head_doc
+    result.rows = _eval_rows(before_doc, after_doc, metrics)
+    result.cases = _case_movement(before_doc, after_doc)
+    if not result.gating_rows:
+        raise MeasurementInvalid(
+            "the two reports share no gating metric, so the A/B measured "
+            "nothing. Same-job measurement invalid — this is a harness bug, "
+            "not a verdict."
+        )
+    return result
 
 
 def table(result: Result) -> str:
     """Fixed-width table: absolute numbers on both sides, then the movement."""
-    if result.shape == EVAL_SHAPE:
-        lines = [
-            f"{'metric':<34} {'base':>10} {'head':>10} {'delta':>10} verdict",
-            "-" * 88,
-        ]
-        for row in result.rows:
-            verdict = "report only" if not row.gating else "gate"
-            if row in result.regressions:
-                verdict = "OVER"
-            lines.append(
-                f"{row.name:<34} {row.base:>10.4f} {row.head:>10.4f} "
-                f"{row.delta:>+10.4f} {verdict}"
-            )
-        return "\n".join(lines)
-
     lines = [
-        f"{'benchmark':<64} {'base ' + result.stat:>14} "
-        f"{'head ' + result.stat:>14} {'change':>9}",
-        "-" * 104,
+        f"{'metric':<34} {'base':>10} {'head':>10} {'delta':>10} verdict",
+        "-" * 88,
     ]
     for row in result.rows:
+        verdict = "report only" if not row.gating else "gate"
+        if row in result.regressions:
+            verdict = "OVER"
         lines.append(
-            f"{row.name:<64} {row.base * 1000:>8.2f}ms {row.head * 1000:>8.2f}ms "
-            f"{row.change_pct:>+8.1f}%"
+            f"{row.name:<34} {row.base:>10.4f} {row.head:>10.4f} "
+            f"{row.delta:>+10.4f} {verdict}"
         )
     return "\n".join(lines)
 
@@ -897,14 +682,14 @@ def table(result: Result) -> str:
 def verdict_line(result: Result, tolerance: float) -> str:
     """One line naming the verdict and its unit, printed and summarised alike."""
     if result.regressions:
-        worst = max(result.regressions, key=lambda row: row.worse_by(result.unit))
+        worst = max(result.regressions, key=lambda row: row.worse_by)
         return (
             f"gate verdict: FAIL ({len(result.regressions)}/{len(result.gating_rows)} "
             f"{result.unit} over {tolerance:g} of the captured base; worst "
-            f"{worst.name} {worst.worse_by(result.unit):+.4g})"
+            f"{worst.name} {worst.worse_by:+.4g})"
         )
     return (
-        f"gate verdict: PASS ({len(result.gating_rows)} {'benchmarks' if result.shape == BENCHMARK_SHAPE else 'measurements'} within "
+        f"gate verdict: PASS ({len(result.gating_rows)} measurements within "
         f"{tolerance:g} of the captured base, {result.unit})"
     )
 
@@ -918,13 +703,8 @@ def summary_markdown(
     head_doc: dict | None = None,
 ) -> str:
     """GitHub job-summary section for the A/B, fingerprints included."""
-    title = (
-        "## Retrieval gate: same-job A/B"
-        if result.shape == EVAL_SHAPE
-        else "## Benchmark gate: same-job A/B"
-    )
     lines = [
-        title,
+        "## Retrieval gate: same-job A/B",
         "",
         "Both sides measured in this job on this runner, back to back, so the "
         "machine cancels out of the ratio.",
@@ -946,49 +726,34 @@ def summary_markdown(
         f"| merge result | `{head_label}` | `{fingerprint(head_doc) if head_doc else '?'}` |",
         "",
     ]
-    if result.shape == EVAL_SHAPE:
-        first, second = (
-            ("Same code, base configuration", "Same code, this diff's configuration")
-            if result.comparison == "configurations"
-            else ("Captured base", "Merge result")
+    first, second = (
+        ("Same code, base configuration", "Same code, this diff's configuration")
+        if result.comparison == "configurations"
+        else ("Captured base", "Merge result")
+    )
+    lines += [
+        f"Comparing hit-rate@k and MRR with an absolute tolerance of "
+        f"{tolerance:g} metric points; the distractor-leak count is reported.",
+        "",
+        f"| Metric | {first} | {second} | Delta | Verdict |",
+        "|---|---|---|---|---|",
+    ]
+    for row in result.rows:
+        if row in result.regressions:
+            verdict = "**over tolerance**"
+        else:
+            verdict = "within" if row.gating else "report only"
+        lines.append(
+            f"| `{row.name}` | {row.base:.4f} | {row.head:.4f} "
+            f"| {row.delta:+.4f} | {verdict} |"
         )
-        lines += [
-            f"Comparing hit-rate@k and MRR with an absolute tolerance of "
-            f"{tolerance:g} metric points; the distractor-leak count is reported.",
-            "",
-            f"| Metric | {first} | {second} | Delta | Verdict |",
-            "|---|---|---|---|---|",
-        ]
-        for row in result.rows:
-            if row in result.regressions:
-                verdict = "**over tolerance**"
-            else:
-                verdict = "within" if row.gating else "report only"
+    if result.cases:
+        lines += ["", "<details><summary>Per-case rank movement</summary>", ""]
+        for case in result.cases:
             lines.append(
-                f"| `{row.name}` | {row.base:.4f} | {row.head:.4f} "
-                f"| {row.delta:+.4f} | {verdict} |"
+                f"- `{case['id']}`: rank {case['rank_before']} -> {case['rank_after']}"
             )
-        if result.cases:
-            lines += ["", "<details><summary>Per-case rank movement</summary>", ""]
-            for case in result.cases:
-                lines.append(
-                    f"- `{case['id']}`: rank {case['rank_before']} -> "
-                    f"{case['rank_after']}"
-                )
-            lines.append("</details>")
-    else:
-        lines += [
-            f"Comparing the {result.stat} of each benchmark.",
-            "",
-            "| Benchmark | Captured base | Merge result | Change | Verdict |",
-            "|---|---|---|---|---|",
-        ]
-        for row in result.rows:
-            verdict = "**over tolerance**" if row in result.regressions else "within"
-            lines.append(
-                f"| `{row.name}` | {row.base * 1000:.2f} ms | "
-                f"{row.head * 1000:.2f} ms | {row.change_pct:+.1f}% | {verdict} |"
-            )
+        lines.append("</details>")
     lines.append("")
     if result.regressions:
         lines.append(
@@ -1027,7 +792,7 @@ def result_json(
     """Machine-readable A/B for the PR comment (``indexed.eval.ab.v1``)."""
     return {
         "schema": "indexed.eval.ab.v1",
-        "kind": result.shape,
+        "kind": EVAL_SHAPE,
         "verdict": "fail" if result.regressions else "pass",
         "tolerance": tolerance,
         "unit": result.unit,
@@ -1063,12 +828,7 @@ def diff_config(base_path: str, head_path: str) -> int:
         documents = []
         for label, path in (("captured base", base_path), ("head", head_path)):
             doc = json.loads(Path(path).read_text())
-            object_value(doc, "report")
-            if shape(doc) != EVAL_SHAPE:
-                raise MeasurementInvalid(
-                    f"the {label} file is not an indexed eval report, so it has no "
-                    "retrieval configuration to compare."
-                )
+            require_report(doc, label)
             documents.append(doc)
         changed = configuration_changes(*documents)
     except (OSError, ValueError, OverflowError, MeasurementInvalid) as exc:
@@ -1140,33 +900,6 @@ def spread(paths: list[str]) -> int:
     return PASS_EXIT
 
 
-def stamp_corpus(result_path: Path, corpus_root: Path) -> int:
-    """Record the measured fixture set in the result file a job just wrote.
-
-    This is the writer half of the corpus guard: the revision that produced the
-    numbers digests its OWN fixture tree, so a PR that changes the corpus shows
-    up as two identities rather than as a regression.
-    """
-    try:
-        doc = json.loads(result_path.read_text())
-        object_value(doc, "report")
-        if shape(doc) != BENCHMARK_SHAPE:
-            raise MeasurementInvalid(
-                f"{result_path} is a {shape(doc)} file, not a pytest-benchmark result."
-            )
-        doc[CORPUS_KEY] = corpus_identity(corpus_root)
-    except (OSError, ValueError, OverflowError, MeasurementInvalid) as exc:
-        print(f"::error title=Benchmark corpus identity invalid::{exc}")
-        return INVALID_EXIT
-    result_path.write_text(json.dumps(doc, indent=2) + "\n")
-    identity = doc[CORPUS_KEY]
-    print(
-        f"benchmark corpus: {identity['sha256'][:12]} over {identity['files']} "
-        f"files in {corpus_root}"
-    )
-    return PASS_EXIT
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Compare captured-base and head measurements from one job."
@@ -1185,15 +918,8 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help=(
             "how far the head may move against its own captured base before it is a "
-            "regression: percent of the base for benchmarks (default 20), absolute "
-            f"metric points for retrieval reports (default {EVAL_TOLERANCE})"
+            f"regression, in absolute metric points (default {EVAL_TOLERANCE})"
         ),
-    )
-    parser.add_argument(
-        "--stat",
-        choices=("min", "median", "mean", "max"),
-        default="min",
-        help="pytest-benchmark statistic to compare (default: min, the noise-free round)",
     )
     parser.add_argument(
         "--metric",
@@ -1201,7 +927,6 @@ def main(argv: list[str] | None = None) -> int:
         choices=tuple(EVAL_METRIC_DIRECTION),
         help="retrieval metric the gate decides on (repeatable; default hit_rate, mrr)",
     )
-    parser.add_argument("--expected-benchmark", action="append", default=[])
     parser.add_argument(
         "--require-common-harness",
         action="store_true",
@@ -1225,14 +950,6 @@ def main(argv: list[str] | None = None) -> int:
         help="print this machine's fingerprint and exit (the job's identity)",
     )
     parser.add_argument(
-        "--stamp-corpus",
-        metavar="RESULT",
-        help=(
-            "record the measured fixture set in this pytest-benchmark result file "
-            "and exit; the writer half of the corpus-identity check"
-        ),
-    )
-    parser.add_argument(
         "--head-base-config",
         metavar="REPORT",
         help=(
@@ -1248,20 +965,11 @@ def main(argv: list[str] | None = None) -> int:
             "retrieval configuration? The job uses this to skip the extra measurement."
         ),
     )
-    parser.add_argument(
-        "--corpus-root",
-        help="fixture set the benchmarks read (default tests/benchmarks/fixtures)",
-    )
     args = parser.parse_args(argv)
 
     if args.show_host_fingerprint:
         print(host_fingerprint())
         return PASS_EXIT
-    if args.stamp_corpus:
-        return stamp_corpus(
-            Path(args.stamp_corpus),
-            Path(args.corpus_root) if args.corpus_root else DEFAULT_CORPUS_ROOT,
-        )
     if args.spread:
         return spread(args.spread)
     if args.diff_config:
@@ -1270,6 +978,8 @@ def main(argv: list[str] | None = None) -> int:
         return diff_config(args.base, args.head)
     if not args.base or not args.head:
         parser.error("--base and --head are required unless --spread is given")
+
+    from indexed.eval.report_validation import report_problems
 
     base_doc = head_doc = head_base_config = None
     adopted: list[str] = []
@@ -1285,29 +995,24 @@ def main(argv: list[str] | None = None) -> int:
             head_base_config = json.loads(Path(args.head_base_config).read_text())
             documents.append(head_base_config)
         for doc in documents:
-            object_value(doc, "report")
-            if shape(doc) == EVAL_SHAPE:
-                from indexed.eval.report_validation import report_problems
-
-                problems = report_problems(doc, "report")
-                if problems:
-                    raise MeasurementInvalid("; ".join(problems))
+            require_report(doc, "report")
+            problems = report_problems(doc, "report")
+            if problems:
+                raise MeasurementInvalid("; ".join(problems))
             note = adopt_host_machine(doc, args.host_fingerprint or "")
             if note:
                 adopted.append(note)
         result = compare(
             base_doc,
             head_doc,
-            stat=args.stat,
             metrics=args.metric or EVAL_GATE_METRICS,
             host=args.host_fingerprint,
-            expected_benchmarks=args.expected_benchmark,
             require_common_harness=args.require_common_harness,
             head_base_config=head_base_config,
         )
         tolerance = args.tolerance
         if tolerance is None:
-            tolerance = EVAL_TOLERANCE if result.shape == EVAL_SHAPE else 20.0
+            tolerance = EVAL_TOLERANCE
     except (OSError, ValueError, OverflowError, MeasurementInvalid) as exc:
         print(f"::error title=Same-job measurement invalid::{exc}")
         if args.out:
@@ -1352,12 +1057,6 @@ def main(argv: list[str] | None = None) -> int:
     print(f"head CPU fingerprint: {fingerprint(head_doc)}")
     print(f"base python: {interpreter(base_doc)}")
     print(f"head python: {interpreter(head_doc)}")
-    if result.shape == BENCHMARK_SHAPE:
-        for label, doc in (("base", base_doc), ("head", head_doc)):
-            identity = recorded_corpus(doc, label)
-            print(
-                f"{label} corpus: {identity['sha256'][:12]} ({identity['files']} files)"
-            )
 
     result.warnings[:0] = adopted
     result.decide(tolerance)
@@ -1368,19 +1067,10 @@ def main(argv: list[str] | None = None) -> int:
 
     print(verdict_line(result, tolerance))
     if result.regressions:
-        title = (
-            "Retrieval regression"
-            if result.shape == EVAL_SHAPE
-            else "Benchmark regression"
-        )
         for row in result.regressions:
-            moved = (
-                f"{row.delta:+.4f} metric points"
-                if result.unit == "points"
-                else f"{row.change_pct:+.1f}%"
-            )
             print(
-                f"::error title={title}::{row.name} is {moved} against its own "
+                f"::error title=Retrieval regression::{row.name} is {row.delta:+.4f} "
+                f"metric points against its own "
                 f"captured base ({row.base:g} -> {row.head:g}), tolerance "
                 f"{tolerance:g}."
             )
