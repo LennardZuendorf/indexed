@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Decide which checks a change needs, and whether the CI run passed.
 
-Each part is a CI job and a Task command of the same name.
+Each part is a CI job and, except ``bench``, a Task command of the same name.
 
 ``detect`` writes the parts to ``$GITHUB_OUTPUT``; ``gate`` judges the job
 results in ``$NEEDS``; ``check`` runs the parts locally through Task.
@@ -17,13 +17,19 @@ import subprocess
 import sys
 from fnmatch import fnmatchcase
 
-PARTS = ("lint", "spec", "audit", "test", "e2e", "eval")
+PARTS = ("lint", "spec", "audit", "test", "e2e", "eval", "bench")
+# Both compare a PR's merge commit with its first parent.
+PR_ONLY = frozenset({"eval", "bench"})
+# The comparison lives in the benchmark action, so there is no Task command.
+CI_ONLY = frozenset({"bench"})
 EVERYTHING = frozenset(PARTS)
 CODE = frozenset({"lint", "test", "e2e"})
 TESTS = frozenset({"lint", "test"})
 
 # First match wins. `*` also matches "/".
 RULES: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
+    # Saved results the benchmark action commits to a PR.
+    ((".benchmarks/baselines/*",), frozenset()),
     # Build config, lockfiles, the CI itself and the checker.
     (
         (
@@ -44,7 +50,7 @@ RULES: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
             "tests/_*.py",
             "tests/*/_*storage.py",
         ),
-        CODE | {"eval"},
+        CODE | {"eval", "bench"},
     ),
     # A unit test parses the indexed.toml example in this spec.
     (
@@ -91,19 +97,35 @@ RULES: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
     (
         (
             "src/indexed/core/*",
-            "src/indexed/eval/*",
             "src/indexed/connectors/*",
             "src/indexed/parsing/*",
         ),
-        CODE | {"eval"},
+        CODE | {"eval", "bench"},
     ),
+    (("src/indexed/eval/*",), CODE | {"eval"}),
+    # The rest of what `index search` runs, which the e2e benchmark times.
+    (
+        (
+            "src/indexed/cli/app.py",
+            "src/indexed/cli/composition.py",
+            "src/indexed/cli/help.py",
+            "src/indexed/cli/usage_errors.py",
+            "src/indexed/cli/knowledge/commands/search*.py",
+            "src/indexed/cli/utils/*",
+            "src/indexed/config/*",
+            "src/indexed/mcp/formatting.py",
+            "src/indexed/protocols/*",
+            "src/indexed/utils/*",
+        ),
+        CODE | {"bench"},
+    ),
+    (("tests/benchmarks/*",), TESTS | {"bench"}),
     (("tests/e2e/*",), frozenset({"lint", "e2e"})),
     (
         (
             "tests/unit/*",
             "tests/integration/*",
             "tests/fixtures/*",
-            "tests/benchmarks/*",
         ),
         TESTS,
     ),
@@ -167,8 +189,7 @@ def detect(event: str, base: str | None) -> set[str]:
             selected = select(changed_paths(base, worktree=False))
         except subprocess.CalledProcessError as error:
             print(f"comparison failed, running everything: {error}", file=sys.stderr)
-    # The retrieval A/B compares a PR's merge commit with its first parent.
-    return selected - {"eval"} if event == "push" else selected
+    return selected - PR_ONLY if event == "push" else selected
 
 
 def gate(needs: dict) -> list[str]:
@@ -198,7 +219,9 @@ def check(run_all: bool, base_ref: str) -> int:
         except subprocess.CalledProcessError as error:
             print(f"comparison failed, running everything: {error}", file=sys.stderr)
             selected = set(EVERYTHING)
-    parts = [part for part in PARTS if part in selected]
+    if selected & CI_ONLY:
+        print("only CI runs:", " ".join(sorted(selected & CI_ONLY)), flush=True)
+    parts = [part for part in PARTS if part in selected - CI_ONLY]
     print("check runs:", " ".join(parts), flush=True)
     for part in parts:
         code = subprocess.run(["task", part]).returncode

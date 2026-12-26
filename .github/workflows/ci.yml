@@ -35,6 +35,7 @@ jobs:
       test: ${{ steps.detect.outputs.test }}
       e2e: ${{ steps.detect.outputs.e2e }}
       eval: ${{ steps.detect.outputs.eval }}
+      bench: ${{ steps.detect.outputs.bench }}
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -490,19 +491,74 @@ jobs:
             },
           });
 
+  bench:
+    # Speed: the PR base and the merge result, measured back to back on this
+    # runner. See docs/spec/tech/ci-benchmarking/ci-benchmarking.md.
+    needs: changes
+    if: needs.changes.outputs.bench == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # The action commits the saved results to the PR branch.
+      contents: write
+      pull-requests: write
+    outputs:
+      baseline_sha: ${{ steps.bench.outputs.baseline-commit }}
+    env:
+      # One interpreter for both measured sides, whatever the base pins.
+      UV_PYTHON: "3.14"
+    steps:
+    - name: Measure base and merge result
+      id: bench
+      uses: lennardzuendorf/pytest-bench-action@0000000000000000000000000000000000000000 # TODO pin
+      with:
+        compare: base
+        github-token: ${{ secrets.GITHUB_TOKEN }}
+        python-version: "3.14"
+        setup-command: python -m pip install uv && python -m uv sync --locked
+        pre-benchmark-command: >-
+          uv run --no-sync python -c
+          "from indexed.core.model_cache import ensure_model; ensure_model('all-MiniLM-L6-v2')"
+        benchmark-run-command: >-
+          uv run --no-sync pytest
+          tests/benchmarks/test_parsing_performance.py::test_parse_markdown_docs
+          tests/benchmarks/test_parsing_performance.py::test_parse_large_markdown
+          tests/benchmarks/test_e2e_performance.py::test_e2e_v2_search
+          --benchmark-only --benchmark-json=benchmark-results.json
+        data-path: tests/benchmarks/fixtures
+        cross-branch-tolerance: 20
+        update-tolerance: 5
+        override-label: benchmark-override
+
   ci:
-    needs: [changes, spec, lint, audit, test, e2e, eval]
+    needs: [changes, spec, lint, audit, test, e2e, eval, bench]
     if: >-
       always()
       && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
     - name: Every requested job passed
+      id: gate
       env:
         NEEDS: ${{ toJSON(needs) }}
       run: python3 scripts/changes.py gate
+    - name: Report the same result on the saved-results commit
+      # That commit skips CI, so without this the required check never reports.
+      if: ${{ !cancelled() && needs.bench.outputs.baseline_sha != '' }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SHA: ${{ needs.bench.outputs.baseline_sha }}
+        STATE: ${{ steps.gate.outcome == 'success' && 'success' || 'failure' }}
+      run: |
+        gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
+          -f state="$STATE" -f context=ci \
+          -f description="Saved benchmark results only; result of the commit they were measured on" \
+          -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
