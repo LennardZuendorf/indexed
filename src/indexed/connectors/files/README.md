@@ -1,6 +1,6 @@
 # Local files connector
 
-`FileSystemConnector` (`indexed.connectors.files`) indexes a file or a directory tree. Text,
+`FileSystemConnector` (`indexed.connectors.files`) indexes a directory tree. Text,
 code and document formats such as PDF, DOCX and PPTX are parsed and chunked by
 `indexed.parsing` (Docling, and tree-sitter for code).
 
@@ -23,7 +23,7 @@ The `[sources.files]` table of `config.toml` maps to `FileSystemConfig` in [`sch
 
 | Key | Default | Description |
 |---|---|---|
-| `path` | required | File or directory to index |
+| `path` | required | Directory to index |
 | `include_patterns` | `["*"]` | Files to include; prefix a pattern with `!` to exclude |
 | `exclude_patterns` | `[]` | Files or directories to leave out |
 | `fail_fast` | `false` | Stop on the first read error |
