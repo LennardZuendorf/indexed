@@ -77,7 +77,7 @@ def test_an_unexpected_exception_goes_to_stderr() -> None:
     script = (
         "import sys, indexed.lsp.server as server\n"
         "from indexed.cli.app import main\n"
-        "def broken(backend): raise RuntimeError('kaboom')\n"
+        "def broken(backend, **_): raise RuntimeError('kaboom')\n"
         "server.serve = broken\n"
         "sys.argv = ['indexed', 'lsp']\n"
         "main()\n"

@@ -18,6 +18,10 @@ golden/references.json         request + result (and the empty-answer case is in
 golden/diagnostics.json        each document event paired with the notification it produced
 ```
 
+`golden/history.json` is the "This line" hover section of two adjacent lines from
+different commits, captured by `tests/integration/test_lsp_history_hover.py`; commit
+ids are recorded as `<first>` and `<second>`.
+
 ## Provenance
 
 Captured 2026-11-10 against `feat/241-diagnostics` at

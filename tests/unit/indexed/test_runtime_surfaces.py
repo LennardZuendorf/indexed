@@ -46,7 +46,7 @@ def test_init_starts_only_after_model_setup(start, monkeypatch):
 
 
 def test_lsp_starts_runtime_before_serving(start):
-    def serve(backend):
+    def serve(backend, **_):
         start.assert_called_once_with(backend.collections_path)
         backend.search("term")
         return 0

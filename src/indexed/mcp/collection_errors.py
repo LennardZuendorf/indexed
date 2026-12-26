@@ -8,10 +8,27 @@ index is what needs rebuilding, so probe the disk before choosing the message.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable
 from typing import Any, Dict
 
+from loguru import logger
+
 from indexed.cli.errors import MCPError, mcp_error_envelope
+from indexed.config.errors import IndexedError
 from indexed.core.engine import collection_exists as svc_collection_exists
+
+
+async def enveloped(label: str, call: Awaitable[Dict[str, Any]]) -> Dict[str, Any]:
+    """Await a tool body; any failure comes back as the MCP error envelope."""
+    try:
+        return await call
+    except IndexedError as error:
+        return mcp_error_envelope(error)
+    except (ValueError, OSError) as error:
+        return mcp_error_envelope(MCPError(str(error)))
+    except Exception:  # noqa: BLE001 - MCP boundary must never leak a raw error
+        logger.exception("{} request failed", label)
+        return mcp_error_envelope(MCPError(f"{label} unavailable"))
 
 
 def unresolvable_collection_error(

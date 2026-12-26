@@ -1,6 +1,6 @@
 ---
 type: area
-updated: 2026-12-23
+updated: 2026-12-24
 code: [src/indexed/mcp]
 ---
 
@@ -9,6 +9,8 @@ code: [src/indexed/mcp]
 | Feature | Status | Description |
 |---------|--------|-------------|
 | **Tools** | ✅ Shipped | `search` and `search_collection` |
+| **Trail** | ✅ Built, unreleased | `trail(collection, target, workspace?)` returns `indexed.trail/1`, scoped as `expand`; equal to `index trail --json` ([knowledge-graph](../features/knowledge-graph/design.md)) |
+| **Links** | ✅ Built, unreleased | `links(node, depth?, relations?, workspace?)` returns `indexed.links/1`, scoped as `trail` |
 | **Resources** | ✅ Shipped | Collection listings and status endpoints |
 | **Stdio Transport** | ✅ Shipped | For Claude Desktop, Cline |
 | **HTTP Transport** | ✅ Shipped | Network-accessible server |
