@@ -52,13 +52,24 @@ _QUOTED_RUN = re.compile(r"`[^`]*`")
 _VERSION_RUN = re.compile(r"\bv?[0-9]+(?:\.[0-9]+)+\b", re.IGNORECASE)
 _WORD = re.compile(r"[#\w][\w\-]*")
 
+#: A command-line flag, ``--changed-since``. Read from the RAW query: ``_WORD``
+#: starts at a word character, so it would hand ``-changed-since`` on and lose the
+#: one part of the token that says it is a flag and not prose (#477).
+_FLAG_RUN = re.compile(r"(?<![\w-])--[A-Za-z][\w-]*")
+
 #: Shapes prose does not take: ``#356``, ``OPS-152``, snake_case, ``UN3480``.
-#: ASCII digits only, like the words ``tokenize`` yields.
+#: ASCII by construction, like the words ``tokenize`` yields: ``\w`` would also
+#: accept ``ф_１``, and a fullwidth digit is not an identifier's part.
 _IDENTIFIER = re.compile(
     r"#[0-9]+"
     r"|[A-Za-z][A-Za-z0-9]*-[0-9]+"
-    r"|\w*[A-Za-z0-9]_\w+"
-    r"|[A-Za-z]+[0-9]{2,}\w*"
+    # One underscore is enough, including a LEADING one: a module-private
+    # constant (``_RESPACEABLE``) is snake_case, and the previous form required
+    # a letter or digit before the underscore, so it matched ``_A_B`` but not
+    # ``_PRIVATE`` — the exact name people paste out of a traceback (#477).
+    r"|\w*_\w+"
+    r"|[A-Za-z]+[0-9]{2,}\w*",
+    re.ASCII,
 )
 
 #: ``formatEta``, but also ``PostgreSQL``: worth matching verbatim, yet a word the
@@ -129,14 +140,21 @@ class Question:
     def parse(cls, query: str) -> "Question":
         quoted = quoted_identifiers(query)
         literals = literal_terms(query)
-        prose = _VERSION_RUN.sub(" ", _QUOTED_RUN.sub(" ", query))
+        # A flag is read off the raw query (``_WORD`` would drop its leading dash)
+        # and removed from the prose like a quoted run: ``--changed-since`` names
+        # a thing, so a question of only flags is a bare one (#477).
+        flags = tuple(dict.fromkeys(_FLAG_RUN.findall(query)))
+        prose = _FLAG_RUN.sub(" ", _VERSION_RUN.sub(" ", _QUOTED_RUN.sub(" ", query)))
         words = [word for word in _WORD.findall(prose) if len(word) <= _MAX_IDENTIFIER]
         unambiguous = {word for word in words if _IDENTIFIER.fullmatch(word)}
         identifiers = tuple(
             dict.fromkeys(
-                word
-                for word in words
-                if word in unambiguous or _MIXED_CASE.fullmatch(word)
+                list(flags)
+                + [
+                    word
+                    for word in words
+                    if word in unambiguous or _MIXED_CASE.fullmatch(word)
+                ]
             )
         )
         rest: Set[str] = set()
