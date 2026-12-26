@@ -214,6 +214,6 @@ the CLI, an error envelope on MCP.
 - Not a file reader. Whole documents, pages and files are out of scope; use
   `document.path` / `document.url` when you genuinely need the source.
 - Not graph traversal. Following a reference to related symbols, issues or
-  commits is a later feature that links *from* a reference; `expand` only reads
+  commits is what the MCP `navigate` and history tools do; `expand` only reads
   the one document's own chunks.
 - Not a refresh trigger. Expand reads the store as it is; it never re-indexes.

@@ -2,7 +2,6 @@
 
 The harness measures document retrieval on a small pinned local corpus.
 It does not evaluate generated answers or prove general benchmark quality.
-Public website documentation remains a paired `indexed-web` follow-up to #204.
 
 ## Inputs and artifacts
 
@@ -110,9 +109,9 @@ Use that same cache for availability checks and actual loads. Real-model tests
 capture the intended cache before pytest isolates HOME.
 
 ```bash
-HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run indexed-eval run --out /tmp/eval-dense.json
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run indexed-eval run --out /tmp/eval-default.json
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run indexed-eval run --rerank --out /tmp/eval-rerank.json
-uv run indexed-eval compare --report /tmp/eval-dense.json
+uv run indexed-eval compare --report /tmp/eval-default.json
 uv run indexed-eval compare --baseline eval/rerank-baseline.json --report /tmp/eval-rerank.json
 ```
 
@@ -137,7 +136,7 @@ unanswerable leakage counts as regression. A compensating improvement cannot
 hide a regressed case. Recomputing metrics at a different k also recomputes
 leakage at that cut.
 
-Dense versus reranked reports intentionally differ in configuration.
+Default versus reranked reports intentionally differ in configuration.
 Present their side-by-side metrics and per-case movement as an experiment;
 ordinary comparison must keep returning incomparable across configurations.
 
@@ -163,7 +162,7 @@ the repository's human gates.
 
 ## CI and limits
 
-`python-eval.yml` measures the captured event base and its corresponding PR
+The `eval` job in `.github/workflows/ci.yml` measures the captured event base and its corresponding PR
 merge result in one job. It fetches immutable SHAs, verifies both merge parents,
 and verifies each measured HEAD. Each side uses its own detached worktree and
 `uv sync --locked` environment. Dispatch measures its captured revision twice;

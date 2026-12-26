@@ -175,5 +175,4 @@ The file is refused when it has:
 Releases without `version = 2` support refuse the whole file and name the version.
 
 The older `./.indexed/collections.json` pointer is deprecated and read-only; it
-keeps working with one warning naming `indexed.toml`, and is removed in the next
-minor.
+keeps working with one warning naming `indexed.toml`.
