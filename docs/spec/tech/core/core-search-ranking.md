@@ -56,9 +56,13 @@ contradicts its place (#451). Measured in
 [the version-literal report](../../eval/version-literal-2026-12-16.md).
 
 **A question that is only an identifier** (`OPS-152`, `issue #356`, `` `pg_dump` ``,
-`v0.3.2`) gives the embedder nothing to compare; its cosine there is noise around
-0.1–0.4. Only shapes no ordinary word takes count: `#N`, `KEY-N`, snake_case, letters
-followed by digits, a quoted token, a dotted version. Mixed case alone does not:
+`v0.3.2`, `_RESPACEABLE`, `--changed-since`) gives the embedder nothing to compare;
+its cosine there is noise around 0.1–0.4. Only shapes no ordinary word takes count:
+`#N`, `KEY-N`, snake_case — including a name that is *only* a leading underscore and
+letters (`_RESPACEABLE`, `_OVERRIDE`) — letters followed by digits, a command-line
+flag, a quoted token, a dotted version. A flag is read off the raw query, before the
+word splitter (which starts at a word character) can drop its `--`. Mixed case alone
+does not:
 `PostgreSQL` and `GitHub` are words the embedder knows, so they (and `formatEta`)
 earn `identifier_share` but are otherwise scored like any other word.
 Such a *bare* question starts every document that carries the
