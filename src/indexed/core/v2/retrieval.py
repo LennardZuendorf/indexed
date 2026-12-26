@@ -696,6 +696,7 @@ def _finish(
         "collectionName": prepared.name,
         "indexerName": manifest.engine.embedding.model,
         "scoreKind": score_kind,
+        "refreshedAt": manifest.updated_time,
         # The reader type is the only true per-hit source discriminator there
         # is (issue #108/#109); absent when the manifest does not carry one.
         **({"sourceType": manifest.reader.type} if manifest.reader.type else {}),

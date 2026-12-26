@@ -93,6 +93,15 @@ def _build_collection_rows(
         # The verdict's own `summary` is the single wording used by every
         # surface (search advisory, MCP), so it is never re-worded here.
         rows.append(("Freshness", str(verdict.get("summary") or verdict.get("status"))))
+    failure = getattr(coll, "refresh", None)
+    if isinstance(failure, dict):
+        rows.append(
+            (
+                "Refresh",
+                f"failed {failure.get('consecutive_failures')} times, next attempt "
+                f"{failure.get('next_attempt_at')}: {failure.get('error')}",
+            )
+        )
     return rows
 
 
@@ -236,6 +245,12 @@ def _source_json_fields(coll: "CollectionInfo") -> Dict[str, Optional[str]]:
     return fields
 
 
+def _refresh_json_fields(coll: "CollectionInfo") -> Dict[str, dict]:
+    """Present only while a server's last refresh of the collection failed."""
+    failure = getattr(coll, "refresh", None)
+    return {"refresh": failure} if isinstance(failure, dict) else {}
+
+
 def format_collection_json(
     info: "CollectionInfo",
     engine: "Optional[EngineDescriptor]" = None,
@@ -256,6 +271,7 @@ def format_collection_json(
         "created_time": info.created_time,
         "updated_time": info.updated_time,
         "freshness": getattr(info, "freshness", None),
+        **_refresh_json_fields(info),
     }
     if checkouts:
         output["checkouts"] = checkouts
@@ -282,6 +298,7 @@ def format_collections_json(
             "created_time": c.created_time,
             "updated_time": c.updated_time,
             "freshness": getattr(c, "freshness", None),
+            **_refresh_json_fields(c),
         }
         for c in collections
     ]

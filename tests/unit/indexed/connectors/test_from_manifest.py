@@ -474,7 +474,7 @@ def test_files_from_manifest_stamps_the_chunker_generation_after_the_heal(tmp_pa
 def test_jira_cloud_from_manifest_query_and_overlays(monkeypatch):
     from indexed.connectors.jira.connector import JiraCloudConnector
 
-    sentinel = types.SimpleNamespace(reader="R", converter="C")
+    sentinel = types.SimpleNamespace(reader="R", converter="C", sync="S")
     monkeypatch.setattr(
         JiraCloudConnector,
         "from_config",
@@ -491,34 +491,32 @@ def test_jira_cloud_from_manifest_query_and_overlays(monkeypatch):
 
     run = JiraCloudConnector.from_manifest(manifest, cs, storage_path="/x")
 
-    assert run.reader == "R" and run.converter == "C"
+    assert run.reader == "R" and run.converter == "C" and run.sync == "S"
     assert run.deletions == [] and run.post_run is None
     assert cs.overlays["sources.jira.url"] == "https://acme.atlassian.net"
-    query = cs.overlays["sources.jira.query"]
-    assert (
-        query == f'project = ENG AND (created >= "{_CUTOFF}" OR updated >= "{_CUTOFF}")'
-    )
+    # The stored query as it is: partial sync compares stamps, no date cutoff.
+    assert cs.overlays["sources.jira.query"] == "project = ENG"
 
 
-def test_jira_from_manifest_empty_query_has_no_leading_and(monkeypatch):
-    """R6.5: an empty stored query must not yield leading-AND (invalid) JQL."""
+def test_jira_from_manifest_without_a_stored_query(monkeypatch):
     from indexed.connectors.jira.connector import JiraConnector
 
     monkeypatch.setattr(
         JiraConnector,
         "from_config",
-        classmethod(lambda cls, cs: types.SimpleNamespace(reader="R", converter="C")),
+        classmethod(
+            lambda cls, cs: types.SimpleNamespace(reader="R", converter="C", sync="S")
+        ),
     )
     cs = _FakeConfigService()
     manifest = _manifest(
         {"type": "jira", "baseUrl": "https://jira.example.com", "query": ""}
     )
 
-    JiraConnector.from_manifest(manifest, cs, storage_path="/x")
+    with pytest.raises(ConfigurationError, match="missing 'query'"):
+        JiraConnector.from_manifest(manifest, cs, storage_path="/x")
 
-    query = cs.overlays["sources.jira.query"]
-    assert not query.lstrip().startswith("AND")
-    assert query == f'(created >= "{_CUTOFF}" OR updated >= "{_CUTOFF}")'
+    assert cs.overlays == {}
 
 
 def test_jira_from_manifest_missing_base_url_raises_configuration_error(monkeypatch):
@@ -541,13 +539,21 @@ def test_jira_from_manifest_missing_base_url_raises_configuration_error(monkeypa
 # --- confluence ----------------------------------------------------------------
 
 
+_CONFLUENCE_SOURCES = [
+    ("confluence", "ConfluenceConnector", "https://c.example.com"),
+    ("confluence", "ConfluenceCloudConnector", "https://acme.atlassian.net"),
+]
+
+
 def test_confluence_cloud_from_manifest_query_and_overlays(monkeypatch):
     from indexed.connectors.confluence.connector import ConfluenceCloudConnector
 
     monkeypatch.setattr(
         ConfluenceCloudConnector,
         "from_config",
-        classmethod(lambda cls, cs: types.SimpleNamespace(reader="R", converter="C")),
+        classmethod(
+            lambda cls, cs: types.SimpleNamespace(reader="R", converter="C", sync="S")
+        ),
     )
     cs = _FakeConfigService()
     manifest = _manifest(
@@ -559,13 +565,11 @@ def test_confluence_cloud_from_manifest_query_and_overlays(monkeypatch):
         }
     )
 
-    ConfluenceCloudConnector.from_manifest(manifest, cs, storage_path="/x")
+    run = ConfluenceCloudConnector.from_manifest(manifest, cs, storage_path="/x")
 
-    query = cs.overlays["sources.confluence.query"]
-    assert (
-        query
-        == f'space = DOCS AND (created >= "{_CUTOFF}" OR lastModified >= "{_CUTOFF}")'
-    )
+    # Partial sync lists the whole stored query; no date cutoff.
+    assert cs.overlays["sources.confluence.query"] == "space = DOCS"
+    assert run.sync == "S"
     assert cs.overlays["sources.confluence.read_all_comments"] is False
 
 
@@ -579,7 +583,9 @@ def test_confluence_from_manifest_missing_base_url_raises_configuration_error(
     monkeypatch.setattr(
         ConfluenceConnector,
         "from_config",
-        classmethod(lambda cls, cs: types.SimpleNamespace(reader="R", converter="C")),
+        classmethod(
+            lambda cls, cs: types.SimpleNamespace(reader="R", converter="C", sync="S")
+        ),
     )
     cs = _FakeConfigService()
     manifest = _manifest({"type": "confluence", "query": "space = DOCS"})
@@ -588,16 +594,74 @@ def test_confluence_from_manifest_missing_base_url_raises_configuration_error(
         ConfluenceConnector.from_manifest(manifest, cs, storage_path="/x")
 
 
+@pytest.mark.parametrize(
+    "cls_name, url",
+    [(c, u) for s, c, u in _CONFLUENCE_SOURCES],
+)
+def test_confluence_replays_the_manifest_over_a_conflicting_config(
+    tmp_path, monkeypatch, cls_name, url
+):
+    """A later setting must not narrow the selection: the sync would delete."""
+    from indexed.config import ConfigService
+    from indexed.connectors.confluence import connector as module
+
+    (tmp_path / ".indexed").mkdir()
+    (tmp_path / ".indexed" / "config.toml").write_text(
+        "[sources.confluence]\n"
+        'url = "https://other.atlassian.net"\n'
+        'query = "space = OTHER"\n'
+        "read_all_comments = true\n"
+        "include_attachments = true\n"
+    )
+    monkeypatch.setenv("INDEXED__SOURCES__CONFLUENCE__QUERY", "space = ENVIRONMENT")
+    monkeypatch.setenv("CONF_TOKEN", "t")
+    monkeypatch.setenv("ATLASSIAN_TOKEN", "t")
+    monkeypatch.setenv("ATLASSIAN_EMAIL", "a@b.c")
+    monkeypatch.chdir(tmp_path)
+    stored = {
+        "type": "confluence",
+        "baseUrl": url,
+        "query": "type=page AND (space = DOCS)",
+        "readAllComments": False,
+        "includeAttachments": False,
+    }
+
+    run = getattr(module, cls_name).from_manifest(
+        _manifest(stored), ConfigService(workspace=tmp_path), storage_path="/x"
+    )
+
+    details = run.reader.get_reader_details()
+    assert {k: details[k] for k in stored if k != "type"} == {
+        k: v for k, v in stored.items() if k != "type"
+    }
+
+
+@pytest.mark.parametrize("query", [None, ""])
+def test_confluence_manifest_without_a_query_is_refused(query):
+    from indexed.connectors.confluence.connector import ConfluenceConnector
+
+    manifest = _manifest(
+        {"type": "confluence", "baseUrl": "https://c.example.com", "query": query}
+    )
+
+    with pytest.raises(ConfigurationError, match="query"):
+        ConfluenceConnector.from_manifest(
+            manifest, _FakeConfigService(), storage_path="/x"
+        )
+
+
 # --- outline -------------------------------------------------------------------
 
 
-def test_outline_from_manifest_overlays_and_cutoff(monkeypatch):
+def test_outline_from_manifest_overlays_and_sync(monkeypatch):
     from indexed.connectors.outline.connector import OutlineConnector
 
     monkeypatch.setattr(
         OutlineConnector,
         "from_config",
-        classmethod(lambda cls, cs: types.SimpleNamespace(reader="R", converter="C")),
+        classmethod(
+            lambda cls, cs: types.SimpleNamespace(reader="R", converter="C", sync="S")
+        ),
     )
     cs = _FakeConfigService()
     manifest = _manifest(
@@ -615,7 +679,8 @@ def test_outline_from_manifest_overlays_and_cutoff(monkeypatch):
         }
     )
 
-    OutlineConnector.from_manifest(manifest, cs, storage_path="/x")
+    run = OutlineConnector.from_manifest(manifest, cs, storage_path="/x")
+    assert run.sync == "S"
 
     # Explicit (non-_OPTIONAL_OVERLAYS) overlays.
     assert cs.overlays["sources.outline.url"] == "https://outline.acme.com"
@@ -628,8 +693,28 @@ def test_outline_from_manifest_overlays_and_cutoff(monkeypatch):
     assert cs.overlays["sources.outline.max_concurrent_requests"] == 8
     assert cs.overlays["sources.outline.max_attachment_size_mb"] == 50
     assert cs.overlays["sources.outline.verify_ssl"] is False
-    # cutoff replaces the old os.environ side-channel: raw lastModifiedDocumentTime
-    assert cs.overlays["sources.outline.modified_since"] == "2026-07-05T09:15:00+00:00"
+    # Partial sync decides what to read: no date cutoff.
+    assert "sources.outline.modified_since" not in cs.overlays
+
+
+def test_outline_from_manifest_replays_an_absent_selection():
+    from indexed.connectors.outline.connector import OutlineConnector
+
+    cs = _FakeConfigService()
+    manifest = _manifest(
+        {"type": "outline", "baseUrl": "https://o.acme.com", "collectionIds": None}
+    )
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(
+            OutlineConnector,
+            "from_config",
+            classmethod(
+                lambda cls, cs: types.SimpleNamespace(reader=1, converter=2, sync=3)
+            ),
+        )
+        OutlineConnector.from_manifest(manifest, cs, storage_path="/x")
+
+    assert cs.overlays["sources.outline.collection_ids"] is None
 
 
 def test_outline_from_manifest_missing_base_url_raises_configuration_error():
@@ -651,3 +736,125 @@ def test_all_connectors_expose_from_manifest():
     for connector_cls in CONNECTOR_REGISTRY.values():
         assert hasattr(connector_cls, "from_manifest")
         assert hasattr(connector_cls, "from_config")
+
+
+# --- the attachment setting -----------------------------------------------------
+
+
+_ATTACHMENT_SOURCES = [
+    ("jira", "JiraConnector", "https://jira.example.com"),
+    ("jira", "JiraCloudConnector", "https://acme.atlassian.net"),
+    ("confluence", "ConfluenceConnector", "https://c.example.com"),
+    ("confluence", "ConfluenceCloudConnector", "https://acme.atlassian.net"),
+]
+
+
+def _rebuild_with_config(tmp_path, monkeypatch, source, cls_name, url, reader):
+    """Rebuild over a real config that says the opposite of the stored setting."""
+    import importlib
+
+    from indexed.config import ConfigService
+
+    for name, value in {
+        "JIRA_TOKEN": "t",
+        "CONF_TOKEN": "t",
+        "ATLASSIAN_TOKEN": "t",
+    }.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("ATLASSIAN_EMAIL", "a@b.c")
+    monkeypatch.chdir(tmp_path)
+    config = ConfigService(workspace=tmp_path)
+    config.set_overlay(f"sources.{source}.email", "a@b.c")
+    config.set_overlay(f"sources.{source}.include_attachments", not reader["_want"])
+    stored = {k: v for k, v in reader.items() if k != "_want"}
+    module = importlib.import_module(f"indexed.connectors.{source}.connector")
+    run = getattr(module, cls_name).from_manifest(
+        _manifest({"baseUrl": url, "query": "q", **stored}),
+        config,
+        storage_path=str(tmp_path),
+    )
+    return run.reader
+
+
+@pytest.mark.parametrize("source, cls_name, url", _ATTACHMENT_SOURCES)
+@pytest.mark.parametrize("stored", [True, False])
+def test_attachment_setting_is_stored_and_replayed(
+    tmp_path, monkeypatch, source, cls_name, url, stored
+):
+    reader = _rebuild_with_config(
+        tmp_path,
+        monkeypatch,
+        source,
+        cls_name,
+        url,
+        {"type": source, "includeAttachments": stored, "_want": stored},
+    )
+
+    assert reader.include_attachments is stored
+    assert reader.get_reader_details()["includeAttachments"] is stored
+
+
+@pytest.mark.parametrize("source, cls_name, url", _ATTACHMENT_SOURCES[:2])
+@pytest.mark.parametrize("stored", [True, False])
+def test_older_jira_manifest_follows_its_fields(
+    tmp_path, monkeypatch, source, cls_name, url, stored
+):
+    fields = "summary,comment,attachment" if stored else "summary,comment"
+    reader = _rebuild_with_config(
+        tmp_path,
+        monkeypatch,
+        source,
+        cls_name,
+        url,
+        {"type": source, "fields": fields, "_want": stored},
+    )
+
+    assert reader.include_attachments is stored
+
+
+@pytest.mark.parametrize("source, cls_name, url", _ATTACHMENT_SOURCES[2:])
+@pytest.mark.parametrize("configured", [True, False])
+def test_older_confluence_manifest_keeps_the_configured_setting(
+    tmp_path, monkeypatch, source, cls_name, url, configured
+):
+    reader = _rebuild_with_config(
+        tmp_path,
+        monkeypatch,
+        source,
+        cls_name,
+        url,
+        {"type": source, "_want": not configured},
+    )
+
+    assert reader.include_attachments is configured
+
+
+@pytest.mark.parametrize("step", ["write_text", "replace"])
+def test_a_failed_state_write_keeps_the_old_state_and_no_leftover(
+    tmp_path, monkeypatch, step
+) -> None:
+    from pathlib import Path
+
+    from indexed.connectors.files import connector as module
+
+    source, storage = tmp_path / "source", tmp_path / "storage"
+    source.mkdir()
+    (source / "a.md").write_text("one")
+    connector = module.FileSystemConnector(path=str(source))
+    connector.save_state(str(storage))
+    old = (storage / "state.json").read_text()
+    (source / "a.md").write_text("two")
+    write = Path.write_text
+
+    def fail(*args, **kwargs):
+        if step == "write_text":
+            write(args[0], "{")  # half a file, then a full disk
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path if step == "write_text" else module.os, step, fail)
+        with pytest.raises(OSError, match="disk full"):
+            connector.save_state(str(storage))
+
+    assert [path.name for path in storage.iterdir()] == ["state.json"]
+    assert (storage / "state.json").read_text() == old

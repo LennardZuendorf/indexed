@@ -10,6 +10,7 @@ from indexed.config.errors import ConfigurationError
 from indexed.core import engine
 from indexed.core.errors import CoreV2Error, EmptyQueryError, LegacyCollectionError
 from indexed.protocols.models import SourceConfig
+from indexed.utils.publish_lock import LOCK_DIRECTORY
 
 
 def _write(base: Path, name: str, **fields: object) -> Path:
@@ -49,7 +50,7 @@ def test_legacy_inventory_search_and_mutation_refusal(tmp_path, version):
         )
     with pytest.raises(LegacyCollectionError, match="retired v1"):
         engine.clear(["legacy"], base)
-    assert list(tmp_path.iterdir()) == [manifest.parent]
+    assert {path.name for path in tmp_path.iterdir()} <= {"legacy", LOCK_DIRECTORY}
     assert manifest.read_bytes() == old_bytes
 
 

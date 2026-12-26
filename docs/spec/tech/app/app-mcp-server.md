@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-07
+updated: 2026-12-24
 applies: "src/indexed/mcp/**"
 ---
 
@@ -23,3 +23,6 @@ roots call is bounded, so a client that never answers never hangs the tool. See
 
 The lifespan's `CliContext` is **not** the request scope; it is resolved once at
 startup for the watcher's root only.
+
+With `refresh_enabled` the lifespan also runs the refresh scheduler, which every resolved
+scope registers with ([features/background-refresh](../../features/background-refresh/tech.md)).

@@ -21,8 +21,9 @@ import json
 import os
 import subprocess
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Iterator
+from typing import Any, AsyncIterator, Iterator
 
 import pytest
 from typer.testing import CliRunner
@@ -108,7 +109,8 @@ def _extract_payload(result) -> dict:
     raise AssertionError(f"no parseable payload in MCP result: {result!r}")
 
 
-async def _drive_mcp_search(repo: Path, *, dense: bool = False) -> dict:
+@asynccontextmanager
+async def _mcp_session(repo: Path, *, dense: bool = False) -> AsyncIterator[Any]:
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -131,8 +133,34 @@ async def _drive_mcp_search(repo: Path, *, dense: bool = False) -> dict:
             read_timeout_seconds=120.0,
         ) as session:
             await session.initialize()
-            result = await session.call_tool("search", {"query": NEEDLE_QUERY})
+            yield session
+
+
+async def _drive_mcp_search(repo: Path, *, dense: bool = False) -> dict:
+    async with _mcp_session(repo, dense=dense) as session:
+        result = await session.call_tool("search", {"query": NEEDLE_QUERY})
     return _extract_payload(result)
+
+
+async def _drive_mcp_ages(repo: Path) -> list[str]:
+    """``refreshed_at`` as ``search``, ``search_collection`` and ``expand`` say it."""
+    async with _mcp_session(repo) as session:
+
+        async def call(tool: str, arguments: dict) -> dict:
+            return _extract_payload(await session.call_tool(tool, arguments))
+
+        found = await call("search", {"query": NEEDLE_QUERY})
+        named = await call(
+            "search_collection", {"collection": COLLECTION, "query": NEEDLE_QUERY}
+        )
+        expanded = await call(
+            "expand", {"reference": found["documents"][0]["hits"][0]["ref"]}
+        )
+    return [
+        found["sources"][0]["refreshed_at"],
+        named["sources"][0]["refreshed_at"],
+        expanded["document"]["refreshed_at"],
+    ]
 
 
 def test_mcp_v2_search_out_of_process(
@@ -246,6 +274,10 @@ def test_shared_search_across_processes(
         after = status()
         assert after["pid"] == state["pid"] and after["searches"] == 3
         store = isolated_home / ".indexed/data/collections" / COLLECTION
+        updated = json.loads((store / "manifest.json").read_text())["updatedTime"]
+        assert first["sources"][0]["refreshed_at"] == updated
+        assert asyncio.run(_drive_mcp_ages(repo)) == [updated] * 3
+        assert status()["searches"] == 5
         old = store.rename(tmp_path / "old")
         assert not asyncio.run(_drive_mcp_search(repo))["documents"]
         (files_corpus / "needle.txt").write_text("Entirely unrelated content.")

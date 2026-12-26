@@ -8,6 +8,7 @@ from typing import Any, Dict, Mapping, Optional
 import tomlkit
 
 from .path_utils import apply_aliases, deep_merge, get_by_path
+from .source_declarations import CREDENTIAL_ENV_VARS
 from .storage import (
     StorageMode,
     get_global_root,
@@ -21,6 +22,16 @@ from .workspace_selection import find_definition
 
 
 CURRENT_SCHEMA_VERSION = "1"
+
+#: The environment as it was before any `.env` file was loaded into it.
+PROCESS_ENVIRONMENT: Mapping[str, str] = dict(os.environ)
+_CONNECTOR_CREDENTIALS = frozenset(
+    variable
+    for keys in CREDENTIAL_ENV_VARS.values()
+    for pairs in keys.values()
+    for variable, _ in pairs
+)
+# The credentials the product reads; with INDEXED__*, all a repository may set.
 
 
 class TomlStore:
@@ -510,3 +521,50 @@ class TomlStore:
                 )
             cur[last] = v
         return out
+
+
+def read_user_settings(
+    section: str, keys: tuple[str, ...], environ: Mapping[str, str] | None = None
+) -> Dict[str, Any]:
+    """``keys`` of ``[section]`` as the person set them, never a repository.
+
+    Reads the global ``config.toml`` and the environment from before any ``.env``.
+    """
+    environ = PROCESS_ENVIRONMENT if environ is None else environ
+    table = TomlStore._read_toml_file(
+        TomlStore(mode_override="global"), get_config_path(get_global_root())
+    ).get(section, {})
+    if not isinstance(table, dict):
+        raise ValueError(f"'{section}' in the global config.toml is not a table")
+    settings = {key: table[key] for key in keys if key in table}
+    for name, value in environ.items():
+        prefix, _, rest = name.partition("__")
+        found, _, key = rest.partition("__")
+        if prefix == "INDEXED" and found.lower() == section and key.lower() in keys:
+            settings[key.lower()] = value
+    return settings
+
+
+def _is_credential_variable(name: str) -> bool:
+    """A connector credential, by its own name or as ``INDEXED__SOURCES__…``."""
+    if name in _CONNECTOR_CREDENTIALS:
+        return True
+    parts = name.upper().split("__")
+    if len(parts) != 4 or parts[:2] != ["INDEXED", "SOURCES"]:
+        return False
+    return parts[3].lower() in CREDENTIAL_ENV_VARS.get(parts[2].lower(), {})
+
+
+def credential_environment() -> Dict[str, str]:
+    """The environment for an unattended process that holds the person's tokens.
+
+    It is the environment from before any ``.env``, plus the credentials loaded since.
+    Narrower than what :func:`.trust.load_env_file` lets a repository set: no other
+    ``INDEXED__*``, and nothing else the global ``.env`` holds.
+    """
+    loaded = {
+        name: value
+        for name, value in os.environ.items()
+        if _is_credential_variable(name)
+    }
+    return {**loaded, **PROCESS_ENVIRONMENT}

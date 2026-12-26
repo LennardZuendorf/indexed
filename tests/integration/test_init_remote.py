@@ -20,6 +20,7 @@ from requests.adapters import HTTPAdapter
 from typer.testing import CliRunner
 
 from indexed.cli import init_remote, init_sources
+from indexed.cli.composition import refresh_blocker
 from indexed.cli.app import app
 from indexed.cli.utils.simple_output import reset_simple_output
 from indexed.config.storage import get_collections_path, get_global_root
@@ -230,7 +231,17 @@ def test_init_builds_every_remote_type_and_a_second_run_builds_nothing(
     _no_secret(out)
     before = {name: _manifest(name) for name in NAMES}
     requests_so_far = dict(wire.requests)
+    # A server can refresh what init built without one manual update first.
+    for name in NAMES:
+        reader = before[name]["reader"]
+        blocked = refresh_blocker(name, _store(), reader)
+        if reader["type"] == "slack":  # re-read whole, so never unattended
+            assert blocked == "slack sources have no incremental update"
+        else:
+            assert blocked is None, name
 
+    # ``refresh`` is not a build option: adding it changes nothing for init.
+    _define(repo, *(table + 'refresh = "1h"\n' for table in ALL))
     _ok(_init(monkeypatch, repo))
 
     assert {name: _manifest(name) for name in NAMES} == before

@@ -7,13 +7,21 @@ the ranking itself is gated in ``tests/eval/test_connector_ranking.py``.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pytest
 
 from indexed.connectors.registry import CONNECTOR_REGISTRY
 from indexed.eval import connector_suite as suite
-from indexed.eval.connector_wire import MockApis, UnmockedRequestError, parse_records
+from indexed.eval.connector_wire import (
+    HOSTS,
+    MockApis,
+    UnmockedRequestError,
+    WireRequest,
+    parse_records,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -60,6 +68,38 @@ def test_the_real_reader_sees_the_whole_corpus(source: str, apis: MockApis) -> N
             assert comment.split()[0].strip("`") in text
 
 
+def test_the_github_sync_reads_the_whole_corpus(apis: MockApis) -> None:
+    """``engine.create`` takes this path, not ``read_all_documents``."""
+    with apis.installed():
+        connector = suite.build_connector("github", CORPUS)
+        sync = connector.sync
+        listing = sync.listing(frozenset())
+        fetched = list(sync.fetch(sorted(listing.items)))
+
+    expected = {record.id.replace("!", "#") for record in apis.records["github"]}
+    assert set(listing.items) == {item.doc_id for item in fetched} == expected
+    assert all(item.complete for item in fetched)
+
+
+@pytest.mark.parametrize("source", ["confluence", "confluenceCloud"])
+def test_partial_sync_lists_and_fetches_the_whole_corpus(
+    source: str, apis: MockApis
+) -> None:
+    with apis.installed():
+        connector = suite.build_connector(source, CORPUS)
+        listing = connector.sync.listing(frozenset())
+        fetched = list(connector.sync.fetch(sorted(listing.items)))
+        documents = [d for f in fetched for d in connector.converter.convert(f.raw)]
+
+    records = {record.id: record for record in apis.records[source]}
+    assert set(listing.items) == {d["id"] for d in documents} == set(records)
+    assert all(f.complete for f in fetched)
+    for document in documents:
+        text = " ".join(str(chunk["indexedData"]) for chunk in document["chunks"])
+        for _, comment in records[document["id"]].comments:
+            assert comment.split()[0].strip("`") in text
+
+
 def test_an_unmocked_request_never_reaches_the_network(apis: MockApis) -> None:
     import requests
 
@@ -79,6 +119,16 @@ def test_an_unauthenticated_request_is_refused(apis: MockApis) -> None:
 
     with apis.installed(), pytest.raises(UnmockedRequestError):
         requests.get("https://jira.harbor.example/rest/api/2/search", timeout=1)
+
+
+def test_a_search_by_id_within_a_query_keeps_every_id(apis: MockApis) -> None:
+    ids = [r.id for r in apis.records["confluence"][:2]]
+    cql = f"id in ({','.join(ids)}) and (type=page)"
+    url = f"https://{HOSTS['confluence']}/rest/api/content/search?{urlencode({'cql': cql})}"
+
+    payload = apis.respond(WireRequest("GET", url, authorized=True, body={}))
+
+    assert [page["id"] for page in payload["results"]] == ids
 
 
 def test_records_parse_attributes_body_and_comments() -> None:
@@ -143,3 +193,41 @@ def test_summary_counts_ranks_answers_and_leaks() -> None:
 
     assert (summary["hit@1"], summary["hit@2"], summary["mrr"]) == (0.5, 1.0, 0.75)
     assert (summary["answered"], summary["leaked"]) == (1.0, 1)
+
+
+@pytest.mark.parametrize("source", ["jira", "jiraCloud"])
+def test_partial_sync_runs_over_the_mocked_wire(source: str) -> None:
+    """Listing, fetch and confirmation of the real reader, comments included."""
+    from indexed.core.v2.sync import SyncState, read_changes
+
+    apis = MockApis(CORPUS)
+    records = apis.records[source]
+    long = records[0]
+    records[0] = replace(long, comments=tuple(("kim", f"reply{n}") for n in range(12)))
+
+    def sync(state: SyncState):
+        connector = suite.build_connector(source, CORPUS)
+        return read_changes(
+            source,
+            connector.sync,
+            connector.converter,
+            state,
+            {key: "" for key in state.tokens},
+        )
+
+    with apis.installed():
+        first = sync(SyncState())
+        deleted, edited, left = records[1:4]
+        records[1:4] = [
+            replace(edited, updated="2030-01-01T00:00:00.000+0000"),
+            replace(left, attributes={**left.attributes, "outside_query": "yes"}),
+        ]
+        second = sync(first.state)
+
+    assert len(first.documents) == len(first.state.tokens) == len(records) + 1
+    text = next(d["text"] for d in first.documents if d["id"] == long.id)
+    assert "reply11" in text
+    # On Server, leaving the query is confirmed only after MIN_ABSENCE.
+    now = [deleted.id] + ([left.id] if source == "jiraCloud" else [])
+    assert second.deletions == sorted(now)
+    assert [d["id"] for d in second.documents] == [edited.id]

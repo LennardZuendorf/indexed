@@ -27,6 +27,7 @@ from ...utils.components import print_error, print_info
 from ...errors import exit_code_for, format_cli_error
 from indexed.core.errors import CoreError, EmptyQueryError
 from indexed.config.errors import ConfigurationError
+from indexed.utils.publish_lock import reading
 from .search_render import format_search_results, quota_filled
 
 app = typer.Typer(help="Search collections")
@@ -50,7 +51,10 @@ def _files_base_path(collections_path: str, name: str) -> str | None:
     if checkout:
         return str(checkout.root / checkout.source_path)
     try:
-        raw = json.loads((collection_dir / "manifest.json").read_text(encoding="utf-8"))
+        with reading(collection_dir):
+            raw = json.loads(
+                (collection_dir / "manifest.json").read_text(encoding="utf-8")
+            )
     except OSError, ValueError:
         return None
     if not isinstance(raw, dict):
@@ -378,6 +382,9 @@ def search(
             print_error(f"Collection '{collection}' not found")
             raise typer.Exit(1)
 
+        # An unusable named collection keeps the error answer below instead.
+        if statuses[0].indexers:
+            declarations = declare_sources(names=[collection], statuses=statuses)
         collections_to_search = [collection]
         if selection is not None and collection not in selection:
             from indexed.config.checkout_generations import is_managed

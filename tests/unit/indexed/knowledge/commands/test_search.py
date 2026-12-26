@@ -2623,6 +2623,29 @@ class TestWorkspaceSelectionScope:
         assert result.exit_code == 0, result.stdout
         assert seen == ["notes", "docs"]
 
+    def test_cli_collection_flag_reports_refreshed_at(self, monkeypatch) -> None:
+        import json
+
+        stamp = "2026-12-01T10:00:00+00:00"
+        status = self._status("docs")
+        status.updated_time = stamp
+        self._install(monkeypatch, None, [status], [])
+        declare = search_cmd.declare_sources
+        calls: list = []
+
+        def spy(**kwargs):
+            calls.append(kwargs)
+            return declare(**kwargs)
+
+        monkeypatch.setattr(search_cmd, "declare_sources", spy)
+        monkeypatch.setattr(search_cmd, "is_simple_output", lambda: True)
+
+        result = runner.invoke(search_cmd.app, ["my-query", "--collection", "docs"])
+
+        assert result.exit_code == 0, result.output
+        assert calls == [{"names": ["docs"], "statuses": [status]}]
+        assert json.loads(result.stdout)["sources"][0]["refreshed_at"] == stamp
+
     def test_out_of_selection_collection_warns_and_runs(self, monkeypatch) -> None:
         """R5: the definition is a default scope, not an access boundary."""
         seen: list = []

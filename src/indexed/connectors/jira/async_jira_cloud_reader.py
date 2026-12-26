@@ -13,6 +13,13 @@ import requests
 from loguru import logger
 from indexed.utils.batch import read_items_in_batches
 from indexed.utils.retry import execute_with_retry
+from indexed.utils.strict_reads import (
+    IncompleteReadError,
+    bare_url,
+    fail_if_transient,
+)
+
+from ._attachments import may_succeed_later
 
 
 class JiraCloudAPIError(Exception):
@@ -66,6 +73,9 @@ class AsyncJiraCloudDocumentReader:
         self.max_concurrent_requests = max_concurrent_requests
         self.include_attachments = include_attachments
         self.max_attachment_size_bytes = max_attachment_size_mb * 1024 * 1024
+        self._transient_failures = 0
+        # What the connector set beside the reader that shapes documents.
+        self.content_settings: dict[str, Any] = {}
         self.fields = (
             "summary,description,comment,attachment,updated"
             if include_attachments
@@ -90,6 +100,16 @@ class AsyncJiraCloudDocumentReader:
             return issues
         return asyncio.run(self._enrich_with_attachments(issues))
 
+    def download_attachments(self, issue: dict[str, Any]) -> bool:
+        """Set ``issue["attachments"]``; ``False`` if one may download next time."""
+        failures = self._transient_failures
+        asyncio.run(self._enrich_with_attachments([issue]))
+        return failures == self._transient_failures
+
+    def request_auth(self) -> tuple[dict[str, str], None]:
+        """``(headers, basic auth)`` for a plain HTTP request."""
+        return {"Authorization": self._auth_header}, None
+
     def get_number_of_documents(self) -> int:
         """Get approximate count of documents matching the query."""
         return self._get_approximate_count()
@@ -102,6 +122,8 @@ class AsyncJiraCloudDocumentReader:
             "query": self.query,
             "batchSize": self.batch_size,
             "fields": self.fields,
+            "includeAttachments": self.include_attachments,
+            **self.content_settings,
         }
 
     def _read_issues_sync(self) -> list[dict[str, Any]]:
@@ -150,6 +172,7 @@ class AsyncJiraCloudDocumentReader:
                 batch_size=self.batch_size,
                 max_skipped_items_in_row=self.max_skipped_items_in_row,
                 itemsName="issues",
+                source=f"Jira query {self.query!r}",
                 cursor_parser=lambda result: result.get("nextPageToken"),
             )
         )
@@ -266,12 +289,24 @@ class AsyncJiraCloudDocumentReader:
                 # The 302 to the CDN is already followed by the client above;
                 # only a real (4xx/5xx) failure should short-circuit here (D1).
                 if not response.is_success:
+                    fail_if_transient(
+                        f"Jira: could not download attachment {bare_url(url)}",
+                        status=response.status_code,
+                    )
+                    if may_succeed_later(response.status_code):
+                        self._transient_failures += 1
                     logger.warning(
                         f"Failed to download attachment {url}: "
                         f"HTTP {response.status_code}"
                     )
                     return None
                 return response.content
+            except IncompleteReadError:
+                raise
             except Exception as e:
+                fail_if_transient(
+                    f"Jira: could not download attachment {bare_url(url)}", cause=e
+                )
+                self._transient_failures += 1
                 logger.warning(f"Failed to download attachment {url}: {e}")
                 return None

@@ -8,6 +8,20 @@ updated: 2026-12-25
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Move the race to every gap between two locks (2026-12-24)
+
+**Pattern:** retry designs for reads during an index swap each missed a path, because their
+tests started the read only once the swap was already paused.
+
+- **Test "before" as well as "during"**: begin the swap after the read's first lock, then
+  after its second, until the read ends. This finds each unlocked read in between.
+- **Remove each lock in turn** and expect a red test. A survivor is a missing test or a lock
+  that is not needed.
+- **Look at what is written after the swap.** The index was complete, but its freshness
+  baseline came later, so readers lost it for a moment.
+
+**Tags:** concurrency, testing, locks
+
 ## Under deletion-by-absence, a swallowed failure destroys data (2026-12-25)
 
 **Pattern:** the Slack reader passed its tests but could drop live replies (a short `replies`
@@ -71,6 +85,17 @@ found, trashed, out of scope). Keep it when the listing was partial or the way u
 cannot be read, and abort on a failure that would hit every item.
 
 **Tags:** connectors, incremental-update, data-safety
+
+## A guard that skips some items must skip them on both sides (2026-12-24)
+
+**Pattern:** The deletion guard left candidates kept by an earlier run out of the count of
+vanishing documents, but not out of the total or the container size, so a mass deletion passed
+in two halves.
+
+**Rule:** When a threshold ignores some items, decide for each term of the comparison whether
+they belong in it, and test the threshold across several runs, not one call.
+
+**Tags:** connectors, data-safety, testing
 
 ## Hand-written configs need an edit, not a rebuild (2026-12-24)
 
@@ -2969,6 +2994,7 @@ per collection with a shared `threading.Event` for shutdown, and pin
 read. Assert the off-path in a test by `sys.modules` membership plus thread
 count, not by a wall-clock threshold.
 **Tags:** mcp, concurrency, tests
+
 ## A first import shared with a worker thread (issue #335, 2026-11-20)
 **Pattern:** a server lifespan that hands work to `asyncio.to_thread` races the
 request path for whichever module both touch first; caching a failure turns one
@@ -3672,6 +3698,56 @@ On #495, live provider tests under `tests/system/` contributed no coverage to
 the semantic server in Codecov's patch report. Keep deterministic protocol tests
 in `tests/unit/` alongside live integration checks in the system suite.
 **Tags:** testing, coverage, ci, lsp
+
+### Raising the Python floor also changes ruff's output (2026-12-24)
+
+Ruff derives its target from `requires-python`. At 3.14 the formatter drops the
+parentheses in `except (A, B):`, so a floor bump must include a tree-wide
+`ruff format src tests` or the format check fails. Scripts that a system
+`python3` runs (`scripts/check_spec_root.py`) must stay valid on older versions.
+**Tags:** python-versions, ruff, ci
+
+### Check that a provider endpoint still answers before building on it (2026-12-24)
+
+Cloud sites answer the deprecated v1 content reads with 410 while CQL search and
+`user/current` work, and the documented v2 replacements misbehave too
+(`inline-comments` 404 for commented pages, `downloadLink` 401 with an API token),
+so readers that passed their mocks failed live. A mocked wire should reproduce
+those answers, and a child's 404 never proves that its page is gone.
+**Tags:** connectors, confluence, api-deprecation, testing
+
+### A reused vector is only as good as what produced it (2026-12-24)
+
+Keying vector reuse on today's `embedding_text` assumes the stored vector was
+made from it. Releases 0.0.x embedded the path line too, so their vectors are
+reused only for chunks without one. When the embedded string changes, gate reuse
+on the collection's `indexedVersion`, and test with a content-dependent fake
+embedding: `MockEmbedding` returns one vector for every text and hides a wrong one.
+**Tags:** embeddings, incremental-update, testing
+
+### An asyncio subprocess is killed when its loop closes (2026-12-24)
+
+`BaseSubprocessTransport.close()` sends `kill` to a child that is still running, so a
+server shutting down would kill a worker between the two renames of a publication. Start
+a child that must finish by itself with `subprocess.Popen`, and send its output to a file
+so it needs no reader.
+**Tags:** asyncio, subprocess, shutdown, data-safety
+
+### A child that holds secrets must not inherit a repository's `.env` (2026-12-24)
+
+Loading a `.env` changes `os.environ`, which a child started without `env=` inherits. The
+loader's allow list still lets a repository set `INDEXED__*`, and the global `.env` may hold
+anything. Build such a child's environment from the one before any `.env`
+plus named credentials, start it with `-I` from `/`, and test it with a hostile `.env`
+and a real child. `-P` alone keeps `PYTHONPATH`.
+**Tags:** security, subprocess, dotenv
+
+### A record written for the crash case is also read in the live case (2026-12-24)
+
+The refresh worker records its attempt as failed before fetching, so status reads showed a
+healthy running refresh as failed. Test a status read during the work and after a kill. Tell
+the two apart with an OS lock the worker holds, not a pid, which can be reused.
+**Tags:** subprocess, state, locks, testing
 
 ### Test a shared store from the second repository (2026-12-24)
 

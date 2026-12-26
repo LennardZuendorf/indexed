@@ -12,13 +12,13 @@ from indexed.protocols import ConnectorMetadata, ConnectorRun, Manifest
 
 from .outline_document_converter import OutlineDocumentConverter
 from .outline_document_reader import OutlineDocumentReader
+from .outline_sync import OutlineSync
 from .schema import OUTLINE_CLOUD_URL, OutlineConfig
 
 # Optional Outline reader settings carried forward on an incremental update:
 # (manifest camelCase key, config snake_key). Only applied when present in the
 # stored manifest, so an unset key keeps the connector's own default.
 _OPTIONAL_OVERLAYS = (
-    ("collectionIds", "collection_ids"),
     ("batchSize", "batch_size"),
     ("ocrEnabled", "ocr_enabled"),
     ("downloadInlineImages", "download_inline_images"),
@@ -75,8 +75,8 @@ class OutlineConnector:
             ocr_enabled=config.ocr_enabled,
             max_attachment_size_mb=config.max_attachment_size_mb,
             verify_ssl=config.verify_ssl,
-            modified_since=config.modified_since,
         )
+        self.sync = OutlineSync(self._reader)
         self._converter = OutlineDocumentConverter(
             max_chunk_tokens=config.max_chunk_tokens,
             ocr=config.ocr_enabled,
@@ -151,10 +151,8 @@ class OutlineConnector:
     ) -> ConnectorRun:
         """Rebuild the Outline connector for an incremental update.
 
-        Carries the stored reader settings forward as in-memory overlays (R3)
-        and sets the incremental cutoff via ``modified_since`` — replacing the
-        previous ``os.environ`` side-channel — from the manifest's
-        ``lastModifiedDocumentTime`` (the raw value, matching prior behavior).
+        Carries the stored reader settings forward as in-memory overlays (R3).
+        What to read is decided by partial sync, not by a date cutoff.
         """
         rd = manifest.reader.model_dump(by_alias=True)
         base_url = rd.get("baseUrl")
@@ -168,13 +166,17 @@ class OutlineConnector:
 
         overlay(f"{ns}.url", base_url)
         overlay(f"{ns}.include_attachments", rd.get("includeAttachments", True))
+        # None means all collections and must beat config and env: a selection the
+        # index was not built with would make the rest look moved out.
+        overlay(f"{ns}.collection_ids", rd.get("collectionIds"))
         for manifest_key, config_key in _OPTIONAL_OVERLAYS:
             if rd.get(manifest_key) is not None:
                 overlay(f"{ns}.{config_key}", rd[manifest_key])
-        overlay(f"{ns}.modified_since", manifest.last_modified_document_time)
 
         connector = cls.from_config(config_service)
-        return ConnectorRun(connector.reader, connector.converter, [], None)
+        return ConnectorRun(
+            connector.reader, connector.converter, [], None, sync=connector.sync
+        )
 
 
 __all__ = ["OutlineConnector"]

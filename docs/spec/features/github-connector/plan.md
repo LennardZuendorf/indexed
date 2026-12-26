@@ -3,7 +3,7 @@ type: feature-plan
 feature: github-connector
 sibling: tech.md
 parent: ../../plan.md
-updated: 2026-09-07
+updated: 2026-12-24
 ---
 
 # Feature: GitHub Projects & Issues Connector — Implementation Plan
@@ -58,7 +58,7 @@ GitHub-specific concern — see
 1. **GraphQL v4 over httpx, not REST/PyGithub.** One query yields issues+labels+comments; Projects v2 is GraphQL-only; matches existing async readers; no heavy new dependency. See [tech.md](tech.md) § GraphQL reader.
 2. **Auth `auto`: config/env → `gh auth token` → error.** `gh` optional, never required, never called when a token is set. Mirrors `ChangeTracker` auto.
 3. **Single unified connector** (Cloud + GHES by base URL), per the Outline template.
-4. **Smart update = `since` filter, shipped; chunk-hash reuse, descoped.** Server-side cutoff like other connectors shipped as unit 5. Reuse of unchanged chunks' vectors (unit 6) turned out to be a cross-cutting engine change (new on-disk schema for `index_document_mapping.json`, shared by every connector type, no Core v2 story) — moved out of this plan; needs its own follow-up plan.
+4. **Smart update = `since` filter, shipped; chunk-hash reuse, descoped.** Server-side cutoff like other connectors shipped as unit 5. Reuse of unchanged chunks' vectors (unit 6) turned out to be a cross-cutting engine change (new on-disk schema for `index_document_mapping.json`, shared by every connector type, no Core v2 story) — moved out of this plan; needs its own follow-up plan. Both have since been replaced by [background-refresh](../background-refresh/tech.md#partial-sync): partial sync with no date cutoff, and chunk reuse.
 
 ---
 

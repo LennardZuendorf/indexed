@@ -18,6 +18,7 @@ from indexed.config.checkout_generations import (
     resolve_checkout,
 )
 from indexed.config.errors import ConfigurationError
+from indexed.utils.publish_lock import reading
 
 
 def git(root, *args):
@@ -91,6 +92,8 @@ def test_two_dirty_trees_and_retirement(managed, tmp_path):
             assert left.head == right.head
             assert (other / "payload").read_text() == "left"
             assert (directory / "payload").read_text() == "right"
+        with reading(directory):  # leaves lock files beside the generation
+            pass
         git(spare, "restore", "initial.txt")
         git(repo, "worktree", "remove", spare)
         reconcile(repo, coll)
@@ -100,7 +103,7 @@ def test_two_dirty_trees_and_retirement(managed, tmp_path):
         reconcile(repo, coll)
         assert directory.exists()
     reconcile(repo, coll)
-    assert not directory.exists()
+    assert not directory.parent.exists()
     assert other.is_dir()
     assert (coll / "manifest.json").exists()
 

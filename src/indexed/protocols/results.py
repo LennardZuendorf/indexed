@@ -175,6 +175,10 @@ class SourceState(TypedDict):
     """Documents the collection indexes — not what this query matched. Absent
     when the source could not be inspected."""
 
+    refreshed_at: NotRequired[str]
+    """The manifest's ``updatedTime``. Absent when it states no time, or the
+    source could not be inspected."""
+
     hits: NotRequired[int]
     """Hits this query returned from the source; absent when it was not searched."""
 
@@ -202,6 +206,7 @@ class ExpandDocument(TypedDict):
     document_label: NotRequired[str]
     label_source: NotRequired[str]
     chunk_count: int
+    refreshed_at: NotRequired[str]
 
 
 class ExpandAnchor(TypedDict):

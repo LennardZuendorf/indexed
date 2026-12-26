@@ -40,7 +40,12 @@ from indexed.utils.git_meta import (
     provenance_skip_message,
     rerank_skip_message,
 )
-from indexed.utils.provenance import build_locator, chunk_parts, strip_context_prefix
+from indexed.utils.provenance import (
+    build_locator,
+    chunk_parts,
+    refreshed_at,
+    strip_context_prefix,
+)
 from indexed.utils.relevance import V1_SCORE_KIND, unified_relevance
 
 #: Precision of emitted floats; ranking retains full precision internally.
@@ -205,9 +210,10 @@ def build_search_payload(
 
     ``sources`` is the *intended* scope, in order, as resolved by the caller
     (``indexed.cli.search_sources.declare_sources``): ``{"collection": str,
-    "status"?, "source_type"?, "documents"?, "error"?}``. Absent means "no
-    intent beyond what the engine answered", which is what a test double and an
-    ad-hoc caller have; the answered collections then become the source list.
+    "status"?, "source_type"?, "documents"?, "refreshed_at"?, "error"?}``.
+    Absent means "no intent beyond what the engine answered", which is what a
+    test double and an ad-hoc caller have; the answered collections then become
+    the source list.
 
     ``min_relevance`` is the floor the caller already applied to
     ``raw_results`` (see :func:`apply_relevance_floor`); passing it states the
@@ -562,6 +568,12 @@ def _build_sources(
         state["status"] = status
         if isinstance(documents, int):
             state["documents"] = documents
+        # The searched index states its own age; the status may be an older read.
+        stamp = refreshed_at(
+            data.get("refreshedAt") if isinstance(data, dict) else None
+        ) or declaration.get("refreshed_at")
+        if stamp:
+            state["refreshed_at"] = stamp
         if status == "ok" and name in collections:
             state["hits"] = hits_per_collection.get(name, 0)
         if status != "ok":
@@ -581,9 +593,8 @@ def _build_sources(
             continue
         if "error" in data:
             # An undeclared failure is still a source the request meant to use:
-            # MCP `search` without a selection and CLI `--collection` have no
-            # declarations, and a failure there used to vanish from `sources`
-            # while lingering in `collection_errors` (#340 review).
+            # without this it would vanish from `sources` while lingering in
+            # `collection_errors` (#340 review).
             states.append(
                 {
                     "collection": name,
@@ -599,8 +610,8 @@ def _build_sources(
         # The same R3 verdict applies with no declaration to carry a document
         # count: the opened index is the only witness. `indexSize == 0` means
         # nothing could have matched, so an `ok` with zero hits would be the
-        # silent failure #340 exists to prevent (CLI `--collection`, and any
-        # caller that hands the engine a scope without declaring it).
+        # silent failure #340 exists to prevent (a caller that hands the
+        # engine a scope without declaring it).
         status: SourceStatus = "empty" if _indexes_nothing(data, None) else "ok"
         answered: Dict[str, Any] = {"collection": name}
         if source_type:

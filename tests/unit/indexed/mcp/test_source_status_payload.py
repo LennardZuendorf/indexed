@@ -314,3 +314,28 @@ def test_a_hit_can_name_the_comment_it_came_from() -> None:
 
     assert document["url"] == "https://github.com/acme/widget/issues/7"
     assert document["hits"][0]["url"].endswith("#issuecomment-987")
+
+
+def test_sources_record_has_refreshed_at() -> None:
+    stamp = "2026-12-01T10:00:00+00:00"
+    raw = {
+        "ok": _answered("ok"),
+        "blank": {**_answered("blank"), "results": [], "indexSize": 0},
+        "broken": {"error": "boom"},
+    }
+    sources = [
+        {**_declare(name), "refreshed_at": stamp} for name in ("ok", "blank", "broken")
+    ]
+    sources.append(_declare("gone", status="missing", error="not in the store"))
+
+    listed = _sources(build_search_payload(raw, "q", sources=sources))
+
+    assert [listed[name]["status"] for name in ("ok", "blank", "broken")] == [
+        "ok",
+        "empty",
+        "failed",
+    ]
+    assert {listed[name]["refreshed_at"] for name in ("ok", "blank", "broken")} == {
+        stamp
+    }
+    assert "refreshed_at" not in listed["gone"]

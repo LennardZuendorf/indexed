@@ -26,7 +26,7 @@ import typer
 from rich.markup import escape
 from rich.text import Text
 
-from indexed.core.errors import CoreError
+from indexed.core.errors import CoreError, UnsafeDeletionError
 from ...utils.simple_output import print_json
 from ...utils.components.theme import (
     get_heading_style,
@@ -47,10 +47,12 @@ def _read_manifest_reader_config(collection_name: str, collections_path: str) ->
         import json
         from pathlib import Path
 
+        from indexed.utils.publish_lock import reading
+
         manifest_path = Path(collections_path) / collection_name / "manifest.json"
-        if manifest_path.exists():
+        with reading(manifest_path.parent):
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            return manifest.get("reader", {})
+        return manifest.get("reader", {})
     except Exception:
         pass
     return {}
@@ -499,6 +501,14 @@ def run_update_loop(
                         update_wiring,
                     )
                 outcome.successfully_updated.append(coll_name)
+            except UnsafeDeletionError as e:
+                # Stderr keeps the JSON on stdout clean.
+                if simple:
+                    typer.echo(str(e), err=True)
+                else:
+                    cmd.print_error(str(e))
+                outcome.failed_collections.append(coll_name)
+                continue
             except CoreError:
                 # An engine-routing precondition failure (mismatch / unknown
                 # version / not-available) is not a per-collection processing
@@ -528,6 +538,10 @@ def run_update_loop(
                         update_wiring,
                         phased,
                     )
+            except UnsafeDeletionError as e:
+                cmd.print_error(str(e))
+                outcome.failed_collections.append(coll_name)
+                continue
             except CoreError:
                 raise
             except Exception as e:

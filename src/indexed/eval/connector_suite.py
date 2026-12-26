@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Sequence, Tuple
 from unittest.mock import patch
 
-from indexed.eval.connector_wire import HOSTS, MockApis
+from indexed.eval.connector_wire import HOSTS, PAGE_SIZE, MockApis
 from indexed.eval.metrics import PRECISION, first_relevant_rank
 
 SOURCES = (*HOSTS, "localFiles")
@@ -137,7 +137,10 @@ def build_connector(source: str, corpus_dir: Path) -> Any:
     if source == "outline":
         from indexed.connectors.outline.schema import OutlineConfig
 
-        return connector(OutlineConfig(url=base, api_token="mock"))
+        # Outline takes the page size from the request, so ask for a small one.
+        return connector(
+            OutlineConfig(url=base, api_token="mock", batch_size=PAGE_SIZE)
+        )
     if source == "notion":
         from indexed.connectors.notion.schema import NotionConfig
 

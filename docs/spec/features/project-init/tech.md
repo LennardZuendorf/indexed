@@ -34,6 +34,10 @@ issue [#476](https://github.com/LennardZuendorf/indexed/issues/476)
 | `outline` | | `url` |
 | `notion` | | `pages`, `databases`, `exclude` (lists), `database_filters` (table of tables) |
 
+- Every type except `files` also takes `refresh`, the pace of
+  [background refresh](../background-refresh/tech.md#the-refresh-key). It is not a build
+  option, so changing it never makes a source *changed*.
+
 - A declared name is a valid collection name and does not look like a stable id. The form
   `text:text@text` is refused as in `use`.
 - `path` is relative to the directory holding `indexed.toml`, written with `/`. It must
@@ -87,6 +91,9 @@ remote types, `cli/init_definition.py` creating the first file; `cli/init.py` st
 
 `source_reader` in the core facade returns the manifest `reader` block behind the same
 checks `create` runs before replacing a collection.
+
+**Same source** treats a manifest without `includeAttachments` (older Jira and Confluence
+collections) as unknown, not as changed.
 
 **Same source** is decided from the collection manifest's `reader` block, which already
 stores type, location and options. Location is the resolved path for `files`, host and
@@ -251,7 +258,7 @@ This changes what an existing command does, so it goes in the release notes.
 - `indexed init --help` and startup stay under one second: import connectors and engine
   inside the build step.
 - Building writes aside and swaps, as `create` does, so a failed rebuild keeps the old index.
-- Two `init` runs at once: the store has no cross-process lock for `create` today. The
-  second run re-checks a source right before building it. Full locking is
-  [open question 3](../../questions/open-technical-questions.md).
+- Two `init` runs at once: `create` holds the per-collection lock in
+  `core/collection_guard.py`, so the second waits. It re-checks a source right before
+  building it.
 - `index create` still never edits `indexed.toml`.

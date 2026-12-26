@@ -30,7 +30,7 @@ def jira_server_issue(
             "Users hitting the checkout flow see a database timeout on staging."
         )
     if comments is None:
-        comments = [{"body": "Fixed by bumping the connection pool size."}]
+        comments = [{"id": "1", "body": "Fixed by bumping the connection pool size."}]
 
     return {
         "key": key,
@@ -71,7 +71,7 @@ def confluence_server_page(
         "title": title,
         "ancestors": [{"title": "Documentation"}],
         "body": {"storage": {"value": body_html}},
-        "version": {"when": updated},
+        "version": {"number": 1, "when": updated},
         "_links": {
             "self": f"{base_url}/rest/api/content/{page_id}",
             "webui": webui,
@@ -87,7 +87,11 @@ def confluence_server_page(
 
 def confluence_comment(body_html: str) -> dict[str, Any]:
     """Build a Confluence comment dict as returned by the ``/child/comment`` endpoint."""
-    return {"body": {"storage": {"value": body_html}}}
+    return {
+        "id": "9001",
+        "version": {"number": 1},
+        "body": {"storage": {"value": body_html}},
+    }
 
 
 def outline_document_info(

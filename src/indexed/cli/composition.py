@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Type
+from typing import Any, Callable, Mapping, Type
 
 from indexed.config import (
     ConfigService,
@@ -380,3 +380,39 @@ def navigation_policy(context: Any, directory: Path) -> Callable[[Path], bool]:
         )
 
     return allowed
+
+
+def refresh_blocker(
+    name: str, collections_path: Path, reader: Mapping[str, Any]
+) -> str | None:
+    """Why the server cannot refresh a collection by itself; ``None`` when it can."""
+    from indexed.config.checkout_generations import is_managed
+    from indexed.connectors._incremental import incremental_blocker
+    from indexed.core.engine import has_sync_state
+
+    try:
+        managed = is_managed(collections_path / name)
+    except ConfigurationError:
+        managed = True
+    if managed:
+        return "checkout-managed collections are updated from their checkout"
+    reason = incremental_blocker(reader)
+    if reason is None and not has_sync_state(name, str(collections_path)):
+        # Without it an update reads everything, which may not fit the time limit.
+        reason = f"run `indexed index update {name}` once, then it refreshes itself"
+    return reason
+
+
+def refresh_wiring() -> dict[str, Any]:
+    """Update wiring of the refresh worker: global config, no workspace."""
+    config_service = get_config(mode_override="global")
+    register_app_config(config_service)
+    # Loads the global and working-directory ``.env`` as any command does.
+    config_service.load_raw()
+    context = CliContext(
+        mode="global",
+        collections_path=config_service.resolver.get_collections_path("global"),
+        caches_path=config_service.resolver.get_caches_path("global"),
+        config_service=config_service,
+    )
+    return wiring_kwargs_for_update(context)

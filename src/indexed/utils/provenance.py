@@ -13,9 +13,21 @@ including the top-layer presentation surfaces — may use it.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Dict, Optional, Tuple
 
 from indexed.protocols.results import Locator
+
+
+def refreshed_at(updated_time: object) -> Optional[str]:
+    """A manifest's ``updatedTime``, unchanged, or ``None`` when it states no time."""
+    if not isinstance(updated_time, str) or not updated_time:
+        return None
+    try:
+        datetime.fromisoformat(updated_time)
+    except ValueError:
+        return None
+    return updated_time
 
 
 def build_locator(metadata: Optional[Dict[str, Any]], doc_url: str) -> Locator:
@@ -129,4 +141,10 @@ def _path_from_url(url: str) -> str:
     return ""
 
 
-__all__ = ["build_locator", "chunk_parts", "embedding_text", "strip_context_prefix"]
+__all__ = [
+    "build_locator",
+    "chunk_parts",
+    "embedding_text",
+    "refreshed_at",
+    "strip_context_prefix",
+]

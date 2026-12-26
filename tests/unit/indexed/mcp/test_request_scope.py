@@ -10,6 +10,7 @@ and what no source can place is a named error — never the whole store.
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -802,3 +803,33 @@ def test_workspace_on_every_tool(name, args, home, tmp_path):
     if name != "search":
         result = asyncio.run(tool.fn(*args, ctx=ctx, workspace=str(beta)))
         assert result["type"] == "CollectionOutsideScopeError"
+
+
+@pytest.mark.parametrize("source", ["flag", "roots", "env", "cwd", "watch"])
+def test_a_selection_is_loaded_off_the_event_loop(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    """It may wait for an index swap, which must not stall other clients."""
+    _store(home, "alpha")
+    repo = tmp_path / "repo"
+    _define(repo, "alpha")
+    monkeypatch.chdir(repo if source == "cwd" else tmp_path)
+    if source in ("flag", "watch"):
+        set_explicit_workspace(repo)
+    if source == "env":
+        monkeypatch.setenv(scope_module.WORKSPACE_ENV, str(repo))
+    ctx: Any = _FakeContext([_root(repo)] if source == "roots" else [])
+    threads: list[int] = []
+    load = scope_module.load_selection
+
+    def loading(*args: Any, **kwargs: Any) -> Any:
+        threads.append(threading.get_ident())
+        return load(*args, **kwargs)
+
+    monkeypatch.setattr(scope_module, "load_selection", loading)
+    resolve = (
+        scope_module.watch_definitions if source == "watch" else resolve_request_scope
+    )
+    asyncio.run(resolve(ctx))
+
+    assert threads and threading.get_ident() not in threads

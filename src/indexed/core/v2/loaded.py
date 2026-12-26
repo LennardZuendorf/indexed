@@ -19,6 +19,8 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
 
+from indexed.utils.publish_lock import reading
+
 if TYPE_CHECKING:
     import numpy as np
     from llama_index.core.base.embeddings.base import BaseEmbedding
@@ -126,6 +128,11 @@ def _read_collection(collection_dir: Path) -> LoadedCollection:
 
 def load_collection(collection_dir: Path) -> LoadedCollection:
     """The collection at ``collection_dir``, reloaded only when its files changed."""
+    with reading(collection_dir):
+        return _load_unswapped(collection_dir)
+
+
+def _load_unswapped(collection_dir: Path) -> LoadedCollection:
     key = str(collection_dir.absolute())
     stamp = _stamp(collection_dir)
     with _lock:

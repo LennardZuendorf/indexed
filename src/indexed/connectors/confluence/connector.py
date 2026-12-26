@@ -16,21 +16,24 @@ Comment depth handling:
 
 from typing import Any, ClassVar, Optional
 from indexed.config import ConfigurationError
-from indexed.protocols import BaseConnector, ConnectorMetadata, ConnectorRun, Manifest
-from indexed.connectors._incremental import cutoff_date, incremental_query
+from indexed.protocols import ConnectorMetadata, ConnectorRun, Manifest
 from .confluence_document_reader import ConfluenceDocumentReader
 from .unified_confluence_document_converter import UnifiedConfluenceDocumentConverter
 from .async_confluence_cloud_reader import AsyncConfluenceCloudDocumentReader
 from .schema import ConfluenceConfig, ConfluenceCloudConfig
+from .sync import ConfluenceSync
 
 
 def _confluence_from_manifest(
-    connector_cls: type[BaseConnector], manifest: Manifest, config_service: Any
+    connector_cls: type[ConfluenceConnector] | type[ConfluenceCloudConnector],
+    manifest: Manifest,
+    config_service: Any,
 ) -> ConnectorRun:
     """Shared manifest→connector rebuild for Confluence Server and Cloud.
 
-    Mirrors Jira's rebuild but uses the ``lastModified`` CQL field and also
-    carries ``readAllComments`` forward. Overlays are in-memory only (R3).
+    The stored query is listed as it is: partial sync works out what changed.
+    ``readAllComments`` and ``includeAttachments`` are carried forward.
+    Overlays are in-memory only (R3).
     """
     rd = manifest.reader.model_dump(by_alias=True)
     base_url = rd.get("baseUrl")
@@ -39,18 +42,27 @@ def _confluence_from_manifest(
             f"Confluence manifest for collection '{manifest.collection_name}' is "
             "missing 'baseUrl'; cannot rebuild connector for incremental update"
         )
-    query = incremental_query(
-        rd.get("query"),
-        cutoff_date(manifest.last_modified_document_time),
-        updated_field="lastModified",
-    )
+    # An empty query would select the whole site.
+    if not rd.get("query"):
+        raise ConfigurationError(
+            f"Confluence manifest for collection '{manifest.collection_name}' is "
+            "missing 'query'; rebuild the collection"
+        )
     config_service.set_overlay("sources.confluence.url", base_url)
-    config_service.set_overlay("sources.confluence.query", query)
+    config_service.set_overlay("sources.confluence.query", rd["query"])
     config_service.set_overlay(
-        "sources.confluence.read_all_comments", rd.get("readAllComments", True)
+        "sources.confluence.read_all_comments",
+        rd.get("readAllComments") is not False,
     )
+    # An older manifest does not record it: the configured value stays.
+    if rd.get("includeAttachments") is not None:
+        config_service.set_overlay(
+            "sources.confluence.include_attachments", rd["includeAttachments"]
+        )
     connector = connector_cls.from_config(config_service)
-    return ConnectorRun(connector.reader, connector.converter, [], None)
+    return ConnectorRun(
+        connector.reader, connector.converter, [], None, sync=connector.sync
+    )
 
 
 class ConfluenceConnector:
@@ -142,6 +154,7 @@ class ConfluenceConnector:
             include_attachments=include_attachments,
             max_attachment_size_mb=max_attachment_size_mb,
         )
+        self.sync = ConfluenceSync(self._reader)
         self._converter = UnifiedConfluenceDocumentConverter(
             is_cloud=False,
             max_chunk_tokens=max_chunk_tokens,
@@ -342,6 +355,7 @@ class ConfluenceCloudConnector:
             include_attachments=include_attachments,
             max_attachment_size_mb=max_attachment_size_mb,
         )
+        self.sync = ConfluenceSync(self._reader)
         self._converter = UnifiedConfluenceDocumentConverter(
             is_cloud=True,
             max_chunk_tokens=max_chunk_tokens,

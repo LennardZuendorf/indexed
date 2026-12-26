@@ -20,6 +20,7 @@ class FakeNotion:
         self.unknown: dict[str, list[str]] = {}  # markdown cut off at these blocks
         self.requests: list[httpx.Request] = []
         self.query_limit: int | None = None
+        self.search_incomplete = False
         self.workspace_id: str | None = _WORKSPACE_ID
         self._unshared: set[str] = set()
         self._unsearchable: set[str] = set()
@@ -86,7 +87,7 @@ class FakeNotion:
 
     def add_file(self, name, data: bytes) -> str:
         self.files[f"/{name}"] = data
-        return f"https://files.notion.test/{name}?signature=secret"
+        return f"https://file.notion.so/{name}?signature=secret"
 
     def edit(self, id, *, title=None, markdown=None, properties=None) -> None:
         obj = self.objects[id]
@@ -121,7 +122,7 @@ class FakeNotion:
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        if request.headers["host"] == "files.notion.test":
+        if request.headers["host"] == "file.notion.so":
             return httpx.Response(200, content=self.files[request.url.path])
         path = request.url.path.removeprefix("/v1/")
         for failure in self._failures:
@@ -182,7 +183,10 @@ class FakeNotion:
             and not obj["in_trash"]
             and obj["object"] in ((wanted,) if wanted else ("page", "data_source"))
         ]
-        return _page(found, params)
+        extra = {}
+        if self.search_incomplete:
+            extra["request_status"] = {"type": "incomplete"}
+        return _page(found, params, **extra)
 
     def _query(self, source: str, params: dict) -> httpx.Response:
         rows = [

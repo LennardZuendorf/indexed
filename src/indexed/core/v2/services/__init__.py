@@ -21,6 +21,7 @@ from indexed.core.errors import CoreV2Error
 from indexed.core.source_metadata import source_metadata
 from indexed.core.v2._common import collections_base, discover_v2_collections
 from indexed.core.v2.services.expand_service import expand_document
+from indexed.utils.publish_lock import publishing, reading
 
 # ── exception boundary ────────────────────────────────────────────────────
 
@@ -131,6 +132,7 @@ def update(
     collections_path: Optional[str] = None,
     *,
     manifest_factory: Any = None,
+    allow_deletions: bool = False,
 ) -> None:
     """Incrementally update v2 collections (only new/changed docs re-embedded).
 
@@ -146,6 +148,7 @@ def update(
             phased_progress=phased_progress,
             collections_path=collections_path,
             manifest_factory=manifest_factory,
+            allow_deletions=allow_deletions,
         )
 
 
@@ -165,7 +168,8 @@ def clear(collection_names: List[str], collections_path: Optional[str] = None) -
             replaced = backends.remote_ref(target)
             if replaced is not None:
                 backends.drop_remote(*replaced)
-            shutil.rmtree(target, ignore_errors=True)
+            with publishing(target):  # a reader sees all of it or nothing
+                shutil.rmtree(target, ignore_errors=True)
             if target.exists():
                 logger.warning(f"clear: directory not fully removed: {str(target)!r}")
 
@@ -174,7 +178,8 @@ def collection_exists(name: str, collections_path: Optional[str] = None) -> bool
     """True when a v2 collection dir with a ``manifest.json`` is present."""
     base = collections_base(collections_path)
     coll = base / name
-    return coll.is_dir() and (coll / "manifest.json").is_file()
+    with reading(coll):
+        return coll.is_dir() and (coll / "manifest.json").is_file()
 
 
 # ── status / inspect (field-keyed dicts; facade builds the dataclasses) ────
@@ -274,7 +279,8 @@ def _read_manifest(base: Path, name: str) -> Any:
 
     manifest_path = base / name / "manifest.json"
     try:
-        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        with reading(manifest_path.parent):
+            raw = json.loads(manifest_path.read_text(encoding="utf-8"))
         return V2Manifest.from_disk(raw)
     except Exception as exc:
         logger.error(f"Error reading v2 manifest for collection {name}: {exc}")
@@ -290,12 +296,13 @@ def _relative_path(abs_path: Path) -> str:
 
 def _dir_size(base_dir: Path) -> int:
     total = 0
-    for path in base_dir.rglob("*"):
-        if path.is_file():
-            try:
-                total += path.stat().st_size
-            except OSError:
-                pass
+    with reading(base_dir):
+        for path in base_dir.rglob("*"):
+            if path.is_file():
+                try:
+                    total += path.stat().st_size
+                except OSError:
+                    pass
     return total
 
 

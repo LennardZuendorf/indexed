@@ -82,11 +82,10 @@ def register_jira_server(
     expected_token: str,
     page_size: int = 500,
 ) -> None:
-    """Register the Jira Server search endpoint.
+    """Register the Jira Server identity and search endpoints.
 
-    Serves ``GET /rest/api/2/search`` for both the document-count call
-    (``maxResults=1``, reads ``total``) and paged fetch calls (reads
-    ``issues``), slicing ``issues`` by ``startAt``/``maxResults`` (capped at
+    Serves ``/rest/api/2/myself`` and ``/rest/api/2/search`` (GET for the
+    count, POST for partial sync), slicing ``issues`` by ``startAt``/``maxResults`` (capped at
     ``page_size``). Rejects requests whose ``Authorization`` header isn't
     ``Bearer {expected_token}``.
     """
@@ -95,8 +94,9 @@ def register_jira_server(
         unauthorized = _bearer_unauthorized(request, expected_token)
         if unauthorized is not None:
             return unauthorized
-        start_at = int(request.args.get("startAt", 0))
-        max_results = int(request.args.get("maxResults", page_size))
+        args = request.get_json() if request.method == "POST" else request.args
+        start_at = int(args.get("startAt", 0))
+        max_results = int(args.get("maxResults", page_size))
         page = _paginate(issues, start_at, max_results, page_size)
         return _json_response(
             {
@@ -107,9 +107,12 @@ def register_jira_server(
             }
         )
 
-    httpserver.expect_request("/rest/api/2/search", method="GET").respond_with_handler(
-        handler
-    )
+    def myself(request: Request) -> Response:
+        unauthorized = _bearer_unauthorized(request, expected_token)
+        return unauthorized or _json_response({"name": "stub"})
+
+    httpserver.expect_request("/rest/api/2/myself").respond_with_handler(myself)
+    httpserver.expect_request("/rest/api/2/search").respond_with_handler(handler)
 
 
 # --------------------------------------------------------------------------- #
@@ -123,7 +126,7 @@ def register_confluence_server(
     comments_by_page_id: dict[str, list[dict[str, Any]]] | None = None,
     page_size: int = 500,
 ) -> None:
-    """Register the Confluence Server content-search + comment endpoints.
+    """Register the Confluence Server identity, content-search and comment endpoints.
 
     ``GET /rest/api/content/search`` serves both the document-count call
     (reads ``totalSize``) and paged fetch calls (reads ``results``), slicing
@@ -147,10 +150,25 @@ def register_confluence_server(
             return unauthorized
         start = int(request.args.get("start", 0))
         limit = int(request.args.get("limit", page_size))
-        page = _paginate(pages, start, limit, page_size)
+        found = pages
+        cql = request.args.get("cql", "")
+        if cql.startswith("id in ("):
+            wanted = cql[len("id in (") : -1].split(",")
+            found = [p for p in pages if p["id"] in wanted]
+        page = _paginate(found, start, limit, page_size)
         return _json_response(
-            {"results": page, "totalSize": len(pages), "start": start, "limit": limit}
+            {"results": page, "totalSize": len(found), "start": start, "limit": limit}
         )
+
+    def user_handler(request: Request) -> Response:
+        unauthorized = _bearer_unauthorized(request, expected_token)
+        if unauthorized is not None:
+            return unauthorized
+        return _json_response({"type": "known"})
+
+    httpserver.expect_request(
+        "/rest/api/user/current", method="GET"
+    ).respond_with_handler(user_handler)
 
     httpserver.expect_request(
         "/rest/api/content/search", method="GET"
@@ -189,8 +207,8 @@ def register_outline(
 ) -> None:
     """Register the Outline documents (+ optional attachments) endpoints.
 
-    ``POST /api/documents.list`` serves both the count call (reads
-    ``pagination.total``) and paged fetch calls (reads ``data``), slicing
+    ``POST /api/auth.info`` and ``/api/collections.list`` answer the identity
+    check and the collection listing. ``POST /api/documents.list`` slices
     ``documents`` by the request body's ``offset``/``limit`` (capped at
     ``page_size``). ``POST /api/documents.info`` looks up the full document
     by the requested ``id``.
@@ -208,6 +226,22 @@ def register_outline(
     attachment_bytes_by_id = attachment_bytes_by_id or {}
     documents_by_id = {doc["id"]: doc for doc in documents}
 
+    def authed(payload: dict[str, Any]):
+        def handler(request: Request) -> Response:
+            unauthorized = _bearer_unauthorized(request, expected_token)
+            return unauthorized or _json_response(payload)
+
+        return handler
+
+    collections = sorted({doc["collectionId"] for doc in documents})
+    for path, payload in (
+        ("/api/auth.info", {"data": {"user": {"id": "u1"}}}),
+        ("/api/collections.list", {"data": [{"id": c} for c in collections]}),
+    ):
+        httpserver.expect_request(path, method="POST").respond_with_handler(
+            authed(payload)
+        )
+
     def list_handler(request: Request) -> Response:
         unauthorized = _bearer_unauthorized(request, expected_token)
         if unauthorized is not None:
@@ -215,7 +249,7 @@ def register_outline(
         body = request.get_json(force=True) or {}
         offset = int(body.get("offset", 0))
         limit = int(body.get("limit", page_size))
-        stubs = [{"id": doc["id"]} for doc in documents]
+        stubs = [{"id": doc["id"], "updatedAt": doc["updatedAt"]} for doc in documents]
         page = _paginate(stubs, offset, limit, page_size)
         return _json_response(
             {

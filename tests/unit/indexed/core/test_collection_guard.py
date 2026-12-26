@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import threading
 from pathlib import Path
 
 import pytest
@@ -13,6 +15,7 @@ from indexed.core import engine
 from indexed.core.errors import CoreV2Error
 from indexed.core.recovery import recover_stranded
 from indexed.protocols.models import SourceConfig
+from indexed.utils.publish_lock import reading
 from tests.unit.indexed.core.test_recovery import dead_pid
 
 
@@ -169,3 +172,36 @@ def test_collection_guard_uses_one_lock_for_first_creation_case_aliases(
             assert len(calls) == 1
 
     assert not first.exists()
+
+
+def test_a_busy_guard_can_be_refused_instead_of_waited_for(tmp_path: Path) -> None:
+    held, release = threading.Event(), threading.Event()
+
+    def hold() -> None:
+        with guard.collection_guard(tmp_path / "docs"):
+            held.set()
+            release.wait(30)
+
+    holder = threading.Thread(target=hold, daemon=True)
+    holder.start()
+    assert held.wait(30)
+    try:
+        with pytest.raises(BlockingIOError):
+            with guard.collection_guard(tmp_path / "docs", blocking=False):
+                pytest.fail("entered a held lock")
+    finally:
+        release.set()
+    holder.join(30)
+    with guard.collection_guard(tmp_path / "docs", blocking=False):
+        # The holder re-enters: the scheduled worker calls ``engine.update`` inside.
+        with guard.collection_guard(tmp_path / "docs"):
+            pass
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows takes no publication lock")
+def test_the_guard_is_never_requested_while_reading(tmp_path: Path) -> None:
+    (tmp_path / "docs").mkdir()
+    with reading(tmp_path / "docs"):
+        with pytest.raises(RuntimeError, match="while reading"):
+            with guard.collection_guard(tmp_path / "docs", blocking=False):
+                pytest.fail("entered in the wrong order")

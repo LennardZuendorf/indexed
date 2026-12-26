@@ -11,7 +11,9 @@ import re
 from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, Mapping
+from typing import Any, Literal, Mapping
+
+from indexed.utils.duration import parse_interval
 
 from .collection_names import STABLE_ID, is_valid_collection_name, may_hold_password
 from .errors import WorkspaceSelectionError
@@ -80,6 +82,8 @@ class SourceDeclaration:
     name: str
     type: str
     options: Mapping[str, Any]
+    #: Seconds between refreshes. Not a build option: ``init`` must not compare it.
+    refresh: int | Literal["off"] | None = None
 
 
 def parse_sources(
@@ -136,7 +140,8 @@ def _parse_source(
         )
 
     required, optional = SOURCE_KEYS[kind]
-    options = {key: value for key, value in table.items() if key != "type"}
+    refresh = _refresh(table["refresh"], kind, where) if "refresh" in table else None
+    options = {k: v for k, v in table.items() if k not in ("type", "refresh")}
     for key in options:
         if key not in required | optional:
             raise WorkspaceSelectionError(
@@ -149,7 +154,26 @@ def _parse_source(
         expected = _expected(key, value, path=path, root=root)
         if expected:
             raise WorkspaceSelectionError(f"{where} needs '{key}' to be {expected}.")
-    return SourceDeclaration(name=name, type=kind, options=options)
+    return SourceDeclaration(name=name, type=kind, options=options, refresh=refresh)
+
+
+def _refresh(value: object, kind: str, where: str) -> int | Literal["off"]:
+    if kind == "files":
+        raise WorkspaceSelectionError(
+            f"{where} has 'refresh', which is for remote sources; a local folder "
+            "is kept current by watching it (mcp.watch_enabled)."
+        )
+    if isinstance(value, str):
+        if value.strip().lower() == "off":
+            return "off"
+        try:
+            return int(parse_interval(value))
+        except ValueError:  # worded below, without the value
+            pass
+    raise WorkspaceSelectionError(
+        f"{where} needs 'refresh' to be 'off' or an interval like '30m', '6h' or "
+        "'1d' of at least five minutes."
+    )
 
 
 def _credential_remedy(key: str, kind: str | None) -> str:

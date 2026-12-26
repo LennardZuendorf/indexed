@@ -15,12 +15,14 @@
       "collection": "indexed-src",
       "source_type": "localFiles",
       "status": "ok",
+      "refreshed_at": "2026-11-26T09:00:00+00:00",
       "hits": 3
     },
     {
       "collection": "notes-v2",
       "source_type": "outline",
       "status": "ok",
+      "refreshed_at": "2026-11-26T09:00:00+00:00",
       "hits": 1
     }
   ],

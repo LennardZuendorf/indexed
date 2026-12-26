@@ -94,6 +94,20 @@ class CoreV2Error(CoreError):
     """
 
 
+class UnsafeDeletionError(CoreV2Error):
+    """An update would delete so much that the source answer is suspect."""
+
+    def __init__(self, collection: str, reason: str) -> None:
+        self.collection = collection
+        self.reason = reason
+        command = join(["indexed", "index", "update", collection, "--allow-deletions"])
+        super().__init__(
+            f"Refusing to delete from collection '{collection}': {reason}. The index "
+            "is unchanged. Check the source and the credentials; to apply the "
+            f"deletions, run `{command}`."
+        )
+
+
 # Failure categories for embedding-model acquisition, each with its own
 # honest remedy. Kept next to the error so the message stays self-contained.
 _ACQUISITION_LABEL: dict[str, str] = {

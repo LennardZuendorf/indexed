@@ -1,13 +1,14 @@
+import json
 from unittest.mock import MagicMock
 
 import pytest
 
-from indexed.config import ConfigurationError
+from indexed.config import ConfigService, ConfigurationError
 from indexed.connectors.github.connector import GitHubConnector
 from indexed.connectors.github.schema import GitHubConfig
 from indexed.connectors.github.github_document_converter import GitHubDocumentConverter
 from indexed.connectors.github.github_graphql_reader import GitHubGraphQLReader
-from indexed.protocols import ConnectorRun
+from indexed.protocols import ConnectorRun, SourceSync
 
 pytestmark = pytest.mark.unit
 
@@ -111,28 +112,16 @@ def test_from_manifest_missing_repos_and_project_raises():
         GitHubConnector.from_manifest(manifest, config_service, storage_path="/tmp/x")
 
 
-def test_from_manifest_applies_modified_since_with_safety_buffer():
+def test_from_manifest_updates_by_partial_sync():
     manifest = _FakeManifest({"repos": ["octo/hello"]}, "2026-06-20T10:01:00Z")
     config_service = _config_service_stub(
         GitHubConfig(repos=["octo/hello"], token="ghp_x")
     )
 
-    GitHubConnector.from_manifest(manifest, config_service, storage_path="/tmp/x")
+    run = GitHubConnector.from_manifest(manifest, config_service, storage_path="/tmp/x")
 
-    calls = {c.args[0]: c.args[1] for c in config_service.set_overlay.call_args_list}
-    assert calls["sources.github.modified_since"] == "2026-06-20T10:00:00Z"
-
-
-def test_from_manifest_no_prior_modified_time_skips_overlay():
-    manifest = _FakeManifest({"repos": ["octo/hello"]}, None)
-    config_service = _config_service_stub(
-        GitHubConfig(repos=["octo/hello"], token="ghp_x")
-    )
-
-    GitHubConnector.from_manifest(manifest, config_service, storage_path="/tmp/x")
-
-    called_keys = [c.args[0] for c in config_service.set_overlay.call_args_list]
-    assert "sources.github.modified_since" not in called_keys
+    assert isinstance(run.sync, SourceSync)
+    assert not run.deletions
 
 
 def test_from_manifest_carries_endpoint_and_paging_settings():
@@ -176,3 +165,40 @@ def test_reader_details_round_trip_through_optional_overlays():
     overlaid = {manifest_key for manifest_key, _ in _OPTIONAL_OVERLAYS}
 
     assert set(details) - overlaid == {"type"}
+
+
+@pytest.mark.parametrize("source", ["toml", "env", "leftover overlay"])
+def test_from_manifest_settings_beat_later_config(
+    source: str, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A filter the collection was built without must not delete its documents."""
+    later = {
+        "labels": ["bug"],
+        "project": "acme/9",
+        "state": "open",
+        "include_pull_requests": True,
+        "include_comments": False,
+    }
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    (tmp_path / ".indexed").mkdir()
+    config = ConfigService(workspace=tmp_path, mode_override="local")
+    if source == "toml":
+        (tmp_path / ".indexed" / "config.toml").write_text(
+            "[sources.github]\n"
+            'labels = ["bug"]\nproject = "acme/9"\nstate = "open"\n'
+            "include_pull_requests = true\ninclude_comments = false\n"
+        )
+    elif source == "env":
+        for key, value in later.items():
+            raw = json.dumps(value) if isinstance(value, (list, bool)) else value
+            monkeypatch.setenv(f"INDEXED__sources__github__{key}", raw)
+    else:  # what the previous collection of the same run left behind
+        for key, value in later.items():
+            config.set_overlay(f"sources.github.{key}", value)
+    built = GitHubConnector(GitHubConfig(repos=["octo/hello"], token="t"))
+    details = built.reader.get_reader_details()
+    manifest = _FakeManifest(details, None)
+
+    run = GitHubConnector.from_manifest(manifest, config, storage_path="/tmp/x")
+
+    assert run.reader.get_reader_details() == details

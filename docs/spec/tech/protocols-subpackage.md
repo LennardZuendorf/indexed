@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-24
 applies: "src/indexed/protocols/**"
 ---
 
@@ -25,6 +25,7 @@ may import `protocols`. Engine-only DTOs stay in core.
   `from_manifest(manifest, config, *, storage_path) -> ConnectorRun` — each connector owns
   its manifest keys and incremental cutoff, so **core's update path has no per-source /
   `localFiles` branches**.
+- **Partial sync** (`protocols/sync.py`): `SourceSync`, `Listing`, `SyncPlan`, `Fetched`.
 - `SourceConfig`, `ProgressUpdate`, `ProgressCallback`, `PhasedProgressCallback` (the
   progress callbacks are today's dual system; Feature 14 collapses them to one `Progress`
   protocol).
