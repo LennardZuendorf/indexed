@@ -4,7 +4,7 @@
 code and document formats such as PDF, DOCX and PPTX are parsed and chunked by
 `indexed.parsing` (Docling, and tree-sitter for code).
 
-## Use it
+## Use
 
 ```bash
 indexed index create files --collection my-docs --path ./docs
@@ -15,7 +15,9 @@ indexed index search "query" --collection my-docs
 A repository can also declare a `files` source in
 [`indexed.toml`](../../../../docs/indexed-toml.md#declaring-sources-version--2).
 
-## Options
+## Notes
+
+### Options
 
 The `[sources.files]` table of `config.toml` maps to `FileSystemConfig` in [`schema.py`](schema.py):
 
@@ -36,14 +38,16 @@ The `[sources.files]` table of `config.toml` maps to `FileSystemConfig` in [`sch
 `.indexed`, `.git`, `.hg`, `.svn`, `node_modules`, `.venv`, `venv`, `__pycache__`, `.tox`,
 `.mypy_cache`, `.ruff_cache`, `.pytest_cache` and `.eggs` are in the default `excluded_dirs`.
 
-## Patterns
+### Patterns
 
 A pattern is tried as a regular expression, and as a glob if it is not a valid one. It must match
 the whole path relative to `path`. An exclude pattern also matches a parent directory with a
 trailing `/`, so `\.worktrees/` drops that subtree.
 
-## Updates
+### Updates
 
 `indexed index update` reads only added and changed files and removes deleted ones. It restores the
 options the collection was created with. A new chunker generation makes it read every file once.
 [`index watch`](../../../../docs/cli.md#watching-a-collection) does this as you edit.
+
+See the [root README](../../../../README.md) and the [CLI reference](../../../../docs/cli.md).

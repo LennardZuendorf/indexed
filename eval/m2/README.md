@@ -1,8 +1,15 @@
-# M2 held-out mixed corpus
+# eval/m2
 
-One project scope, three source types, 27 frozen judgments. This corpus exists
-to measure M2 "Measured ranking" (`docs/spec/concepts/readiness/m2-merged-project-search.md`)
-on four variants: dense, dense+rerank, hybrid and hybrid+rerank.
+The held-out mixed corpus: one project scope, three source types, 27 frozen
+judgments. It is for anyone measuring M2 "Measured ranking"
+(`docs/spec/concepts/readiness/m2-merged-project-search.md`) on four variants: dense, dense+rerank, hybrid and hybrid+rerank.
+
+## Run
+
+```bash
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run python scripts/measure_m2_baseline.py --out eval/m2/report.json
+uv run pytest tests/eval -q
+```
 
 ## Layout
 
@@ -21,7 +28,9 @@ live responses and the manifest says so. Wiki and code files are authored for
 this set. The prose is internally consistent with the code, which is what makes
 a relevance judgment arguable.
 
-## Checksums
+## Notes
+
+### Checksums
 
 `corpus.json` is the identity: `load_mixed_corpus` refuses a file the manifest
 does not pin, a missing file, and any byte that no longer matches its hash. The
@@ -30,7 +39,7 @@ automatic writer on purpose — editing a fixture means recomputing its `sha256`
 `bytes` and the tree hash by hand and reviewing that diff. The committed tree
 hash is recorded in `docs/spec/eval/m2-baseline.md`.
 
-## Judgments
+### Judgments
 
 - Every case names the source that owns the answer. A document listed in
   `relevant` must be the corpus `doc_id` (`acme/orbit#142`,
@@ -42,7 +51,7 @@ hash is recorded in `docs/spec/eval/m2-baseline.md`.
   `_rrf_fuse`, `ManifestError`, `RetryBudget`, `hit_rate`, issue numbers, field
   names). The rest are semantic paraphrases.
 
-## Abstention floor
+### Abstention floor
 
 `cases.json` pins `abstention_floor` (currently 0.60 unified relevance). It was
 frozen before the variant comparison and applies to every case: a document
@@ -50,9 +59,4 @@ below it is not reported as an answer. It is a policy cost as well as a
 protection — three dense code answers fall below it — and the report shows that
 rather than hiding it.
 
-## Commands
-
-```bash
-HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run python scripts/measure_m2_baseline.py --out eval/m2/report.json
-uv run pytest tests/eval -q
-```
+See the [evaluation harness](../README.md).
