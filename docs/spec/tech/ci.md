@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-24
+updated: 2026-12-26
 applies: [".github/workflows/**", Taskfile.yml, scripts/changes.py]
 ---
 
@@ -11,21 +11,23 @@ applies: [".github/workflows/**", Taskfile.yml, scripts/changes.py]
 smokes. `python-release-ci.yml` runs lint and tests before it builds; PyPI
 trusted publishing is bound to that file name.
 
-Each name is a job and a Task command.
+Each name is a job and, unless marked inline, a Task command.
 
 | Job | Command | Holds |
 | --- | --- | --- |
 | `changes` | `scripts/changes.py detect` | which parts run |
 | `spec` | `task spec` | `vibe spec validate` (no Python; not `--strict` while warnings remain) |
-| `lint` | `task lint` | ruff, ty, import graph, actionlint |
+| `lint` | `task lint` | ruff, ty, import graph, actionlint with a pinned shellcheck (it silently uses whichever is on PATH, so local and CI results differed) |
 | `audit` | `task audit` | OSV, for dependency changes |
 | `test` | `task test` | unit (parallel) + integration (serial), coverage ≥85% over both |
 | `e2e` | `task e2e` | the wheel installed in a venv, installer and OpenCode host smokes |
 | `eval` | inline | [retrieval gate](retrieval-eval-gate/README.md), PR and manual only |
+| `bench` | inline | [speed against the PR base](ci-benchmarking/ci-benchmarking.md), PR and manual only |
 | `ci` | `scripts/changes.py gate` | the one check to require |
 
 `ci` fails on any failed or cancelled job, on a `changes` result other than
-success, and on a skipped job that `changes` did not say to skip.
+success, and on a skipped job that `changes` did not say to skip. It also reports
+its result on the saved-results commit of `bench`, which skips CI.
 
 ## Change detection
 
@@ -36,20 +38,23 @@ the merge commit with its first parent, a push with the previous tip, and
 `task check` compares the merge base with `origin/main` plus uncommitted and
 untracked files.
 
-- `spec` runs for `docs/spec/` and `docs/superpowers/`, or when all run. Locally
-  it needs `vibe` or `vibe-spec` on PATH.
+- `spec` runs for `docs/spec/` and `docs/superpowers/`; locally it needs `vibe`.
 - Other prose runs nothing: no test reads it. The one exception is
   `features/project-init/product.md`, whose example a unit test parses.
 - Skills, installers, hooks and the plugin manifest ship, so they count as code.
 - `eval` runs for `core`, `eval`, `connectors`, `parsing` and its own harness.
+- `bench` runs for `core`, `parsing`, `tests/benchmarks/` and what else the timed
+  search executes; connectors only run in its setup. `task check` leaves it to CI
+  and says so. Saved results under `.benchmarks/baselines/` run nothing.
 - Build config, lockfiles, the CI workflow and the script run all. Shared test
   helpers run every code part.
 
 ## Interpreter
 
 Python 3.14 only. `.python-version` outranks the interpreter a workflow sets up,
-so `scripts/test.sh` asserts the version it runs on. The eval job sets
-`UV_PYTHON` so that a base revision is measured on the same interpreter.
+so `scripts/test.sh` asserts the version it runs on. In the eval and bench jobs uv
+picks the measured Python, not `setup-python` or the action's `python-version`;
+`UV_PYTHON` gives both revisions the same one.
 
 The tests fetch `all-MiniLM-L6-v2` first and pin `HF_HUB_CACHE` to an absolute
 path, because tests isolate HOME. CI sets `INDEXED_REQUIRE_LIVE_MODEL=1`.

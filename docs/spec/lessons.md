@@ -1,12 +1,28 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## Try a CI lookup on the real history, not on a guess (2026-12-26)
+
+**Pattern:** the weekly benchmark found its base with `git describe`, but the release tags
+sit on release branches, so on `main` it finds nothing. The job had never run, so nobody
+saw it. The last release also names its tests without `tests/`, so the sides did not match.
+**Rule:** before merging a job that no PR runs, run its commands on a full clone of `main`
+and on the oldest revision it measures.
+**Tags:** ci, benchmarks, release
+
+## actionlint runs whatever shellcheck is on PATH (2026-12-26)
+
+**Pattern:** actionlint silently adds shellcheck when it finds one. GitHub runners have it,
+a dev machine often does not, so `task lint` could pass locally and fail in CI.
+**Rule:** pin the optional tools a linter picks up from PATH next to the linter itself.
+**Tags:** ci, lint, tooling
 
 ## Temporary XDG roots still share the OpenCode service port (2026-12-25)
 
@@ -1819,7 +1835,8 @@ with `git add`/`git status`, since that's what CI actually runs.
   push itself needed `contents: write`, so dropping that scope is the guarantee
   and the tolerance is only log hygiene. Prefer the permission boundary over the
   tool's own off-switch; state in the workflow comment which one is the
-  guarantee so nobody re-grants write "because the action needs it".
+  guarantee so nobody re-grants write "because the action needs it". (Since
+  2026-12-26 the `bench` job has write on purpose: saved results decide nothing.)
 - **A composite action owns the job's git checkout, so a later step inherits
   whatever it left behind.** The benchmark action does its own `checkout` at a
   hardcoded `fetch-depth: 2`; a step after it can still branch, commit and
@@ -2163,7 +2180,7 @@ with `git add`/`git status`, since that's what CI actually runs.
   landed on: #252 succeeded and #268 failed minutes apart on 2026-11-01. The
   repair is structural, not statistical — measure the captured event base and
   its corresponding merge result back to back on one runner, and compare those two
-  files (`scripts/benchmark_ab.py`). A committed baseline can then only be a
+  files (since 2026-12-26 `pytest-bench-action` with `compare: base`). A committed baseline can then only be a
   drift report. Make its failure advisory, and independently enforce setup and
   complete measurements in the hard A/B; a finite report tolerance is not a boundary.
 - **Same fingerprint is still not same machine, so compare the best round, not
@@ -2172,15 +2189,14 @@ with `git add`/`git status`, since that's what CI actually runs.
   shared-vCPU tenancy adds time but never removes it. On unchanged code
   measured both ways locally, means disagreed by 20 % (one slow round in a
   3-round benchmark), medians by 12 %, minimums by 0.7 % — so the gate compares
-  the minimum and keeps `--stat` as the escape hatch. A real regression moves
+  the minimum. A real regression moves
   the minimum too; noise does not.
 - **A harness bug must not spend the verdict.** A machine mismatch inside a
   same-job A/B, a different interpreter, or two files with no shared rows is
   not a red PR and not a green one: exit with its own code (2), name it
   `same-job measurement invalid`, and say it is a bug. Keeping "no verdict"
-  separate from "regressed" is what makes the red mean something — and the
-  committed unit test proves it without a runner (`tests/unit/test_benchmark_ab.py`:
-  +25 % fails, +2 % passes).
+  separate from "regressed" is what makes the red mean something — and a
+  unit test over two result files proves it without a runner.
 - **A guard around a comparison that no longer decides anything is dead weight
   with a red exit.** #268's fail-on-skip step was right while a cross-run
   comparison was the gate and became a random red generator once the A/B took
@@ -2477,10 +2493,9 @@ with `git add`/`git status`, since that's what CI actually runs.
 - **Same machine, same rows is still not the same experiment: name the corpus.**
   The eval lane refused differing corpus/case-set digests from the start; the
   benchmark lane compared two runs over different fixtures as like-for-like.
-  Stamp the input identity in the writer (`--stamp-corpus`, a digest of the
-  measured tree's frozen fixture set) and require agreement on read, with a
-  missing identity as a refusal. Stamp each side from its OWN worktree so a PR
-  that edits the corpus cannot pass by comparing against the base it changed.
+  Compare the identity of each side's OWN input (since 2026-12-26 the action's
+  `data-path`) and refuse when it differs or is missing, so a PR that edits the
+  corpus cannot pass by comparing against the base it changed.
 - **Pin the gate itself, or a future edit deletes it silently.** Assert by test
   that the workflow step exists with its `trap … exit 2` failure path, its
   tolerance, and its advisory report policy; the comparator's refusals did not

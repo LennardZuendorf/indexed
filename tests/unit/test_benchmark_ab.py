@@ -1,10 +1,11 @@
-"""Tests for ``scripts/benchmark_ab.py`` — the same-job benchmark gate.
+"""Tests for ``scripts/benchmark_ab.py`` — the same-job retrieval gate.
 
 The gate's verdict must not depend on which runner the job landed on, so this
-proof does not either: it feeds the comparator two synthetic pytest-benchmark
-result files and asserts the verdict. A head at +25 % of its own merge base
-fails, +2 % passes, and a machine mismatch is a harness bug (its own exit code),
-never a regression and never a pass.
+proof does not either: it feeds the comparator two synthetic
+``indexed.eval.report.v1`` files and asserts the verdict. A drop past the
+tolerance (``EVAL_TOLERANCE``, in metric points) fails, a smaller one passes, and
+a machine mismatch is a harness bug (its own exit code), never a regression and
+never a pass.
 """
 
 from __future__ import annotations
@@ -20,38 +21,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "benchmark_ab.py"
-
-FULLNAME = "tests/benchmarks/test_parsing_performance.py::test_parse_large_markdown"
-BASE_MEAN_S = 0.690
-CPU = "AMD EPYC 7763 64-Core Processor"
-#: Fixture-set identity the measuring job stamps in; one value means "same corpus".
-BENCH_CORPUS = "d" * 64
-
-
-def results(mean_s: float, **overrides: dict) -> dict:
-    """One synthetic pytest-benchmark file, in the shape the action writes."""
-    machine = {
-        "cpu": {"brand_raw": CPU, "arch": "X86_64", "count": 4},
-        "system": "Linux",
-        "python_version": "3.14.0",
-        "node": "runnervmtest",
-    }
-    machine.update(overrides.pop("machine", {}))
-    # The gate compares the minimum, so every file has to carry `min`; the
-    # other statistics are here so a caller can pull them apart.
-    stats = {"mean": mean_s, "median": mean_s, "min": mean_s, "rounds": 3}
-    stats.update(overrides.pop("stats", {}))
-    return {
-        "machine_info": machine,
-        "benchmark_corpus": {"files": 3, "sha256": BENCH_CORPUS},
-        "benchmarks": [
-            {
-                "fullname": FULLNAME,
-                "name": FULLNAME.rsplit("::", 1)[-1],
-                "stats": stats,
-            }
-        ],
-    }
 
 
 def run_files(base_path: Path, head_path: Path, *extra: str):
@@ -81,252 +50,25 @@ def run(tmp_path: Path, base: dict, head: dict, *extra: str):
     return run_files(base_path, head_path, *extra)
 
 
-def test_head_twenty_five_percent_slower_fails(tmp_path: Path):
-    """The red proof: a real regression past tolerance is a failing verdict."""
-    proc = run(tmp_path, results(BASE_MEAN_S), results(BASE_MEAN_S * 1.25))
-
-    assert proc.returncode == 1, proc.stdout + proc.stderr
-    assert "gate verdict: FAIL" in proc.stdout
-    assert "::error title=Benchmark regression::" in proc.stdout
-    assert "+25.0%" in proc.stdout
-
-
-def test_head_two_percent_slower_passes(tmp_path: Path):
-    """Noise-sized drift passes: the tolerance is not a hair trigger."""
-    proc = run(tmp_path, results(BASE_MEAN_S), results(BASE_MEAN_S * 1.02))
-
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "gate verdict: PASS" in proc.stdout
-
-
-def test_one_slow_round_does_not_red_the_gate(tmp_path: Path):
-    """One slow round is not a regression: the gate compares the best round."""
-    # Same tree both sides, one noisy round on the head drags its mean 30 % and
-    # its median 2 % while its fastest round is unchanged. Comparing means would
-    # red this — that lottery is exactly what this gate replaces.
-    head = results(
-        BASE_MEAN_S,
-        stats={
-            "min": BASE_MEAN_S,
-            "median": BASE_MEAN_S * 1.02,
-            "mean": BASE_MEAN_S * 1.30,
-        },
-    )
-    proc = run(tmp_path, results(BASE_MEAN_S), head)
-
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "gate verdict: PASS" in proc.stdout
-
-
-def test_both_fingerprints_are_printed(tmp_path: Path):
-    """The evidence line: identical fingerprints, one per side."""
-    proc = run(tmp_path, results(BASE_MEAN_S), results(BASE_MEAN_S * 1.02))
-
-    assert f"base CPU fingerprint: {CPU}|X86_64|4|Linux" in proc.stdout
-    assert f"head CPU fingerprint: {CPU}|X86_64|4|Linux" in proc.stdout
-
-
-def test_different_cpu_is_an_invalid_measurement(tmp_path: Path):
-    """A machine mismatch is a harness bug with no verdict — not a red PR."""
-    other = {
-        "cpu": {
-            "brand_raw": "AMD EPYC 9V45 96-Core Processor",
-            "arch": "X86_64",
-            "count": 4,
-        }
-    }
-    proc = run(tmp_path, results(BASE_MEAN_S), results(BASE_MEAN_S, machine=other))
-
+def assert_invalid(proc):
     assert proc.returncode == 2, proc.stdout + proc.stderr
     assert "Same-job measurement invalid" in proc.stdout
-    assert "gate verdict" not in proc.stdout
-
-
-def test_no_shared_rows_is_an_invalid_measurement(tmp_path: Path):
-    """Comparing nothing is not a pass — the defect this gate replaced."""
-    head = results(BASE_MEAN_S)
-    head["benchmarks"][0]["fullname"] = "tests/integration/test_other.py::test_other"
-
-    proc = run(tmp_path, results(BASE_MEAN_S), head)
-
-    assert proc.returncode == 2, proc.stdout + proc.stderr
-    assert "Same-job measurement invalid" in proc.stdout
-
-
-def test_summary_records_sources_and_verdict(tmp_path: Path):
-    """The job summary carries the measured source and the verdict it earned."""
-    summary = tmp_path / "summary.md"
-    proc = run(
-        tmp_path,
-        results(BASE_MEAN_S),
-        results(BASE_MEAN_S * 1.25),
-        "--summary",
-        str(summary),
-        "--base-label",
-        "origin/main @ abc1234",
-    )
-
-    assert proc.returncode == 1, proc.stdout + proc.stderr
-    text = summary.read_text()
-    assert "origin/main @ abc1234" in text
-    assert "Verdict: FAIL" in text
-    assert "over tolerance" in text
-
-
-SELECTED = (
-    "tests/benchmarks/test_parsing_performance.py::test_parse_markdown_docs",
-    FULLNAME,
-    "tests/benchmarks/test_e2e_performance.py::test_e2e_v2_search",
-)
-EXPECTED_ARGS = tuple(
-    arg for name in SELECTED for arg in ("--expected-benchmark", name)
-)
-
-
-def complete_results() -> dict:
-    """Build a valid three-row measurement before mutating one field."""
-    doc = results(BASE_MEAN_S)
-    doc["benchmarks"] = [
-        dict(copy.deepcopy(doc["benchmarks"][0]), fullname=name) for name in SELECTED
-    ]
-    return doc
-
-
-def assert_invalid(proc, title: str = "Same-job measurement invalid"):
-    assert proc.returncode == 2, proc.stdout + proc.stderr
-    assert title in proc.stdout
     assert "gate verdict" not in proc.stdout
     assert "Traceback" not in proc.stderr
 
 
-def test_selected_set_accepts_pytest_fullnames_without_tests_prefix(tmp_path: Path):
-    base, head = complete_results(), complete_results()
-    for row in head["benchmarks"]:
-        row["fullname"] = row["fullname"].removeprefix("tests/")
-    proc = run(tmp_path, base, head, *EXPECTED_ARGS)
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "PASS (3 benchmarks" in proc.stdout
-
-
-@pytest.mark.parametrize("side", ["base", "head", "both"])
-def test_selected_row_omission_is_invalid(tmp_path: Path, side: str):
-    base, head = complete_results(), complete_results()
-    if side in ("base", "both"):
-        base["benchmarks"].pop()
-    if side in ("head", "both"):
-        head["benchmarks"].pop()
-    assert_invalid(run(tmp_path, base, head, *EXPECTED_ARGS))
-
-
-@pytest.mark.parametrize("side", ["base", "head"])
-@pytest.mark.parametrize(
-    "value",
-    [
-        None,
-        "missing",
-        "slow",
-        True,
-        0,
-        -1,
-        float("nan"),
-        float("inf"),
-        -float("inf"),
-        10**400,
-    ],
-)
-def test_unusable_selected_stat_is_invalid(tmp_path: Path, side: str, value):
-    base, head = complete_results(), complete_results()
-    doc = base if side == "base" else head
-    if value == "missing":
-        del doc["benchmarks"][1]["stats"]["min"]
-    else:
-        doc["benchmarks"][1]["stats"]["min"] = value
-    assert_invalid(run(tmp_path, base, head, *EXPECTED_ARGS))
-
-
-@pytest.mark.parametrize("side", ["base", "head"])
-def test_duplicate_normalized_fullname_is_invalid(tmp_path: Path, side: str):
-    base, head = complete_results(), complete_results()
-    doc = base if side == "base" else head
-    duplicate = copy.deepcopy(doc["benchmarks"][0])
-    duplicate["fullname"] = duplicate["fullname"].removeprefix("tests/")
-    doc["benchmarks"].append(duplicate)
-    assert_invalid(run(tmp_path, base, head, *EXPECTED_ARGS))
-
-
-@pytest.mark.parametrize(
-    "path,value",
-    [
-        (("machine_info",), None),
-        (("machine_info",), []),
-        (("machine_info", "cpu"), None),
-        (("machine_info", "cpu", "brand_raw"), " "),
-        (("machine_info", "cpu", "arch"), None),
-        (("machine_info", "cpu", "count"), 0),
-        (("machine_info", "cpu", "count"), True),
-        (("machine_info", "system"), ""),
-        (("machine_info", "python_version"), None),
-    ],
-)
-def test_equal_missing_identities_are_invalid(tmp_path: Path, path, value):
-    base, head = complete_results(), complete_results()
-    for doc in (base, head):
-        parent = doc
-        for key in path[:-1]:
-            parent = parent[key]
-        parent[path[-1]] = value
-    assert_invalid(run(tmp_path, base, head, *EXPECTED_ARGS))
-
-
-@pytest.mark.parametrize(
-    "malformed", [None, [], 4, True, {"machine_info": [], "benchmarks": []}]
-)
-def test_malformed_document_is_invalid(tmp_path: Path, malformed):
-    assert_invalid(run(tmp_path, malformed, complete_results(), *EXPECTED_ARGS))
-
-
-@pytest.mark.parametrize(
-    "path,value",
-    [
-        (("benchmarks",), {}),
-        (("benchmarks",), []),
-        (("benchmarks",), [None]),
-        (("benchmarks", 0, "fullname"), None),
-        (("benchmarks", 0, "fullname"), " "),
-        (("benchmarks", 0, "stats"), []),
-    ],
-)
-def test_malformed_rows_are_invalid(tmp_path: Path, path, value):
-    base, head = complete_results(), complete_results()
-    parent = head
-    for key in path[:-1]:
-        parent = parent[key]
-    parent[path[-1]] = value
-    assert_invalid(run(tmp_path, base, head, *EXPECTED_ARGS))
-
-
 @pytest.mark.parametrize("tolerance", ["nan", "inf", "-inf", "-1"])
 def test_invalid_tolerance_cannot_waive_regression(tmp_path: Path, tolerance: str):
-    proc = run(tmp_path, results(1), results(1.5), "--tolerance=" + tolerance)
+    base, head = eval_report(0.82, 0.69), eval_report(0.6, 0.5)
+    proc = run(tmp_path, base, head, "--tolerance=" + tolerance)
     assert_invalid(proc)
 
 
 def test_zero_tolerance_is_valid(tmp_path: Path):
-    proc = run(tmp_path, results(1), results(1.01), "--tolerance", "0")
+    base, head = eval_report(0.82, 0.69), eval_report(0.81, 0.69)
+    proc = run(tmp_path, base, head, "--tolerance", "0")
     assert proc.returncode == 1, proc.stdout + proc.stderr
 
-
-def test_incomplete_rows_invalid_without_expected_option(tmp_path: Path):
-    base, head = complete_results(), complete_results()
-    head["benchmarks"].pop()
-    assert_invalid(run(tmp_path, base, head))
-
-
-# --- retrieval gate: two ``indexed.eval.report.v1`` files, same job --------
-#
-# The gate on the product's actual promise must not depend on the runner either,
-# so these feed the same comparator two synthetic retrieval reports. The
-# tolerance is in metric points (``EVAL_TOLERANCE``), not percent.
 
 EVAL_CPU = "AMD EPYC 7763 64-Core Processor"
 CORPUS = "a" * 64
@@ -459,6 +201,72 @@ def test_eval_different_machine_is_an_invalid_measurement(tmp_path: Path):
     assert proc.returncode == 2, proc.stdout + proc.stderr
     assert "Same-job measurement invalid" in proc.stdout
     assert "gate verdict" not in proc.stdout
+
+
+@pytest.mark.parametrize(
+    "path,values",
+    [
+        (("cpu", "count"), [0, -4, True, "4", 4.0, None]),
+        (("cpu", "brand_raw"), ["", " ", 7, None]),
+        (("cpu", "arch"), ["", None]),
+        (("system",), ["", None]),
+    ],
+)
+def test_eval_unnamed_machine_is_invalid_even_when_both_sides_agree(
+    tmp_path: Path, path, values
+):
+    """Two equal gaps do not prove that both sides ran on one machine."""
+    for value in values:
+        reports = eval_report(0.82, 0.69), eval_report(0.82, 0.69)
+        for report in reports:
+            parent = report["environment"]["machine"]
+            for key in path[:-1]:
+                parent = parent[key]
+            parent[path[-1]] = value
+        proc = run(tmp_path, *reports)
+        assert_invalid(proc)
+        assert ".".join(path) in proc.stdout, value
+
+
+@pytest.mark.parametrize(
+    "head,verdict,row",
+    [
+        (0.77, "**Verdict: FAIL**", "| -0.0500 | **over tolerance** |"),
+        (0.81, "**Verdict: PASS**", "| -0.0100 | within |"),
+    ],
+)
+def test_eval_summary_is_appended_with_verdict_and_sources(
+    tmp_path: Path, head: float, verdict: str, row: str
+):
+    """The job summary names both sources, their machine and the verdict."""
+    summary = tmp_path / "summary.md"
+    summary.write_text("earlier step\n")
+    run(
+        tmp_path,
+        eval_report(0.82, 0.69),
+        eval_report(head, 0.69),
+        *("--summary", str(summary)),
+        *("--base-label", "origin/main @ abc1234", "--head-label", "merge @ def5678"),
+    )
+
+    text = summary.read_text()
+    assert text.startswith("earlier step\n## Retrieval gate: same-job A/B")
+    machine = f"`{EVAL_CPU}|x86_64|4|Linux` |"
+    assert f"| captured base | `origin/main @ abc1234` | {machine}" in text
+    assert f"| merge result | `merge @ def5678` | {machine}" in text
+    assert f"| `hit_rate` | 0.8200 | {head:.4f} {row}" in text
+    assert verdict in text
+
+
+@pytest.mark.parametrize("side", ["captured base", "head"])
+def test_a_file_that_is_no_eval_report_is_named(tmp_path: Path, side: str):
+    other = {"benchmarks": []}
+    report = eval_report(0.82, 0.69)
+    pair = (other, report) if side == "captured base" else (report, other)
+    proc = run(tmp_path, *pair)
+
+    assert_invalid(proc)
+    assert f"the {side} is not an indexed eval report" in proc.stdout
 
 
 def test_eval_different_case_set_is_an_invalid_measurement(tmp_path: Path):
@@ -880,128 +688,6 @@ def test_active_reranker_requires_model_identity_and_accepts_complete_cache(tmp_
     for report in (base, head):
         report["config"]["reranker_model"] = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     assert run(tmp_path, base, head).returncode == 0
-
-
-# --- the benchmark lane must prove it measured something -------------------
-#
-# Both guards below were absent until the #297 review: two files with
-# ``rounds: 1`` earned a PASS, and two runs over different corpora were
-# compared as like-for-like. A gate that goes green having measured nothing is
-# the defect this repository spent two weeks fixing, so each refusal is
-# asserted by name and the workflow that calls it is pinned.
-
-
-@pytest.mark.parametrize("value", [1, 2, 0, True, "3", None])
-def test_fewer_than_three_rounds_is_refused(tmp_path: Path, value):
-    """One round is the runner's mood, not the diff: it cannot earn a verdict."""
-    base, head = complete_results(), complete_results()
-    for doc in (base, head):
-        for row in doc["benchmarks"]:
-            row["stats"]["rounds"] = value
-    assert_invalid(run(tmp_path, base, head, *EXPECTED_ARGS))
-
-
-def test_rounds_refusal_names_the_round_count(tmp_path: Path):
-    """The message has to say how many repeats it got, or it cannot be actioned."""
-    base, head = complete_results(), complete_results()
-    for doc in (base, head):
-        doc["benchmarks"][1]["stats"]["rounds"] = 1
-    proc = run(tmp_path, base, head, *EXPECTED_ARGS)
-    assert_invalid(proc)
-    assert "reports 1 round for" in proc.stdout
-    assert "needs at least 3 repeats" in proc.stdout
-
-
-def test_three_rounds_still_earns_a_verdict(tmp_path: Path):
-    """The guard refuses unproven runs, not proven ones."""
-    proc = run(tmp_path, complete_results(), complete_results())
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "gate verdict: PASS" in proc.stdout
-
-
-def fixture_corpus(root: Path, files: dict[str, str]) -> Path:
-    """A stand-in for tests/benchmarks/fixtures, nested file included."""
-    root.mkdir(parents=True, exist_ok=True)
-    for name, content in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content)
-    return root
-
-
-def stamp(path: Path, corpus: Path):
-    return subprocess.run(
-        [
-            sys.executable,
-            str(SCRIPT),
-            "--stamp-corpus",
-            str(path),
-            "--corpus-root",
-            str(corpus),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def test_stamped_results_over_one_corpus_pass(tmp_path: Path):
-    """The writer round trip: both sides digest the same tree, so the gate decides."""
-    corpus = fixture_corpus(
-        tmp_path / "corpus", {"a.md": "alpha", "features/b.md": "beta"}
-    )
-    base, head = results(BASE_MEAN_S), results(BASE_MEAN_S * 1.02)
-    for doc in (base, head):
-        del doc["benchmark_corpus"]
-    base_path, head_path = tmp_path / "base.json", tmp_path / "head.json"
-    for path, doc in ((base_path, base), (head_path, head)):
-        path.write_text(json.dumps(doc))
-        stamped = stamp(path, corpus)
-        assert stamped.returncode == 0, stamped.stdout + stamped.stderr
-        assert json.loads(path.read_text())["benchmark_corpus"]["files"] == 2
-    proc = run_files(base_path, head_path)
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "gate verdict: PASS" in proc.stdout
-    assert "base corpus: " in proc.stdout and "head corpus: " in proc.stdout
-
-
-def test_benchmarks_over_different_corpora_are_refused(tmp_path: Path):
-    """A corpus change is a different experiment, never a regression or a pass."""
-    was = fixture_corpus(tmp_path / "was", {"a.md": "alpha"})
-    now = fixture_corpus(tmp_path / "now", {"a.md": "alpha, but changed"})
-    base_path, head_path = tmp_path / "base.json", tmp_path / "head.json"
-    for path, corpus in ((base_path, was), (head_path, now)):
-        path.write_text(json.dumps(results(BASE_MEAN_S)))
-        assert stamp(path, corpus).returncode == 0
-    proc = run_files(base_path, head_path)
-    assert_invalid(proc)
-    assert "corpus change is a different experiment" in proc.stdout
-
-
-def test_benchmark_result_without_corpus_identity_is_refused(tmp_path: Path):
-    """Missing identity is a refusal: an unnamed corpus cannot be compared."""
-    base, head = complete_results(), complete_results()
-    for doc in (base, head):
-        del doc["benchmark_corpus"]
-    proc = run(tmp_path, base, head, *EXPECTED_ARGS)
-    assert_invalid(proc)
-    assert "carries no benchmark_corpus identity" in proc.stdout
-
-
-@pytest.mark.parametrize("case", ["empty-corpus", "eval-file", "absent-file"])
-def test_stamp_refuses_what_it_cannot_identify(tmp_path: Path, case: str):
-    """The writer fails closed too: no corpus or no benchmark rows is exit 2."""
-    corpus = fixture_corpus(tmp_path / "corpus", {"a.md": "alpha"})
-    path = tmp_path / "result.json"
-    path.write_text(json.dumps(results(BASE_MEAN_S)))
-    if case == "empty-corpus":
-        corpus = tmp_path / "empty"
-        corpus.mkdir()
-    elif case == "eval-file":
-        path.write_text(json.dumps({"schema": "indexed.eval.report.v1"}))
-    else:
-        path.unlink()
-    assert_invalid(stamp(path, corpus), "Benchmark corpus identity invalid")
 
 
 # --- retrieval gate: a configuration change is a same-code A/B ---------------

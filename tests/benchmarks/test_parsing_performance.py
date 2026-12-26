@@ -31,8 +31,8 @@ LOGO_PNG = DOCS_DIR / "img" / "logo.png"
 # spec tree. Measuring the repo's own documents would slow this benchmark by
 # construction whenever a PR adds a spec file. The bytes are locked by
 # fixtures/parsing_corpus.sha256 and enforced by
-# tests/unit/test_benchmark_corpus_pin.py; a corpus change makes the weekly A/B
-# refuse to compare until the next release.
+# tests/unit/test_benchmark_corpus_pin.py; a corpus change makes a
+# comparison with an older revision invalid.
 CORPUS_DIR = Path(__file__).resolve().parent / "fixtures" / "parsing_corpus"
 
 

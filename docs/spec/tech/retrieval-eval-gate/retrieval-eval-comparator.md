@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-23
+updated: 2026-12-26
 applies: [.github/workflows/ci.yml, scripts/eval_ab_run.py, "eval/**", "src/indexed/eval/**"]
 ---
 
@@ -32,8 +32,9 @@ job platform and never overwrites an explicit recorded machine block.
 
 Both reports and `eval-ab.json` are uploaded. A failed harness blocks
 measurement; the publisher still displays unavailable phases and preserves
-failures. The publisher step alone is advisory. Fork/manual runs retain summary
-and artifacts. Dispatch `variance_repeats` accepts integers 1 through 10.
+failures. The publisher step alone is advisory. It posts for the current PR head,
+also when `bench` put its saved-results commit on it. Fork/manual runs retain
+summary and artifacts. Dispatch `variance_repeats` accepts integers 1 through 10.
 
 ## A configuration change selects a different comparison
 

@@ -318,7 +318,8 @@ def created_collection_v2(benchmark_docs, benchmark_workspace_v2) -> str:
             ],
         )
         if result.exit_code != 0:
-            pytest.skip(
+            # A skip on both sides of the CI comparison would hide the benchmark.
+            pytest.fail(
                 f"v2 collection creation failed (exit {result.exit_code}): "
                 f"{_strip_ansi(result.stdout[:500])}"
             )
