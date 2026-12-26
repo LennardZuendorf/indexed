@@ -48,6 +48,9 @@ jobs:
         # Assigned first, so that a failed lookup fails the step.
         tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
         echo "tag=$tag" >> "$GITHUB_OUTPUT"
+    - name: Pin the model cache
+      # The tests isolate HOME; without this they miss the model fetched before.
+      run: echo "HF_HUB_CACHE=$RUNNER_TEMP/hf-hub" >> "$GITHUB_ENV"
     - name: Measure the last release and main
       uses: lennardzuendorf/pytest-bench-action@04a84ebbea593ea1a8be4d2e0edc23254ddd8a64 # v1.1.0
       with:

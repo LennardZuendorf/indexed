@@ -38,7 +38,7 @@ the merge commit with its first parent, a push with the previous tip, and
 `task check` compares the merge base with `origin/main` plus uncommitted and
 untracked files.
 
-- `spec` runs for `docs/spec/` and `docs/superpowers/`; locally it needs `vibe`.
+- `spec` runs for `docs/spec/` and `docs/superpowers/`; it needs `vibe` or `vibe-spec`.
 - Other prose runs nothing: no test reads it. The one exception is
   `features/project-init/product.md`, whose example a unit test parses.
 - Skills, installers, hooks and the plugin manifest ship, so they count as code.
@@ -56,5 +56,5 @@ so `scripts/test.sh` asserts the version it runs on. In the eval and bench jobs 
 picks the measured Python, not `setup-python` or the action's `python-version`;
 `UV_PYTHON` gives both revisions the same one.
 
-The tests fetch `all-MiniLM-L6-v2` first and pin `HF_HUB_CACHE` to an absolute
-path, because tests isolate HOME. CI sets `INDEXED_REQUIRE_LIVE_MODEL=1`.
+The tests and the benchmark jobs fetch `all-MiniLM-L6-v2` first and pin an absolute
+`HF_HUB_CACHE`, because tests isolate HOME. CI sets `INDEXED_REQUIRE_LIVE_MODEL=1`.
