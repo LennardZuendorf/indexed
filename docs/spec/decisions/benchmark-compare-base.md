@@ -14,8 +14,17 @@ half of `scripts/benchmark_ab.py` are removed. See
 [Benchmarking](../tech/ci-benchmarking/ci-benchmarking.md).
 **Rationale:** the owner approved it. The action was dropped because it judged a
 PR against numbers from another run, while hosted runners change CPU model. It
-now measures both sides itself, so the copy of that logic here is not needed. The
-`[skip ci]` commit that carries saved results gets the result of the commit it
-sits on, so the PR head is never without a `ci` result.
-**Supersedes:** the benchmark part of [the CI overhaul](ci-overhaul.md)
-(2026-12-23): weekly only, no saved results.
+now measures both sides itself, so the copy of that logic here is not needed.
+
+**Bot commits and `contents: write` are accepted again.** Both reasons against them
+are gone. A PR could write the numbers it was judged by; saved results no longer
+decide anything. The bot commit was an untested head; it now sits on the tested
+commit, holds only saved results, and `ci` reports its own result on it. Only a run
+cancelled after the push leaves it without one, and a re-run repairs that.
+
+**Supersedes:**
+
+- the benchmark part of [the CI overhaul](ci-overhaul.md) (2026-12-23): weekly only,
+  no saved results.
+- from [the refresh PR decision](benchmark-baseline-refresh-pr.md) (2026-10-27): the
+  read-only benchmark job and a baseline that moves only through its own PR.

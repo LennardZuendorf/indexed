@@ -1835,7 +1835,8 @@ with `git add`/`git status`, since that's what CI actually runs.
   push itself needed `contents: write`, so dropping that scope is the guarantee
   and the tolerance is only log hygiene. Prefer the permission boundary over the
   tool's own off-switch; state in the workflow comment which one is the
-  guarantee so nobody re-grants write "because the action needs it".
+  guarantee so nobody re-grants write "because the action needs it". (Since
+  2026-12-26 the `bench` job has write on purpose: saved results decide nothing.)
 - **A composite action owns the job's git checkout, so a later step inherits
   whatever it left behind.** The benchmark action does its own `checkout` at a
   hardcoded `fetch-depth: 2`; a step after it can still branch, commit and
@@ -2492,10 +2493,9 @@ with `git add`/`git status`, since that's what CI actually runs.
 - **Same machine, same rows is still not the same experiment: name the corpus.**
   The eval lane refused differing corpus/case-set digests from the start; the
   benchmark lane compared two runs over different fixtures as like-for-like.
-  Stamp the input identity in the writer (`--stamp-corpus`, a digest of the
-  measured tree's frozen fixture set) and require agreement on read, with a
-  missing identity as a refusal. Stamp each side from its OWN worktree so a PR
-  that edits the corpus cannot pass by comparing against the base it changed.
+  Compare the identity of each side's OWN input (since 2026-12-26 the action's
+  `data-path`) and refuse when it differs or is missing, so a PR that edits the
+  corpus cannot pass by comparing against the base it changed.
 - **Pin the gate itself, or a future edit deletes it silently.** Assert by test
   that the workflow step exists with its `trap … exit 2` failure path, its
   tolerance, and its advisory report policy; the comparator's refusals did not

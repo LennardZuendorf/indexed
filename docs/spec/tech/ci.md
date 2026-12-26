@@ -38,23 +38,23 @@ the merge commit with its first parent, a push with the previous tip, and
 `task check` compares the merge base with `origin/main` plus uncommitted and
 untracked files.
 
-- `spec` runs for `docs/spec/` and `docs/superpowers/`, or when all run. Locally
-  it needs `vibe` or `vibe-spec` on PATH.
+- `spec` runs for `docs/spec/` and `docs/superpowers/`; locally it needs `vibe`.
 - Other prose runs nothing: no test reads it. The one exception is
   `features/project-init/product.md`, whose example a unit test parses.
 - Skills, installers, hooks and the plugin manifest ship, so they count as code.
 - `eval` runs for `core`, `eval`, `connectors`, `parsing` and its own harness.
-- `bench` runs for `core`, `connectors`, `parsing`, `tests/benchmarks/` and what
-  else `index search` executes. `task check` leaves it to CI and says so. Saved
-  results under `.benchmarks/baselines/` run nothing.
+- `bench` runs for `core`, `parsing`, `tests/benchmarks/` and what else the timed
+  search executes; connectors only run in its setup. `task check` leaves it to CI
+  and says so. Saved results under `.benchmarks/baselines/` run nothing.
 - Build config, lockfiles, the CI workflow and the script run all. Shared test
   helpers run every code part.
 
 ## Interpreter
 
 Python 3.14 only. `.python-version` outranks the interpreter a workflow sets up,
-so `scripts/test.sh` asserts the version it runs on. The eval and bench jobs set
-`UV_PYTHON` so that a base revision is measured on the same interpreter.
+so `scripts/test.sh` asserts the version it runs on. In the eval and bench jobs uv
+picks the measured Python, not `setup-python` or the action's `python-version`;
+`UV_PYTHON` gives both revisions the same one.
 
 The tests fetch `all-MiniLM-L6-v2` first and pin `HF_HUB_CACHE` to an absolute
 path, because tests isolate HOME. CI sets `INDEXED_REQUIRE_LIVE_MODEL=1`.
