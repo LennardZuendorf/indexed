@@ -49,7 +49,7 @@ jobs:
         tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
         echo "tag=$tag" >> "$GITHUB_OUTPUT"
     - name: Measure the last release and main
-      uses: lennardzuendorf/pytest-bench-action@0000000000000000000000000000000000000000 # TODO pin
+      uses: lennardzuendorf/pytest-bench-action@9423d7754095f4fdb8125da2b834450367583c65 # pytest-bench-action PR 21; repin to the release
       with:
         compare: base
         base-ref: ${{ steps.release.outputs.tag }}
@@ -67,13 +67,12 @@ jobs:
               from indexed.core.model_cache import ensure_model
           ensure_model("all-MiniLM-L6-v2")
           PY
+        # -k, not node ids: pytest fails on an id that the release does not have.
         # --rootdir: v0.3.x has a tests/pytest.ini, which would drop `tests/`
         # from the names the two sides are matched by.
         benchmark-run-command: >-
-          uv run --no-sync pytest --rootdir=.
-          tests/benchmarks/test_parsing_performance.py::test_parse_markdown_docs
-          tests/benchmarks/test_parsing_performance.py::test_parse_large_markdown
-          tests/benchmarks/test_e2e_performance.py::test_e2e_v2_search
+          uv run --no-sync pytest --rootdir=. tests/benchmarks
+          -k "test_parse_markdown_docs or test_parse_large_markdown or test_e2e_v2_search"
           --benchmark-only --benchmark-json=benchmark-results.json
         data-path: tests/benchmarks/fixtures
         cross-branch-tolerance: 20

@@ -510,24 +510,26 @@ jobs:
     steps:
     - name: Measure base and merge result
       id: bench
-      uses: lennardzuendorf/pytest-bench-action@0000000000000000000000000000000000000000 # TODO pin
+      uses: lennardzuendorf/pytest-bench-action@9423d7754095f4fdb8125da2b834450367583c65 # pytest-bench-action PR 21; repin to the release
       with:
         compare: base
+        # A PR is measured against its merge parent, a manual run against main.
+        base-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.repository.default_branch || '' }}
         github-token: ${{ secrets.GITHUB_TOKEN }}
         python-version: "3.14"
         setup-command: python -m pip install uv && python -m uv sync --locked
         pre-benchmark-command: >-
           uv run --no-sync python -c
           "from indexed.core.model_cache import ensure_model; ensure_model('all-MiniLM-L6-v2')"
+        # -k, not node ids: pytest fails on an id that the base does not have.
         benchmark-run-command: >-
-          uv run --no-sync pytest
-          tests/benchmarks/test_parsing_performance.py::test_parse_markdown_docs
-          tests/benchmarks/test_parsing_performance.py::test_parse_large_markdown
-          tests/benchmarks/test_e2e_performance.py::test_e2e_v2_search
+          uv run --no-sync pytest tests/benchmarks
+          -k "test_parse_markdown_docs or test_parse_large_markdown or test_e2e_v2_search"
           --benchmark-only --benchmark-json=benchmark-results.json
         data-path: tests/benchmarks/fixtures
         cross-branch-tolerance: 20
-        update-tolerance: 5
+        # Runs on the same CPU model often differ by more than 5 %.
+        update-tolerance: 40
         override-label: benchmark-override
 
   ci:
