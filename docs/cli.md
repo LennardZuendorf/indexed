@@ -1,0 +1,160 @@
+# Command line
+
+The commands by task. `indexed <command> --help` lists every option, and
+[indexed.sh/docs](https://indexed.sh/docs) has the configuration guide.
+
+```bash
+# Setup
+indexed init                              # model + data dirs; builds what indexed.toml declares
+
+# Create collections (Jira/Confluence auto-detect Cloud vs Server from --url)
+indexed index create files --collection my-project --path ./src
+indexed index create jira --collection jira-issues --url https://your-domain.atlassian.net
+indexed index create confluence --collection wiki --url https://your-domain.atlassian.net/wiki
+indexed index create outline --collection docs
+indexed index create notion --collection notes   # needs NOTION_TOKEN
+indexed index create github --collection my-repo --repo owner/repo
+
+# Search
+indexed index search "authentication flow"
+indexed index search "bug reports" --collection jira-issues
+indexed index search "why was this refactored" --rerank
+indexed index search "authentication flow" --json        # indexed.search/1 payload
+indexed index search "recent work" --changed-since HEAD~5  # files collections
+indexed index search "who wrote this" --git-provenance
+indexed index search "who wrote these lines" --git-line-blame
+indexed index search "what changed lately" --git-rerank
+indexed index search "auth" --freshness                    # warn if the index is behind
+# A filter a collection cannot honour warns per collection, never silently
+
+# Manage collections
+indexed index inspect                    # list all collections
+indexed index inspect my-project         # inspect specific collection (+ freshness)
+indexed index update my-project          # update a collection
+indexed index update                     # those indexed.toml selects (all without one)
+indexed index update --all               # the whole store
+indexed index remove my-project          # delete a collection
+
+# Keep a collection fresh while you work (opt-in, foreground)
+indexed index watch my-project           # Ctrl-C to stop
+indexed index watch my-project --debounce 5 --poll-interval 1
+
+# Configuration
+indexed config list                              # resolved configuration
+indexed config set core.v2.search.max_docs 20
+indexed config set core.v2.ranking.mode dense    # opt in to cosine-only ranking
+
+# Editor integration (Language Server Protocol, stdio)
+indexed lsp                              # point your editor's LSP client here
+```
+
+## Without a definition file
+
+```bash
+indexed init                                                      # fetch the model only
+indexed index create files --collection my-project --path ./src
+indexed index search "your query"
+indexed index search "your query" --json                          # the payload MCP tools return
+```
+
+## The model download
+
+`indexed init` creates `~/.indexed`, validates your config and fetches the embedding model
+`sentence-transformers/all-MiniLM-L6-v2` into the Hugging Face cache (`~/.cache/huggingface`,
+override with `HF_HOME`). It fetches only the files the embedder loads: the ONNX export it
+runs by default, the safetensors weights it falls back to, the tokenizer, and the configs the
+sentence-transformers modules read, about 178 MB on a clean cache. It does not fetch the
+repository's other exports (OpenVINO, TF, the quantised ONNX, the torch `.bin`). It is
+idempotent.
+
+Skipping it is safe, and it defers nothing beyond that download: the first
+`index create` fetches the same ~178 MB at that moment instead. Neither path ever
+pulls the whole repository, and after that one download every command reads the
+cache and works offline (`HF_HUB_OFFLINE=1`). A cache from an older
+release has no ONNX export: re-running `indexed init` fetches just that one file (90 MB) and
+switches the search path over — no `--force`, no weight re-download.
+
+Two features download further models on first use: `--rerank`
+(`cross-encoder/ms-marco-MiniLM-L-6-v2`), and reading PDFs or images (the Docling models).
+
+## Git history
+
+Commit search covers a `files` source declared in `indexed.toml`, inside its own Git
+repository. It is off by default:
+
+```bash
+indexed config set developer.history true
+indexed index update
+indexed index history search "retry backoff" --collection my-repo
+indexed index history open "<handle>" --collection my-repo
+```
+
+It indexes up to 100 first-parent commits, 20 paths per commit and 8 KiB of diff per path.
+With `developer.semantic_history` also on, `--semantic` searches blamed lines by author,
+change and code.
+
+## The search worker
+
+Searches share one background process, so a warm model serves the CLI, MCP and the editor.
+`indexed runtime status` shows it, `indexed runtime stop` ends it, and the next search can
+start it again. Turn it off with `indexed config set runtime.enabled false`.
+
+## Collections from the v1 engine
+
+Indexed creates and searches v2 collections with hybrid ranking by default.
+Set `core.v2.ranking.mode` to `dense` for cosine-only ranking or `hybrid` to
+restore the default. Old v1 selectors in config and environment give
+guidance. Equivalent search settings under `core.v1.search` still resolve.
+Move those settings to `core.v2.search`. Set the v2 cosine threshold separately
+if you used the old squared-L2 threshold.
+
+A v1 collection cannot be searched, updated or converted; build it again from its
+source. `indexed index inspect NAME` prints the two steps: move the old directory
+out of the store, then run `indexed index create <source> --collection NAME`. The
+source must still be available, because the old index is not read.
+
+A collection that an earlier release upgraded keeps working. If its source could not
+be verified at the time, it is a snapshot: search and expand work, update and watch
+refuse, and you rebuild it under a new name. A `NAME.v1-backup` directory or an entry
+under `.indexed-migrations/` left by an upgrade is never listed or deleted. When a
+command refuses because of one, move it out of the store and retry.
+
+## Watching a collection
+
+`indexed index watch <collection>` (or `-c/--collection`) first runs an incremental update
+to catch up, then polls the source directory and updates once a burst of edits goes quiet,
+so edits, new files and deletions show up in search without a manual `index update`. It
+only works for `files` collections (remote sources have no local change signal) — any
+other source type is refused with **exit 2** — and it is **opt-in**: nothing starts it
+except typing the command, it runs in the foreground, and Ctrl-C is the off switch. `--once` runs a single update pass and exits instead
+of watching.
+
+While it runs it prints one line per update it applies (`updated collection from N
+watched file(s)`) and one line when it picks up again after the source path went away —
+at the default log level, so an edit landing is visible without `-v`.
+
+If the watched directory disappears (unmounted drive, renamed folder), the watcher logs
+an error and **keeps the last good index** instead of updating against an empty tree; it
+resumes when the path returns. Three consecutive failed updates end the command with a
+non-zero exit code. If the source path is already missing when the command starts,
+it refuses up front with **exit 2** — updating against an unreachable source would
+empty the collection. A directory that exists but cannot be read is not caught by
+that check: the first update pass fails (`Permission denied`, non-zero exit) and
+the last good index is kept.
+
+A collection tied to a Git checkout, such as a declared `files` source, can be watched only
+in the repository that built it, and only while its `indexed.toml` selects it.
+
+Tune the cadence with `--debounce` / `--poll-interval` (seconds; both default to 2.0, but a
+collection tied to a Git checkout waits 5.0 seconds of quiet), or in config:
+
+```toml
+[watch]
+debounce_seconds = 2.0
+poll_interval_seconds = 2.0
+```
+
+Serving the same collections to a long-lived MCP server, where a per-collection command has
+nowhere to run? The server takes the same watcher behind an opt-in `[mcp]` switch — see
+[Keeping an MCP server fresh](mcp-server.md#keeping-an-mcp-server-fresh) for the keys, the startup-scope
+rule and its cost.
