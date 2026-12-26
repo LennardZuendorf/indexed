@@ -63,13 +63,14 @@ CI runs only what the changed files can affect. The contract is [docs/spec/tech/
 
 - **One pull request workflow.** Add a step or job to `ci.yml`, never a second workflow for pull requests. Scheduled checks go in
   `weekly.yml`; `python-release-ci.yml` releases to PyPI.
-- **Shared names only.** Jobs are `changes`, `spec`, `lint`, `audit`, `test`, `e2e`, `eval` and `ci`. `ci` is the one check a ruleset requires.
+- **Shared names only.** Jobs are `changes`, `spec`, `lint`, `audit`, `test`, `e2e`, `eval`, `bench` and `ci`. `ci` is the one check a ruleset requires.
 - **The rules say what to skip.** They live in `scripts/changes.py`. When you add a top-level folder, add a
   rule and a case in `tests/unit/test_changes.py`. A path without a rule runs everything.
 - **Tests have a place.** `tests/unit/` runs in parallel, `tests/integration/` serially, `tests/e2e/` against the installed
   wheel. Name a test after the behaviour it covers.
 - **Test the product.** Do not add tests that pin docs wording, source text or the shape of CI.
-- **Run `task check` before you push.** It picks the same checks as a pull request.
+- **Run `task check` before you push.** It picks the same checks as a pull request, except
+  `bench`, which only CI can run.
 
 ## Learnings
 

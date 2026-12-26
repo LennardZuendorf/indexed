@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-23
+updated: 2026-12-26
 applies: "tests/**"
 ---
 
@@ -18,13 +18,13 @@ tests/
 │   └── characterization/  # behaviour guards on a real on-disk collection
 ├── e2e/           # shell smokes against the installed wheel
 ├── eval/          # retrieval assertions on pinned corpora (eval job)
-└── benchmarks/    # performance tests (weekly)
+└── benchmarks/    # performance tests (bench job, weekly)
 ```
 
 ```bash
 task check            # what a PR runs for your changes
 task check -- --all   # everything
-task lint | test | test:unit | e2e | eval | bench
+task lint | test | test:unit | e2e | eval
 ```
 
 Without a global `task`, use `uv run task <name>`. A check stays only if it can

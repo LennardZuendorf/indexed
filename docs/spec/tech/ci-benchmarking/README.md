@@ -1,12 +1,10 @@
 ---
 type: hub
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Benchmarking
 
-The weekly A/B against the last release, and the comparator it shares with the
-retrieval gate.
+Speed on PRs against their base, and weekly against the last release.
 
 - [Benchmarking](ci-benchmarking.md)
-- [A/B comparator](ci-benchmark-ab-comparator.md)

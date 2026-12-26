@@ -8,6 +8,15 @@ updated: 2026-12-26
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Try a CI lookup on the real history, not on a guess (2026-12-26)
+
+**Pattern:** the weekly benchmark found its base with `git describe`, but the release tags
+sit on release branches, so on `main` it finds nothing. The job had never run, so nobody
+saw it. The last release also names its tests without `tests/`, so the sides did not match.
+**Rule:** before merging a job that no PR runs, run its commands on a full clone of `main`
+and on the oldest revision it measures.
+**Tags:** ci, benchmarks, release
+
 ## actionlint runs whatever shellcheck is on PATH (2026-12-26)
 
 **Pattern:** actionlint silently adds shellcheck when it finds one. GitHub runners have it,
@@ -2170,7 +2179,7 @@ with `git add`/`git status`, since that's what CI actually runs.
   landed on: #252 succeeded and #268 failed minutes apart on 2026-11-01. The
   repair is structural, not statistical — measure the captured event base and
   its corresponding merge result back to back on one runner, and compare those two
-  files (`scripts/benchmark_ab.py`). A committed baseline can then only be a
+  files (since 2026-12-26 `pytest-bench-action` with `compare: base`). A committed baseline can then only be a
   drift report. Make its failure advisory, and independently enforce setup and
   complete measurements in the hard A/B; a finite report tolerance is not a boundary.
 - **Same fingerprint is still not same machine, so compare the best round, not
@@ -2179,15 +2188,14 @@ with `git add`/`git status`, since that's what CI actually runs.
   shared-vCPU tenancy adds time but never removes it. On unchanged code
   measured both ways locally, means disagreed by 20 % (one slow round in a
   3-round benchmark), medians by 12 %, minimums by 0.7 % — so the gate compares
-  the minimum and keeps `--stat` as the escape hatch. A real regression moves
+  the minimum. A real regression moves
   the minimum too; noise does not.
 - **A harness bug must not spend the verdict.** A machine mismatch inside a
   same-job A/B, a different interpreter, or two files with no shared rows is
   not a red PR and not a green one: exit with its own code (2), name it
   `same-job measurement invalid`, and say it is a bug. Keeping "no verdict"
-  separate from "regressed" is what makes the red mean something — and the
-  committed unit test proves it without a runner (`tests/unit/test_benchmark_ab.py`:
-  +25 % fails, +2 % passes).
+  separate from "regressed" is what makes the red mean something — and a
+  unit test over two result files proves it without a runner.
 - **A guard around a comparison that no longer decides anything is dead weight
   with a red exit.** #268's fail-on-skip step was right while a cross-run
   comparison was the gate and became a random red generator once the A/B took

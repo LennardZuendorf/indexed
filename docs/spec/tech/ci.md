@@ -11,7 +11,7 @@ applies: [".github/workflows/**", Taskfile.yml, scripts/changes.py]
 smokes. `python-release-ci.yml` runs lint and tests before it builds; PyPI
 trusted publishing is bound to that file name.
 
-Each name is a job and a Task command.
+Each name is a job and, unless marked inline, a Task command.
 
 | Job | Command | Holds |
 | --- | --- | --- |
@@ -22,10 +22,12 @@ Each name is a job and a Task command.
 | `test` | `task test` | unit (parallel) + integration (serial), coverage ≥85% over both |
 | `e2e` | `task e2e` | the wheel installed in a venv, installer and OpenCode host smokes |
 | `eval` | inline | [retrieval gate](retrieval-eval-gate/README.md), PR and manual only |
+| `bench` | inline | [speed against the PR base](ci-benchmarking/ci-benchmarking.md), PR and manual only |
 | `ci` | `scripts/changes.py gate` | the one check to require |
 
 `ci` fails on any failed or cancelled job, on a `changes` result other than
-success, and on a skipped job that `changes` did not say to skip.
+success, and on a skipped job that `changes` did not say to skip. It also reports
+its result on the saved-results commit of `bench`, which skips CI.
 
 ## Change detection
 
@@ -42,13 +44,16 @@ untracked files.
   `features/project-init/product.md`, whose example a unit test parses.
 - Skills, installers, hooks and the plugin manifest ship, so they count as code.
 - `eval` runs for `core`, `eval`, `connectors`, `parsing` and its own harness.
+- `bench` runs for `core`, `connectors`, `parsing`, `tests/benchmarks/` and what
+  else `index search` executes. `task check` leaves it to CI and says so. Saved
+  results under `.benchmarks/baselines/` run nothing.
 - Build config, lockfiles, the CI workflow and the script run all. Shared test
   helpers run every code part.
 
 ## Interpreter
 
 Python 3.14 only. `.python-version` outranks the interpreter a workflow sets up,
-so `scripts/test.sh` asserts the version it runs on. The eval job sets
+so `scripts/test.sh` asserts the version it runs on. The eval and bench jobs set
 `UV_PYTHON` so that a base revision is measured on the same interpreter.
 
 The tests fetch `all-MiniLM-L6-v2` first and pin `HF_HUB_CACHE` to an absolute

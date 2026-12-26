@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Tech
@@ -52,7 +52,7 @@ High-level architecture summary: cross-cutting concerns plus one spec per `src/i
 ## Testing, CI and release
 
 - [Testing strategy](tech/testing-strategy.md) and [CI](tech/ci.md).
-- [Benchmarking](tech/ci-benchmarking/README.md): the weekly A/B against the last release.
+- [Benchmarking](tech/ci-benchmarking/README.md): PRs against their base, weekly against the last release.
 - [Retrieval evaluation gate](tech/retrieval-eval-gate/README.md)
 - [Wheel build](tech/wheel-build.md) and [Release](tech/release/README.md).
 
