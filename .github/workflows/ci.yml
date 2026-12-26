@@ -510,7 +510,7 @@ jobs:
     steps:
     - name: Measure base and merge result
       id: bench
-      uses: lennardzuendorf/pytest-bench-action@530d48330f6cba3a4cdc9b7dc19ffd74778549b0 # main; newer than v1.0.3
+      uses: lennardzuendorf/pytest-bench-action@04a84ebbea593ea1a8be4d2e0edc23254ddd8a64 # v1.1.0
       with:
         compare: base
         # A PR is measured against its merge parent, a manual run against main.
