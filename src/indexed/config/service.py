@@ -20,12 +20,21 @@ from .path_utils import (
 )
 from .registry import ConfigRegistry
 from .store import TomlStore
+from .trust import REMOTE_SECTIONS, opts_in
 from .provider import Provider
 from .storage import StorageMode, StorageResolver
 from .workspace import WorkspaceManager
 from .workspace_selection import find_definition
 
 T = TypeVar("T", bound=BaseModel)
+
+
+def _describe(exc: ValidationError) -> str:
+    """A validation error without the rejected input, which may be a secret."""
+    errors = exc.errors(include_input=False, include_url=False, include_context=False)
+    return "; ".join(
+        f"{'.'.join(map(str, e['loc'])) or exc.title}: {e['msg']}" for e in errors
+    )
 
 
 class ValidationResult(BaseModel):
@@ -184,7 +193,7 @@ class ConfigService:
                 instances[spec] = spec.model_validate(payload)  # type: ignore[arg-type]
                 path_to_type[path] = spec
             except ValidationError as exc:
-                raise ConfigValidationError(path, str(exc)) from exc
+                raise ConfigValidationError(path, _describe(exc)) from exc
 
         return Provider(instances, raw, path_to_type)
 
@@ -246,6 +255,38 @@ class ConfigService:
 
     # ── Validation ───────────────────────────────────────────────────────
 
+    def rejection(self, key: str, value: Any) -> Optional[str]:
+        """Why ``value`` must not be written at ``key`` of a remote backend section.
+
+        Clashes between fields pass: settings are written one at a time.
+        """
+        data = self._disk_baseline()
+        set_by_path(data, key, value)
+        for section in REMOTE_SECTIONS:
+            spec = self._registry.specs.get(section)
+            if spec is None or not (
+                f"{key}.".startswith(f"{section}.")
+                or f"{section}.".startswith(f"{key}.")
+            ):
+                continue
+            try:
+                spec.model_validate(get_by_path(data, section, default={}))
+            except ValidationError as exc:
+                if any(e["type"] != "inconsistent" for e in exc.errors()):
+                    return f"Invalid {section}: {_describe(exc)}"
+        if self.store.resolved_config_path() == self.store.global_path:
+            return None
+        trusted = get_by_path(self.store.read_trusted(), key)
+        section_value = value if isinstance(value, dict) else {}
+        entries = {f"{key}.{k}": v for k, v in section_value.items()} or {key: value}
+        for name, item in entries.items():
+            if opts_in(name, item) and item != trusted:
+                return (
+                    f"{name} names a remote destination, which a workspace config "
+                    "cannot opt in to. Set it in ~/.indexed/config.toml."
+                )
+        return None
+
     def validate(self, *, field_errors: bool = False) -> List[Tuple[str, str]]:
         """Validate all registered specs against merged config."""
         raw = self.load_raw()
@@ -263,7 +304,7 @@ class ConfigService:
                         key = ".".join((path, *map(str, error["loc"])))
                         errors.append((key, error["msg"]))
                 else:
-                    errors.append((path, str(exc)))
+                    errors.append((path, _describe(exc)))
         return errors
 
     def validate_requirements(

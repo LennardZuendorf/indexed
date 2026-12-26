@@ -25,6 +25,8 @@ def runtime_model(model: str | None = None, *, control: bool = False) -> str | N
         config = CoreV2EmbeddingConfig.model_validate(
             get_by_path(settings, "core.v2.embedding", {})
         )
+        if not control and config.provider != "local":
+            return None
         configured = _model_repo_id(config.model_name)
         if model and _model_repo_id(model) != configured:
             return None

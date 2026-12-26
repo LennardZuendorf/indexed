@@ -7,6 +7,8 @@ tech.md §"Config" defines ``[core.v2.embedding]``, ``[core.v2.search]`` and
 
 from __future__ import annotations
 
+import pytest
+
 
 def test_embedding_config_defaults_match_v1_model() -> None:
     from indexed.core.v2.config_models import CoreV2EmbeddingConfig
@@ -34,8 +36,8 @@ def test_rerank_config_defaults_disabled() -> None:
     assert cfg.top_n == 10
 
 
-def test_no_storage_config_model_exists() -> None:
-    import indexed.core.v2.config_models as config_models
+def test_unknown_vector_store_is_rejected() -> None:
+    from indexed.core.v2.config_models import CoreV2StorageConfig
 
-    names = {n.lower() for n in dir(config_models)}
-    assert not any("storage" in n for n in names)
+    with pytest.raises(ValueError):
+        CoreV2StorageConfig.model_validate({"vector_store": "nonexistent-store"})

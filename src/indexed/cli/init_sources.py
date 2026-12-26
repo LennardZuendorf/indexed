@@ -546,6 +546,8 @@ def _create_collection(
     # Managed like `index create` would, once the repository has a commit to bind to.
     if not force and checkout_enabled(ctx, config, False) and head_commit(str(root)):
         build = partial(create_checkout, create=create)
+    elif force:
+        build = partial(create, rebuild_of=ctx.collections_path / config.name)
     build(
         [config],
         use_cache=False,

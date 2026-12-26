@@ -158,6 +158,10 @@ def _run(
         print_resolved_storage_mode(console, context, mode_override=mode)
     report_selection_notices(context, include_unresolved=False)
     root = get_global_root()
+    # A remote provider has no local model to prepare.
+    provider = context.config_service.get("core.v2.embedding.provider")
+    if model is None and provider not in (None, "local"):
+        skip_model = True
     model_name = model or DEFAULT_MODEL
     if not skip_model and model is None:
         configured = context.config_service.get("core.v2.embedding.model_name")

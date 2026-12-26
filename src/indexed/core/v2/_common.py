@@ -24,6 +24,7 @@ if TYPE_CHECKING:
         CoreV2RankingConfig,
         CoreV2RerankConfig,
         CoreV2SearchConfig,
+        CoreV2StorageConfig,
     )
 
 
@@ -63,6 +64,22 @@ def resolve_embedding_config() -> "CoreV2EmbeddingConfig":
         return CoreV2EmbeddingConfig()
     except Exception:
         return CoreV2EmbeddingConfig()
+
+
+def resolve_storage_config() -> "CoreV2StorageConfig":
+    """The bound ``[core.v2.storage]`` config, or its default (``simple``)."""
+    from indexed.core.v2.config_models import CoreV2StorageConfig
+
+    try:
+        from indexed.config import get_config
+
+        return get_config().bind().get(CoreV2StorageConfig)
+    except ConfigValidationError as exc:
+        if exc.path == "core.v2.storage":
+            raise
+        return CoreV2StorageConfig()
+    except Exception:
+        return CoreV2StorageConfig()
 
 
 def resolve_search_config(
@@ -172,4 +189,5 @@ __all__ = [
     "resolve_ranking_config",
     "resolve_rerank_config",
     "resolve_search_config",
+    "resolve_storage_config",
 ]

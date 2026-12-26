@@ -63,6 +63,14 @@ class V2EmbeddingInfo(BaseModel):
     provider: str
     model: str
     dimension: int
+    base_url: Optional[str] = Field(default=None, alias="baseUrl")
+
+
+class V2StoreRef(BaseModel):
+    """``engine.store``: where an external vector store keeps this generation."""
+
+    url: Optional[str] = None
+    name: str
 
 
 class V2EngineBlock(BaseModel):
@@ -74,6 +82,7 @@ class V2EngineBlock(BaseModel):
     score_kind: str = Field(alias="scoreKind")
     llama_index_core_version: str = Field(alias="llamaIndexCoreVersion")
     indexed_version: str = Field(alias="indexedVersion")
+    store: Optional[V2StoreRef] = None
 
 
 class V2Manifest(BaseModel):
@@ -104,6 +113,14 @@ class V2Manifest(BaseModel):
         data = self.model_dump(by_alias=True)
         if self.created_time is None:
             data.pop("createdTime", None)
+        # Written only when used, so a default manifest keeps its shape.
+        engine = data["engine"]
+        if engine["embedding"]["baseUrl"] is None:
+            del engine["embedding"]["baseUrl"]
+        if engine["store"] is None:
+            del engine["store"]
+        elif engine["store"]["url"] is None:
+            del engine["store"]["url"]
         return data
 
     @classmethod
@@ -122,6 +139,8 @@ class V2Manifest(BaseModel):
         embedding_provider: str = "local",
         vector_store: str = "simple",
         score_kind: str = "cosine",
+        embedding_base_url: Optional[str] = None,
+        store: Optional[V2StoreRef] = None,
     ) -> "V2Manifest":
         """Build a fresh v2 manifest at create time (used by core-v2/2c).
 
@@ -135,8 +154,12 @@ class V2Manifest(BaseModel):
         # ty's ``missing-argument`` on an aliased required field).
         engine = V2EngineBlock(
             embedding=V2EmbeddingInfo(
-                provider=embedding_provider, model=embedding_model, dimension=dimension
+                provider=embedding_provider,
+                model=embedding_model,
+                dimension=dimension,
+                baseUrl=embedding_base_url,
             ),
+            store=store,
             vectorStore=vector_store,
             scoreKind=score_kind,
             llamaIndexCoreVersion=llama_index_core_version(),
@@ -160,6 +183,7 @@ __all__ = [
     "V2EmbeddingInfo",
     "V2EngineBlock",
     "V2Manifest",
+    "V2StoreRef",
     "indexed_version",
     "llama_index_core_version",
 ]

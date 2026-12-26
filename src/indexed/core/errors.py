@@ -273,7 +273,12 @@ class UnknownVectorStoreError(CoreError):
         )
 
 
+class BackendError(CoreError):
+    """An opt-in embedding provider or vector store cannot be used as recorded."""
+
+
 __all__ = [
+    "BackendError",
     "CollectionRecoveryError",
     "CoreError",
     "CoreV2Error",

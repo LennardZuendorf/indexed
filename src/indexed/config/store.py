@@ -6,8 +6,6 @@ from pathlib import Path
 from typing import Any, Dict, Mapping, Optional
 
 import tomlkit
-from dotenv import dotenv_values
-from loguru import logger
 
 from .path_utils import apply_aliases, deep_merge, get_by_path
 from .storage import (
@@ -18,58 +16,11 @@ from .storage import (
     get_env_path as storage_get_env_path,
     resolve_storage_mode,
 )
-from .source_declarations import CREDENTIAL_ENV_VARS
+from .trust import load_env_file
 from .workspace_selection import find_definition
 
 
 CURRENT_SCHEMA_VERSION = "1"
-
-# The credentials the product reads; with INDEXED__*, all a repository may set.
-_REPOSITORY_ENV = frozenset({"HF_TOKEN"}).union(
-    variable
-    for keys in CREDENTIAL_ENV_VARS.values()
-    for pairs in keys.values()
-    for variable, _ in pairs
-)
-_warned: set[tuple[Path, str]] = set()
-
-
-def _allowed_from_repository(name: str) -> bool:
-    if name in _REPOSITORY_ENV:
-        return True
-    if not name.startswith("INDEXED__"):
-        return False
-    # Split like _env_to_mapping, which drops empty segments. A source table
-    # says where a token is sent.
-    parts = [p for p in name.upper().removeprefix("INDEXED__").split("__") if p]
-    # `developer` settings can name a server command.
-    return parts[:1] not in (["SOURCES"], ["DEVELOPER"])
-
-
-def _load_env_file(path: Path) -> None:
-    """Load one ``.env`` without overriding variables that are already set.
-
-    Every file but the global one may come with a cloned repository, and a
-    variable such as ``PATH`` or ``LD_PRELOAD`` would run its code in a
-    subprocess, so only allowed names load from it. ``interpolate=False`` (C4) keeps a secret
-    holding a literal ``${...}`` intact.
-    """
-    resolved = path.resolve()
-    trusted = resolved == storage_get_env_path(get_global_root()).resolve()
-    for name, value in dotenv_values(path, interpolate=False).items():
-        if value is None:
-            continue
-        if not trusted and not _allowed_from_repository(name):
-            if (resolved, name) not in _warned:
-                _warned.add((resolved, name))
-                logger.warning(
-                    "Ignored {} from {}: set it in your shell or the global "
-                    ".env instead.",
-                    name,
-                    path,
-                )
-            continue
-        os.environ.setdefault(name, value)
 
 
 class TomlStore:
@@ -191,6 +142,8 @@ class TomlStore:
         """
         if mode == "local":
             data = self._read_toml_file(self.workspace_path)
+            # The user's own keys for remote backends still apply in local mode.
+            load_env_file(self._global_env_path, protected_only=True)
             self._load_dotenv(self._local_env_path)
         else:
             data = self._read_toml_file(self.global_path)
@@ -241,10 +194,18 @@ class TomlStore:
         return data
 
     def _load_cwd_dotenv(self) -> None:
-        """Load CWD/.env (fills gaps only)."""
-        cwd_env = self.workspace / ".env"
-        if cwd_env.exists():
-            _load_env_file(cwd_env)
+        """Load CWD/.env (fills gaps only, filtered by :mod:`.trust`)."""
+        load_env_file(self.workspace / ".env")
+
+    def read_trusted(self) -> Dict[str, Any]:
+        """The user's own config: global config.toml plus ``INDEXED__*``.
+
+        Workspace dotenvs never load remote settings, so the environment layer
+        holds only the user's.
+        """
+        return deep_merge(
+            self._read_toml_file(self.global_path), self._env_to_mapping()
+        )
 
     def get_resolved_env_path(self, mode: StorageMode) -> str:
         """Return the .env file path for a specific resolved mode.
@@ -374,14 +335,8 @@ class TomlStore:
                 differences[path] = (local_val, global_val)
 
     def _load_dotenv(self, env_path: Optional[Path] = None) -> None:
-        """Load a ``.env`` file into the process environment if it exists.
-
-        Parameters:
-            env_path (Optional[Path]): Path to the .env file. Defaults to the store's env path.
-        """
-        path = env_path or self._env_path
-        if path.exists():
-            _load_env_file(path)
+        """Load a storage root's .env (default: the resolved one)."""
+        load_env_file(env_path or self._env_path)
 
     def _get_workspace_preference(self) -> Optional[StorageMode]:
         """Read the stored ``[workspace] mode`` preference from the global config.
