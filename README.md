@@ -295,10 +295,10 @@ rules and HTTP mode are in
 %%{init: {"theme":"base","flowchart":{"curve":"basis","subGraphTitleMargin":{"top":6,"bottom":14},"nodeSpacing":40,"rankSpacing":40,"padding":14},"themeVariables":{"fontSize":"14px","primaryColor":"#52525B","primaryTextColor":"#FAFAFA","primaryBorderColor":"#71717A","lineColor":"#71717A","textColor":"#FAFAFA","edgeLabelBackground":"transparent","clusterBkg":"transparent","clusterBorder":"#71717A","titleColor":"#71717A"},"themeCSS":".node rect{rx:14px;ry:14px}.cluster rect{rx:18px;ry:18px}.edgeLabel,.edgeLabel p,.edgeLabel span{color:#8B8B93;background:transparent}.edgeLabel rect,.labelBkg{background:transparent;fill:transparent}.edgeLabel foreignObject{transform-box:fill-box;translate:calc(50% + 8px) 0}"}}%%
 flowchart TB
     sources("Files, issues, wiki pages")
-    split("Split<br/>code: tree-sitter<br/>documents: Docling")
+    split("Split<br/>code: tree-sitter<br/>documents: Docling or plain text")
     embed("Embed<br/>all-MiniLM-L6-v2, local")
     store[("Local index")]
-    query("Your query<br/>CLI, MCP or LSP")
+    query("Your query<br/>CLI or MCP")
     vector("Vector matches")
     keyword("Keyword matches")
     ranking("One ranking<br/>weak matches left out")
