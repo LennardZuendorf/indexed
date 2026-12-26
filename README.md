@@ -292,16 +292,25 @@ rules and HTTP mode are in
 ## How it works
 
 ```mermaid
+%%{init: {"theme":"base","flowchart":{"curve":"basis","subGraphTitleMargin":{"top":6,"bottom":14},"nodeSpacing":40,"rankSpacing":40,"padding":14},"themeVariables":{"fontSize":"14px","primaryColor":"#18181B","primaryTextColor":"#FAFAFA","primaryBorderColor":"#71717A","lineColor":"#71717A","textColor":"#FAFAFA","edgeLabelBackground":"#27272A","clusterBkg":"transparent","clusterBorder":"#71717A","titleColor":"#71717A"}}}%%
 flowchart TB
-    sources["Files, issues, wiki pages"] -->|"read by a connector"| split["Split<br/>code with tree-sitter, documents with Docling"]
-    split --> embed["Embed<br/>local model all-MiniLM-L6-v2"]
-    embed --> store[("Local index<br/>~/.indexed/data/collections/")]
-    query["Your query<br/>CLI, MCP or language server"] --> vector["Vector matches"]
-    query --> keyword["Keyword matches"]
+    sources("Files, issues, wiki pages")
+    split("Split<br/>code: tree-sitter<br/>documents: Docling")
+    embed("Embed<br/>all-MiniLM-L6-v2, local")
+    store[("Local index")]
+    query("Your query<br/>CLI, MCP or LSP")
+    vector("Vector matches")
+    keyword("Keyword matches")
+    ranking("One ranking<br/>weak matches left out")
+    sources -->|"connector"| split --> embed --> store
+    query --> vector
+    query --> keyword
     store --> vector
     store --> keyword
-    vector --> merge["One ranking<br/>weak matches left out"]
-    keyword --> merge
+    vector --> ranking
+    keyword --> ranking
+    classDef key fill:#FAFAFA,color:#09090B,stroke:#71717A,stroke-width:2px
+    class store key
 ```
 
 ## Good to know
