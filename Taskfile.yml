@@ -45,12 +45,7 @@ tasks:
       - uv run python scripts/build_eval_corpus.py --check
       - uv run pytest tests/eval -q
 
-  bench:
-    desc: A/B benchmark of HEAD against the last release
-    cmds:
-      - scripts/benchmark_release.sh {{.CLI_ARGS}}
-
   check:
-    desc: What a PR runs for your changes; `task check -- --all` runs everything
+    desc: What a PR runs for your changes except `bench`; `task check -- --all` runs everything
     cmds:
       - python3 scripts/changes.py check {{.CLI_ARGS}}
