@@ -17,6 +17,7 @@ from indexed.core.engine import expand as svc_expand
 from indexed.core.result_identity import strip_control
 from indexed.config.errors import IndexedError
 from ...errors import exit_code_for, format_cli_error, mcp_error_envelope
+from ... import output
 from ...utils.components import print_error
 from ...utils.components.theme import get_dim_style, get_heading_style
 from ...utils.console import console
@@ -114,6 +115,7 @@ def expand(
         resolved = resolve_collections_context(
             mode_override=mode_override, strict_selection=False
         )
+        output.set_store(resolved)
         selection = getattr(resolved, "selection", None)
         if selection is not None:
             from indexed.protocols.reference import decode_reference
@@ -124,6 +126,12 @@ def expand(
             except ValueError:
                 ref = None  # The facade renders malformed references.
             if ref and ref.generation and ref.collection not in selection:
+                if output.active():
+                    output.fail(
+                        "collection_unavailable",
+                        "Checkout collection outside workspace scope.",
+                        exit_code=1 if json_output else 2,
+                    )
                 raise ConfigurationError("Checkout collection outside workspace scope.")
         payload = svc_expand(
             reference,
@@ -135,14 +143,16 @@ def expand(
             workspace=getattr(resolved, "workspace", None),
         )
     except IndexedError as exc:
+        if output.active():
+            output.fail_exception(exc, exit_code=1 if json_output else None)
         if json_output:
             print_json(mcp_error_envelope(exc))
             raise typer.Exit(1)
         print_error(format_cli_error(exc))
         raise typer.Exit(exit_code_for(exc))
 
-    if json_output:
-        print_json(payload)
+    if json_output or output.active():
+        output.emit(payload)
     else:
         _render(payload, verbose=verbose)
 

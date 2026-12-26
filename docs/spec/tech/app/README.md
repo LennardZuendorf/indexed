@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # App tech spec
@@ -16,6 +16,7 @@ CLI command architecture, storage-mode, Rich UI, logging, MCP server, LSP server
 - [Storage Mode Resolution](app-storage-mode-resolution.md)
 - [Engine Selection (`--engine`)](app-engine-selection.md)
 - [Rich UI Patterns](app-rich-ui-patterns.md)
+- [Machine envelope (`indexed.cli/1`) and prompt gate](app-cli-machine-output.md)
 - [Logging Strategy](app-logging-strategy.md)
 - [MCP Server](app-mcp-server.md)
 - [Freshness & error envelopes](app-mcp-freshness-errors.md)

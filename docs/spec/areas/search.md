@@ -1,6 +1,6 @@
 ---
 type: area
-updated: 2026-12-24
+updated: 2026-12-25
 code: [src/indexed/core]
 ---
 
@@ -13,7 +13,7 @@ code: [src/indexed/core]
 | **Single Collection** | ✅ Shipped | Target specific collection for focused results |
 | **Relevance Scoring** | ✅ Shipped | Exact cosine similarity, 0 to 1 (higher = closer match) |
 | **Result Limits** | ✅ Shipped | Configurable max results per query |
-| **Multiple Formats** | ✅ Shipped | Table, card, compact, JSON output |
+| **Multiple Formats** | ✅ Shipped | Ranked passages, compact, JSON output |
 | **Hybrid ranking (v2)** | ✅ Shipped | Dense plus BM25, the default for every collection |
 | **Reranking (v2)** | ✅ Shipped | Optional cross-encoder for v2 collections only (`--rerank`/`--no-rerank`); the separate reranker model must be prepared for offline use |
 | **Git-aware search** | ✅ Shipped | Changed-since filtering, provenance, line blame, freshness and optional Git-signal ranking |

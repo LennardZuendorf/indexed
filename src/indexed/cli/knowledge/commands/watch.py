@@ -16,6 +16,8 @@ from ...utils.components.info_row import print_fact_rows
 from ...utils.components.theme import locator_heading
 from ...utils.simple_output import is_simple_output
 from indexed.core.result_identity import strip_control
+from ... import output
+from ...collection_report import watch_pass, watched
 from ...watch_config import resolve_watch_config
 
 app = typer.Typer(help="Watch a collection and update it as its files change")
@@ -90,23 +92,24 @@ def watch(
     """
     for name, value in (("--debounce", debounce), ("--poll-interval", poll_interval)):
         if value is not None and not value > 0:
-            print_error(f"{name} must be greater than zero")
-            raise typer.Exit(2)
+            message = f"{name} must be greater than zero"
+            output.refuse("usage_error", message, exit_code=2)
 
-    if collection_opt is not None:
-        if collection and collection != collection_opt:
-            print_error(
-                "Pass the collection once — as a positional OR --collection, not both."
-            )
-            raise typer.Exit(1)
-        collection = collection_opt
+    collection = output.one_collection(collection, collection_opt)
     if not collection:
         from ...wizards import pick_collection
 
         collection = pick_collection(ctx, "Watch which collection?", local_only=True)
     if not collection:
-        print_error("Name the collection to watch: indexed index watch <collection>")
-        raise typer.Exit(1)
+        output.refuse(
+            "missing_argument",
+            "Missing collection name",
+            "--collection",
+            printed="Name the collection to watch: indexed index watch <collection>",
+        )
+
+    output.require_collection_name(collection)
+    output.data().setdefault("collections", [])
 
     from ...composition import resolve_collections_context, wiring_kwargs_for_update
     from ...utils.logging import setup_root_logger
@@ -131,6 +134,7 @@ def watch(
         mode_override=mode_override, strict_selection=False
     )
     collections_path = str(cli_ctx.collections_path)
+    output.set_store(cli_ctx)
     config_service = cli_ctx.config_service
     from ...utils.storage_info import report_selection_notices
 
@@ -149,8 +153,11 @@ def watch(
 
     statuses = svc_status([collection], collections_path=collections_path)
     if not statuses:
-        print_error(f"Collection '{collection}' not found")
-        raise typer.Exit(1)
+        output.refuse(
+            "collection_not_found",
+            f"Collection '{collection}' not found",
+            "indexed index inspect",
+        )
     coll_status = statuses[0]
     from indexed.config.checkout_generations import is_managed, reads_foreign
     from pathlib import Path
@@ -161,11 +168,16 @@ def watch(
         from indexed.config.errors import ConfigurationError
 
         if reads_foreign(cli_ctx.workspace, directory):
-            print_error(
+            message = (
                 f"Collection '{collection}' was built by another repository; "
                 "watch it there."
             )
-            raise typer.Exit(2)
+            output.refuse(
+                "collection_unavailable",
+                message,
+                "indexed index inspect",
+                exit_code=2,
+            )
 
         def selected() -> bool:
             fresh = resolve_collections_context(
@@ -180,10 +192,11 @@ def watch(
             )
 
         if not selected():
-            print_error(
-                "Select this managed collection in indexed.toml before watching it."
+            output.refuse(
+                "config_invalid",
+                "Select this managed collection in indexed.toml before watching it.",
+                exit_code=2,
             )
-            raise typer.Exit(2)
         wiring = wiring_kwargs_for_update(cli_ctx)
         if engine_flag is not None:
             wiring["engine"] = engine_flag
@@ -191,6 +204,13 @@ def watch(
         try:
             watcher = watch_service.checkout_watch(
                 cli_ctx.workspace, directory, quiet, wiring, selected
+            )
+            watcher.publish = watched(
+                watcher.publish,
+                collection,
+                collections_path,
+                stream=not once,
+                workspace=cli_ctx.workspace,
             )
             if once:
                 watcher.step(once=True)
@@ -204,22 +224,31 @@ def watch(
                 time.sleep(poll_seconds)
         except KeyboardInterrupt:
             console.print("Stopped watching.")
+            # The one pass never finished, so the envelope must not read as ok.
+            if once and output.active():
+                raise typer.Exit(130) from None
         except (ConfigurationError, CoreError) as exc:
+            if output.active():
+                output.fail_exception(exc, exit_code=2)
             print_error(str(exc))
             raise typer.Exit(2) from exc
         return
     try:
         require_live_source(collection, collections_path=collections_path)
     except CoreError as exc:
+        if output.active():
+            output.fail_exception(exc, exit_code=1)
         print_error(str(exc))
         raise typer.Exit(1) from exc
     source_type = getattr(coll_status, "source_type", None) or "localFiles"
     if source_type != "localFiles":
-        print_error(
-            f"Collection '{collection}' reads from {source_type}, not a local "
-            "source tree — only localFiles collections can be watched."
+        output.refuse(
+            "usage_error",
+            f"Collection '{collection}' is not a localFiles collection.",
+            printed=f"Collection '{collection}' reads from {source_type}, not a local "
+            "source tree — only localFiles collections can be watched.",
+            exit_code=2,
         )
-        raise typer.Exit(2)
 
     target = watch_service.resolve_watch_target(
         collection, collections_path, config_service=config_service
@@ -227,6 +256,7 @@ def watch(
     if target is None:
         reader_cfg = _read_manifest_reader_config(collection, collections_path)
         base_path = str(reader_cfg.get("basePath") or "")
+        output.error("source_failed", "Source path is not a directory.")
         print_error(f"Cannot watch '{collection}'")
         print_fact_rows(
             console,
@@ -257,14 +287,25 @@ def watch(
     def scan() -> "watch_service.WatchSignature | None":
         return target.scan()
 
+    #: Failed passes in a row, and the last reason, for a watch that gives up.
+    failed: list[str] = []
+
     def apply_update() -> None:
         # Clean overlay per pass, mirroring run_update_loop (R3): the manifest
         # factory re-applies this collection's stored settings via from_manifest.
         config_service.clear_overlay()
-        run_update([source_config], **update_wiring)
+        with watch_pass(collection, collections_path, stream=not once):
+            try:
+                run_update([source_config], **update_wiring)
+            except Exception as exc:
+                if output.active():
+                    failed.append(output.classify(exc)[1])
+                raise
+        failed.clear()
 
     if once:
         if scan() is None:
+            output.error("source_failed", "Source path is not readable")
             print_error(f"Cannot watch '{collection}'")
             print_fact_rows(
                 console,
@@ -312,4 +353,10 @@ def watch(
         return
     console.print("Stopped watching.")
     if exit_code != 0:
+        output.error(
+            "source_failed",
+            f"{len(failed)} update passes failed: {failed[-1]}"
+            if failed
+            else "The watched source path is not readable.",
+        )
         raise typer.Exit(exit_code)

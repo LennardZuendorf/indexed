@@ -3,7 +3,7 @@ type: feature-plan
 feature: cli-experience
 sibling: tech.md
 parent: ../../plan.md
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Feature: CLI Experience — Plan
@@ -39,13 +39,13 @@ passes `uv run ruff check`, `uv run ty check` and the CLI tests.
 
 ### cli-experience/5 — Envelope core
 
-- Status: not in this branch (built on `claude/cli-experience`, stacked on top) · Requirements: R3
+- Status: ✅ · Requirements: R3
 - Work: `indexed.cli/1`, errors, search, expand, inspect.
 - Verification: One JSON document for success, usage error and crash; MCP golden test unchanged.
 
 ### cli-experience/6 — Envelope everywhere
 
-- Status: not in this branch (built on `claude/cli-experience`, stacked on top) · Requirements: R3
+- Status: ✅ · Requirements: R3
 - Work: The envelope for the other commands.
 - Verification: A test walks the command tree and fails for a command with no envelope.
 
@@ -53,7 +53,7 @@ passes `uv run ruff check`, `uv run ty check` and the CLI tests.
 
 - Status: ✅ · Requirements: R1, R3, R4
 - Work: README, output-format notes, sample transcripts.
-- Verification: `vibe-spec validate`; full suite before push. The envelope notes follow units 5 and 6.
+- Verification: `vibe-spec validate`; full suite before push.
 
 ## Requirements Trace
 

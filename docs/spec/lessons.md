@@ -3777,6 +3777,14 @@ later `stdin.close()` raised `BrokenPipeError`. Suppress `OSError` on that close
 that drops its pipes and stays alive.
 **Tags:** testing, lsp, subprocess, race
 
+### Re-parent onto a rewritten main only across identical trees (2026-12-25)
+
+When `main` is rewritten, a commit whose tree equals an old base's tree can stand
+in for it: compare `git rev-parse <commit>^{tree}` on both sides first, then
+re-parent the branch's commits (`git commit-tree`) without replaying diffs. If
+the trees differ, rebase and resolve instead.
+**Tags:** git, rebase, history
+
 
 ### A repository with no commits has no git baseline — fall back to stored hashes (2026-12-25)
 

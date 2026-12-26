@@ -2,7 +2,8 @@
 
 import typer
 
-from .utils.simple_output import is_simple_output, print_json
+from . import output
+from .utils.simple_output import is_simple_output
 
 app = typer.Typer(help="Inspect or stop the shared search worker.")
 
@@ -13,6 +14,7 @@ def _collections_path(ctx: typer.Context) -> str:
     context = resolve_collections_context(
         mode_override=ctx.obj.get("mode_override"), strict_selection=False
     )
+    output.set_store(context)
     return str(context.collections_path)
 
 
@@ -26,7 +28,7 @@ def status(
 
     state = runtime_status(_collections_path(ctx))
     if as_json or is_simple_output():
-        print_json(state)
+        output.emit(state)
     elif state["running"]:
         phase = "ready" if state["ready"] else "starting"
         typer.echo(
@@ -43,6 +45,6 @@ def stop(ctx: typer.Context) -> None:
 
     stopped = stop_runtime(_collections_path(ctx))
     if is_simple_output():
-        print_json({"stopped": stopped})
+        output.emit({"stopped": stopped})
     else:
         typer.echo("Search worker stopped." if stopped else "No worker stopped.")

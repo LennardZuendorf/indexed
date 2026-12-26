@@ -685,6 +685,9 @@ Labels and previews are document content: ANSI escapes and control characters
 are stripped before display, and values are printed as literal text, never
 parsed as markup.
 
+Under `indexed --output json` this payload is the envelope's `data`, with a few
+added keys; see [CLI machine output](cli-output.md). `--json` is unchanged.
+
 ## Failures
 
 Check CLI exit status **before** parsing stdout. A non-zero exit is a failed

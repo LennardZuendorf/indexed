@@ -6,6 +6,7 @@ import typer
 
 # Import get_config at module level so tests can patch it.
 from indexed.config import get_config
+from indexed.cli import output
 from indexed.cli.utils.console import console
 from indexed.cli.utils.components import print_error, print_success
 from indexed.cli.utils.components.info_row import print_fact_rows
@@ -44,6 +45,14 @@ def validate(
 
     config = get_config()
     errs = config.validate(field_errors=True)
+
+    if output.active():
+        from . import _envelope
+
+        _envelope.validation(errs, config)
+        if errs:
+            raise typer.Exit(1)
+        return
 
     console.print(locator_heading("Configuration Validation", target=console))
     if not errs:

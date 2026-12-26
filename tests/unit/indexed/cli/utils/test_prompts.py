@@ -183,3 +183,14 @@ def test_missing_argument_is_the_parser_error():
 
     assert CliRunner().invoke(app, []).exit_code == 0
     assert str(seen[0].format_message()) == "Missing argument 'name'."  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("name", ["MY_DOCS", "my--docs"])
+def test_an_explicit_hint_wins_over_a_name_in_the_message(monkeypatch, name):
+    reported = []
+    monkeypatch.setattr(prompts.output, "error", lambda *a: reported.append(a[2]))
+
+    with pytest.raises(typer.Exit):
+        prompts.refuse(f"'{name}' exists; pass --force.", hint="--force")
+
+    assert reported == ["--force"]

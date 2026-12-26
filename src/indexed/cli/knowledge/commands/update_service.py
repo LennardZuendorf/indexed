@@ -27,6 +27,8 @@ from rich.markup import escape
 from rich.text import Text
 
 from indexed.core.errors import CoreError, UnsafeDeletionError
+from ... import output
+from ...collection_report import CollectionReport
 from ...utils.prompts import CANCEL_EXIT_CODE
 from ...utils.simple_output import print_json
 from ...utils.components.theme import (
@@ -314,6 +316,7 @@ def _read_only_message(name: str) -> str:
 
 
 def _report_read_only(cmd: Any, name: str, *, simple: bool) -> None:
+    output.warn("read_only", _read_only_message(name))
     if simple:
         typer.echo(_read_only_message(name), err=True)
     else:
@@ -355,6 +358,10 @@ def resolve_collections_to_update(
     if collection is None:
         all_statuses = cmd.svc_status(collections_path=collections_path)
         if not all_statuses and scope is None:
+            if output.active():
+                output.set_data({"collections": []})
+                output.warn("no_collections", "No collections found")
+                return None
             if simple:
                 print_json({"error": "No collections found"})
                 return None
@@ -385,9 +392,23 @@ def resolve_collections_to_update(
 
     statuses = cmd.svc_status([collection], collections_path=collections_path)
     if not statuses:
+        if output.active():
+            from indexed.core.engine import collection_exists
+
+            # Unlisted but on disk means the manifest cannot be read.
+            unreadable = collection_exists(
+                collection, collections_path=collections_path
+            )
+            output.fail_collection(collection, unreadable=unreadable)
         _stop(cmd, f"Collection '{collection}' not found", simple=simple)
 
     if _foreign([collection], collections_path):
+        if output.active():
+            output.fail(
+                "collection_unavailable",
+                _read_only_message(collection),
+                "indexed index inspect",
+            )
         if simple:
             print_json({"status": "error", "error": _read_only_message(collection)})
         else:
@@ -412,6 +433,8 @@ def capture_before_state(
         inspect_result = inspect_bound(cmd.inspect, coll_name, collections_path)
         if not inspect_result:
             msg = f"Cannot inspect collection '{coll_name}' before update"
+            if output.active():
+                output.fail("collection_unavailable", msg, "indexed index inspect")
             _stop(cmd, msg, simple=simple)
         before_data[coll_name] = inspect_result[0]
     return before_data
@@ -449,13 +472,22 @@ def run_update_loop(
     from indexed.core.engine import require_live_source
     from ._checkout_index import update_checkout, inspect_active
 
+    report = None
     for coll_name in collections:
+        if report is not None:
+            report.close()
         # Start each collection with a clean in-memory overlay (R3): the shared
         # manifest_factory applies this collection's stored settings via
         # from_manifest, and connectors that set some keys conditionally (Outline)
         # would otherwise inherit a previous collection's overlay value. Mirrors
         # the create path's clear_overlay bracketing (_create_helpers.py).
         config_service.clear_overlay()
+        report = CollectionReport(
+            coll_name,
+            collections_path,
+            done="updated",
+            before=before_data[coll_name],
+        )
 
         # Get collection status to build proper SourceConfig
         coll_statuses = cmd.svc_status([coll_name], collections_path=collections_path)
@@ -468,6 +500,7 @@ def run_update_loop(
         try:
             require_live_source(coll_name, collections_path=collections_path)
         except CoreError as exc:
+            report.fail(exc)
             if simple:
                 typer.echo(str(exc), err=True)
             else:
@@ -512,7 +545,12 @@ def run_update_loop(
                         update_wiring,
                     )
                 outcome.successfully_updated.append(coll_name)
+                if output.active():
+                    rows = inspect_active(cmd, coll_name, collections_path)
+                    report.succeed(rows[0] if rows else None)
             except UnsafeDeletionError as e:
+                output.error(*output.classify(e))
+                report.fail(e)
                 # Stderr keeps the JSON on stdout clean.
                 if simple:
                     typer.echo(str(e), err=True)
@@ -520,7 +558,8 @@ def run_update_loop(
                     cmd.print_error(str(e))
                 outcome.failed_collections.append(coll_name)
                 continue
-            except CoreError:
+            except CoreError as exc:
+                report.fail(exc)
                 # An engine-routing precondition failure (mismatch / unknown
                 # version / not-available) is not a per-collection processing
                 # error — let it propagate with its full remedy-bearing message
@@ -528,6 +567,7 @@ def run_update_loop(
                 # a generic "Failed to update" (R2 surfacing).
                 raise
             except Exception as e:
+                report.fail(e)
                 if not simple:
                     cmd.print_error(
                         f"Failed to update collection '{coll_name}': {str(e)}"
@@ -595,6 +635,8 @@ def run_update_loop(
                 )
             cmd.console.print()
 
+    if report is not None:
+        report.close()
     return outcome
 
 

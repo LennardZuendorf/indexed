@@ -3,7 +3,7 @@ type: feature-tech
 feature: cli-experience
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Feature: CLI Experience — Tech
@@ -34,9 +34,6 @@ Next  indexed index expand <ref of hit 1>  ·  -i to browse  ·  -l 10 for more
 - A browser for `-i` lives in `cli/search_browser.py`.
 
 ## Machine envelope
-
-**Not shipped in this branch** (plan units 5 and 6): the design below is built on
-`claude/cli-experience`, stacked on top. `--output json` and `INDEXED_OUTPUT` do not exist here.
 
 ```json
 {"schema": "indexed.cli/1", "command": "index search", "ok": true, "exit_code": 0,
@@ -93,8 +90,8 @@ after `build_search_payload`, so MCP keeps its 50,000 byte ceiling and golden pa
 
 `index update` and `index inspect` keep acting on all collections. `index history` and
 `index navigate` take a handle, path or line and do not prompt. A source whose URL has a
-default uses it without a terminal. The envelope field reference page ships with the
-envelope branch.
+default uses it without a terminal. Field reference:
+[cli-output](../../../reference/cli-output.md).
 
 ## Risks
 

@@ -103,6 +103,21 @@ def test_create_over_a_collection_needs_force(workspace, seed_v2_collection, tmp
     assert _files(workspace) == before
 
 
+@pytest.mark.parametrize("name", ["MY_DOCS", "my--docs"])
+def test_a_collection_name_never_becomes_the_hint(
+    workspace, seed_v2_collection, tmp_path, name
+):
+    collections = workspace.local_root / "data" / "collections"
+    seed_v2_collection(collections, name, documents=[])
+
+    result = _run(
+        "--output", "json", "create", "files", "-p", str(tmp_path), "-c", name
+    )
+
+    (error,) = json.loads(result.stdout)["errors"]
+    assert (error["code"], error["hint"]) == ("confirmation_required", "--force")
+
+
 def test_remove_needs_force(workspace, seed_v2_collection):
     collections = workspace.local_root / "data" / "collections"
     seed_v2_collection(collections, "docs", documents=[])
