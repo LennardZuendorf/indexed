@@ -428,9 +428,12 @@ def search(
         declarations = None
         # Search the named collections
         statuses = status_svc(names, collections_path=collections_path)
-        if len(statuses) < len(names):
-            found = {status.name for status in statuses}
-            missing = next((n for n in names if n not in found), names[0])
+        found = {status.name for status in statuses}
+        absent = [n for n in names if n not in found]
+        if len(names) > 1:  # an unreadable one is named in `sources` instead
+            absent = [n for n in absent if not (Path(collections_path) / n).is_dir()]
+        if absent:
+            missing = absent[0]
             if output.active():
                 unreadable = (Path(collections_path) / missing).is_dir()
                 output.fail_collection(missing, unreadable=unreadable)

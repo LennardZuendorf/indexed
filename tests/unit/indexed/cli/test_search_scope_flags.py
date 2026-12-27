@@ -218,3 +218,20 @@ def test_a_browser_rerun_keeps_both(searched, monkeypatch, query):
 
     assert result.exit_code == 0, result.output
     assert searched.calls == [["b", "a"], ["b", "a"]]
+
+
+def test_an_unreadable_name_is_reported_and_the_others_answer(
+    searched, workspace, monkeypatch
+):
+    """The status scan omits a broken collection; it is in the store all the same."""
+    monkeypatch.setenv("HOME", str(workspace))
+    (get_collections_path(get_global_root()) / "broken").mkdir(parents=True)
+
+    payload = _payload("-c", "a", "-c", "broken")
+
+    assert payload["collections"] == ["a"]
+    assert [(s["collection"], s["status"]) for s in payload["sources"]] == [
+        ("a", "ok"),
+        ("broken", "unusable"),
+    ]
+    assert searched.calls == [["a"]]
