@@ -5,8 +5,8 @@ from typing import Annotated, Callable, Optional
 
 import typer
 from rich.markup import escape
-from rich.prompt import Confirm
 
+from ...utils import prompts
 from ...utils.console import console
 from ...utils.components.info_row import print_fact_rows
 from ...utils.components.theme import locator_heading
@@ -38,7 +38,9 @@ def _confirm_removal(path: Path) -> None:
             ("Effect", "Delete the stored index. Source files are kept."),
         ],
     )
-    if not Confirm.ask("Continue?", default=False):
+    if not prompts.can_prompt():
+        prompts.refuse("Removing needs confirmation; pass --force to remove.")
+    if not prompts.confirm("Continue?"):
         console.print(f"[{get_dim_style()}]Cancelled[/{get_dim_style()}]")
         raise typer.Exit(0)
 
@@ -133,6 +135,15 @@ def remove(
             )
             raise typer.Exit(1)
         collection = collection_opt
+
+    if not collection:
+        from ...wizards import pick_collection
+
+        collection = pick_collection(
+            ctx, "Remove which collection?", include_unreadable=True
+        )
+        # --force vouches for a typed name, not for a pick from a list.
+        force = force and collection is None
 
     if not collection:
         print_error(

@@ -1,6 +1,25 @@
+import re
 import time
 
 from loguru import logger
+
+#: ``user:password@`` in a URL; every masker replaces it with ``//***@``.
+URL_USERINFO = re.compile(r"//[^/\s'\"]*@")
+#: Credentials a request URL or its error text can carry.
+_URL_SECRETS = (
+    (URL_USERINFO, "//***@"),
+    (
+        re.compile(r"(?i)([?&](?:\w*token|\w*key|password|secret|sig)=)[^&\s'\"]+"),
+        r"\1***",
+    ),
+)
+
+
+def _redact(text: str) -> str:
+    for pattern, replacement in _URL_SECRETS:
+        text = pattern.sub(replacement, text)
+    return text
+
 
 TRANSIENT_HTTP_STATUS: frozenset[int] = frozenset({429, 500, 502, 503, 504, 529})
 
@@ -47,7 +66,9 @@ def execute_with_retry(func, func_identifier, retries=3, delay=1, max_delay=None
                 raise
 
             logger.warning(
-                f'Attempt of "{func_identifier}" number {attempt + 1} failed: {e}'
+                _redact(
+                    f'Attempt of "{func_identifier}" number {attempt + 1} failed: {e}'
+                )
             )
             if attempt < retries - 1:
                 sleep_time = delay * (2**attempt)

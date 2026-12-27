@@ -78,7 +78,8 @@ def init(
     """Initialize Indexed: prepare the model and build the declared sources.
 
     Run this once after installation, and in each repository. Where no
-    indexed.toml applies, a terminal run offers to create one. Safe to run again: it builds only what is missing.
+    indexed.toml applies, a terminal run offers to create one. Safe to run again:
+    it builds only what is missing.
 
     \b
     Examples:

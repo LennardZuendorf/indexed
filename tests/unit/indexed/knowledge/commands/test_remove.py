@@ -16,6 +16,7 @@ from typer.testing import CliRunner
 
 from indexed.cli.knowledge.commands import remove as remove_cmd
 from indexed.core.engine import CollectionInfo
+from indexed.cli.utils import prompts
 from indexed.cli.utils.simple_output import set_simple_output, reset_simple_output
 from tests.unit.indexed.conftest import make_cli_context
 
@@ -137,9 +138,14 @@ class TestRemoveCommand:
 
         monkeypatch.setattr(remove_cmd, "clear", fake_clear)
 
-        result = CliRunner(env={"COLUMNS": "48"}).invoke(
-            remove_cmd.app, ["docs"], input="\n"
-        )
+        def declined(message):
+            print(message)
+            return False
+
+        monkeypatch.setattr(prompts, "can_prompt", lambda: True)
+        monkeypatch.setattr(prompts, "confirm", declined)
+
+        result = CliRunner(env={"COLUMNS": "48"}).invoke(remove_cmd.app, ["docs"])
 
         # Typer.Exit(0) on cancel
         assert result.exit_code == 0
@@ -164,7 +170,8 @@ class TestRemoveCommand:
         monkeypatch.setattr(remove_cmd, "clear", fake_clear)
 
         # Simulate user accepting confirmation
-        monkeypatch.setattr(remove_cmd.Confirm, "ask", lambda *a, **k: True)
+        monkeypatch.setattr(prompts, "can_prompt", lambda: True)
+        monkeypatch.setattr(prompts, "confirm", lambda *a, **k: True)
 
         result = runner.invoke(remove_cmd.app, ["docs"])
 

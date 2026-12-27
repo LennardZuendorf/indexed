@@ -53,7 +53,7 @@ def _terminal(monkeypatch: pytest.MonkeyPatch, answer: bool) -> list[str]:
         return answer
 
     monkeypatch.setattr(init_sources, "_interactive", lambda: True)
-    monkeypatch.setattr(init_definition.typer, "confirm", confirm)
+    monkeypatch.setattr(init_definition.prompts, "confirm", confirm)
     return asked
 
 
@@ -108,7 +108,7 @@ def test_without_a_terminal_nothing_is_asked_or_written(
 ):
     repo = _repo(tmp_path / "acme-api")
     monkeypatch.setattr(
-        init_definition.typer, "confirm", lambda *a, **k: pytest.fail("asked")
+        init_definition.prompts, "confirm", lambda *a, **k: pytest.fail("asked")
     )
 
     _ok(_init(monkeypatch, repo, simple=simple))
@@ -123,7 +123,7 @@ def test_the_flag_writes_at_the_git_root_without_asking(
     repo = _repo(tmp_path / "acme-api")
     (repo / "src").mkdir()
     monkeypatch.setattr(
-        init_definition.typer, "confirm", lambda *a, **k: pytest.fail("asked")
+        init_definition.prompts, "confirm", lambda *a, **k: pytest.fail("asked")
     )
 
     result = _init(monkeypatch, repo / "src", "--write-definition", simple=simple)
@@ -210,7 +210,7 @@ def test_a_file_that_appears_while_asking_is_not_overwritten(
         (repo / "indexed.toml").write_text(text, encoding="utf-8")
         return True
 
-    monkeypatch.setattr(init_definition.typer, "confirm", confirm)
+    monkeypatch.setattr(init_definition.prompts, "confirm", confirm)
 
     out = _ok(_init(monkeypatch, repo))
 

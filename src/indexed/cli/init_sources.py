@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 import traceback
 from collections.abc import Collection, Mapping
 from contextlib import nullcontext
@@ -23,6 +22,7 @@ import typer
 from loguru import logger
 
 from indexed.cli import init_remote
+from indexed.cli.utils import masking, prompts
 from indexed.cli.utils.components.theme import locator_heading
 from indexed.cli.utils.console import console, render_user_text
 from indexed.cli.utils.progress_bar import build_progress_title, create_phased_progress
@@ -126,17 +126,18 @@ def build_sources(
         if _wanted(report, source, rebuild_changed=rebuild_changed):
             builds.append((source, report))
         else:
-            _line(f"{report.name}: {_summary(report)}")
+            _show(report)
 
     if builds:
         console.print()
         console.print("Sources to build:")
         for source, _ in builds:
-            _line(f"  {source.name}  {source.type}  {_declared_location(source)}")
+            location = masking.clean(_declared_location(source))
+            _line(f"  {source.name}  {source.type}  {location}")
     gate = init_remote.TrustGate(trust_hosts, interactive=_interactive())
     for source, report in builds:
         _build(ctx, source, base, report, gate)
-        _line(f"{report.name}: {_summary(report)}")
+        _show(report)
     return outcome
 
 
@@ -152,7 +153,7 @@ def _wanted(
         report.result = "kept"
         if rebuild_changed or (
             _interactive()
-            and typer.confirm(
+            and prompts.confirm(
                 f"'{source.name}' changed ({report.detail}). Rebuild it?",
                 default=False,
             )
@@ -172,11 +173,17 @@ def _wanted(
 
 
 def _interactive() -> bool:
-    return sys.stdin.isatty() and sys.stdout.isatty() and not is_simple_output()
+    return prompts.can_prompt()
 
 
 def _line(text: str) -> None:
     console.print(render_user_text(text, target=console), soft_wrap=True)
+
+
+def _show(report: SourceReport) -> None:
+    # Masked once, for the terminal and for the machine payload.
+    report.detail = masking.clean_external(report.detail)
+    _line(f"{report.name}: {_summary(report)}")
 
 
 def _summary(report: SourceReport) -> str:
@@ -511,7 +518,7 @@ def _build_remote(
         documents = init_remote.build(
             ctx, source, rebuild=rebuild, gate=gate, interactive=_interactive()
         )
-    except typer.Abort:
+    except typer.Exit:  # a cancelled prompt stops the run
         raise
     except init_remote.BuildRefused as exc:
         report.result, report.detail = "failed", str(exc)

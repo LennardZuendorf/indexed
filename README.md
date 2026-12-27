@@ -170,6 +170,9 @@ indexed index search "why was this refactored" --rerank
 indexed index search "authentication flow" --json
 ```
 
+Add `-i` to browse the hits. On a terminal, a command that is missing an argument asks for it;
+[scripts get no prompts](https://github.com/LennardZuendorf/indexed/blob/main/docs/cli.md#scripts-and-agents), so `remove` needs `--force` there.
+
 `--json` prints the payload that the MCP search tools return, so scripts and agents read one format.
 Details: [search results](https://github.com/LennardZuendorf/indexed/blob/main/docs/reference/search-output.md),
 [expanding a result](https://github.com/LennardZuendorf/indexed/blob/main/docs/reference/expand-output.md) and

@@ -17,7 +17,7 @@ from .create import _create
 app = typer.Typer(help="Create new collections")
 
 
-@app.callback()
+@app.callback(invoke_without_command=True)
 def create_group(
     ctx: typer.Context,
     engine: _opt.GroupEngineOpt = None,
@@ -36,13 +36,21 @@ def create_group(
     # and a direct call in tests where the unpassed default is still typer's
     # `OptionInfo`. Only an explicitly-passed value writes, so an unflagged
     # `create` never clobbers a root-level `--engine` with None.
-    if not isinstance(engine, str):
-        return
+    bare = ctx.invoked_subcommand is None and not ctx.resilient_parsing
+    if bare:
+        from ... import wizards
 
-    from indexed.cli.composition import normalize_engine_selector
+        # Before the engine check: a piped bare run keeps the parser's error.
+        wizards.require_terminal(ctx)
 
-    ctx.ensure_object(dict)
-    ctx.obj["engine"] = normalize_engine_selector(engine)
+    if isinstance(engine, str):
+        from indexed.cli.composition import normalize_engine_selector
+
+        ctx.ensure_object(dict)
+        ctx.obj["engine"] = normalize_engine_selector(engine)
+
+    if bare:
+        wizards.create_collection(ctx)
 
 
 @app.command("files", help="Create a new collection from local files or folders.")

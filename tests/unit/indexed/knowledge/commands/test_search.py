@@ -269,7 +269,7 @@ class TestNameMatchKeepsItsDocument:
         search_render.format_search_results("abstention floor", results=self.RESULTS)
 
         joined = "\n".join(outputs)
-        assert "2 hits across 1 collection" in joined
+        assert " - 2 hits" in joined
         assert "Matched by document name" in joined
 
 
@@ -333,7 +333,7 @@ class TestFormatSearchResults:
 
         # We at least expect the header for the best match section and no crash
         joined = "\n".join(outputs)
-        assert "2 hits across 1 collection" in joined
+        assert " - 2 hits" in joined
         # Detailed Rich rendering of chunks is handled by components and not
         # asserted here to avoid coupling tests to layout details.
 
@@ -492,12 +492,12 @@ class TestFormatSearchResults:
         search_render.format_search_results("query", results=results, limit=5)
 
         text = record_console.export_text()
-        assert "rel 0.8000" in text
+        assert "0.80 ######--" in text
         # One number per hit: the raw engine score waits for --verbose (#429).
         assert "Score" not in text
         # v1-doc (top): raw score 0.4 -> unified relevance 1 - 0.4/2 = 0.8000
-        assert "0.8000" in text
-        assert "0.4000" not in text
+        assert "0.80" in text
+        assert "0.40" not in text
 
     def test_v1_only_shows_one_number_unless_verbose(self, monkeypatch):
         """A v1 hit shows its relevance; the raw distance needs --verbose.
@@ -528,7 +528,7 @@ class TestFormatSearchResults:
         search_render.format_search_results("query", results=results, limit=5)
 
         text = record_console.export_text()
-        assert "rel 0.8000" in text
+        assert "0.80 ######--" in text
         assert "Score 0.4000" not in text
 
         search_render.format_search_results(
@@ -584,12 +584,11 @@ class TestFormatSearchResults:
         # Order: v1-a (rel .8, top card) > v1-b (rel .5) > v2-a (rel .3).
         v1_b_line = next(line for line in outputs if "v1-b" in line)
         v2_a_line = next(line for line in outputs if "v2-a" in line)
-        assert "rel 0.5000" in v1_b_line
+        assert "0.50 ####" in v1_b_line
         assert not any(
             "Score 1.0000" in line for line in outputs
         )  # raw waits for --verbose
-        assert "rel 0.3000" in v2_a_line
-        assert "0.3000" in v2_a_line  # v2 raw score IS its relevance
+        assert "0.30 ##" in v2_a_line  # v2 raw score IS its relevance
 
     def test_v1_only_later_hits_show_relevance(self, monkeypatch):
         """The grid shows comparable relevance throughout a v1 collection."""
@@ -623,7 +622,7 @@ class TestFormatSearchResults:
         search_render.format_search_results("query", results=results, limit=5)
 
         joined = "\n".join(outputs)
-        assert "rel " in joined
+        assert "0.80 ######--" in joined
 
     def test_freshness_advisory_prints_the_verdict_words(self, monkeypatch):
         """#146 slice 1: the search advisory is the inspect verdict, verbatim."""
@@ -682,11 +681,11 @@ class TestFormatSearchResults:
         joined = "\n".join(outputs)
         # Should mention collections and correct counts
         assert "coll1" in joined
-        assert "coll1 / a" in joined and "coll1 / b" in joined
+        assert "1  a" in joined and "2  b" in joined
         assert "coll2" in joined
-        assert "coll2 / c" in joined
+        assert "3  c" in joined
         # And a summary line
-        assert "documents across" in joined
+        assert "coll1, coll2 - 3 documents" in joined
 
     def test_format_search_results_no_content_calls_compact(self, monkeypatch):
         """show_content=False should use the compact display path."""
@@ -771,7 +770,7 @@ class TestFormatSearchResults:
 
         joined = "\n".join(outputs)
         assert "col" in joined
-        assert "rel n/a" in joined
+        assert "n/a" in joined
         assert "high" not in joined
 
         search_render.format_search_results(
@@ -862,7 +861,7 @@ class TestFormatSearchResults:
         assert "AUTH_MARKER" in text
         # The excerpt panel body itself (not just the Document meta row)
         # must carry the real-content marker.
-        excerpt_start = text.index("⌜\n")
+        excerpt_start = text.index("    | ")
         assert "AUTH_MARKER" in text[excerpt_start:]
 
     def test_top_result_falls_back_to_first_chunk_when_all_content_free(
@@ -1048,7 +1047,7 @@ class TestFormatSearchResults:
         search_render.format_search_results("query", results=results, limit=5)
 
         doc_b_line = next(line for line in outputs if "doc-b" in line)
-        assert "rel 0.3000" in doc_b_line
+        assert "0.30 ##" in doc_b_line
         assert not any("Score 0.3000" in line for line in outputs)
 
         verbose_outputs: List[str] = []
@@ -1103,7 +1102,7 @@ class TestFormatSearchResults:
         )
 
         text = record_console.export_text()
-        split_at = text.index("⌟\n") + 2
+        split_at = text.index("\n 2  ")
         top_section = text[:split_at]
         others_section = text[split_at:]
 
@@ -1191,7 +1190,7 @@ class TestFormatSearchResults:
         assert "(cosine)" not in text
         assert "(rerank)" not in text
 
-        split_at = text.index("⌟\n") + 2
+        split_at = text.index("\n 2  ")
         top_section = text[:split_at]
         others_section = text[split_at:]
         assert "lower score text" in top_section
@@ -1289,8 +1288,8 @@ class TestFormatSearchResults:
         assert "coll1" in joined
         assert "doc-a" in joined
         assert "doc-b" in joined
-        assert "rel 0.6250" in joined
-        assert "documents across" in joined
+        assert "0.62 #####---" in joined
+        assert "coll1 - 2 documents" in joined
 
 
 class TestSearchCommandExecution:
@@ -1508,7 +1507,7 @@ class TestSearchCommandExecution:
         )
 
         assert result.exit_code == 0
-        assert "rel 0.9241" in result.stdout
+        assert "0.92 #######-" in result.stdout
         assert "2.5000 (rerank)" not in result.stdout
 
         verbose_result = runner.invoke(
@@ -2883,9 +2882,9 @@ def test_search_heading_names_the_cap_even_when_the_floor_trims_a_document(
     )
 
     assert result.exit_code == 0, result.stdout
-    heading = result.stdout.splitlines()[0]
+    heading = " ".join(result.stdout.split("\n\n")[0].split())
     # The floor removed a fetched document from every collection, so three is
     # what the page holds...
-    assert "3 documents across 3 collections" in heading, heading
+    assert "wiki, issues, code - 3 documents" in heading, heading
     # ...and the fetch was still capped at two per collection.
     assert "top 2 per collection, more may match" in heading, heading
