@@ -45,4 +45,4 @@ server wiring).
 
 `indexed init` downloads the load set (weights, ONNX export, tokenizer, configs; see
 [model cache contract](../core/core-model-cache-contract.md)) up front, so
-after it every command — including `index create` — runs fully offline.
+after it, with the default local backends, search and `index create files` run offline.

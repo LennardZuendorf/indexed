@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-11-22
+updated: 2026-12-27
 ---
 
 # Versioning Strategy
@@ -11,6 +11,6 @@ updated: 2026-11-22
 - **MINOR:** new features, backward compatible
 - **PATCH:** bug fixes only
 
-Alpha (current): breaking changes allowed. Beta (v0.5+): API stabilizing.
+Alpha was v0.0.x. Beta (current, v0.x): API stabilizing.
 Stable (v1.0): semver guarantees. Dates are targets, not commitments — quality
 over schedule.

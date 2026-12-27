@@ -3,7 +3,7 @@ type: feature-tech
 feature: background-refresh
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Feature: Background Refresh — Tech
@@ -55,8 +55,9 @@ The scheduler imports no engine or connector module, and nothing is imported wit
 ## Scheduler
 
 - The server does not know its repositories at startup: scope is per request
-  ([mcp-request-scope](../mcp-request-scope/tech.md)). Each resolved scope registers its
-  collections under `(collections_path, name)`, with the interval from that definition.
+  ([mcp-request-scope](../mcp-request-scope/tech.md)). Each resolved definition registers its
+  collections under `(collections_path, name)`, with the interval from that definition; the
+  whole-store fallback registers nothing.
   A later read of the same definition replaces its entry. A startup definition
   (`--workspace`, `INDEXED_WORKSPACE`, CWD), if any, registers at start. Registering
   never blocks the request.

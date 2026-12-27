@@ -29,7 +29,7 @@ history and development sources, code graph traversal, a full language server fo
 supported languages, and plugin setup across the target agent clients. Clear
 documentation and product copy make these workflows usable from a clean install.
 
-**Status:** [Alpha v0.4.0](https://github.com/LennardZuendorf/indexed/releases/tag/v0.4.0).
+**Status:** [Beta v0.4.0](https://github.com/LennardZuendorf/indexed/releases/tag/v0.4.0).
 
 **Privacy:** keep indexing, embedding and ranking local by default; remote backends are
 opt-in. Fetch configured remote sources and requested model files.

@@ -10,7 +10,7 @@ code: [src/indexed/core]
 |---------|--------|-------------|
 | **Semantic Search** | ✅ Shipped | Natural language queries via vector similarity |
 | **Cross-Collection** | ✅ Shipped | Search across all collections simultaneously |
-| **Single Collection** | ✅ Shipped | Target specific collection for focused results |
+| **Single Collection** | ✅ Shipped | Target specific collections for focused results (`-c`, repeatable) |
 | **Relevance Scoring** | ✅ Shipped | Cosine similarity, 0 to 1 (higher = closer match); exact with the default store |
 | **Result Limits** | ✅ Shipped | Configurable max results per query |
 | **Multiple Formats** | ✅ Shipped | Ranked passages, compact, no-content and JSON output |

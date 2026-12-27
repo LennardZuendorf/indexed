@@ -2,7 +2,7 @@
 
 <a href="https://indexed.sh"><img src="https://raw.githubusercontent.com/LennardZuendorf/indexed/main/docs/img/header.png" alt="indexed: context for coding agents" width="960"/></a>
 
-### One local index your agent can search instead of reading files one by one
+### One local-first index your agent can search instead of reading files one by one
 
 [![pypi](https://img.shields.io/pypi/v/indexed-sh?label=pypi&labelColor=2A2A30&color=2340FF)](https://pypi.org/project/indexed-sh/)
 [![ci](https://img.shields.io/github/actions/workflow/status/LennardZuendorf/indexed/ci.yml?branch=main&label=ci&labelColor=2A2A30)](https://github.com/LennardZuendorf/indexed/actions/workflows/ci.yml)
@@ -12,8 +12,8 @@
 
 </div>
 
-indexed builds a search index over your code, docs, issues and wikis, and keeps it on your
-machine. Coding agents such as Claude Code, Codex and OpenCode search it over MCP. You can
+indexed builds a search index over your code, docs, issues and wikis, and by default keeps it
+on your machine. Coding agents such as Claude Code, Codex and OpenCode search it over MCP. You can
 search the same index from the terminal and from your editor.
 
 ## Why indexed
@@ -322,8 +322,8 @@ rules and HTTP mode are in
 flowchart TB
     sources("Files, issues, wiki pages")
     split("Split<br/>code: tree-sitter<br/>documents: Docling or plain text")
-    embed("Embed<br/>all-MiniLM-L6-v2, local")
-    store[("Local index")]
+    embed("Embed<br/>local model by default")
+    store[("Index, local by default")]
     query("Your query<br/>CLI or MCP")
     vector("Vector matches")
     keyword("Keyword matches")
@@ -346,8 +346,9 @@ flowchart TB
   to whichever model provider that agent uses. If you opt in to a remote embedding provider or
   vector store, it receives data too: see
   [Remote embeddings and vector stores](https://github.com/LennardZuendorf/indexed/blob/main/docs/backends.md).
-- **Offline use.** After the model download, code and text files are indexed and searched without
-  a network connection. The first PDF or image and the first `--rerank` download further models.
+- **Offline use.** With the default local backends, code and text files are indexed and searched
+  without a network connection after the model download. The first PDF or image and the first
+  `--rerank` download further models. Remote sources need the network to be read.
 - **Tokens and hosts.** `indexed.toml` is committed and can name a host that receives your token.
   `indexed init` asks before it sends one to a self-hosted address.
 - **HTTP mode has no login.** `indexed mcp run --transport http` listens on `localhost` by default.

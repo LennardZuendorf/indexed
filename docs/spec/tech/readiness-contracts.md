@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-23
+updated: 2026-12-27
 applies: [src/indexed/**]
 ---
 
@@ -14,7 +14,7 @@ These target contracts constrain designs across the readiness milestones. Existi
 
 - Resolve repository selection and caller overrides at the application boundary using the shared config and composition layers. Carry the resolved scope into the engine operation. A long-lived MCP server must resolve new requests independently, including concurrent requests. A concurrent update can change visible data only within the request's resolved collection scope. A change that invalidates an evidence reference produces a stale outcome.
 - Keep collection identity independent of checkout location. Resolve stable collection IDs through the selected store and preserve engine routing by manifest. Treat missing selection, invalid selection, unavailable collection and scoped success as separate cases.
-- A committed `indexed.toml` at the Git worktree root selects collections; no command writes it today. Resolve in one order: the nearest `indexed.toml`, then the deprecated `.indexed/collections.json` pointer, then storage mode. The pointer is a compatibility path to migrate off, never a mechanism a new design builds on. Read the definition into one validated, typed selection DTO before resolving collection IDs. An unsupported version, invalid selection or missing registered collection produces an explicit error, never a wider or narrower scope. Keep engine settings and credentials in their existing configuration.
+- A committed `indexed.toml` at the Git worktree root selects collections; `indexed init` (or `index create`, on a terminal) writes the first one and no command edits an existing one. Resolve in one order: the nearest `indexed.toml`, then the deprecated `.indexed/collections.json` pointer, then storage mode. The pointer is a compatibility path to migrate off, never a mechanism a new design builds on. Read the definition into one validated, typed selection DTO before resolving collection IDs. An unsupported version, invalid selection or missing registered collection produces an explicit error, never a wider or narrower scope. Keep engine settings and credentials in their existing configuration.
 - Local data is not promoted to the shared store. A collection is created there, then listed by name ([decision](../decisions/remove-migrate-commands.md)).
 
 Owning surfaces include [Configuration](config/README.md), [App composition](app/README.md) and the [core facade](../../../src/indexed/core/engine.py).

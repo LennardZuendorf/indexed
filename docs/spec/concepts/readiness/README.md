@@ -7,7 +7,7 @@ updated: 2026-12-27
 
 Target requirements for a developer or agent using Indexed across projects. A milestone names a capability; each issue owns one independently testable part; a milestone is complete when its acceptance run passes against a packaged build. A cut takes the milestones whole: a release ships whatever is finished, and a milestone that is only partly met stays open here.
 
-[Alpha v0.4.0](https://github.com/LennardZuendorf/indexed/releases/tag/v0.4.0) is the published release. Issue-level scope and evidence live in the [GitHub roadmap](https://github.com/LennardZuendorf/indexed/issues/221).
+[Beta v0.4.0](https://github.com/LennardZuendorf/indexed/releases/tag/v0.4.0) is the published release. Issue-level scope and evidence live in the [GitHub roadmap](https://github.com/LennardZuendorf/indexed/issues/221).
 
 ## End-to-end workflow
 

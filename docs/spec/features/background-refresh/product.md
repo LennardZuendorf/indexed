@@ -3,7 +3,7 @@ type: feature-product
 feature: background-refresh
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Feature: Background Refresh — Product
@@ -21,8 +21,8 @@ checks are open ([plan.md](plan.md)). Issue
 
 - **Serves:** milestone
   [Fresh and Connected Sources](https://github.com/LennardZuendorf/indexed/milestone/19).
-- **Constrained-by:** search stays local and read-only; one global collection store;
-  secrets never in TOML; no separate daemon.
+- **Constrained-by:** search stays read-only, and local unless a remote backend is
+  opted in; one global collection store; secrets never in TOML; no separate daemon.
 
 Local folders can already refresh while MCP runs ([file-watcher](../file-watcher/product.md)).
 Without this feature, Jira, Confluence, Outline, Notion and GitHub go stale until someone runs
