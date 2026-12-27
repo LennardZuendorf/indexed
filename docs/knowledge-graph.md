@@ -3,7 +3,7 @@
 Indexed can walk from a line of code to the commit that last changed it, the pull request
 that delivered that commit and the issue the pull request closes. Only recorded links are
 followed, each with its proof; every missing hop is listed as a gap with its reason.
-Nothing is guessed, and no model is used. (Built, not yet released.)
+Nothing is guessed, and no model is used.
 
 From the root of your Git repository:
 
