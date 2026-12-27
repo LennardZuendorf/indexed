@@ -28,7 +28,7 @@ search the same index from the terminal and from your editor.
   service. [Remote embeddings and vector stores](https://github.com/LennardZuendorf/indexed/blob/main/docs/backends.md) are opt-in.
 - **Scoped to the repository.** A committed `indexed.toml` decides which collections an agent
   sees there, so one project does not answer with another project's data. Without one, a
-  search covers every collection on the machine.
+  search covers every collection in the shared store.
 
 ## Install
 

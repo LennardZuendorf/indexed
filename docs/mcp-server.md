@@ -54,11 +54,11 @@ A request that cannot be placed safely is an error that says why:
 
 | Error `type` | Meaning |
 | --- | --- |
-| `NoRequestScopeError` | a configured path is not a directory; a client root does not exist; the client advertises roots, did not answer and no other source names a definition; or a tool's `workspace` argument matches none; or an `indexed.toml` is not a readable file |
+| `NoRequestScopeError` | a configured path is not a directory; a client root does not exist; the client advertises roots, did not answer and no other source names a definition; or a tool's `workspace` argument matches none; or an `indexed.toml` is a directory or broken link |
 | `AmbiguousRequestScopeError` | the presented roots resolve to more than one `indexed.toml` |
 | `CollectionOutsideScopeError` | a collection named in a call is outside the definition's selection |
 
-A malformed `indexed.toml` or an unsupported `version` is an error too
+A malformed or unreadable `indexed.toml` or an unsupported `version` is an error too
 (`WorkspaceSelectionError`). To limit a repository's searches, commit a
 definition at its root (`indexed init` sets one up):
 
