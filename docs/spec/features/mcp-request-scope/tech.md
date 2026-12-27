@@ -54,6 +54,13 @@ ambiguity error).
 Clients using an MCP protocol version without roots can select a workspace with
 `INDEXED_WORKSPACE` or `--workspace`, or start the server in the workspace.
 
+## Asking for roots
+
+A client on the handshake protocol is asked with `roots/list`. A modern (2026-07-28)
+request has no back-channel, so `_AskForRoots` in `server.py` answers `tools/call` and
+`resources/read` with a roots request and the client retries with the answer (SEP-2322).
+The background watcher cannot ask a modern client and follows no definition for it.
+
 ## Resolution (`src/indexed/mcp/scope.py`)
 
 ```

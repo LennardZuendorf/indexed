@@ -8,6 +8,14 @@ updated: 2026-12-27
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Tests that pin a protocol mode test only that mode (2026-12-27)
+
+**Pattern:** every MCP scope test used `mode="legacy"`. A client in its default mode has no
+back-channel, so `roots/list` could not be sent and a root's `indexed.toml` was ignored.
+**Rule:** drive a protocol feature with the client's default mode too; pin a mode only for
+the test that is about that mode.
+**Tags:** mcp, testing, protocol
+
 ## A fallback must tell "nothing there" from "could not tell" (2026-12-27)
 
 **Pattern:** letting MCP search the whole store when no `indexed.toml` applies made every
