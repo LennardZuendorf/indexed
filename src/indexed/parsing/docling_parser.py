@@ -6,7 +6,7 @@ Handles PDF, DOCX, PPTX, HTML, images, and other rich document formats.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
@@ -16,6 +16,33 @@ from .schema import ParsedChunk, ParsedDocument
 if TYPE_CHECKING:
     from docling.chunking import HybridChunker
     from docling.document_converter import DocumentConverter
+
+
+class BadInputError(ValueError):
+    """The file itself cannot be parsed; trying again would not help."""
+
+
+def _check_complete(result: Any) -> None:
+    """Raise unless Docling converted the whole document."""
+    from docling.datamodel.base_models import ConversionStatus, FailureCategory
+
+    if result.status != ConversionStatus.PARTIAL_SUCCESS:
+        return
+    bad = FailureCategory.BACKEND_FAILURE
+    if result.errors and all(error.category == bad for error in result.errors):
+        raise BadInputError("parts of the file cannot be read")
+    raise RuntimeError("Docling converted only part of the file")
+
+
+def _is_bad_input(error: BaseException) -> bool:
+    from docling.exceptions import DocumentLoadError
+
+    current: BaseException | None = error
+    while current is not None:
+        if isinstance(current, (BadInputError, DocumentLoadError)):
+            return True
+        current = current.__cause__
+    return False
 
 
 class DoclingParser:
@@ -81,8 +108,12 @@ class DoclingParser:
 
     # -- public API -------------------------------------------------------
 
-    def parse(self, file_path: Path) -> ParsedDocument:
-        """Parse *file_path* and return a ``ParsedDocument``."""
+    def parse(self, file_path: Path, *, strict: bool = False) -> ParsedDocument:
+        """Parse *file_path* and return a ``ParsedDocument``.
+
+        By default a failed conversion returns no chunks. With ``strict`` it
+        raises: :class:`BadInputError` if the file is at fault, else the cause.
+        """
         self._ensure_converter()
         assert self._converter is not None  # for type-checkers
         assert self._chunker is not None
@@ -99,6 +130,8 @@ class DoclingParser:
 
         try:
             result = self._converter.convert(str(file_path))
+            if strict:
+                _check_complete(result)
             doc = result.document
 
             raw_chunks = list(self._chunker.chunk(doc))
@@ -137,7 +170,11 @@ class DoclingParser:
                 },
             )
 
-        except Exception:
+        except Exception as error:
+            if strict:
+                if _is_bad_input(error):
+                    raise BadInputError("the file cannot be read") from error
+                raise
             logger.debug("Docling could not parse {} (unsupported format)", file_path)
             return ParsedDocument(
                 file_path=str(file_path),

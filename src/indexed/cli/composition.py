@@ -53,6 +53,7 @@ def register_app_config(config_service: ConfigService) -> None:
     from indexed.connectors.jira.schema import JiraCloudConfig
     from indexed.connectors.notion.schema import NotionConfig
     from indexed.connectors.outline.schema import OutlineConfig
+    from indexed.connectors.slack.schema import SlackConfig
     from indexed.connectors.github.schema import GitHubConfig
     from .watch_config import WatchConfig
     from indexed.config.developer import DeveloperConfig
@@ -81,6 +82,7 @@ def register_app_config(config_service: ConfigService) -> None:
     config_service.register(ConfluenceCloudConfig, path="sources.confluence")
     config_service.register(OutlineConfig, path="sources.outline")
     config_service.register(NotionConfig, path="sources.notion")
+    config_service.register(SlackConfig, path="sources.slack")
     config_service.register(GitHubConfig, path="sources.github")
     # ``[watch]`` — opt-in foreground file watcher cadence for ``index watch``.
     config_service.register(WatchConfig, path="watch")

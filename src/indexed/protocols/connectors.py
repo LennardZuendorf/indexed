@@ -78,12 +78,15 @@ class ConnectorRun(NamedTuple):
         deletions: document IDs to remove from the index (files only today)
         post_run: optional hook to run after a successful persist
                   (e.g. save the change-tracker state)
+        snapshot: the reader yields the whole source, so stored documents it
+                  did not yield are deleted
     """
 
     reader: DocumentReader
     converter: DocumentConverter
     deletions: List[str]
     post_run: Optional[Callable[[], None]]
+    snapshot: bool = False
 
 
 @runtime_checkable

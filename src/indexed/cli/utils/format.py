@@ -21,6 +21,7 @@ def format_source_type(source_type: Optional[str]) -> str:
         "localFiles": "Local Files",
         "outline": "Outline",
         "notion": "Notion",
+        "slack": "Slack",
     }
     return type_map.get(source_type, source_type.capitalize())
 

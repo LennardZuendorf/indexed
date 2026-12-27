@@ -30,6 +30,7 @@ from indexed.connectors.files.schema import FileSystemConfig
 from indexed.connectors.github.schema import GitHubConfig
 from indexed.connectors.jira.schema import JiraCloudConfig, JiraConfig
 from indexed.connectors.notion.schema import NotionConfig
+from indexed.connectors.slack.schema import SlackConfig
 from indexed.connectors.outline.schema import OutlineConfig
 
 SECRET = "s3ntinel-hunter2"
@@ -104,6 +105,11 @@ def test_the_product_example_parses_in_file_order(tmp_path: Path):
         source('type = "outline"'),
         source('type = "outline"\nurl = "https://[::1]:3000"'),
         source('type = "notion"'),
+        source('type = "slack"\nchannels = ["#general", "C0123"]'),
+        source(
+            'type = "slack"\nchannels = ["a"]\nmax_age_days = 0\n'
+            "max_threads = 5\ninclude_files = false"
+        ),
         source(
             'type = "notion"\npages = ["a"]\ndatabases = ["b"]\nexclude = ["c"]\n'
             'database_filters = { d = { property = "Status" } }'
@@ -171,7 +177,7 @@ JIRA = 'type = "jira"\nurl = "https://j.example.com"\nquery = "q"\n'
         (v2('[collections]\nuse = [""]\n'), "[collections].use"),
         # D4: keys and types
         (source('path = "."'), "'type'"),
-        (source('type = "slack"'), "'type'"),
+        (source('type = "nope"'), "'type'"),
         (source("type = 1"), "'type'"),
         (source('type = "files"'), "'path'"),
         (source('type = "files"\npath = " "'), "'path'"),
@@ -185,6 +191,22 @@ JIRA = 'type = "jira"\nurl = "https://j.example.com"\nquery = "q"\n'
         (source('type = "jira"\nquery = "q"'), "'url'"),
         (source('type = "confluence"\nurl = "https://c.example.com"'), "'query'"),
         (source('type = "notion"\npages = "a"'), "'pages'"),
+        (source('type = "slack"'), "'channels'"),
+        (source('type = "slack"\nchannels = []'), "'channels'"),
+        (source('type = "slack"\nchannels = ["#"]'), "'channels'"),
+        (
+            source('type = "slack"\nchannels = ["a"]\nmax_age_days = -1'),
+            "'max_age_days'",
+        ),
+        (
+            source('type = "slack"\nchannels = ["a"]\nmax_threads = true'),
+            "'max_threads'",
+        ),
+        (
+            source('type = "slack"\nchannels = ["a"]\ninclude_files = 1'),
+            "'include_files'",
+        ),
+        (source('type = "slack"\nchannels = ["a"]\nurl = "https://x.test"'), "'url'"),
         (source('type = "notion"\ndatabases = [""]'), "'databases'"),
         (source('type = "notion"\ndatabase_filters = ["a"]'), "'database_filters'"),
         (source('type = "notion"\ndatabase_filters = { a = 1 }'), "'database_filters'"),
@@ -308,6 +330,7 @@ def test_an_integer_too_large_to_print_is_refused(
         ('type = "confluence"\n', "token", "CONF_TOKEN (Server)"),
         ('type = "outline"\n', "api_token", "OUTLINE_API_TOKEN"),
         ('type = "notion"\n', "token", "NOTION_TOKEN"),
+        ('type = "slack"\n', "token", "SLACK_TOKEN"),
         (FILES, "password", "remove it"),
         # checked before every other source rule
         ('type = "nope"\nbogus = 1\n', "token", "GITHUB_TOKEN"),
@@ -473,6 +496,7 @@ _SCHEMAS = {
     "confluence": (ConfluenceConfig, ConfluenceCloudConfig),
     "outline": (OutlineConfig,),
     "notion": (NotionConfig,),
+    "slack": (SlackConfig,),
 }
 _FIELD_NAMES = {
     ("files", "include"): "include_patterns",

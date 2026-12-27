@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Product
@@ -20,7 +20,7 @@ Architecture is in [tech.md](tech.md), sequencing in [plan.md](plan.md), the int
 ## Areas
 
 - [All areas](areas/README.md)
-- [Indexing](areas/indexing.md): sources (files, Jira, Confluence, Outline, GitHub, Notion) and their status.
+- [Indexing](areas/indexing.md): sources (files, Jira, Confluence, Outline, GitHub, Notion, Slack) and their status.
 - [Search](areas/search.md): semantic search over one or all collections.
 - [MCP integration](areas/mcp-integration.md): tools and resources for AI agents.
 - [CLI](areas/cli.md): the `indexed` command groups.
