@@ -26,9 +26,9 @@ answer, and neither could tell.
 Every MCP request carries its own scope. The client declares the directories it
 is working in (MCP **roots**); for each request the server takes those roots,
 finds the nearest committed `indexed.toml` at or above them, and serves exactly
-that definition's selection from the one global store. Two clients connected to
-the same long-lived server see two different, correct answers — and neither can
-see the other's collections.
+that definition's selection from the one global store. Two clients under two
+definitions, connected to the same long-lived server, see two different, correct
+answers — and neither can see the other's collections.
 
 A client that cannot answer roots (no capability, no reply) is served from an
 explicit default instead: `indexed install <host>` writes `INDEXED_WORKSPACE`

@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-27
 applies: "src/indexed/parsing/**"
 ---
 
@@ -43,5 +43,6 @@ it keeps the one-line WARNING but must not blame the model cache with "run
 the main thread by construction (see `features/file-watcher/tech.md` § MCP
 server wiring).
 
-`indexed init` downloads the whole repository (weights + tokenizer) up front, so
+`indexed init` downloads the load set (weights, ONNX export, tokenizer, configs; see
+[model cache contract](../core/core-model-cache-contract.md)) up front, so
 after it every command — including `index create` — runs fully offline.

@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-24
+updated: 2026-12-27
 applies: "src/indexed/cli/installer/**, installers/**"
 ---
 
@@ -24,8 +24,9 @@ directory) and reports a host that fails. `--remove` reverses it.
 
 ## Rules
 
-- **The nudge fires only where search can answer:** something is indexed, and an
-  `indexed.toml` is at or above the project or in the pinned workspace.
+- **The nudge needs a definition:** something is indexed, and an
+  `indexed.toml` is at or above the project or in the pinned workspace. MCP search
+  also answers without one, from the whole global store; the nudge stays silent there.
 - **No approval by default.** `--approve-hooks` grants it; an approval already
   given survives a re-run and is withdrawn by `--remove`.
 - **A re-run never repins.** Only `--home`, `--workspace` or an exported

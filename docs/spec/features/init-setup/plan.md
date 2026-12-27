@@ -41,7 +41,7 @@ Test first, one commit per unit, `task check` before each push.
   `execute_create_command`, after its config overlay is released; a cancel or
   failed build there does not fail the create or drop the wizard's rerun line. Calls unit 4 with the new collection preselected (checkbox
   gains a default). Skipped for `--local` and for builds `init` runs.
-- [ ] **init-setup/6 — Specs and docs.** Amend mcp-request-scope R4/R5 and tech,
+- [x] **init-setup/6 — Specs and docs.** Amend mcp-request-scope R4/R5 and tech,
   workspace-selection non-goals, project-init R9, `tech/app/app-mcp-server.md`, README or
   `docs/*.md` after the rebase, `skills/index-create/SKILL.md`; a lesson.
 - [x] **init-setup/7 — Repeatable `-c` (R8).** `index search` takes `-c` more than once:

@@ -219,8 +219,8 @@ reported here.
 
 ### `scope` — no `indexed.toml` applied
 
-Present only when no `indexed.toml` places the request, so every collection in
-the global store was searched:
+Present only when no `indexed.toml` places the request, so the whole global store
+is in scope. A search naming one collection carries it too:
 
 ```json
 "scope": {

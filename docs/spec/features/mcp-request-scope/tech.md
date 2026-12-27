@@ -117,8 +117,8 @@ configured path), and the remedy: add
 `"INDEXED_WORKSPACE": "<repo>"` to the server's env, start it with
 `indexed mcp run --workspace <repo>`, or commit an `indexed.toml` at the
 repository root. Every one is an error, never an empty success: an agent must be
-able to tell "nothing matched" from "you may not see". The no-source envelope
-arrives in about a second, never as a pending call.
+able to tell "nothing matched" from "you may not see". An unanswered `roots/list`
+is given up on within about a second, never a pending call.
 
 ## Where the scope is applied
 

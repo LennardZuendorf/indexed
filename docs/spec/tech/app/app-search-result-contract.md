@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-24
+updated: 2026-12-27
 applies: ["src/indexed/mcp/**", src/indexed/protocols/results.py, src/indexed/core/result_identity.py, src/indexed/core/engine.py, src/indexed/cli/knowledge/commands/search_render.py]
 ---
 
@@ -105,6 +105,10 @@ Rules the shape encodes — each one exists because the old flat payload got it 
   text's missing vector and
   reported the arithmetic as a *collection* failure — so a machine consumer read
   "the source broke" when the request had never been meaningful.
+- **A fallback is stated.** When no `indexed.toml` places the request and the global
+  store is in scope, the payload adds `scope: {kind: "global_store", note}`. It is
+  omitted under a definition, in local mode, through a legacy pointer and for two or
+  more `-c` names ([init-setup](../../features/init-setup/product.md) R3, R8).
 - **A result states its age.** `sources[].refreshed_at` and, on
   `indexed.expand/1`, `document.refreshed_at` are the manifest's `updatedTime`,
   unchanged. The key is omitted, never `null` or an error, when that value is
@@ -113,7 +117,7 @@ Rules the shape encodes — each one exists because the old flat payload got it 
   checkout-managed collection, this checkout's version, and nothing when that version
   could not be searched. Any other source takes it from the status already read
   (`indexed.cli.search_sources.declare_sources`), so `index search
-  --collection` declares its one source too.
+  -c` declares the named sources too.
 - **A floor is stated with its cost.** When `[core.v2.search] min_relevance`
   applies, the payload carries `min_relevance` and `abstained` (since #397) and,
   since the real-corpus measurement, `suppressed_hits`, `suppressed_documents`

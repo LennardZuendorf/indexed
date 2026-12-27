@@ -18,13 +18,14 @@ not search tools.
 ## Resources
 
 ```python
-@mcp.resource("resource://collections")          # the request's selected names
+@mcp.resource("resource://collections")          # the selected names; all without a definition
 @mcp.resource("resource://collections/status")    # their status, definition order
 @mcp.resource("resource://collection/{name}")     # status for one, if selected
 ```
 
 Every tool and resource resolves scope from the client's MCP roots on each
-request, so `search` and status answer for the same repository. Scope errors
+request, so `search` and status answer for the same repository. With no
+definition they cover the whole global store. Scope errors
 (`NoRequestScopeError`, `AmbiguousRequestScopeError`,
 `CollectionOutsideScopeError`) are envelopes, like every other failure.
 

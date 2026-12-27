@@ -103,7 +103,7 @@ use = ["<collection-name>"]
 ```
 
 If the file already exists, add the name to `use`. On a terminal,
-`indexed init` writes a new file for you.
+`indexed init` offers to set up a new file for you.
 
 ## After Creation
 
