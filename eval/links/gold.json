@@ -1,0 +1,814 @@
+{
+ "schema": "indexed.eval.links-gold.v1",
+ "code_revision": "ab1e2fc22faf42d459176d089196660ce2f7e1fa",
+ "trails": [
+  {
+   "id": "g01",
+   "path": "src/indexed/connectors/jira/async_jira_cloud_reader.py",
+   "line": 165,
+   "text": "    def _post_with_retry(self, url: str, body: dict[str, Any]) -> dict[str, Any]:",
+   "blame": {
+    "commit": "ff4fbb94ac63468f7f8275cc660a6867a76b3f70",
+    "orig_path": "packages/indexed-connectors/src/connectors/jira/async_jira_cloud_reader.py",
+    "orig_line": 139,
+    "subject": "fix(connectors): migrate Jira Cloud search API (#130)"
+   },
+   "pr": 130,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 129,
+     "relation": "closes",
+     "quote": "Closes #129",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g02",
+   "path": "src/indexed/connectors/jira/unified_jira_document_reader.py",
+   "line": 245,
+   "text": "        if not warn_if_off_origin(url, self.base_url):",
+   "blame": {
+    "commit": "83d7d3e289602bf8cb3c6b5e1edf370a01065684",
+    "orig_path": "packages/indexed-connectors/src/connectors/jira/unified_jira_document_reader.py",
+    "orig_line": 243,
+    "subject": "fix: critical bugs #123 #124 #114 #110 (#149)"
+   },
+   "pr": 149,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 123,
+     "relation": "closes",
+     "quote": "#123",
+     "stated_in": "title"
+    },
+    {
+     "number": 124,
+     "relation": "closes",
+     "quote": "#124",
+     "stated_in": "title"
+    },
+    {
+     "number": 110,
+     "relation": "closes",
+     "quote": "#110",
+     "stated_in": "title"
+    },
+    {
+     "number": 114,
+     "relation": "closes",
+     "quote": "#114",
+     "stated_in": "title"
+    },
+    {
+     "number": 88,
+     "relation": "closes",
+     "quote": "#110/#88",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "off-origin guard; the PR closes five issues and #123 is the one about this line",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g03",
+   "path": "src/indexed/connectors/outline/outline_document_reader.py",
+   "line": 95,
+   "text": "                \"Outline: TLS certificate verification is DISABLED (verify_ssl=False). \"",
+   "blame": {
+    "commit": "83d7d3e289602bf8cb3c6b5e1edf370a01065684",
+    "orig_path": "packages/indexed-connectors/src/connectors/outline/outline_document_reader.py",
+    "orig_line": 94,
+    "subject": "fix: critical bugs #123 #124 #114 #110 (#149)"
+   },
+   "pr": 149,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 123,
+     "relation": "closes",
+     "quote": "#123",
+     "stated_in": "title"
+    },
+    {
+     "number": 124,
+     "relation": "closes",
+     "quote": "#124",
+     "stated_in": "title"
+    },
+    {
+     "number": 110,
+     "relation": "closes",
+     "quote": "#110",
+     "stated_in": "title"
+    },
+    {
+     "number": 114,
+     "relation": "closes",
+     "quote": "#114",
+     "stated_in": "title"
+    },
+    {
+     "number": 88,
+     "relation": "closes",
+     "quote": "#110/#88",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "TLS warning; #124 is the one about this line",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g04",
+   "path": "src/indexed/utils/relevance.py",
+   "line": 27,
+   "text": "def unified_relevance(raw_score: float, score_kind: str) -> float:",
+   "blame": {
+    "commit": "afc7c15c861a29efdf3147e080c9e48137de983f",
+    "orig_path": "src/indexed/utils/relevance.py",
+    "orig_line": 21,
+    "subject": "fix: core-v2 engine-routing correctness fixes (#186) (#199)"
+   },
+   "pr": 199,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 186,
+     "relation": "closes",
+     "quote": "Closes #186",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g05",
+   "path": "src/indexed/core/model_acquisition.py",
+   "line": 124,
+   "text": "def categorize(exc: BaseException) -> str:",
+   "blame": {
+    "commit": "90b0f7ecd5992ad357bd25302488f36e43461699",
+    "orig_path": "src/indexed/core/model_acquisition.py",
+    "orig_line": 96,
+    "subject": "fix(core): honest model acquisition failures (#210) (#228)"
+   },
+   "pr": 228,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 210,
+     "relation": "closes",
+     "quote": "Closes #210",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g06",
+   "path": "src/indexed/core/recovery.py",
+   "line": 245,
+   "text": "    def quarantine(self, base: Path, name: str, source: Path, reason: str) -> None:",
+   "blame": {
+    "commit": "7066bef2b3b4adf09144a3df5089ec3f1ea165d7",
+    "orig_path": "src/indexed/core/recovery.py",
+    "orig_line": 213,
+    "subject": "fix(core): recover collections stranded by a crashed swap (#126) (#244)"
+   },
+   "pr": 244,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 126,
+     "relation": "closes",
+     "quote": "Closes #126",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g07",
+   "path": "src/indexed/parsing/_model_window.py",
+   "line": 54,
+   "text": "    with _IMPORT_LOCK:",
+   "blame": {
+    "commit": "8e224200ef33bfbe9874690f70b2634b086aaa0a",
+    "orig_path": "src/indexed/parsing/_model_window.py",
+    "orig_line": 62,
+    "subject": "fix(mcp): keep the tokenizer when a search races the watcher catch-up (#337)"
+   },
+   "pr": 337,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 335,
+     "relation": "closes",
+     "quote": "Fixes #335",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g08",
+   "path": "src/indexed/mcp/watch.py",
+   "line": 182,
+   "text": "        logger.warning(",
+   "blame": {
+    "commit": "a21fdd569c97b2c0e9747142f84048695c270e72",
+    "orig_path": "src/indexed/mcp/watch.py",
+    "orig_line": 213,
+    "subject": "fix(mcp): warm the cold stack before the watchers, not inside them (#358) (#362)"
+   },
+   "pr": 362,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 358,
+     "relation": "closes",
+     "quote": "Closes #358",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g09",
+   "path": "src/indexed/connectors/github/github_graphql_reader.py",
+   "line": 320,
+   "text": "    async def _complete_comment_pages(",
+   "blame": {
+    "commit": "7382293390b182401fc50dd50bb20a2478632acb",
+    "orig_path": "src/indexed/connectors/github/github_graphql_reader.py",
+    "orig_line": 320,
+    "subject": "fix(github): paginate thread comments past 100 (#386)"
+   },
+   "pr": 386,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 356,
+     "relation": "closes",
+     "quote": "Closes #356",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g10",
+   "path": "src/indexed/core/v2/lexical.py",
+   "line": 107,
+   "text": "_DOTTED = re.compile(r\"\\d+(?:\\.\\d+)+\")",
+   "blame": {
+    "commit": "89031ca0865629b17d61c6af1f620e3a85c630a4",
+    "orig_path": "src/indexed/core/v2/lexical.py",
+    "orig_line": 94,
+    "subject": "fix(search): a version is an identity token, not two dotted numbers (#464)"
+   },
+   "pr": 464,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 463,
+     "relation": "closes",
+     "quote": "Closes #463",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g11",
+   "path": "src/indexed/cli/knowledge/commands/search_render.py",
+   "line": 401,
+   "text": "def quota_filled(results: Dict[str, Any], cap: int) -> bool:",
+   "blame": {
+    "commit": "7ef68f64942acad71e4d42bfaa96bd47a0d1385b",
+    "orig_path": "src/indexed/cli/knowledge/commands/search_render.py",
+    "orig_line": 401,
+    "subject": "fix(cli): judge the fetch cap before the relevance floor trims it (#470) (#472)"
+   },
+   "pr": 472,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 470,
+     "relation": "closes",
+     "quote": "Closes #470",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g12",
+   "path": "src/indexed/mcp/resources.py",
+   "line": 59,
+   "text": "def _boundary_envelope(exc: Exception, context: str) -> Dict[str, Any]:",
+   "blame": {
+    "commit": "91131ecb40fc9ef2c660b266e5ada20dfca4d0d5",
+    "orig_path": "src/indexed/mcp/resources.py",
+    "orig_line": 52,
+    "subject": "fix(mcp): envelope every resource exception (#374)"
+   },
+   "pr": 374,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 125,
+     "relation": "closes",
+     "quote": "Closes #125",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g13",
+   "path": "src/indexed/config/collections_registry.py",
+   "line": 79,
+   "text": "class CollectionRegistry:",
+   "blame": {
+    "commit": "00f5ee8a4c4fd45a30395dbfc8818cf3124330c8",
+    "orig_path": "src/indexed/config/collections_registry.py",
+    "orig_line": 158,
+    "subject": "feat(storage): shared collection registry + local->global migration (#346) (#363)"
+   },
+   "pr": 363,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 346,
+     "relation": "closes",
+     "quote": "Closes #346",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g14",
+   "path": "src/indexed/connectors/github/auth.py",
+   "line": 45,
+   "text": "def _gh_cli_token(host: str | None = None) -> str | None:",
+   "blame": {
+    "commit": "81212674097d0811d827458ec3d66d7ef44e7a0b",
+    "orig_path": "src/indexed/connectors/github/auth.py",
+    "orig_line": 45,
+    "subject": "feat(connectors): add GitHub Projects & Issues connector (#200)"
+   },
+   "pr": 200,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 90,
+     "relation": "closes",
+     "quote": "resolves #90",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g15",
+   "path": "src/indexed/config/env_writer.py",
+   "line": 32,
+   "text": "    def write(self, key: str, value: str) -> None:",
+   "blame": {
+    "commit": "afdb6aa1809de0097c6372942e29aa7598efc384",
+    "orig_path": "packages/indexed-config/src/indexed_config/env_writer.py",
+    "orig_line": 20,
+    "subject": "fix: codebase fixes, simplifications and more tests"
+   },
+   "pr": 25,
+   "pr_relation": "contains_commit",
+   "issues": [
+    {
+     "number": 30,
+     "relation": "closes",
+     "quote": "",
+     "stated_in": "development_panel"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "merge-commit PR: the blamed commit is one of its commits",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g16",
+   "path": "src/indexed/cli/app.py",
+   "line": 223,
+   "text": "def __getattr__(name: str):",
+   "blame": {
+    "commit": "15ae846a09be77b78ea8dfe76dd13b9eb0239b67",
+    "orig_path": "apps/indexed/src/indexed/app.py",
+    "orig_line": 269,
+    "subject": "refactor: improved performance 10x by refactoring imports and lazy loading"
+   },
+   "pr": 25,
+   "pr_relation": "contains_commit",
+   "issues": [
+    {
+     "number": 30,
+     "relation": "closes",
+     "quote": "",
+     "stated_in": "development_panel"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "merge-commit PR: the blamed commit is one of its commits",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g17",
+   "path": "src/indexed/connectors/outline/outline_document_reader.py",
+   "line": 128,
+   "text": "    def get_number_of_documents(self) -> int:",
+   "blame": {
+    "commit": "e264d78221920f21f63037b780da0a027d7a4794",
+    "orig_path": "packages/indexed-connectors/src/connectors/outline/outline_document_reader.py",
+    "orig_line": 121,
+    "subject": "feat(connectors): added outline wiki Connector (#87)"
+   },
+   "pr": 87,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 89,
+     "relation": "closes",
+     "quote": "",
+     "stated_in": "development_panel"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g18",
+   "path": "src/indexed/mcp/collection_errors.py",
+   "line": 17,
+   "text": "def unresolvable_collection_error(",
+   "blame": {
+    "commit": "1131edf0a86b862db0830605ce6604a908fbc0f7",
+    "orig_path": "src/indexed/mcp/collection_errors.py",
+    "orig_line": 17,
+    "subject": "fix(mcp): report unusable collections as failures, not misses (#112) (#232)"
+   },
+   "pr": 232,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 112,
+     "relation": "mentions",
+     "quote": "part of #112",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "the PR says it closes nothing",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g19",
+   "path": "src/indexed/core/v2/retrieval.py",
+   "line": 860,
+   "text": "def _search_hybrid(",
+   "blame": {
+    "commit": "d7ea8cecda2c92d88ec476f56875bedf78b4e9f8",
+    "orig_path": "src/indexed/core/v2/retrieval.py",
+    "orig_line": 795,
+    "subject": "feat(search): default to hybrid ranking (#205) (#394)"
+   },
+   "pr": 394,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 205,
+     "relation": "mentions",
+     "quote": "#205",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g20",
+   "path": "src/indexed/mcp/formatting.py",
+   "line": 107,
+   "text": "def apply_relevance_floor(",
+   "blame": {
+    "commit": "dcc4d6f474022a5cd2c3c35ccfc35aedf43408e8",
+    "orig_path": "src/indexed/mcp/formatting.py",
+    "orig_line": 82,
+    "subject": "feat(search): abstain when no hit clears the floor (#398)"
+   },
+   "pr": 398,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 397,
+     "relation": "mentions",
+     "quote": "defect #397",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g21",
+   "path": "src/indexed/core/result_identity.py",
+   "line": 196,
+   "text": "def _valid_http_base(value: Any) -> Optional[str]:",
+   "blame": {
+    "commit": "0a982a11b83ea0ba8245be2939a0e6898aa3d066",
+    "orig_path": "src/indexed/core/result_identity.py",
+    "orig_line": 175,
+    "subject": "feat(search): name hits by source, not id (#390)"
+   },
+   "pr": 390,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 109,
+     "relation": "mentions",
+     "quote": "Refs #109",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g22",
+   "path": "src/indexed/core/runtime_transport.py",
+   "line": 43,
+   "text": "class Endpoint:",
+   "blame": {
+    "commit": "02ab1977f112846ba7ec84ec4e599c18d16484cd",
+    "orig_path": "src/indexed/core/runtime_transport.py",
+    "orig_line": 43,
+    "subject": "perf(core): share warm search across CLI, MCP and LSP (#493)"
+   },
+   "pr": 493,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 220,
+     "relation": "mentions",
+     "quote": "#220 fixture",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "weak mention: the issue names the test fixture, not the reason",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g23",
+   "path": "src/indexed/connectors/notion/notion_state.py",
+   "line": 265,
+   "text": "    def _wanted(self, source: str) -> bool:",
+   "blame": {
+    "commit": "ab1e2fc22faf42d459176d089196660ce2f7e1fa",
+    "orig_path": "src/indexed/connectors/notion/notion_state.py",
+    "orig_line": 265,
+    "subject": "feat(connectors): add Notion connector (#497)"
+   },
+   "pr": 497,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 91,
+     "relation": "mentions",
+     "quote": "implementing #91",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g24",
+   "path": "src/indexed/eval/compare.py",
+   "line": 34,
+   "text": "def _metric(report: Dict[str, Any], name: str) -> Optional[float]:",
+   "blame": {
+    "commit": "5d59dfd09a6b0a2adfd6701ab5571c35f0af516e",
+    "orig_path": "src/indexed/eval/compare.py",
+    "orig_line": 34,
+    "subject": "feat(eval): pinned retrieval baseline + harness (#265)"
+   },
+   "pr": 265,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 204,
+     "relation": "mentions",
+     "quote": "Partially addresses #204",
+     "stated_in": "body"
+    }
+   ],
+   "case": "linked",
+   "gap": null,
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g25",
+   "path": "src/indexed/cli/installer/formats.py",
+   "line": 143,
+   "text": "def _scan(text: str, file: Path) -> Any:",
+   "blame": {
+    "commit": "a0b7ee934f4f5ce25afe8c817bafd31f17d80499",
+    "orig_path": "src/indexed/cli/installer/formats.py",
+    "orig_line": 143,
+    "subject": "feat(install): one registry for nine agent hosts (#431)"
+   },
+   "pr": 431,
+   "pr_relation": "merged_as",
+   "issues": [],
+   "case": "no_issue",
+   "gap": "no_issue_recorded",
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g26",
+   "path": "src/indexed/utils/onnx_embedding.py",
+   "line": 238,
+   "text": "    def __init__(self, snapshot: str | Path) -> None:",
+   "blame": {
+    "commit": "95d8a94282be25ed81b102a7988880a4d99c2abb",
+    "orig_path": "src/indexed/utils/onnx_embedding.py",
+    "orig_line": 80,
+    "subject": "perf(embeddings): run the ONNX export, not torch (#417)"
+   },
+   "pr": 417,
+   "pr_relation": "merged_as",
+   "issues": [],
+   "case": "no_issue",
+   "gap": "no_issue_recorded",
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g27",
+   "path": "src/indexed/cli/help.py",
+   "line": 65,
+   "text": "class IndexedHelpContext(UsageContext):",
+   "blame": {
+    "commit": "1cb260dbaea41c96c89c5de8b2df3c611cb82133",
+    "orig_path": "src/indexed/cli/help.py",
+    "orig_line": 64,
+    "subject": "Redesign the CLI search and progress output (#449)"
+   },
+   "pr": 449,
+   "pr_relation": "merged_as",
+   "issues": [],
+   "case": "no_issue",
+   "gap": "no_issue_recorded",
+   "note": "",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g28",
+   "path": "src/indexed/lsp/semantic.py",
+   "line": 71,
+   "text": "class SemanticServer:",
+   "blame": {
+    "commit": "7dd9cdadc15ade3772d9f16fca2bf1f6aaee8b3c",
+    "orig_path": "src/indexed/lsp/semantic.py",
+    "orig_line": 71,
+    "subject": "feat: scope developer indexes and Git history to checkouts (#494)"
+   },
+   "pr": 494,
+   "pr_relation": "merged_as",
+   "issues": [
+    {
+     "number": 355,
+     "relation": "mentions",
+     "quote": "relevant to #355",
+     "stated_in": "body"
+    }
+   ],
+   "case": "stacked",
+   "gap": null,
+   "note": "written in PR #495, which was stacked on #494; the blamed commit is the one of #494",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g29",
+   "path": "src/indexed/connectors/confluence/confluence_document_reader.py",
+   "line": 43,
+   "text": "class ConfluenceDocumentReader:",
+   "blame": {
+    "commit": "177632368fb12c6d5ccf97fa82271e80a40d8aa0",
+    "orig_path": "src/main/sources/confluence/confluence_document_reader.py",
+    "orig_line": 7,
+    "subject": "chore: implemented new CLI, restructed repository and services, added tests, etc."
+   },
+   "pr": null,
+   "pr_relation": null,
+   "issues": [],
+   "case": "direct_commit",
+   "gap": "no_pr_recorded",
+   "note": "the commit belongs to no PR",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g30",
+   "path": "src/indexed/cli/utils/format.py",
+   "line": 92,
+   "text": "def _human_readable_size(size: float) -> str:",
+   "blame": {
+    "commit": "bf0cd83c68a63f53e4064eef13c6dfa71a5ab7a2",
+    "orig_path": "indexed/src/indexed/utils/format.py",
+    "orig_line": 71,
+    "subject": "Merging v0.2.0 into Production (#1)"
+   },
+   "pr": null,
+   "pr_relation": null,
+   "issues": [],
+   "case": "direct_commit",
+   "gap": "no_pr_recorded",
+   "note": "subject ends \"(#1)\" but GitHub records no PR for the commit, so never merged_as",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  },
+  {
+   "id": "g31",
+   "path": "src/indexed/core/v2/lexical.py",
+   "line": 88,
+   "text": "IDENTIFIER_BONUS = 0.15",
+   "dirty_text": "IDENTIFIER_BONUS = 0.25",
+   "blame": null,
+   "pr": null,
+   "pr_relation": null,
+   "issues": [],
+   "case": "dirty",
+   "gap": "uncommitted",
+   "note": "the working-tree line is edited to dirty_text and not committed",
+   "labelled_by": "claude-sonnet-5-6 (agent)"
+  }
+ ]
+}

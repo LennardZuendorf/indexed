@@ -1,0 +1,37 @@
+{
+  "schema": "indexed.eval.links-thresholds.v1",
+  "approved_by": "owner",
+  "approved_on": "2026-12-24",
+  "gates": {
+    "G1": {
+      "name": "correctness",
+      "text": "no wrong recorded edge on the gold trails",
+      "max_wrong_recorded_edges": 0
+    },
+    "G2": {
+      "name": "coverage",
+      "text": "reaches the PR for 90% of gold lines that have one, the issue for 80% of those with a recorded closes or mentions",
+      "min_pr_reach": 0.9,
+      "min_issue_reach": 0.8
+    },
+    "G3": {
+      "name": "value",
+      "text": "the right issue for 20 points more questions than flat top-5 (indicative at 40 questions; stage 3 needs about 115 or more)",
+      "min_gain_over_flat_hit_at_5": 0.2,
+      "questions_for_stage_3": 115
+    },
+    "G4": {
+      "name": "cost",
+      "text": "warm p95 at most 1 s in MCP, 300 ms added to LSP hover; cold CLI at most 2 s; graph file at most 10% of the collection; update at most 10% slower",
+      "max_warm_p95_mcp_ms": 1000,
+      "max_added_lsp_hover_ms": 300,
+      "max_cold_cli_ms": 2000,
+      "max_graph_file_share": 0.1,
+      "max_update_slowdown": 0.1
+    },
+    "G5": {
+      "name": "rebuild",
+      "text": "updated graph equals a fresh build"
+    }
+  }
+}

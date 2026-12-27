@@ -49,7 +49,7 @@ def new_storage_context() -> "StorageContext":
 
 
 def load_storage_context(
-    persist_dir: "Path", manifest: "V2Manifest"
+    persist_dir: "Path", manifest: "V2Manifest", *, skip_graph: bool = False
 ) -> "StorageContext":
     """Load a persisted StorageContext, dispatching on the recorded store (R9).
 
@@ -57,12 +57,18 @@ def load_storage_context(
     ``storage/{docstore,index_store,default__vector_store}.json``). Any other
     recorded store → :class:`~indexed.core.errors.UnknownVectorStoreError`,
     raised BEFORE any I/O or heavy import — fail loud, never a silent fallback.
+    ``skip_graph`` leaves the link graph file unread and gives an empty one.
     """
     _require_known_store(manifest)
 
     from llama_index.core import StorageContext
+    from llama_index.core.graph_stores.simple_labelled import SimplePropertyGraphStore
 
-    return StorageContext.from_defaults(persist_dir=str(persist_dir))
+    return StorageContext.from_defaults(
+        persist_dir=str(persist_dir),
+        # A corrupt graph must not fail the vector update; write_links replaces it.
+        property_graph_store=SimplePropertyGraphStore() if skip_graph else None,
+    )
 
 
 def _require_known_store(manifest: "V2Manifest") -> None:

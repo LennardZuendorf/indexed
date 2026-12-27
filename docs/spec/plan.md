@@ -20,7 +20,7 @@ One engine, freshness, linked evidence and more sources
 
 ## Sequence
 
-- [Feature sequence](concepts/feature-sequence.md): binary whole-feature gates, features 1 to 26.
+- [Feature sequence](concepts/feature-sequence.md): binary whole-feature gates, features 1 to 27.
 - [Delivered-feature detail](concepts/feature-sequence-detail.md): notes behind the rows.
 - [Readiness milestones](concepts/readiness/README.md): six product-readiness milestones, their acceptance and their GitHub state.
 - Feature folders (fallback layer; each needs a row here):
@@ -32,6 +32,7 @@ One engine, freshness, linked evidence and more sources
 | expand-context | [product](features/expand-context/product.md), [plan](features/expand-context/plan.md) |
 | file-watcher | [product](features/file-watcher/product.md), [plan](features/file-watcher/plan.md) |
 | github-connector | [product](features/github-connector/product.md), [plan](features/github-connector/plan.md) |
+| knowledge-graph | [product](features/knowledge-graph/product.md), [tech](features/knowledge-graph/tech.md), [plan](features/knowledge-graph/plan.md) |
 | lsp-tier0 | [product](features/lsp-tier0/product.md), [plan](features/lsp-tier0/plan.md) |
 | lsp-tier1 | [product](features/lsp-tier1/product.md) |
 | notion-connector | [product](features/notion-connector/product.md), [plan](features/notion-connector/plan.md) |

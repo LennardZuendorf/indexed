@@ -9,8 +9,12 @@ from __future__ import annotations
 
 import base64
 from typing import Any, Iterator
+from urllib.parse import urljoin
 
 from loguru import logger
+
+from indexed.protocols.links import NodeKey, link_record
+from indexed.utils.links import extract_references, normalise_url
 
 
 class OutlineDocumentConverter:
@@ -20,6 +24,7 @@ class OutlineDocumentConverter:
         max_chunk_tokens: Maximum tokens per chunk (passed to ParsingModule).
         ocr: Enable OCR for image attachments.
         include_attachments: Whether to parse attachment bytes from the document.
+        base_url: Instance URL that the API's relative links are read against.
     """
 
     def __init__(
@@ -28,7 +33,9 @@ class OutlineDocumentConverter:
         max_chunk_tokens: int = 512,
         ocr: bool = True,
         include_attachments: bool = True,
+        base_url: str | None = None,
     ) -> None:
+        self._base_url = base_url
         self._max_chunk_tokens = max_chunk_tokens
         self._ocr = ocr
         self._include_attachments = include_attachments
@@ -59,7 +66,7 @@ class OutlineDocumentConverter:
                       "attachments" (list of downloaded attachment dicts).
 
         Yields:
-            Single dict with id, url, modifiedTime, text, chunks.
+            Single dict with id, url, modifiedTime, text, chunks, links.
         """
         doc = document["document"]
 
@@ -69,7 +76,35 @@ class OutlineDocumentConverter:
             "modifiedTime": self._resolve_modified_time(doc),
             "text": self._build_full_text(document),
             "chunks": self._split_to_chunks(document),
+            "links": self._links(doc),
         }
+
+    def _links(self, doc: dict) -> dict:
+        url = self._build_url(doc)
+        if url and self._base_url:
+            url = urljoin(self._base_url, url)
+        normal = normalise_url(url)
+        source = NodeKey("url", "", normal or url or str(doc["id"]))
+        return link_record(
+            source,
+            title=doc.get("title"),
+            url=url or None,
+            updated_at=doc.get("updatedAt") or doc.get("createdAt"),
+            keys=[source] if normal else [],
+            refs=[
+                ref
+                for field in ("title", "text")
+                if doc.get(field)
+                for ref in extract_references(
+                    doc[field],
+                    source=source,
+                    field=field,
+                    locator=url,
+                    repo=None,
+                    base=self._base_url,
+                )
+            ],
+        )
 
     # ------------------------------------------------------------------
     # Text helpers

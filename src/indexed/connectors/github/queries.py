@@ -1,5 +1,23 @@
 """GraphQL query strings for the GitHub connector."""
 
+# What the link graph records about a pull request; one page per nested list.
+_PR_LINK_FIELDS = """
+        merged
+        baseRefName
+        mergeCommit { oid }
+        commits(first: 100) {
+          nodes { commit { oid } }
+          pageInfo { hasNextPage endCursor }
+        }
+        files(first: 100) {
+          nodes { path }
+          pageInfo { hasNextPage endCursor }
+        }
+        closingIssuesReferences(first: 50) {
+          nodes { number repository { nameWithOwner } }
+          pageInfo { hasNextPage endCursor }
+        }"""
+
 ISSUES_QUERY = """
 query Issues($owner: String!, $name: String!, $first: Int!, $after: String,
               $states: [IssueState!], $labels: [String!], $since: DateTime) {
@@ -55,7 +73,8 @@ query Issues($owner: String!, $name: String!, $first: Int!, $after: String,
 }
 """
 
-PULL_REQUESTS_QUERY = """
+PULL_REQUESTS_QUERY = (
+    """
 query PullRequests($owner: String!, $name: String!, $first: Int!, $after: String,
                     $states: [PullRequestState!], $labels: [String!]) {
   repository(owner: $owner, name: $name) {
@@ -71,7 +90,9 @@ query PullRequests($owner: String!, $name: String!, $first: Int!, $after: String
         updatedAt
         createdAt
         author { login }
-        labels(first: 50) { nodes { name } }
+        labels(first: 50) { nodes { name } }"""
+    + _PR_LINK_FIELDS
+    + """
         comments(first: 100) {
           nodes { id url author { login } body createdAt }
           pageInfo { hasNextPage endCursor }
@@ -82,8 +103,10 @@ query PullRequests($owner: String!, $name: String!, $first: Int!, $after: String
   }
 }
 """
+)
 
-PULL_REQUESTS_QUERY_NO_COMMENTS = """
+PULL_REQUESTS_QUERY_NO_COMMENTS = (
+    """
 query PullRequests($owner: String!, $name: String!, $first: Int!, $after: String,
                     $states: [PullRequestState!], $labels: [String!]) {
   repository(owner: $owner, name: $name) {
@@ -99,15 +122,19 @@ query PullRequests($owner: String!, $name: String!, $first: Int!, $after: String
         updatedAt
         createdAt
         author { login }
-        labels(first: 50) { nodes { name } }
+        labels(first: 50) { nodes { name } }"""
+    + _PR_LINK_FIELDS
+    + """
       }
       pageInfo { hasNextPage endCursor }
     }
   }
 }
 """
+)
 
-PROJECT_ITEMS_QUERY = """
+PROJECT_ITEMS_QUERY = (
+    """
 query ProjectItems($login: String!, $number: Int!, $first: Int!, $after: String) {
   organization(login: $login) {
     projectV2(number: $number) {
@@ -142,7 +169,9 @@ query ProjectItems($login: String!, $number: Int!, $first: Int!, $after: String)
               id number title body state url updatedAt createdAt
               author { login }
               repository { owner { login } name }
-              labels(first: 50) { nodes { name } }
+              labels(first: 50) { nodes { name } }"""
+    + _PR_LINK_FIELDS
+    + """
               comments(first: 100) {
                 nodes { id url author { login } body createdAt }
                 pageInfo { hasNextPage endCursor }
@@ -162,6 +191,7 @@ query ProjectItems($login: String!, $number: Int!, $first: Int!, $after: String)
   }
 }
 """
+)
 
 PROJECT_ITEMS_QUERY_NO_COMMENTS = PROJECT_ITEMS_QUERY.replace(
     "\n              comments(first: 100) {\n"
@@ -201,3 +231,8 @@ PROJECT_ITEMS_QUERY_USER = PROJECT_ITEMS_QUERY.replace(
 PROJECT_ITEMS_QUERY_USER_NO_COMMENTS = PROJECT_ITEMS_QUERY_NO_COMMENTS.replace(
     "organization(login: $login)", "user(login: $login)"
 )
+
+
+def without_link_fields(query: str) -> str:
+    """Return ``query`` as it was before the link graph asked for more."""
+    return query.replace(_PR_LINK_FIELDS, "")

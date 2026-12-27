@@ -10,6 +10,10 @@ class IndexedError(Exception):
 class ConfigurationError(IndexedError):
     """Base exception for configuration-related errors."""
 
+    #: A lease refused a checkout index that is behind; not a subclass, as MCP
+    #: error envelopes name the class.
+    stale_checkout = False
+
 
 class ConfigValidationError(ConfigurationError):
     """Raised when config validation fails for a registered spec."""

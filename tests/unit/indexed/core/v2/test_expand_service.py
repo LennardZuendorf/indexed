@@ -14,6 +14,7 @@ import pytest
 
 from indexed.core.engine import expand
 from indexed.core.v2 import ingestion
+from indexed.core.v2.services import expand_document
 from indexed.protocols import SourceConfig
 from indexed.protocols.reference import (
     ResultReference,
@@ -81,3 +82,24 @@ def test_expand_refuses_a_stale_v2_reference(tmp_path: Path) -> None:
     assert caught.value.reason == "chunk-changed"
     assert caught.value.collection == "c1"
     assert reference in str(caught.value)
+
+
+def test_expand_does_not_load_the_link_graph(tmp_path: Path, monkeypatch) -> None:
+    from llama_index.core.graph_stores.simple_labelled import SimplePropertyGraphStore
+
+    def loaded(*args, **kwargs):
+        raise AssertionError("the graph is not needed")
+
+    cols = tmp_path / "cols"
+    _build(cols)
+    monkeypatch.setattr(SimplePropertyGraphStore, "from_persist_path", loaded)
+    seen: list[str] = []
+    monkeypatch.setattr(
+        SimplePropertyGraphStore,
+        "from_persist_dir",
+        lambda *args, **kwargs: seen.append("graph"),
+    )
+
+    window = expand_document("c1", "missing", collections_path=str(cols))
+
+    assert window is None and not seen

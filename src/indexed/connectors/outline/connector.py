@@ -81,6 +81,7 @@ class OutlineConnector:
             max_chunk_tokens=config.max_chunk_tokens,
             ocr=config.ocr_enabled,
             include_attachments=config.include_attachments,
+            base_url=config.url,
         )
 
     @property
