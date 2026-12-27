@@ -8,7 +8,7 @@ applies: "src/indexed/mcp/**"
 
 Embedded `FastMCP` server (`src/indexed/mcp/`), decomposed into
 `server.py`, `tools.py`, `resources.py`, `formatting.py`, `config.py`,
-`scope.py`. Uses the same `core.engine` facade + `ConfigService` as the CLI — agent
+`scope.py`, `trail.py`, `links.py`, `refresh.py`. Uses the same `core.engine` facade + `ConfigService` as the CLI — agent
 sees what the user sees.
 
 One process serves many clients, so **scope is per request**: every tool call and
@@ -23,3 +23,6 @@ roots call is bounded, so a client that never answers never hangs the tool. See
 
 The lifespan's `CliContext` is **not** the request scope; it is resolved once at
 startup for the watcher's root only.
+
+With `refresh_enabled` the lifespan also runs the refresh scheduler, which every resolved
+scope registers with ([features/background-refresh](../../features/background-refresh/tech.md)).

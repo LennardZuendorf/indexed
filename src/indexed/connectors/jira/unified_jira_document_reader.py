@@ -7,9 +7,13 @@ JiraDocumentReader into a single parameterized class, following DRY principles.
 from enum import Enum
 from typing import Any, Iterator, Optional
 from atlassian import Jira
+from loguru import logger
 
 from indexed.utils.retry import execute_with_retry
 from indexed.utils.batch import read_items_in_batches
+from indexed.utils.strict_reads import bare_url, fail_if_transient
+
+from ._attachments import may_succeed_later
 
 
 class JiraAuthType(str, Enum):
@@ -107,6 +111,9 @@ class UnifiedJiraDocumentReader:
         self.max_skipped_items_in_row = max_skipped_items_in_row
         self.include_attachments = include_attachments
         self.max_attachment_size_bytes = max_attachment_size_mb * 1024 * 1024
+        self._transient_failures = 0
+        # What the connector set beside the reader that shapes documents.
+        self.content_settings: dict[str, Any] = {}
         self.fields = (
             "summary,description,comment,attachment,updated"
             if include_attachments
@@ -211,35 +218,45 @@ class UnifiedJiraDocumentReader:
 
         enriched = []
         for issue in issues:
-            att_meta = issue.get("fields", {}).get("attachment", [])
-            downloaded: list[dict] = []
-            for att in att_meta:
-                size = att.get("size", 0)
-                if size > self.max_attachment_size_bytes:
-                    from loguru import logger
-
-                    logger.warning(
-                        f"Skipping attachment {att.get('filename')} "
-                        f"({size / 1024 / 1024:.1f} MB) — exceeds limit"
-                    )
-                    continue
-                data = self._fetch_attachment_bytes(att["content"])
-                if data:
-                    downloaded.append(
-                        {
-                            "filename": att.get("filename", "unknown"),
-                            "bytes": data,
-                            "mimeType": att.get("mimeType", ""),
-                        }
-                    )
-            issue["attachments"] = downloaded
+            self.download_attachments(issue)
             enriched.append(issue)
         return enriched
 
+    def download_attachments(self, issue: dict) -> bool:
+        """Set ``issue["attachments"]``; ``False`` if one may download next time."""
+        failures = self._transient_failures
+        downloaded: list[dict] = []
+        for att in issue.get("fields", {}).get("attachment", []):
+            size = att.get("size", 0)
+            if size > self.max_attachment_size_bytes:
+                logger.warning(
+                    f"Skipping attachment {att.get('filename')} "
+                    f"({size / 1024 / 1024:.1f} MB) — exceeds limit"
+                )
+                continue
+            data = self._fetch_attachment_bytes(att["content"])
+            if data:
+                downloaded.append(
+                    {
+                        "filename": att.get("filename", "unknown"),
+                        "bytes": data,
+                        "mimeType": att.get("mimeType", ""),
+                    }
+                )
+        issue["attachments"] = downloaded
+        return failures == self._transient_failures
+
+    def request_auth(self) -> tuple[dict[str, str], tuple[str, str] | None]:
+        """``(headers, basic auth)`` for a plain HTTP request."""
+        if self.auth_type == JiraAuthType.SERVER_TOKEN:
+            return {"Authorization": f"Bearer {self.token}"}, None
+        # Validated as present for the chosen auth type.
+        if self.auth_type == JiraAuthType.SERVER_CREDENTIALS:
+            return {}, (str(self.login), str(self.password))
+        return {}, (str(self.email), str(self.api_token))
+
     def _fetch_attachment_bytes(self, url: str) -> bytes | None:
         """Download attachment bytes via a direct HTTP request."""
-        from loguru import logger
-
         from .._url_guard import warn_if_off_origin
 
         if not warn_if_off_origin(url, self.base_url):
@@ -248,20 +265,17 @@ class UnifiedJiraDocumentReader:
         try:
             import requests as req
 
-            headers = {}
-            if self.token:
-                headers["Authorization"] = f"Bearer {self.token}"
-            auth = (
-                (self.login, self.password)
-                if self.login and self.password
-                else (self.email, self.api_token)
-                if self.email and self.api_token
-                else None
-            )
+            headers, auth = self.request_auth()
             response = req.get(url, headers=headers, auth=auth, timeout=60)
             response.raise_for_status()
             return response.content
-        except Exception:
+        except Exception as e:
+            fail_if_transient(
+                f"Jira: could not download attachment {bare_url(url)}", cause=e
+            )
+            status = getattr(getattr(e, "response", None), "status_code", None)
+            if may_succeed_later(status):
+                self._transient_failures += 1
             logger.warning(f"Failed to download attachment: {url}")
             return None
 
@@ -303,6 +317,8 @@ class UnifiedJiraDocumentReader:
             "query": self.query,
             "batchSize": self.batch_size,
             "fields": self.fields,
+            "includeAttachments": self.include_attachments,
+            **self.content_settings,
         }
 
     def __read_items(self) -> Iterator[dict[str, Any]]:
@@ -350,6 +366,8 @@ class UnifiedJiraDocumentReader:
             fetch_total_from_result_func=lambda result: result["_continuation_total"],
             batch_size=self.batch_size,
             max_skipped_items_in_row=self.max_skipped_items_in_row,
+            itemsName="issues",
+            source=f"Jira query {self.query!r}",
             cursor_parser=UnifiedJiraDocumentReader.__parse_next_page_token,
         )
 
@@ -363,6 +381,8 @@ class UnifiedJiraDocumentReader:
             fetch_total_from_result_func=lambda result: result["total"],
             batch_size=self.batch_size,
             max_skipped_items_in_row=self.max_skipped_items_in_row,
+            itemsName="issues",
+            source=f"Jira query {self.query!r}",
         )
 
     @staticmethod

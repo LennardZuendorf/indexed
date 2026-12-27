@@ -1,6 +1,6 @@
 ---
 name: index-create
-description: Create a new semantic search index (collection) from local files, Jira, Confluence, Outline, GitHub, or Notion using the indexed CLI. Use when setting up a searchable collection for a codebase or document source before searching with mcp__indexed__search.
+description: Create a new semantic search index (collection) from local files, Jira, Confluence, Outline, GitHub, Notion, or Slack using the indexed CLI. Use when setting up a searchable collection for a codebase or document source before searching with mcp__indexed__search.
 argument-hint: [collection-name] [source-type]
 allowed-tools: Bash, Read, Glob
 ---
@@ -28,6 +28,7 @@ hand is outside an existing `indexed.toml`'s scope until the file lists it.
 - **outline** — Outline wiki, Cloud or self-hosted (`OUTLINE_API_TOKEN`)
 - **github** — GitHub issues, pull requests and Projects v2 boards (`GITHUB_TOKEN` or `gh auth token`)
 - **notion** — Notion pages and databases shared with an integration (`NOTION_TOKEN`)
+- **slack** — Slack channels the bot has joined, not DMs (`SLACK_TOKEN`)
 
 ## Commands
 
@@ -78,6 +79,14 @@ With `--repo`, pull requests are left out unless you pass `--include-pull-reques
 ```bash
 indexed index create notion -c <collection-name>
 ```
+
+### From Slack
+```bash
+indexed index create slack -c <collection-name> --channel <name-or-id>
+```
+
+`--channel` is repeatable. The default is the last 365 days and the newest 500 threads per
+channel (`--max-age-days`, `--max-threads`; `0` for no limit).
 
 ## Make it searchable over MCP
 

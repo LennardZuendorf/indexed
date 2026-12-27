@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Feature Sequence
@@ -37,3 +37,7 @@ is the truth. Cross-feature order is a whole-feature gate, never a unit edge.
 | 24 | collection-registry (issue #346) | stable collection ids in the global store; two projects read one on-disk copy; the local→global migration was removed 2026-12-23 | IN REVIEW | [features/collection-registry/](../features/collection-registry/product.md) · `config/collections_registry.py`, `cli/composition.py` |
 | 25 | workspace-selection (issues #229, #344) | a committed `indexed.toml` at the worktree root selects collections from the one global store; CLI, LSP and MCP resolve it the same way; the workspace pointer becomes a read-only compatibility path | IN REVIEW | [features/workspace-selection/](../features/workspace-selection/product.md) · `config/workspace_selection.py`, `cli/composition.py`, `cli/knowledge/commands/search.py`, `lsp/backend.py` |
 | 26 | project-init (issue #476) | `indexed init` builds every source a repository declares; CLI, MCP and LSP search them with no further setup | DONE | [features/project-init/](../features/project-init/product.md) · [plan](../features/project-init/plan.md) |
+| 27 | slack-connector (issue #479) | listed channels indexed as threads, with files and canvases; edits and deletions picked up on update | ◑ MOSTLY DONE | [connectors-slack](../tech/connectors/connectors-slack.md) · live-workspace check open |
+| 28 | knowledge-graph (issue #148) | recorded trail from code line to commit, PR and issue, with proof on every link | IN PROGRESS | [features/knowledge-graph/](../features/knowledge-graph/product.md) · [plan](../features/knowledge-graph/plan.md) |
+| 29 | background-refresh (issue #481) | a running server refreshes remote collections; results state their age. | IN PROGRESS | [features/background-refresh/](../features/background-refresh/product.md) · all units built; live-tenant checks open |
+| 30 | cli-experience (issues #429, #111, #174) | a readable search view, one versioned machine envelope, prompts and wizards on a terminal only | ✅ DONE | [output formats](output-formats.md), [envelope and prompt gate](../tech/app/app-cli-machine-output.md), [Rich UI](../tech/app/app-rich-ui-patterns.md) · [archived spec](../archive/cli-experience/product.md) |

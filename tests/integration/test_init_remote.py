@@ -20,6 +20,7 @@ from requests.adapters import HTTPAdapter
 from typer.testing import CliRunner
 
 from indexed.cli import init_remote, init_sources
+from indexed.cli.composition import refresh_blocker
 from indexed.cli.app import app
 from indexed.cli.utils.simple_output import reset_simple_output
 from indexed.config.storage import get_collections_path, get_global_root
@@ -39,6 +40,7 @@ TOKENS = {
     "CONF_TOKEN": "conf-secret-3",
     "OUTLINE_API_TOKEN": "outline-secret-4",
     "NOTION_TOKEN": "notion-secret-5",
+    "SLACK_TOKEN": "xoxb-secret-6",
 }
 OTHER_VARS = (
     "JIRA_TOKEN",
@@ -61,8 +63,19 @@ OUTLINE = (
     '[sources.acme-notes]\ntype = "outline"\nurl = "https://outline.harbor.example"\n'
 )
 NOTION = '[sources.acme-notion]\ntype = "notion"\n'
-ALL = (GITHUB, JIRA, CONFLUENCE, OUTLINE, NOTION)
-NAMES = ("acme-issues", "acme-jira", "acme-wiki", "acme-notes", "acme-notion")
+SLACK = (
+    '[sources.acme-chat]\ntype = "slack"\n'
+    'channels = ["depot-floor", "#it-help", "C0SOCIALCL"]\nmax_age_days = 0\n'
+)
+ALL = (GITHUB, JIRA, CONFLUENCE, OUTLINE, NOTION, SLACK)
+NAMES = (
+    "acme-issues",
+    "acme-jira",
+    "acme-wiki",
+    "acme-notes",
+    "acme-notion",
+    "acme-chat",
+)
 TRUST = (
     "--trust-host",
     "wiki.harbor.example",
@@ -192,7 +205,9 @@ def _terminal(monkeypatch: pytest.MonkeyPatch, answer: bool) -> list[tuple[str, 
         return answer
 
     monkeypatch.setattr(init_sources, "_interactive", lambda: True)
-    monkeypatch.setattr(init_remote.typer, "confirm", confirm)
+    # Credential prompts are gated on their own.
+    monkeypatch.setattr(init_remote.prompts, "can_prompt", lambda: True)
+    monkeypatch.setattr(init_remote.prompts, "confirm", confirm)
     return asked
 
 
@@ -213,11 +228,22 @@ def test_init_builds_every_remote_type_and_a_second_run_builds_nothing(
         "confluence",
         "outline",
         "notion",
+        "slack",
     }
     _no_secret(out)
     before = {name: _manifest(name) for name in NAMES}
     requests_so_far = dict(wire.requests)
+    # A server can refresh what init built without one manual update first.
+    for name in NAMES:
+        reader = before[name]["reader"]
+        blocked = refresh_blocker(name, _store(), reader)
+        if reader["type"] == "slack":  # re-read whole, so never unattended
+            assert blocked == "slack sources have no incremental update"
+        else:
+            assert blocked is None, name
 
+    # ``refresh`` is not a build option: adding it changes nothing for init.
+    _define(repo, *(table + 'refresh = "1h"\n' for table in ALL))
     _ok(_init(monkeypatch, repo))
 
     assert {name: _manifest(name) for name in NAMES} == before
@@ -232,6 +258,7 @@ def test_init_builds_every_remote_type_and_a_second_run_builds_nothing(
         ("acme-wiki", "wiki.harbor.example", "CONF_TOKEN"),
         ("acme-notes", "outline.harbor.example", "OUTLINE_API_TOKEN"),
         ("acme-notion", "api.notion.com", "NOTION_TOKEN"),
+        ("acme-chat", "slack.com", "SLACK_TOKEN"),
     ],
 )
 def test_one_bad_token_leaves_the_others_built(
@@ -334,6 +361,36 @@ def test_declared_notion_filters_replace_the_users(
     assert list(_manifest("acme-notion")["reader"]["databaseFilters"]) == [database]
 
 
+def test_declared_slack_options_beat_the_users_and_changes_are_seen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wire: MockApis
+):
+    config = get_global_root() / "config.toml"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(
+        '[sources.slack]\nchannels = ["social"]\nmax_threads = 1\n'
+        'include_files = false\nurl = "https://slack-gov.com/api"\n',
+        encoding="utf-8",
+    )
+    repo = _define(tmp_path / "r", SLACK)
+
+    _ok(_init(monkeypatch, repo))
+
+    reader = _manifest("acme-chat")["reader"]
+    assert reader["channels"] == ["depot-floor", "it-help", "social"]
+    assert (reader["maxThreads"], reader["includeFiles"]) == (500, True)
+    assert reader["apiUrl"] == "https://slack.com/api"
+    assert "up to date" in _ok(_init(monkeypatch, repo))
+
+    _define(repo, SLACK + "include_files = false\n")
+    _ok(_init(monkeypatch, repo, "--rebuild-changed"))
+    assert _manifest("acme-chat")["reader"]["includeFiles"] is False
+
+    _define(repo, SLACK.replace('"#it-help", ', ""))
+    result = _init(monkeypatch, repo)
+    assert result.exit_code == 1
+    assert "already built from slack channels" in _out(result)
+
+
 def test_a_saved_atlassian_email_does_not_break_other_sources(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wire: MockApis
 ):
@@ -376,6 +433,22 @@ def test_a_changed_query_is_rebuilt_only_on_the_flag(
     _ok(_init(monkeypatch, repo, "--rebuild-changed"))
 
     assert _manifest("acme-jira")["reader"]["query"] == "project = OPS"
+
+
+def test_a_rebuild_keeps_the_recorded_embedding_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wire: MockApis
+) -> None:
+    repo = _define(tmp_path / "repo", JIRA)
+    _ok(_init(monkeypatch, repo))
+    recorded = _manifest("acme-jira")["engine"]["embedding"]
+    (get_global_root() / "config.toml").write_text(
+        '[core.v2.embedding]\nmodel_name = "BAAI/bge-base-en-v1.5"\n', "utf-8"
+    )
+    _define(repo, JIRA.replace("project = PAY", "project = PAY ORDER BY key"))
+
+    _ok(_init(monkeypatch, repo, "--rebuild-changed"))
+
+    assert _manifest("acme-jira")["engine"]["embedding"] == recorded
 
 
 def test_a_failed_remote_rebuild_keeps_the_old_index(
@@ -434,7 +507,7 @@ def test_on_a_terminal_a_missing_credential_is_prompted(
     monkeypatch.delenv("NOTION_TOKEN")
     _terminal(monkeypatch, True)
     monkeypatch.setattr(
-        "indexed.cli.utils.credentials.Prompt.ask", lambda *a, **k: "typed-token"
+        "indexed.cli.utils.prompts.secret", lambda *a, **k: "typed-token"
     )
 
     out = _ok(_init(monkeypatch, _define(tmp_path / "r", NOTION)))
@@ -452,7 +525,7 @@ def test_end_of_input_at_a_prompt_fails_only_that_source(
     def end(*args: Any, **kwargs: Any) -> str:
         raise EOFError
 
-    monkeypatch.setattr("indexed.cli.utils.credentials.Prompt.ask", end)
+    monkeypatch.setattr("indexed.cli.utils.prompts.secret", end)
 
     result = _init(monkeypatch, _define(tmp_path / "r", NOTION, GITHUB))
 
@@ -488,7 +561,7 @@ def test_a_token_typed_at_the_prompt_is_kept_outside_the_repository(
     monkeypatch.delenv("NOTION_TOKEN")
     _terminal(monkeypatch, True)
     monkeypatch.setattr(
-        "indexed.cli.utils.credentials.Prompt.ask", lambda *a, **k: "typed-token"
+        "indexed.cli.utils.prompts.secret", lambda *a, **k: "typed-token"
     )
     repo = _define(tmp_path / "r", NOTION)
     (repo / ".indexed").mkdir()

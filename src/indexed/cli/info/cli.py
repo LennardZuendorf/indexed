@@ -13,6 +13,7 @@ from importlib import resources
 import typer
 from rich.markdown import Markdown
 
+from .. import output
 from ..utils.console import console
 from ..utils.components.theme import (
     get_accent_style,
@@ -71,6 +72,11 @@ def docs(
         else:
             # Invalid topic - show helpful error
             console.print()
+            output.error(
+                "usage_error",
+                f"Unknown documentation topic: {topic}",
+                "indexed docs --help",
+            )
             print_error(f"Unknown documentation topic: {topic}")
             console.print()
             console.print(
@@ -85,6 +91,10 @@ def docs(
             )
             console.print()
             raise typer.Exit(1)
+
+    if output.active():
+        output.set_data({"url": url, "opened": False})
+        return
 
     # Open in browser
     try:
@@ -174,6 +184,10 @@ def license_terms() -> None:
                 console.print()
                 print_error(f"Failed to read LICENSE: {e}")
                 raise typer.Exit(1)
+
+    if output.active():
+        output.set_data({"source": source, "url": license_url, "text": license_content})
+        return
 
     # Display license with pager
     try:

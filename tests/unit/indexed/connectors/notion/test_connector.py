@@ -103,7 +103,7 @@ class Collection:
         )
         config.clear_overlay()
 
-    def update(self) -> None:
+    def update(self, *, allow_deletions: bool = False) -> None:
         source = SourceConfig(name="wiki", type="notion", base_url_or_path="")
         engine.update(
             [source],
@@ -111,6 +111,7 @@ class Collection:
             manifest_factory=make_manifest_factory(
                 resolve_collections_context(workspace=self.path)
             ),
+            allow_deletions=allow_deletions,
         )
 
     def texts(self) -> dict[str, str]:
@@ -333,7 +334,7 @@ def test_attachment_download_has_no_token_and_respects_size(fake):
 
     assert doc["page"]["id"] == page
     assert [a["filename"] for a in doc["attachments"]] == ["notes.txt", "shot"]
-    downloads = [r for r in fake.requests if r.headers["host"] == "files.notion.test"]
+    downloads = [r for r in fake.requests if r.headers["host"] == "file.notion.so"]
     assert len(downloads) == 3  # each http URL once, video not at all
     for request in downloads:
         assert "authorization" not in request.headers
@@ -500,7 +501,7 @@ def test_transient_attachment_failure_is_retried(fake, warnings, failure):
     url = fake.add_file("notes.txt", b"attached words")
 
     def serve(request: httpx.Request) -> httpx.Response:
-        if request.headers["host"] != "files.notion.test" or not outcomes:
+        if request.headers["host"] != "file.notion.so" or not outcomes:
             return fake.transport.handler(request)
         outcome = outcomes.pop()
         if isinstance(outcome, int):
@@ -524,7 +525,7 @@ def test_failed_attachment_marks_the_page_for_the_next_update(
     url = fake.add_file("notes.txt", b"attached words")
 
     def serve(request: httpx.Request) -> httpx.Response:
-        if request.headers["host"] != "files.notion.test":
+        if request.headers["host"] != "file.notion.so":
             return fake.transport.handler(request)
         return httpx.Response(status)
 
@@ -544,12 +545,14 @@ def test_long_retry_after_skips_the_attachment_without_waiting(fake, monkeypatch
     monkeypatch.setattr("indexed.utils.retry.time.sleep", waited.append)
 
     def serve(request: httpx.Request) -> httpx.Response:
-        if request.headers["host"] != "cdn.test":
+        if request.headers["host"] != "file.notion.so":
             return fake.transport.handler(request)
         asked.append(request)
         return httpx.Response(429, headers={"Retry-After": "86400"})
 
-    page = fake.add_page("a", markdown='<file source="https://cdn.test/a.txt">n</file>')
+    page = fake.add_page(
+        "a", markdown='<file source="https://file.notion.so/a.txt">n</file>'
+    )
     reader = NotionDocumentReader(_TOKEN, transport=httpx.MockTransport(serve))
 
     [doc] = reader.read_all_documents()
@@ -655,7 +658,7 @@ def test_attachments_and_comments_can_be_turned_off(fake):
 
     assert doc["attachments"] == [] and doc["comments"] == []
     assert not [r for r in fake.requests if r.url.path.endswith("/comments")]
-    assert not [r for r in fake.requests if r.headers["host"] == "files.notion.test"]
+    assert not [r for r in fake.requests if r.headers["host"] == "file.notion.so"]
 
 
 def test_token_of_another_workspace_aborts_the_update(fake, collection):

@@ -7,6 +7,7 @@ It also exposes change-tracking methods for incremental indexing.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import ClassVar, List, Literal
 
@@ -159,7 +160,14 @@ class FileSystemConnector:
         state = self.build_state()
         state_file = Path(storage_path) / "state.json"
         state_file.parent.mkdir(parents=True, exist_ok=True)
-        state_file.write_text(state.to_json())
+        # Atomic: a reader never sees half a baseline.
+        partial = state_file.with_name(f"{state_file.name}.tmp-{os.getpid()}")
+        try:
+            partial.write_text(state.to_json())
+            os.replace(partial, state_file)
+        except BaseException:
+            partial.unlink(missing_ok=True)
+            raise
 
     def load_state(self, storage_path: str) -> IndexState | None:
         state_file = Path(storage_path) / "state.json"

@@ -149,6 +149,11 @@ def build_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding":
     ordinary case for a repo that publishes none); an export that will not
     load is WARNING with its exception — never a silent optimisation attempt.
     """
+    if config.provider != "local":
+        from indexed.core.v2.embedding.providers import build_remote
+
+        return build_remote(config)
+
     cache_dir = _hf_hub_cache_dir()
     cached = _is_model_cached(config.model_name)
 

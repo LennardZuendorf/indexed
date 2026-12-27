@@ -1,0 +1,4 @@
+cytoscape 3.35.1 (MIT, see cytoscape.LICENSE)
+source: https://registry.npmjs.org/cytoscape/-/cytoscape-3.35.1.tgz (dist/cytoscape.min.js)
+integrity: sha512-Eq7vF+RzjDVmUrfm/FpgVHHhnHKEjHLhbLlvbLfsUnDYgQHZ3WoQzMUWPz5F5OCDSBmoobMmL5xGqvrPOmzcAg==
+sha256: 01f8eb13651e2ab576d59b3757006707a916e460828707de37a34b40b7a0ff06

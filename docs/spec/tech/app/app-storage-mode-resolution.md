@@ -8,7 +8,7 @@ applies: "src/indexed/cli/**"
 
 `Global` (`~/.indexed`) vs `Local` (`./.indexed`). Resolution order:
 
-1. CLI flag `--local` / `--global` (highest)
+1. CLI flag `--local` (highest)
 2. `[workspace] mode` in the global `config.toml`
 3. Presence of `./.indexed/config.toml` → Local
 4. Global (fallback)

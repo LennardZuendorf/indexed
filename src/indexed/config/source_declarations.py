@@ -11,7 +11,9 @@ import re
 from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, Mapping
+from typing import Any, Literal, Mapping
+
+from indexed.utils.duration import parse_interval
 
 from .collection_names import STABLE_ID, is_valid_collection_name, may_hold_password
 from .errors import WorkspaceSelectionError
@@ -29,6 +31,10 @@ SOURCE_KEYS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "notion": (
         frozenset(),
         frozenset({"pages", "databases", "exclude", "database_filters"}),
+    ),
+    "slack": (
+        frozenset({"channels"}),
+        frozenset({"max_age_days", "max_threads", "include_files"}),
     ),
 }
 
@@ -54,6 +60,7 @@ CREDENTIAL_ENV_VARS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
     "confluence": _atlassian("CONF"),
     "outline": {"api_token": (("OUTLINE_API_TOKEN", ""),)},
     "notion": {"token": (("NOTION_TOKEN", ""),)},
+    "slack": {"token": (("SLACK_TOKEN", ""),)},
 }
 
 _CREDENTIAL_KEYS = frozenset(
@@ -75,6 +82,8 @@ class SourceDeclaration:
     name: str
     type: str
     options: Mapping[str, Any]
+    #: Seconds between refreshes. Not a build option: ``init`` must not compare it.
+    refresh: int | Literal["off"] | None = None
 
 
 def parse_sources(
@@ -131,7 +140,8 @@ def _parse_source(
         )
 
     required, optional = SOURCE_KEYS[kind]
-    options = {key: value for key, value in table.items() if key != "type"}
+    refresh = _refresh(table["refresh"], kind, where) if "refresh" in table else None
+    options = {k: v for k, v in table.items() if k not in ("type", "refresh")}
     for key in options:
         if key not in required | optional:
             raise WorkspaceSelectionError(
@@ -144,7 +154,26 @@ def _parse_source(
         expected = _expected(key, value, path=path, root=root)
         if expected:
             raise WorkspaceSelectionError(f"{where} needs '{key}' to be {expected}.")
-    return SourceDeclaration(name=name, type=kind, options=options)
+    return SourceDeclaration(name=name, type=kind, options=options, refresh=refresh)
+
+
+def _refresh(value: object, kind: str, where: str) -> int | Literal["off"]:
+    if kind == "files":
+        raise WorkspaceSelectionError(
+            f"{where} has 'refresh', which is for remote sources; a local folder "
+            "is kept current by watching it (mcp.watch_enabled)."
+        )
+    if isinstance(value, str):
+        if value.strip().lower() == "off":
+            return "off"
+        try:
+            return int(parse_interval(value))
+        except ValueError:  # worded below, without the value
+            pass
+    raise WorkspaceSelectionError(
+        f"{where} needs 'refresh' to be 'off' or an interval like '30m', '6h' or "
+        "'1d' of at least five minutes."
+    )
 
 
 def _credential_remedy(key: str, kind: str | None) -> str:
@@ -159,7 +188,13 @@ def _credential_remedy(key: str, kind: str | None) -> str:
 
 def _expected(key: str, value: object, *, path: Path, root: Path) -> str | None:
     """What ``value`` should have been, or ``None`` when it is fine."""
-    if key == "respect_gitignore":
+    if key in ("max_age_days", "max_threads"):
+        ok = type(value) is int and value >= 0
+        return None if ok else "a whole number, 0 or more"
+    if key == "channels":
+        ok = isinstance(value, list) and value and all(map(_channel, value))
+        return None if ok else "a non-empty list of channel names or IDs"
+    if key in ("respect_gitignore", "include_files"):
         return None if isinstance(value, bool) else "true or false"
     if key == "database_filters":
         ok = isinstance(value, dict)
@@ -184,6 +219,10 @@ def _expected(key: str, value: object, *, path: Path, root: Path) -> str | None:
 
 def _text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def _channel(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip().lstrip("#").strip())
 
 
 def _url(value: str) -> bool:

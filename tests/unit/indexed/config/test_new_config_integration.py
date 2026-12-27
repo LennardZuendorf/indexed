@@ -16,6 +16,8 @@ def isolated_config(tmp_path, monkeypatch):
     # Create the config in temp directory
     config_dir = tmp_path / ".indexed"
     config_dir.mkdir(parents=True, exist_ok=True)
+    # set() writes the shared session-wide global config unless this file exists.
+    (config_dir / "config.toml").touch()
 
     # Change to temp directory so ConfigService uses it
     monkeypatch.chdir(tmp_path)
@@ -93,19 +95,15 @@ def test_jira_connector_direct_instantiation():
     assert connector.connector_type == "jiraCloud"
 
 
-def test_config_service_validate(tmp_path, monkeypatch):
+def test_config_service_validate(isolated_config, tmp_path):
     """Test config validation with registered specs."""
     from indexed.connectors.files.schema import LocalFilesConfig
 
-    # Reset and create isolated config
-    reload()
-    monkeypatch.chdir(tmp_path)
+    config = isolated_config
 
     # Create a temporary test directory
     test_dir = tmp_path / "test"
     test_dir.mkdir()
-
-    config = ConfigService(workspace=tmp_path)
 
     # Register a spec
     config.register(LocalFilesConfig, path="sources.files")
@@ -120,12 +118,9 @@ def test_config_service_validate(tmp_path, monkeypatch):
     reload()
 
 
-def test_config_merging_priority(tmp_path, monkeypatch):
+def test_config_merging_priority(isolated_config):
     """Test that config sources are merged correctly."""
-    reload()
-    monkeypatch.chdir(tmp_path)
-
-    config = ConfigService(workspace=tmp_path)
+    config = isolated_config
 
     # Set workspace config
     config.set("sources.files.path", "./workspace")
@@ -134,8 +129,6 @@ def test_config_merging_priority(tmp_path, monkeypatch):
 
     # Workspace should override defaults
     assert raw["sources"]["files"]["path"] == "./workspace"
-
-    reload()
 
 
 def test_collection_service_with_config():

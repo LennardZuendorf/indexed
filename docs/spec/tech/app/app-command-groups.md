@@ -8,6 +8,6 @@ applies: "src/indexed/cli/**"
 
 Organized in subdirectories, exposed flat for usability:
 
-- **Knowledge:** `create`, `search`, `expand`, `navigate`, `history`, `inspect`, `update`, `watch`, `remove` (as `index create`, …)
+- **Knowledge:** `create`, `search`, `expand`, `trail`, `links`, `navigate`, `history`, `inspect`, `update`, `watch`, `remove` (as `index create`, …)
 - **Config:** `get`, `set`, `list`, `validate`
 - **MCP:** `run`, `dev`, `inspect`

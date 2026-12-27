@@ -28,13 +28,10 @@ max_docs = 10
 max_chunks = 30
 include_matched_chunks = true
 score_threshold = 0.0        # minimum cosine similarity; 0 disables it
-# Relevance floor for abstention (#397): a hit below this unified relevance
-# (0-1) is dropped, so a query nothing answers returns no documents instead of
-# the nearest ones. 0 disables it. The default is measured on a real corpus.
+# Abstention floor (#397): hits below this unified relevance (0-1) are dropped.
+# 0 disables it. The default is measured on a real corpus.
 min_relevance = 0.45
-# Query-time git signals on files collections (all off by default; nothing
-# is persisted, so enabling them never requires a re-index).
-git_provenance = false        # last-touching commit per result file
+git_provenance = false        # query-time only: last-touching commit per result file
 git_line_blame = false        # the commit that last touched each chunk's lines
 git_rerank = false            # re-rank by recency + churn (+ author, if set)
 git_rerank_recency_weight = 0.10
@@ -48,11 +45,14 @@ json_logs = false
 transport = "stdio"
 host = "127.0.0.1"
 port = 8000
-# Opt-in freshness for localFiles collections while the server runs (off by
-# default: no watcher, no extra thread, unchanged startup).
+# Opt-in freshness for localFiles collections while the server runs.
 watch_enabled = false
 watch_debounce_seconds = 2.0        # quiet period before one update runs
 watch_poll_interval_seconds = 2.0   # seconds between scans of the source tree
+# Opt-in remote refresh (off on Windows). Both keys come only from the global
+# config.toml and the pre-`.env` environment: a repository cannot turn them on.
+refresh_enabled = false
+refresh_interval = "1h"             # "30m", "6h", "1d"; at least 5m
 
 [watch]
 debounce_seconds = 2.0     # quiet period before one update runs

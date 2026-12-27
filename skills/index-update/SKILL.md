@@ -24,7 +24,7 @@ built from another repository's folders is read-only here and is skipped: update
 To build a declared source that is missing, run `indexed init`; `update` only refreshes.
 
 This will:
-1. Re-read documents from the collection's original source (files / Jira / Confluence / Outline / GitHub / Notion)
+1. Re-read documents from the collection's original source (files / Jira / Confluence / Outline / GitHub / Notion / Slack)
 2. Re-chunk any changed content
 3. Re-embed changed chunks via the configured embedding model
 4. Rebuild the vector index

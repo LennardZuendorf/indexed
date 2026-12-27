@@ -290,7 +290,7 @@ class TestMainFunction:
         sources = ", ".join(command.name for command in app.registered_commands)
         assert sources in " ".join(captured.err.split())
         if width == 48:
-            assert "\n           notion, github\n" in captured.err
+            assert "\n           notion, github, slack\n" in captured.err
         assert f"indexed {' '.join(route)} --help" in captured.err
 
     @pytest.mark.parametrize(

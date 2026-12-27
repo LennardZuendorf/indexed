@@ -6,13 +6,16 @@ services — issue #119).
 """
 
 import json
+import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, NoReturn, Optional
 
 import typer
 
 from ...search_sources import declare_sources, scope_of
 from ...utils.logging import is_verbose_mode
+from ... import output
+from ...utils import prompts
 from ...utils.simple_output import is_simple_output, print_json
 from ...utils.console import console
 from contextlib import nullcontext
@@ -27,7 +30,10 @@ from ...utils.components import print_error, print_info
 from ...errors import exit_code_for, format_cli_error
 from indexed.core.errors import CoreError, EmptyQueryError
 from indexed.config.errors import ConfigurationError
+from indexed.utils.publish_lock import reading
 from .search_render import format_search_results, quota_filled
+from .search_envelope import effective_limits, emit_search
+from .search_view import rerun_flags, source_roots
 
 app = typer.Typer(help="Search collections")
 
@@ -50,7 +56,10 @@ def _files_base_path(collections_path: str, name: str) -> str | None:
     if checkout:
         return str(checkout.root / checkout.source_path)
     try:
-        raw = json.loads((collection_dir / "manifest.json").read_text(encoding="utf-8"))
+        with reading(collection_dir):
+            raw = json.loads(
+                (collection_dir / "manifest.json").read_text(encoding="utf-8")
+            )
     except OSError, ValueError:
         return None
     if not isinstance(raw, dict):
@@ -131,11 +140,20 @@ def _changed_since_problems(
     return problems
 
 
+def _stop(message: str, *, simple: bool, exit_code: int = 1) -> NoReturn:
+    """End the search as text: a JSON error object, or a printed one."""
+    if simple:
+        print_json({"error": message})
+    else:
+        print_error(message)
+    raise typer.Exit(exit_code)
+
+
 @app.command()
 def search(
     ctx: typer.Context,
-    query: str = typer.Argument(..., help="Search query"),
-    collection: str = typer.Option(
+    query: Optional[str] = typer.Argument(None, help="Search query"),
+    collection: Optional[str] = typer.Option(
         None, "--collection", "-c", help="Collection name to search"
     ),
     limit: Optional[int] = typer.Option(
@@ -226,6 +244,12 @@ def search(
     no_content: bool = typer.Option(
         False, "--no-content", help="Hide content previews"
     ),
+    interactive: bool = typer.Option(
+        False,
+        "--interactive",
+        "-i",
+        help="Browse the results: expand, open or reference a hit",
+    ),
     verbose: bool = typer.Option(
         False,
         "--verbose",
@@ -258,6 +282,20 @@ def search(
     # Use module-level lazy-loaded services (supports mocking in tests)
     from . import search as this_module
 
+    if interactive:
+        from ...search_browser import require_browser
+
+        require_browser(ctx, json_output)
+
+    if query is None:
+        from ...wizards import ask_search
+
+        query, collection = ask_search(ctx, collection)
+        # A repeated search from the browser keeps the picked collection.
+        ctx.params["collection"] = collection
+
+    output.require_collection_name(collection)
+
     if min_relevance is not None and not 0.0 <= min_relevance <= 1.0:
         raise typer.BadParameter("--min-relevance must be between 0 and 1")
 
@@ -282,11 +320,9 @@ def search(
     # "Best Matched Search Result" for a request that matches nothing.
     if not query or not query.strip():
         exc = EmptyQueryError()
-        if simple:
-            print_json({"error": format_cli_error(exc)})
-        else:
-            print_error(format_cli_error(exc))
-        raise typer.Exit(exit_code_for(exc))
+        if output.active():
+            output.fail_exception(exc)
+        _stop(format_cli_error(exc), simple=simple, exit_code=exit_code_for(exc))
 
     from indexed.cli.composition import resolve_collections_context
 
@@ -295,7 +331,10 @@ def search(
         mode_override=mode_override, strict_selection=False
     )
     collections_path = str(cli_ctx.collections_path)
+    workspace = getattr(cli_ctx, "workspace", None)
+    workspace = workspace if isinstance(workspace, Path) else None
     selection = getattr(cli_ctx, "selection", None)
+    output.set_store(cli_ctx)
 
     # Notices the resolver produced (deprecated pointer, ignored --local) belong
     # to whoever owns the output stream: plain text on stderr under --json /
@@ -332,6 +371,10 @@ def search(
         # query (#340 R4): it was never searched, so the payload must say so per
         # source while the others still answer. It stays out of `collections`.
         all_statuses = status_svc(collections_path=collections_path)
+        if output.active() and selection is None:
+            from ...collection_report import warn_dropped
+
+            warn_dropped(collections_path, {status.name for status in all_statuses})
         if selection is not None:
             by_name = {status.name: status for status in all_statuses}
             all_statuses = [
@@ -351,16 +394,20 @@ def search(
             else:
                 print_error(notice)
         if not all_statuses and not intended_names:
-            if simple:
+            if output.active():
+                # Falls through to the empty payload below.
+                output.warn("no_collections", "No collections found")
+            elif simple:
                 print_json({"error": "No collections found"})
                 return
-            console.print(
-                f"\n[{get_dim_style()}]No collections found to search[/{get_dim_style()}]"
-            )
-            from ...utils.storage_info import print_create_help
+            else:
+                console.print(
+                    f"\n[{get_dim_style()}]No collections found to search[/{get_dim_style()}]"
+                )
+                from ...utils.storage_info import print_create_help
 
-            print_create_help(console)
-            return
+                print_create_help(console)
+                return
 
         collections_to_search = [s.name for s in all_statuses]
     else:
@@ -368,33 +415,31 @@ def search(
         # Search specific collection
         statuses = status_svc([collection], collections_path=collections_path)
         if not statuses:
-            if simple:
-                # Simple/JSON output is a machine-readable envelope: report the
-                # error as data (like the "no collections at all" branch above)
-                # — but a JSON error body must still exit non-zero, never 0
-                # (foundation/6 E1: never a traceback, never a silent success).
-                print_json({"error": f"Collection '{collection}' not found"})
-                raise typer.Exit(1)
-            print_error(f"Collection '{collection}' not found")
-            raise typer.Exit(1)
+            if output.active():
+                unreadable = (Path(collections_path) / collection).is_dir()
+                output.fail_collection(collection, unreadable=unreadable)
+            # A JSON error body still exits non-zero, never 0 (foundation/6 E1).
+            _stop(f"Collection '{collection}' not found", simple=simple)
 
+        # An unusable named collection keeps the error answer below instead.
+        if statuses[0].indexers:
+            declarations = declare_sources(names=[collection], statuses=statuses)
         collections_to_search = [collection]
         if selection is not None and collection not in selection:
             from indexed.config.checkout_generations import is_managed
 
             if is_managed(Path(collections_path) / collection):
                 message = "Checkout collection outside workspace scope."
-                if simple:
-                    print_json({"error": message})
-                else:
-                    print_error(message)
-                raise typer.Exit(1)
+                if output.active():
+                    output.fail("collection_unavailable", message)
+                _stop(message, simple=simple)
             # R5: the definition is a default scope, not an access boundary. An
             # explicit --collection outside it still runs, but never silently.
             notice = (
                 f"Collection '{collection}' is outside the workspace selection in "
                 f"'{selection.path}'; searching it anyway."
             )
+            output.warn("outside_selection", notice)
             if simple:
                 typer.echo(notice, err=True)
             else:
@@ -486,6 +531,9 @@ def search(
         # the CLI warning and `index inspect` share one verdict and wording.
         git_kwargs["include_freshness"] = True
 
+    limits = effective_limits(
+        effective_max_docs, effective_max_chunks, effective_floor, rerank
+    )
     if not collections_to_search:
         # A specific collection was named but turned out unsearchable (corrupt
         # manifest / no indexers): that is a failed request, not just "nothing
@@ -498,26 +546,36 @@ def search(
         # `declarations` is the intended scope when a workspace definition
         # decided it; `or ()` keeps ty from narrowing it to None here.
         declared_scope = list(declarations or ())
-        if declared_scope:
+        unanswered = output.active() and not named_collection_requested
+        if declared_scope or unanswered:
             if simple:
                 from indexed.mcp.formatting import build_search_payload
 
-                print_json(
+                emit_search(
                     build_search_payload(
                         dict(skipped_results),
                         query,
-                        sources=declared_scope,
+                        sources=declared_scope or None,
                         # No search ran, but the floor still states which
                         # abstention rule the scope would have used — MCP's
                         # twin branch reports it too (the #397 contract).
                         min_relevance=effective_floor,
-                    )
+                    ),
+                    collections_path=collections_path,
+                    workspace=workspace,
+                    limits=limits,
                 )
             else:
                 console.print(
                     f"[{get_dim_style()}]No searchable collections available[/{get_dim_style()}]"
                 )
             return
+        if output.active():
+            output.fail(
+                "collection_unavailable",
+                str(skipped_results.get(collection or "", {}).get("error", "")),
+                "indexed index inspect",
+            )
         if simple:
             print_json({"error": "No searchable collections available"})
         else:
@@ -545,11 +603,9 @@ def search(
         if not fatal and collection is not None:
             fatal = [msg for _kind, msg in problems]
         if fatal:
-            if simple:
-                print_json({"error": fatal[0]})
-            else:
-                print_error(fatal[0])
-            raise typer.Exit(1)
+            if output.active():
+                output.fail("usage_error", fatal[0], "indexed index search --help")
+            _stop(fatal[0], simple=simple)
 
     # Search the whole selected scope in ONE call (#205). The rank order is
     # fused ACROSS the collections, so a per-collection loop would fuse three
@@ -557,9 +613,9 @@ def search(
     # ordering. Per-collection outcomes still come back keyed by collection,
     # errors included, so a source that failed is reported, never swallowed.
     results = dict(skipped_results)
+    started = time.perf_counter()
     if collections_to_search:
-        workspace = getattr(cli_ctx, "workspace", None)
-        if isinstance(workspace, Path) and workspace != Path.cwd():
+        if workspace and workspace != Path.cwd():
             engine_kwargs["workspace"] = workspace
         scope_configs = [search_configs[name] for name in collections_to_search]
         progress = (
@@ -585,6 +641,7 @@ def search(
             )
             if phased is not None:
                 phased.finish_phase(phase_label, transient=True)
+    elapsed = time.perf_counter() - started
 
     # One floor for both renderings: the human list must never show a hit the
     # JSON payload abstained on.
@@ -601,7 +658,7 @@ def search(
     if simple:
         from indexed.mcp.formatting import build_search_payload
 
-        print_json(
+        emit_search(
             build_search_payload(
                 results,
                 query,
@@ -611,7 +668,10 @@ def search(
                 suppressed_hits=floor_outcome.rejected_hits,
                 suppressed_documents=floor_outcome.rejected_documents,
                 top_suppressed_relevance=floor_outcome.top_rejected_relevance,
-            )
+            ),
+            collections_path=collections_path,
+            workspace=workspace,
+            limits=limits,
         )
     else:
         from indexed.config.storage import get_collections_path, get_local_root
@@ -621,7 +681,7 @@ def search(
         )
         # Raw document ids are store keys, not names: they only ride along when
         # the caller asked for verbose output (#109).
-        format_search_results(
+        shown = format_search_results(
             query,
             results,
             limit=display_limit,
@@ -630,6 +690,28 @@ def search(
             abstained=floor_outcome.abstained,
             verbose=verbose or is_verbose_mode(),
             capped=capped,
+            elapsed=elapsed,
+            offer_browse=not interactive and prompts.can_prompt(),
+            # Only a collection with hits needs its manifest read for a root.
+            source_roots=source_roots(
+                collections_path,
+                [name for name, found in results.items() if found.get("results")],
+            ),
+            rerun=rerun_flags(
+                {
+                    "-c": collection,
+                    "--compact": compact or None,
+                    "--no-content": no_content or None,
+                    "--min-relevance": min_relevance,
+                    "--rerank": rerank,
+                    "--changed-since": changed_since,
+                    "--git-provenance": git_provenance,
+                    "--git-line-blame": git_line_blame,
+                    "--git-rerank": git_rerank,
+                    "--freshness": freshness or None,
+                    "--verbose": verbose or None,
+                }
+            ),
         )
     if not simple and floor_outcome.abstained:
         # The refusal states its cost, not just its verdict: "nothing cleared
@@ -657,7 +739,30 @@ def search(
         collection is not None
         and getattr(status_by_name[collection], "engine_version", "2") == "1"
     ):
+        output.error(
+            "collection_unavailable",
+            str(results.get(collection, {}).get("error", "")),
+            "indexed index create",
+        )
         raise typer.Exit(1)
+
+    if interactive:
+        from ...search_browser import browse
+
+        browse(
+            ctx,
+            shown,
+            local_store=local_store,
+            root_of=lambda name: _browse_root(collections_path, name),
+        )
+
+
+def _browse_root(collections_path: str, name: str) -> str | None:
+    """The files source a hit may be opened from; ``None`` for any other."""
+    try:
+        return _files_base_path(collections_path, name)
+    except CoreError, ConfigurationError, OSError, ValueError:
+        return None
 
 
 def __getattr__(name: str):

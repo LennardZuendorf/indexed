@@ -12,7 +12,8 @@ from __future__ import annotations
 import json
 import os
 import sys
-from typing import Any, Optional
+from contextlib import contextmanager
+from typing import Any, Generator, Optional
 
 _simple_output_flag: Optional[bool] = None
 _resolved_cache: Optional[bool] = None
@@ -74,6 +75,18 @@ def reset_simple_output() -> None:
     global _simple_output_flag, _resolved_cache
     _simple_output_flag = None
     _resolved_cache = None
+
+
+@contextmanager
+def forced_simple_output() -> Generator[None, None, None]:
+    """Turn simple output on for one run, then restore what was set before."""
+    global _simple_output_flag
+    before = _simple_output_flag
+    set_simple_output(True)
+    try:
+        yield
+    finally:
+        _simple_output_flag = before
 
 
 def print_json(data: Any) -> None:

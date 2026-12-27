@@ -139,7 +139,11 @@ def _golden() -> dict:
 def test_builder_matches_the_golden_payload() -> None:
     """The builder's output must equal the hand-written golden file exactly —
     including key order, so the documented shape cannot drift silently."""
-    payload = build_search_payload(RAW_RESULTS, QUERY)
+    sources = [
+        {"collection": name, "refreshed_at": "2026-11-26T09:00:00+00:00"}
+        for name in RAW_RESULTS
+    ]
+    payload = build_search_payload(RAW_RESULTS, QUERY, sources=sources)
 
     assert payload == _golden()
     assert json.dumps(payload, indent=2) + "\n" == GOLDEN.read_text()
@@ -240,6 +244,8 @@ def _patch_search_command(monkeypatch) -> None:
         status = Mock()
         status.name = name
         status.indexers = ["default"]
+        # The same age the MCP status fixture states, so both surfaces agree.
+        status.updated_time = "2026-11-26T09:00:00+00:00"
         # The reader type the store reports; the payload must state it without
         # inventing anything (#340).
         status.source_type = RAW_RESULTS[name]["sourceType"]

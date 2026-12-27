@@ -5,7 +5,7 @@ updated: 2026-12-27
 
 # Product
 
-**indexed** builds a local, privacy-first knowledge base per project: code, docs, issues and wikis become searchable collections, across repositories, exposed to AI agents over MCP. All processing stays local. Status: [Alpha v0.4.0](https://github.com/LennardZuendorf/indexed/releases/tag/v0.4.0).
+**indexed** builds a local, privacy-first knowledge base per project: code, docs, issues and wikis become searchable collections, across repositories, exposed to AI agents over MCP. Processing is local by default. Status: [Alpha v0.4.0](https://github.com/LennardZuendorf/indexed/releases/tag/v0.4.0).
 
 Architecture is in [tech.md](tech.md), sequencing in [plan.md](plan.md), the interface language in [design.md](design.md).
 
@@ -15,12 +15,12 @@ Architecture is in [tech.md](tech.md), sequencing in [plan.md](plan.md), the int
 - [Product overview](concepts/product-overview.md): what indexed is and its core principle.
 - [Vision](concepts/vision.md): why one index over many sources.
 - [Non-goals](concepts/non-goals.md): what indexed deliberately is not.
-- [Knowledge graph](concepts/knowledge-graph.md): linked evidence across sources, first slice defined, not yet shipped.
+- [Knowledge graph](concepts/knowledge-graph.md): linked evidence across sources; first slice built on `main`, unreleased.
 
 ## Areas
 
 - [All areas](areas/README.md)
-- [Indexing](areas/indexing.md): sources (files, Jira, Confluence, Outline, GitHub, Notion) and their status.
+- [Indexing](areas/indexing.md): sources (files, Jira, Confluence, Outline, GitHub, Notion, Slack) and their status.
 - [Search](areas/search.md): semantic search over one or all collections.
 - [MCP integration](areas/mcp-integration.md): tools and resources for AI agents.
 - [CLI](areas/cli.md): the `indexed` command groups.

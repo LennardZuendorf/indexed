@@ -5,6 +5,7 @@ from typing import Annotated, Any, Optional
 import typer
 
 from indexed.config import ConfigService
+from ... import output
 from ...utils.logging import is_verbose_mode
 from ...utils.simple_output import is_simple_output, print_json
 from ...utils.context_managers import NoOpContext
@@ -90,6 +91,14 @@ def update(
             help="Collection name to update (alias for the positional argument).",
         ),
     ] = None,
+    allow_deletions: bool = typer.Option(
+        False,
+        "--allow-deletions",
+        help=(
+            "Apply deletions that the safety guard refuses, such as an emptied "
+            "source. Each one is still confirmed with the source."
+        ),
+    ),
     all_collections: Annotated[
         bool,
         typer.Option(
@@ -118,21 +127,24 @@ def update(
     ),
 ):
     """Refresh and re-index a collection or all collections."""
-    if collection_opt is not None:
-        if collection and collection != collection_opt:
-            print_error(
-                "Pass the collection once — as a positional OR --collection, not both."
-            )
-            raise typer.Exit(1)
-        collection = collection_opt
+    collection = output.one_collection(collection, collection_opt)
+    # Lifting the guard is a decision about one source, never about all of them.
+    if allow_deletions and collection is None:
+        output.refuse(
+            "usage_error",
+            "--allow-deletions needs the name of one collection.",
+            "--allow-deletions",
+        )
 
     if all_collections and collection is not None:
         message = "Pass a collection name or --all, not both."
-        if is_simple_output():
+        output.error("usage_error", message, "--all")
+        if is_simple_output() and not output.active():
             print_json({"status": "error", "error": message})
         else:
             print_error(message)
         raise typer.Exit(1)
+    output.require_collection_name(collection)
 
     # Use module-level lazy-loaded services (supports mocking in tests). The
     # loop/aggregation live in update_service; it reaches these same seams back
@@ -156,7 +168,10 @@ def update(
     engine_flag = ctx.obj.get("engine") if ctx.obj else None
     if engine_flag is not None:
         update_wiring["engine"] = engine_flag
+    if allow_deletions:
+        update_wiring["allow_deletions"] = True
     collections_path = str(cli_ctx.collections_path)
+    output.set_store(cli_ctx)
     config_service = cli_ctx.config_service
 
     # Setup logging based on options
@@ -243,13 +258,19 @@ def update(
         }
         if outcome.failed_collections:
             payload["failed_collections"] = outcome.failed_collections
+        # What a scoped run did not touch.
+        outside: dict[str, Any] = {}
         if scope and scope.missing:
-            payload["missing_collections"] = scope.missing
+            outside["missing_collections"] = scope.missing
         if scope and scope.left_alone:
-            payload["left_alone"] = scope.left_alone
+            outside["left_alone"] = scope.left_alone
         if read_only:
-            payload["read_only"] = read_only
-        print_json(payload)
+            outside["read_only"] = read_only
+        if output.active():
+            output.data().setdefault("collections", [])
+            output.data().update(outside)
+        else:
+            print_json(payload | outside)
         if outcome.failed_collections:
             raise typer.Exit(1)
         return

@@ -25,8 +25,10 @@ applies: "src/indexed/**"
           ┌─────────────────▼─────────────────┐
           │         Engine Layer (v2)          │
           │  Services · Ingestion · Retrieval  │
+          │  Links · Trail (recorded links)    │
           │  Lexical · Embedding (ONNX, torch fallback)  │
           │  LlamaIndex stores · Persist       │
+          │  Opt-in remote embeddings/stores   │
           └─────────────────┬─────────────────┘
                             │
           ┌─────────────────▼─────────────────┐

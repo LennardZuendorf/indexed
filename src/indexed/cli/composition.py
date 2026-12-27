@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Type
+from typing import Any, Callable, Mapping, Type
 
 from indexed.config import (
     ConfigService,
@@ -46,12 +46,14 @@ def register_app_config(config_service: ConfigService) -> None:
         CoreV2RankingConfig,
         CoreV2RerankConfig,
         CoreV2SearchConfig,
+        CoreV2StorageConfig,
     )
     from indexed.connectors.confluence.schema import ConfluenceCloudConfig
     from indexed.connectors.files.schema import FileSystemConfig
     from indexed.connectors.jira.schema import JiraCloudConfig
     from indexed.connectors.notion.schema import NotionConfig
     from indexed.connectors.outline.schema import OutlineConfig
+    from indexed.connectors.slack.schema import SlackConfig
     from indexed.connectors.github.schema import GitHubConfig
     from .watch_config import WatchConfig
     from indexed.config.developer import DeveloperConfig
@@ -70,6 +72,7 @@ def register_app_config(config_service: ConfigService) -> None:
             if field != "score_threshold"
         }
     )
+    config_service.register(CoreV2StorageConfig, path="core.v2.storage")
     config_service.register(CoreV2RerankConfig, path="core.v2.rerank")
     config_service.register(CoreV2RankingConfig, path="core.v2.ranking")
     config_service.register(MCPConfig, path="mcp")
@@ -79,6 +82,7 @@ def register_app_config(config_service: ConfigService) -> None:
     config_service.register(ConfluenceCloudConfig, path="sources.confluence")
     config_service.register(OutlineConfig, path="sources.outline")
     config_service.register(NotionConfig, path="sources.notion")
+    config_service.register(SlackConfig, path="sources.slack")
     config_service.register(GitHubConfig, path="sources.github")
     # ``[watch]`` — opt-in foreground file watcher cadence for ``index watch``.
     config_service.register(WatchConfig, path="watch")
@@ -283,6 +287,17 @@ def resolve_collections_context(
     )
 
 
+def link_scope_names(context: CliContext) -> tuple[str, ...]:
+    """The collections a CLI or LSP link walk may read."""
+    if context.selection is not None:
+        return context.selection.scope
+    from indexed.core import engine
+
+    # No definition selects a subset, so the whole store is the scope.
+    # Not ``status``: it drops a corrupt manifest, and the walk must name it.
+    return tuple(engine.link_collection_names(context.collections_path))
+
+
 # --- the two core-facade callables + wiring bundles ---------------------------
 
 
@@ -365,3 +380,39 @@ def navigation_policy(context: Any, directory: Path) -> Callable[[Path], bool]:
         )
 
     return allowed
+
+
+def refresh_blocker(
+    name: str, collections_path: Path, reader: Mapping[str, Any]
+) -> str | None:
+    """Why the server cannot refresh a collection by itself; ``None`` when it can."""
+    from indexed.config.checkout_generations import is_managed
+    from indexed.connectors._incremental import incremental_blocker
+    from indexed.core.engine import has_sync_state
+
+    try:
+        managed = is_managed(collections_path / name)
+    except ConfigurationError:
+        managed = True
+    if managed:
+        return "checkout-managed collections are updated from their checkout"
+    reason = incremental_blocker(reader)
+    if reason is None and not has_sync_state(name, str(collections_path)):
+        # Without it an update reads everything, which may not fit the time limit.
+        reason = f"run `indexed index update {name}` once, then it refreshes itself"
+    return reason
+
+
+def refresh_wiring() -> dict[str, Any]:
+    """Update wiring of the refresh worker: global config, no workspace."""
+    config_service = get_config(mode_override="global")
+    register_app_config(config_service)
+    # Loads the global and working-directory ``.env`` as any command does.
+    config_service.load_raw()
+    context = CliContext(
+        mode="global",
+        collections_path=config_service.resolver.get_collections_path("global"),
+        caches_path=config_service.resolver.get_caches_path("global"),
+        config_service=config_service,
+    )
+    return wiring_kwargs_for_update(context)

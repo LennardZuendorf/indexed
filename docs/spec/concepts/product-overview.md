@@ -7,7 +7,7 @@ updated: 2026-12-27
 
 Indexed answers questions whose evidence is spread over code, documentation and tickets,
 often in more than one repository. Searching code alone is not the point. Indexing and ranking run
-locally. Connectors fetch configured sources, and model preparation downloads the
+locally by default. Connectors fetch configured sources, and model preparation downloads the
 files needed for local inference.
 
 A developer can ask why code exists, find the issue or wiki page that explains
@@ -19,8 +19,9 @@ Multiple projects can use the same index data.
 requests, Projects) and Notion through CLI and MCP, one ranked result list across them, Git
 provenance and opt-in Git history search, local watching, editor navigation and installers for nine agent hosts.
 
-**Next:** keep remote sources current, follow recorded links between tickets, pull requests, commits
-and files ([knowledge graph](knowledge-graph.md)), then add Slack.
+**On `main`, unreleased:** Slack, server refresh of remote sources, recorded links between
+tickets, pull requests, commits and files ([knowledge graph](knowledge-graph.md)), and opt-in
+remote embeddings and vector stores.
 
 **Readiness target:** shared global collections with a repo definition, measured
 merged search over GitHub issues, a local Markdown wiki and code, searchable Git
@@ -30,8 +31,8 @@ documentation and product copy make these workflows usable from a clean install.
 
 **Status:** [Alpha v0.4.0](https://github.com/LennardZuendorf/indexed/releases/tag/v0.4.0).
 
-**Privacy:** keep indexing, embedding and ranking local. Fetch configured remote
-sources and requested model files.
+**Privacy:** keep indexing, embedding and ranking local by default; remote backends are
+opt-in. Fetch configured remote sources and requested model files.
 
 - [Readiness milestones](readiness/README.md): the six capabilities the product is measured against.
 - [Technical contracts](../tech/readiness-contracts.md): the contracts that constrain their designs.

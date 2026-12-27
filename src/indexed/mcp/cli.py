@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Literal, Optional, cast
 
 import typer
 
+from indexed.cli import output
 from indexed.cli.help import IndexedGroup
 from rich.text import Text
 
@@ -356,7 +357,9 @@ def inspect_impl() -> None:
 
     from indexed.cli.utils.simple_output import is_simple_output
 
-    if is_simple_output():
+    if output.active():
+        output.set_data(summary)
+    elif is_simple_output():
         _display_mcp_inspect_json(summary)
     else:
         _display_mcp_inspect(summary)
@@ -372,6 +375,9 @@ def inspect() -> None:
 def docs() -> None:
     """Open MCP documentation in browser."""
     url = "https://indexed.ignitr.dev/docs/mcp"
+    if output.active():
+        output.set_data({"url": url, "opened": False})
+        return
     try:
         webbrowser.open(url)
         console.print()

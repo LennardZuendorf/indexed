@@ -41,7 +41,9 @@ One document per page; a database row is a page. Id is the page UUID, url is the
   signature counts as signed; other query strings (`?v=`, `?w=1`) stay in text and links. Video and audio
   are not downloaded; they stay links.
 - Comments: page-level comments become chunks, as Confluence does. Without the
-  integration's read-comments capability, warn once and index without them.
+  integration's read-comments capability, warn once and index without them. That `403`
+  counts as complete, under strict reads too: it is a setting, not a passing fault. So if
+  the capability is revoked later, each refetched page loses its indexed comments.
 
 ## Links for #148
 
@@ -59,8 +61,11 @@ text hash is unchanged, so a link stored only in metadata could go stale.
 
 ## Incremental update
 
-`from_manifest` takes the inventory, compares it with `notion_state.json` in the collection
-directory and returns the deletions. Only new and changed pages have their content fetched.
+Notion is on the partial-sync contract
+([background refresh](../background-refresh/tech.md#partial-sync), `notion_sync.py`).
+`listing` takes the inventory, `fetch` reads only new and changed pages, and the engine
+deletes what `confirm_gone` confirms, after its deletion guard. A page's container is the
+topmost page or database above it.
 
 ```text
 inventory = search + rows of every data source in scope (filtered)
@@ -68,11 +73,13 @@ inventory = search + rows of every data source in scope (filtered)
 gone      = in trash or archived, itself or anything above it
 selected  = inventory - gone - excluded - out of scope - filtered out
 delete    = in state, not selected, not in doubt
-changed   = new, or last_edited_time differs, or edited within 2 minutes of the last sync,
-            or the ordered ancestor chain differs, or a shown title differs
+changed   = new, or its token differs: last_edited_time, the ordered ancestor chain and
+            the shown titles; a page edited within 2 minutes of a sync gets a token
+            no later sync repeats
 ```
 
-The two-minute window covers a second edit inside one timestamp step; the content hash
+The inventory also asks for every page in the index, which state can lag behind. The
+two-minute window covers a second edit inside one timestamp step; the content hash
 stops it re-embedding unchanged text. A page about to be deleted on search results alone is
 read again first. Child pages are recorded from a page's content, so one that search omits
 appears one update after its parent was fetched.
@@ -86,6 +93,7 @@ State holds, per page: `last_edited_time`, parent, child ids, the titles its hea
 and its ancestors, nearest first, data sources and databases included. Where a parent can no
 longer be read, the stored ancestors stand in. State is written after the collection swap. A
 page that failed to fetch, or lost an attachment to a passing error, is retried next update.
+A collection without `sync_state.json` fetches everything on its next manual update.
 The token's workspace id is stored too; a token of another workspace aborts the update.
 When Notion reports no workspace id, it is not compared.
 
@@ -95,15 +103,25 @@ When Notion reports no workspace id, it is not compared.
   exception is a query answering `object_not_found` (a source that lagging search or its
   database still names): warn with its id and skip it, so each of its indexed rows is
   decided by its own lookup. It aborts if the user listed that id.
-- A filtered database query that hits Notion's result limit deletes no row for failing it.
 - A page that was indexed and whose parent can no longer be read is kept.
 - Gone means `object_not_found`, in the trash or archived. `401` and `403` abort, except on
   comments.
-- If every indexed page looks gone and nothing else is selected, abort and say to check the
-  token or remove the collection.
+- The shared guard refuses an update that would delete too much (an empty listing, most
+  of the index, or a whole top-level page or database of 20 or more);
+  `--allow-deletions` lifts it, not the confirmation.
+- `confirm_gone` reads each candidate and its way up again, without search. A row of a
+  filtered database is deleted only if a second run of that query, one per data source,
+  also leaves it out.
+- A database query that hits Notion's result limit fails the create or update: narrow the
+  database with `database_filters`, then create the collection again. A search that hits
+  its limit only warns, since every indexed page is asked for by id.
+- Under strict reads a page that fails to fetch, lost a transient attachment or was
+  truncated with no block ids to ask for fails the whole update. A page gone since the
+  listing does not, nor does a block with no Markdown (`validation_error`): it is warned
+  about and the page is complete.
 - Missing state on update is an error that says to create the collection again. Without
-  it, removed pages could never be detected. The swap drops the old state file, so a crash
-  between swap and write lands here. That is accepted rather than changing core.
+  it, removed pages could never be detected. The swap carries the old state file over until the
+  new one is written.
 
 **Known limit:** a page moved under a block the integration cannot read keeps only its
 stored ancestors. If its old top ancestor is then trashed, it is removed although it still
@@ -120,6 +138,9 @@ exists.
 - No Notion token, and at most `max_attachment_size_mb`.
 - Binary files the parser cannot read are skipped, and so is a `text/html` answer for an
   image or PDF. A transient failure marks the page for the next update; a refusal does not.
+  That holds only for a file Notion hosts, where an unknown host counts as transient too.
+  An external attachment (image, file or PDF) never marks its page, whatever failed: a
+  dead link must not fail every refresh.
 - No wait between attempts exceeds 30 seconds. A longer `Retry-After` skips the attachment
   at once and leaves the page for the next update.
 
@@ -130,9 +151,10 @@ exists.
 - Up to six attempts per request through `utils/retry.py`; `429` and `529` honour
   `Retry-After`. SDK errors are mapped to `status_code` and `response` for it. The SDK's own
   retry is off.
-- A page that still fails is named in a warning with a count. `401`, `403`, a rate limit
+- On a manual update a page that still fails is named in a warning with a count. `401`, `403`, a rate limit
   (`429`, `529`) or a lost network that outlasts the retries aborts the run.
-- A data source query that reports `query_result_limit_reached` warns with its id.
+- A data source query that reports `query_result_limit_reached` fails with its id and
+  the remedy.
 - `Notion-Version` is pinned to `2026-03-11`, with `markdown_version=v2`.
 
 ## Code shape
@@ -145,10 +167,11 @@ The same layout as `connectors/outline/`:
 | `schema.py` | `NotionConfig` |
 | `notion_document_reader.py` | Listing, selection, windowed concurrent fetch, attachments, retry |
 | `notion_document_converter.py` | Markdown, properties, links, attachments and comments to chunks |
-| `notion_state.py` | Per-page state and the diff |
+| `notion_state.py` | Per-page state, inventory and tokens |
+| `notion_sync.py` | `SourceSync`: listing, fetch, confirmation |
 
-`notion_state.py` is the one addition. Outline and Confluence update with a modified-since
-cutoff, which cannot see a removed page; the issue requires removals.
+`notion_state.py` holds what a modified-since cutoff cannot see: removed pages, renamed
+titles and moves.
 
 Shared files get one entry each: registry and package export, `SourceConfig.type`, config
 registration in `cli/composition.py` (two lines), the `create` subcommand and its options,

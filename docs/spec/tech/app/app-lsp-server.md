@@ -16,7 +16,8 @@ served by `indexed lsp` over stdio. Scope: `workspace/symbol`, `textDocument/hov
   be reused. stdout belongs to the protocol — log records and errors go to stderr.
 - **Capabilities are the contract**: `initialize` advertises
   open/close/save `textDocumentSync`, `hoverProvider`, `workspaceSymbolProvider`,
-  `definitionProvider` and `referencesProvider`, and nothing else (see [features/lsp-tier1/tech.md](../../features/lsp-tier1/tech.md)).
+  `definitionProvider` and `referencesProvider`, plus `codeActionProvider` and
+  `executeCommandProvider` for an editor that can open the graph, and nothing else (see [features/lsp-tier1/tech.md](../../features/lsp-tier1/tech.md)).
   Anything unimplemented answers `MethodNotFound` (-32601).
 - **One provenance normaliser**: `utils/provenance.py::build_locator` is the
   only locator builder — `mcp/formatting.py` (the `indexed.search/1` payload)

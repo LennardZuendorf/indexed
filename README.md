@@ -21,10 +21,11 @@ search the same index from the terminal and from your editor.
 - **Fewer files read.** An agent with grep opens file after file to find one answer. indexed
   returns the matching passage and where it is, for code down to the line.
 - **More than code.** The reason for a change is often in a ticket or a wiki page. Files, Jira,
-  Confluence, Outline, Notion and GitHub are searched together.
+  Confluence, Outline, Notion, GitHub and Slack are searched together.
 - **Meaning and exact words.** By default, a search combines embeddings with BM25 keyword
   ranking. A reranking model is optional.
-- **Local.** Embedding, storage and search run on your machine. No account or hosted service.
+- **Local.** By default, embedding, storage and search run on your machine, with no account or hosted
+  service. [Remote embeddings and vector stores](https://github.com/LennardZuendorf/indexed/blob/main/docs/backends.md) are opt-in.
 - **Scoped to the repository.** A committed `indexed.toml` decides which collections an agent
   sees, so one project never answers with another project's data.
 
@@ -91,15 +92,15 @@ indexed index search "retry failed requests with backoff"
 ```
 
 ```text
-⌜▪⌟ 2 hits across 1 collection
-⌜
-   1  acme-api / retry.py                                    rel 0.8008  ⣿⣿⣿⣿⣿⣿⣀⣀
-      L5–19
-      src/retry.py
-      def call_with_backoff(send, request, attempts=3):
-          """Send a request, retrying failures with exponential backoff."""
-          delay = 0.5
-          ...
+⌜▪⌟ "retry failed requests with backoff" · acme-api · 1 hit · 1.1s
+
+ 1  retry.py                                                     0.71 ⣿⣿⣿⣿⣿⣿⣀⣀
+    acme-api · src/retry.py · L6–16
+    │ def call_with_backoff(send, request, attempts=3):
+    │     """Send a request, retrying failures with exponential backoff."""
+    │     delay = 0.5…
+
+Next  indexed index expand iref1.eyJjIjoiYWNtZS1hcGki...
 ```
 
 **5. Connect your agent.** Run this in the repository, then restart the agent and ask it about
@@ -151,6 +152,7 @@ indexed init
 | Confluence | Pages matching a CQL query, Cloud and Data Center | `ATLASSIAN_EMAIL` and `ATLASSIAN_TOKEN` |
 | Outline | Documents and attachments, Cloud or self-hosted | `OUTLINE_API_TOKEN` |
 | Notion | Pages and databases shared with your integration | `NOTION_TOKEN` |
+| Slack | Threads and daily messages of listed channels, not DMs | `SLACK_TOKEN` |
 
 Jira and Confluence Data Center use other variables. See
 [Sources](https://github.com/LennardZuendorf/indexed/blob/main/docs/sources.md) and
@@ -168,7 +170,12 @@ indexed index search "why was this refactored" --rerank
 indexed index search "authentication flow" --json
 ```
 
+Add `-i` to browse the hits. On a terminal, a command that is missing an argument asks for it;
+[scripts get no prompts](https://github.com/LennardZuendorf/indexed/blob/main/docs/cli.md#scripts-and-agents), so `remove` needs `--force` there.
+
 `--json` prints the payload that the MCP search tools return, so scripts and agents read one format.
+`--output json` before any command gives one
+[versioned envelope](https://github.com/LennardZuendorf/indexed/blob/main/docs/reference/cli-output.md), errors included.
 Details: [search results](https://github.com/LennardZuendorf/indexed/blob/main/docs/reference/search-output.md),
 [expanding a result](https://github.com/LennardZuendorf/indexed/blob/main/docs/reference/expand-output.md) and
 [all commands](https://github.com/LennardZuendorf/indexed/blob/main/docs/cli.md).
@@ -185,6 +192,18 @@ indexed index search "retry policy" --git-provenance --freshness
 
 Commit messages and diffs can be searched too, once you turn that on. See
 [Git history](https://github.com/LennardZuendorf/indexed/blob/main/docs/cli.md#git-history).
+
+### Ask why a line is there
+
+indexed follows recorded links from a line of code to its commit, pull request and issue, and
+names every hop it cannot find. It needs Git history turned on. (Built, not yet released.)
+
+```bash
+indexed index trail my-code src/app.py:42
+indexed index links owner/name#12
+```
+
+Setup, MCP tools and the editor view: [Knowledge graph](https://github.com/LennardZuendorf/indexed/blob/main/docs/knowledge-graph.md).
 
 ### Share an index between repositories
 
@@ -207,8 +226,11 @@ See [Use another repository's collections](https://github.com/LennardZuendorf/in
 
 ### Keep the index current
 
-Updates process only what changed. Run one after a commit, a checkout or a pull, or let a
-watcher follow your edits. Watching works for local files; remote sources need `update`.
+Updates re-embed only what changed and remove what was deleted at the source; Slack channels
+are read again in full. Run one after a commit, a checkout or a pull, or let a watcher follow your edits. Watching works for local files.
+Remote sources need `update`, or an MCP server with
+[refreshing turned on](https://github.com/LennardZuendorf/indexed/blob/main/docs/mcp-server.md#refreshing-remote-sources) (not Slack).
+Before you upgrade existing remote collections, read [what changes](https://github.com/LennardZuendorf/indexed/blob/main/docs/cli.md#upgrading-to-partial-sync).
 
 ```bash
 indexed index update           # the collections this repository selects
@@ -317,7 +339,9 @@ flowchart TB
 
 - **What leaves your machine.** Indexing contacts only the sources you configure, and the models
   come from Hugging Face. Passages an agent retrieves become part of its conversation, so they go
-  to whichever model provider that agent uses.
+  to whichever model provider that agent uses. If you opt in to a remote embedding provider or
+  vector store, it receives data too: see
+  [Remote embeddings and vector stores](https://github.com/LennardZuendorf/indexed/blob/main/docs/backends.md).
 - **Offline use.** After the model download, code and text files are indexed and searched without
   a network connection. The first PDF or image and the first `--rerank` download further models.
 - **Tokens and hosts.** `indexed.toml` is committed and can name a host that receives your token.

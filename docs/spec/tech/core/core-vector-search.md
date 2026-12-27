@@ -1,12 +1,12 @@
 ---
 type: tech
-updated: 2026-12-23
+updated: 2026-12-24
 applies: "src/indexed/core/**"
 ---
 
 # Vector search
 
-v2 is the only engine. LlamaIndex's `SimpleVectorStore` persists one unit-normalized
+v2 is the only engine. By default ([other stores](core-backends.md)) LlamaIndex's `SimpleVectorStore` persists one unit-normalized
 vector per chunk in `storage/default__vector_store.json`. There is no approximate index.
 
 - **Search is exact.** `core/v2/loaded.py` reads the vectors into one numpy matrix and

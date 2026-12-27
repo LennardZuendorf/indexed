@@ -7,8 +7,8 @@ applies: "src/indexed/mcp/**"
 # MCP tools, resources, transports
 
 `tools.register_tools` registers `search(query)`,
-`search_collection(collection, query)`, `expand`, `navigate`, `search_history` and
-`open_history`. Every tool resolves the **request's** workspace
+`search_collection(collection, query)`, `expand`, `trail`, `links`, `navigate`,
+`search_history` and `open_history`. Every tool resolves the **request's** workspace
 scope first ([mcp-request-scope](../../features/mcp-request-scope/tech.md)); the two
 search tools then call `_run_search`, which passes raw `core.engine.search` results to
 `build_search_payload(raw_results, query)`. Successful searches return the

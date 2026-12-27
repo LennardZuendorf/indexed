@@ -126,6 +126,66 @@ def test_update_no_op_when_nothing_changed_does_not_reembed(tmp_path: Path) -> N
     assert embedded == [], "identical docs must not be re-embedded"
 
 
+def _storage_stamp(cols: Path, name: str) -> dict[str, tuple[int, bytes]]:
+    files = sorted((cols / name / "storage").glob("*.json"))
+    assert files
+    return {f.name: (f.stat().st_ino, f.read_bytes()) for f in files}
+
+
+@pytest.mark.parametrize("chunks", [["alpha one"], []], ids=["chunks", "no-chunks"])
+def test_unchanged_documents_do_not_rewrite_storage(
+    tmp_path: Path, chunks: list[str]
+) -> None:
+    """Jira/Confluence overlap re-returns documents: only the manifest is written."""
+    cols = tmp_path / "cols"
+    docs = [make_doc("alpha", chunks), make_doc("beta", ["beta one"])]
+    _create(cols, "c1", docs)
+    storage_before = _storage_stamp(cols, "c1")
+    before = _manifest(cols, "c1")
+    called: list[int] = []
+    later = "2026-02-01T00:00:00+00:00"
+
+    with recording_embedding(embed_dim=8) as embedded:
+        ingestion.update(
+            [_cfg("c1")],
+            collections_path=str(cols),
+            manifest_factory=make_update_manifest_factory(
+                [make_doc("alpha", chunks, modified_time=later)],
+                post_run=lambda: called.append(1),
+            ),
+        )
+
+    after = _manifest(cols, "c1")
+    assert embedded == []
+    assert _storage_stamp(cols, "c1") == storage_before
+    assert after["updatedTime"] != before["updatedTime"]
+    assert after["lastModifiedDocumentTime"] == later
+    assert after["numberOfDocuments"] == before["numberOfDocuments"]
+    assert after["numberOfChunks"] == before["numberOfChunks"]
+    assert called == [1]
+
+
+def test_update_new_document_without_chunks_is_recorded_once(tmp_path: Path) -> None:
+    """A new empty document stores its hash, so the next update can skip it."""
+    cols = tmp_path / "cols"
+    _create(cols, "c1", [make_doc("beta", ["beta one"])])
+
+    def _update() -> None:
+        with mock_embedding(embed_dim=8):
+            ingestion.update(
+                [_cfg("c1")],
+                collections_path=str(cols),
+                manifest_factory=make_update_manifest_factory([make_doc("empty", [])]),
+            )
+
+    first = _storage_stamp(cols, "c1")
+    _update()
+    second = _storage_stamp(cols, "c1")
+    assert second != first
+    _update()
+    assert _storage_stamp(cols, "c1") == second
+
+
 def test_update_honors_deletions_making_doc_unfindable(tmp_path: Path) -> None:
     """``ConnectorRun.deletions`` → ``delete_ref_doc``: the doc + nodes are gone
     and the document is no longer returned by search."""
@@ -341,3 +401,88 @@ def test_update_embeds_content_not_the_path_prefixed_node_text(tmp_path: Path) -
     docstore = json.loads((cols / "c1" / "storage" / "docstore.json").read_text())
     stored = docstore["docstore/data"]["alpha::chunk_0"]["__data__"]["text"]
     assert stored == "/deep/corpus/alpha.txt\nalpha one edited"
+
+
+def test_snapshot_deletes_documents_not_yielded(tmp_path: Path) -> None:
+    """A snapshot run is the whole source: a stored doc it did not yield is gone."""
+    cols = tmp_path / "cols"
+    _create(cols, "c1", [make_doc("keep", ["one"]), make_doc("drop", ["two"])])
+
+    with recording_embedding(embed_dim=8) as embedded:
+        ingestion.update(
+            [_cfg("c1")],
+            collections_path=str(cols),
+            manifest_factory=make_update_manifest_factory(
+                [make_doc("keep", ["one"])], snapshot=True
+            ),
+        )
+
+    assert embedded == []
+    assert _node_ids(cols, "c1") == {"keep::chunk_0"}
+    manifest = _manifest(cols, "c1")
+    assert manifest["numberOfDocuments"] == 1
+    assert manifest["numberOfChunks"] == 1
+
+
+def test_snapshot_with_no_documents_empties_the_collection(tmp_path: Path) -> None:
+    cols = tmp_path / "cols"
+    _create(cols, "c1", [make_doc("a", ["one"]), make_doc("b", ["two"])])
+    empty = make_update_manifest_factory([], snapshot=True)
+
+    with mock_embedding(embed_dim=8):
+        ingestion.update(
+            [_cfg("c1")], collections_path=str(cols), manifest_factory=empty
+        )
+        # A second run over the emptied collection must load and stay empty.
+        ingestion.update(
+            [_cfg("c1")], collections_path=str(cols), manifest_factory=empty
+        )
+        results = retrieval.search(
+            "one", configs=[_cfg("c1")], collections_path=str(cols)
+        )
+
+    assert _node_ids(cols, "c1") == set()
+    manifest = _manifest(cols, "c1")
+    assert manifest["numberOfDocuments"] == 0
+    assert manifest["numberOfChunks"] == 0
+    assert results["c1"]["results"] == []
+
+
+def test_snapshot_read_failure_removes_nothing(tmp_path: Path) -> None:
+    """A partial read proves no absence: nothing is deleted or rewritten."""
+    cols = tmp_path / "cols"
+    _create(cols, "c1", [make_doc("a", ["one"]), make_doc("b", ["two"])])
+    manifest_before = (cols / "c1" / "manifest.json").read_bytes()
+    docstore_before = (cols / "c1" / "storage" / "docstore.json").read_bytes()
+    posted: list[bool] = []
+
+    with pytest.raises(RuntimeError, match="read boom"):
+        with mock_embedding(embed_dim=8):
+            ingestion.update(
+                [_cfg("c1")],
+                collections_path=str(cols),
+                manifest_factory=make_update_manifest_factory(
+                    [make_doc("a", ["one"]), make_doc("b", ["two"])],
+                    snapshot=True,
+                    fail_after=1,
+                    post_run=lambda: posted.append(True),
+                ),
+            )
+
+    assert (cols / "c1" / "manifest.json").read_bytes() == manifest_before
+    assert (cols / "c1" / "storage" / "docstore.json").read_bytes() == docstore_before
+    assert posted == []
+
+
+def test_without_snapshot_missing_documents_stay(tmp_path: Path) -> None:
+    cols = tmp_path / "cols"
+    _create(cols, "c1", [make_doc("a", ["one"]), make_doc("b", ["two"])])
+
+    with mock_embedding(embed_dim=8):
+        ingestion.update(
+            [_cfg("c1")],
+            collections_path=str(cols),
+            manifest_factory=make_update_manifest_factory([make_doc("a", ["one"])]),
+        )
+
+    assert _node_ids(cols, "c1") == {"a::chunk_0", "b::chunk_0"}

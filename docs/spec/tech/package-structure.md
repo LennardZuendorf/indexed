@@ -15,7 +15,7 @@ indexed/
 │   ├── mcp/                  # FastMCP server
 │   ├── lsp/                  # LSP server (stdio JSON-RPC): symbols, hover, definition, references, diagnostics
 │   ├── core/                 # Indexing & search engine; facade in core/engine.py
-│   ├── connectors/           # Source connectors (files/jira/confluence/outline/github/notion)
+│   ├── connectors/           # Source connectors (files/jira/confluence/outline/github/notion/slack)
 │   ├── config/                # Config management (ConfigService singleton)
 │   ├── parsing/               # Shared parsing module (Docling, tree-sitter)
 │   ├── eval/                  # Retrieval evaluation harness

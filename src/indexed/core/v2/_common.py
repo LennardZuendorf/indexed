@@ -13,9 +13,10 @@ from typing import TYPE_CHECKING, Optional
 
 from loguru import logger
 
-from indexed.config.collection_names import internal_collection_name
+from indexed.config.collection_names import stored_names
 from indexed.config.errors import ConfigValidationError
 from indexed.config.path_utils import get_by_path
+from indexed.utils.publish_lock import reading
 
 if TYPE_CHECKING:
     from indexed.config import ConfigService
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
         CoreV2RankingConfig,
         CoreV2RerankConfig,
         CoreV2SearchConfig,
+        CoreV2StorageConfig,
     )
 
 
@@ -63,6 +65,22 @@ def resolve_embedding_config() -> "CoreV2EmbeddingConfig":
         return CoreV2EmbeddingConfig()
     except Exception:
         return CoreV2EmbeddingConfig()
+
+
+def resolve_storage_config() -> "CoreV2StorageConfig":
+    """The bound ``[core.v2.storage]`` config, or its default (``simple``)."""
+    from indexed.core.v2.config_models import CoreV2StorageConfig
+
+    try:
+        from indexed.config import get_config
+
+        return get_config().bind().get(CoreV2StorageConfig)
+    except ConfigValidationError as exc:
+        if exc.path == "core.v2.storage":
+            raise
+        return CoreV2StorageConfig()
+    except Exception:
+        return CoreV2StorageConfig()
 
 
 def resolve_search_config(
@@ -129,10 +147,9 @@ def resolve_ranking_config() -> "CoreV2RankingConfig":
 def is_v2_collection(collection_dir: Path) -> bool:
     """True when ``collection_dir`` holds a readable v2 manifest (``version:"2"``)."""
     manifest_path = collection_dir / "manifest.json"
-    if not manifest_path.is_file():
-        return False
     try:
-        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        with reading(collection_dir):
+            raw = json.loads(manifest_path.read_text(encoding="utf-8"))
     except OSError, ValueError:
         return False
     return isinstance(raw, dict) and raw.get("version") == "2"
@@ -151,17 +168,11 @@ def discover_v2_collections(base: Path) -> list[str]:
     from indexed.core.recovery import recover_stranded
 
     recover_stranded(base)
-    names: list[str] = []
-    for child in sorted(base.iterdir()):
-        if (
-            child.is_symlink()
-            or not child.is_dir()
-            or internal_collection_name(child.name)
-        ):
-            continue
-        if is_v2_collection(child):
-            names.append(child.name)
-    return names
+    return [
+        name
+        for name in stored_names(base)
+        if not (base / name).is_symlink() and is_v2_collection(base / name)
+    ]
 
 
 __all__ = [
@@ -172,4 +183,5 @@ __all__ = [
     "resolve_ranking_config",
     "resolve_rerank_config",
     "resolve_search_config",
+    "resolve_storage_config",
 ]

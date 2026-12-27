@@ -32,11 +32,12 @@ if TYPE_CHECKING:
 def known_vector_stores() -> frozenset[str]:
     """Vector-store ids this installation can construct and load.
 
-    ``simple`` (SimpleVectorStore) is the only store this feature ships; the
-    manifest's ``vectorStore`` field is the seam for future stores (tech.md —
-    no ``[core.v2.storage]`` config knob until a second store exists).
+    ``simple`` (SimpleVectorStore) is the default; the rest are external search
+    indexes over the same local collection (``backends.py``).
     """
-    return frozenset({"simple"})
+    from indexed.core.v2.backends import BACKENDS
+
+    return frozenset({"simple", *BACKENDS})
 
 
 def new_storage_context() -> "StorageContext":
@@ -48,7 +49,7 @@ def new_storage_context() -> "StorageContext":
 
 
 def load_storage_context(
-    persist_dir: "Path", manifest: "V2Manifest"
+    persist_dir: "Path", manifest: "V2Manifest", *, skip_graph: bool = False
 ) -> "StorageContext":
     """Load a persisted StorageContext, dispatching on the recorded store (R9).
 
@@ -56,12 +57,18 @@ def load_storage_context(
     ``storage/{docstore,index_store,default__vector_store}.json``). Any other
     recorded store → :class:`~indexed.core.errors.UnknownVectorStoreError`,
     raised BEFORE any I/O or heavy import — fail loud, never a silent fallback.
+    ``skip_graph`` leaves the link graph file unread and gives an empty one.
     """
     _require_known_store(manifest)
 
     from llama_index.core import StorageContext
+    from llama_index.core.graph_stores.simple_labelled import SimplePropertyGraphStore
 
-    return StorageContext.from_defaults(persist_dir=str(persist_dir))
+    return StorageContext.from_defaults(
+        persist_dir=str(persist_dir),
+        # A corrupt graph must not fail the vector update; write_links replaces it.
+        property_graph_store=SimplePropertyGraphStore() if skip_graph else None,
+    )
 
 
 def _require_known_store(manifest: "V2Manifest") -> None:
@@ -85,6 +92,10 @@ def load_search_data(
     from llama_index.core.storage.docstore import SimpleDocumentStore
 
     docstore = SimpleDocumentStore.from_persist_path(str(persist_dir / "docstore.json"))
+    if manifest.engine.vector_store != "simple":
+        # The external store is queried, so the local vectors stay on disk.
+        chunks = dict(docstore.docs)
+        return chunks, list(chunks), np.empty((0, 0), dtype=np.float32)
     stored = json.loads(
         (persist_dir / "default__vector_store.json").read_text(encoding="utf-8")
     )

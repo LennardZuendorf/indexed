@@ -5,12 +5,38 @@ from unittest.mock import Mock, patch
 import pytest
 import typer
 
+from indexed.cli.utils import prompts
 from indexed.cli.utils.credentials import (
     apply_cli_credential_overrides,
     ensure_credentials_for_source,
     ensure_atlassian_cloud_credentials,
     ensure_server_credentials,
 )
+
+
+@pytest.fixture(autouse=True)
+def _restore_environ():
+    """The code under test writes credentials straight into ``os.environ``."""
+    with patch.dict(os.environ):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def confirm_prompt(monkeypatch):
+    """A person at a terminal; every question is a mock, so nothing reads stdin."""
+    monkeypatch.setattr(prompts, "can_prompt", lambda: True)
+    confirm = Mock(return_value=True)
+    monkeypatch.setattr(prompts, "confirm", confirm)
+    monkeypatch.setattr(prompts, "secret", Mock(return_value=""))
+    monkeypatch.setattr(prompts, "text", Mock(return_value=""))
+    return confirm
+
+
+@pytest.fixture
+def text_prompt(monkeypatch):
+    text = Mock(return_value="")
+    monkeypatch.setattr(prompts, "text", text)
+    return text
 
 
 class TestApplyCliCredentialOverrides:
@@ -161,7 +187,7 @@ class TestEnsureOutlineCredentials:
         assert result["api_token"] == "existing-token"
 
     @patch("indexed.cli.utils.credentials.is_verbose_mode", return_value=False)
-    @patch("indexed.cli.utils.credentials.Prompt.ask")
+    @patch("indexed.cli.utils.prompts.secret")
     @patch("indexed.cli.utils.credentials.console")
     def test_saves_prompted_token_to_env(
         self, mock_console, mock_prompt, _mock_verbose
@@ -185,7 +211,7 @@ class TestEnsureOutlineCredentials:
         )
 
     @patch("indexed.cli.utils.credentials.is_verbose_mode", return_value=False)
-    @patch("indexed.cli.utils.credentials.Prompt.ask", return_value="token")
+    @patch("indexed.cli.utils.prompts.secret", return_value="token")
     @patch("indexed.cli.utils.credentials.console")
     def test_prompt_shows_token_access_guidance(
         self, mock_console, _mock_prompt, _mock_verbose
@@ -238,21 +264,21 @@ class TestEnsureAtlassianCloudCredentials:
         assert result["email"] == "env@example.com"
 
     @patch("indexed.cli.utils.credentials.console")
-    def test_prompts_for_missing_email(self, mock_console):
+    def test_prompts_for_missing_email(self, mock_console, text_prompt):
         """Should prompt user for missing email."""
         mock_config = Mock()
         mock_config.get.return_value = None
-        mock_console.input.return_value = "prompted@example.com"
+        text_prompt.return_value = "prompted@example.com"
 
         with patch.dict(os.environ, {"ATLASSIAN_TOKEN": "token"}, clear=True):
             result = ensure_atlassian_cloud_credentials(
                 mock_config, "sources.jira", "Jira Cloud"
             )
 
-        mock_console.input.assert_called()
+        text_prompt.assert_called()
         assert result["email"] == "prompted@example.com"
 
-    @patch("indexed.cli.utils.credentials.Prompt.ask")
+    @patch("indexed.cli.utils.prompts.secret")
     @patch("indexed.cli.utils.credentials.console")
     def test_prompts_for_missing_token(self, mock_console, mock_prompt):
         """Should prompt user for missing API token."""
@@ -268,13 +294,13 @@ class TestEnsureAtlassianCloudCredentials:
         mock_prompt.assert_called()
         assert result["api_token"] == "prompted_token"
 
-    @patch("indexed.cli.utils.credentials.Prompt.ask")
+    @patch("indexed.cli.utils.prompts.secret")
     @patch("indexed.cli.utils.credentials.console")
-    def test_saves_prompted_credentials(self, mock_console, mock_prompt):
+    def test_saves_prompted_credentials(self, mock_console, mock_prompt, text_prompt):
         """Should save prompted credentials to config."""
         mock_config = Mock()
         mock_config.get.return_value = None
-        mock_console.input.return_value = "new@example.com"
+        text_prompt.return_value = "new@example.com"
         mock_prompt.return_value = "new_token"
 
         with patch.dict(os.environ, {}, clear=True):
@@ -294,11 +320,11 @@ class TestEnsureAtlassianCloudCredentials:
         )
 
     @patch("indexed.cli.utils.credentials.console")
-    def test_exits_when_user_declines_to_provide(self, mock_console):
+    def test_exits_when_user_declines_to_provide(self, mock_console, text_prompt):
         """Should exit when user chooses not to provide credentials."""
         mock_config = Mock()
         mock_config.get.return_value = None
-        mock_console.input.return_value = ""  # Empty email triggers exit
+        text_prompt.return_value = ""  # Empty email triggers exit
 
         with patch.dict(os.environ, {}, clear=True):
             with pytest.raises(typer.Exit):
@@ -350,7 +376,7 @@ class TestEnsureServerCredentials:
         assert result["login"] == "user"
         assert result["password"] == "pass"
 
-    @patch("indexed.cli.utils.credentials.Prompt.ask")
+    @patch("indexed.cli.utils.prompts.secret")
     @patch("indexed.cli.utils.credentials.console")
     def test_prompts_for_auth_method_when_missing(self, mock_console, mock_prompt):
         """Should prompt for auth method when no credentials exist."""
@@ -359,30 +385,29 @@ class TestEnsureServerCredentials:
         mock_prompt.return_value = "my_token"
 
         with patch.dict(os.environ, {}, clear=True):
-            with patch(
-                "indexed.cli.utils.credentials.typer.confirm", return_value=True
-            ):  # Choose token
-                result = ensure_server_credentials(
-                    mock_config,
-                    "sources.jira",
-                    "Jira Server",
-                    token_env_var="JIRA_TOKEN",
-                    login_env_var="JIRA_LOGIN",
-                    password_env_var="JIRA_PASSWORD",
-                )
+            result = ensure_server_credentials(
+                mock_config,
+                "sources.jira",
+                "Jira Server",
+                token_env_var="JIRA_TOKEN",
+                login_env_var="JIRA_LOGIN",
+                password_env_var="JIRA_PASSWORD",
+            )
 
         assert "token" in result or "login" in result
 
-    @patch("indexed.cli.utils.credentials.Prompt.ask")
+    @patch("indexed.cli.utils.prompts.secret")
     @patch("indexed.cli.utils.credentials.console")
-    def test_reads_from_config_namespace(self, mock_console, mock_prompt):
+    def test_reads_from_config_namespace(
+        self, mock_console, mock_prompt, text_prompt, confirm_prompt
+    ):
         """Should read existing credentials from config namespace."""
         mock_config = Mock()
         # Return token from config when asked
         mock_config.get.side_effect = lambda key: {
             "sources.jira.token": "config_token"
         }.get(key)
-        mock_console.input.return_value = "y"  # Choose token auth
+        confirm_prompt.return_value = True  # Choose token auth
         mock_prompt.return_value = "prompted_token"  # In case it prompts
 
         with patch.dict(os.environ, {}, clear=True):
@@ -405,11 +430,11 @@ class TestEdgeCases:
     """Test edge cases and error conditions."""
 
     @patch("indexed.cli.utils.credentials.console")
-    def test_empty_email_not_accepted(self, mock_console):
+    def test_empty_email_not_accepted(self, mock_console, text_prompt):
         """Should not accept empty email address."""
         mock_config = Mock()
         mock_config.get.return_value = ""
-        mock_console.input.return_value = "valid@example.com"
+        text_prompt.return_value = "valid@example.com"
 
         with patch.dict(os.environ, {"ATLASSIAN_TOKEN": "token"}):
             result = ensure_atlassian_cloud_credentials(
@@ -456,10 +481,10 @@ class TestPromptCredentialField:
     """Test prompt_credential_field function."""
 
     @patch("indexed.cli.utils.credentials.console")
-    def test_prompts_for_email(self, mock_console):
+    def test_prompts_for_email(self, mock_console, text_prompt):
         """Should prompt for email field."""
         mock_config = Mock()
-        mock_console.input.return_value = "test@example.com"
+        text_prompt.return_value = "test@example.com"
 
         from indexed.cli.utils.credentials import prompt_credential_field
 
@@ -474,7 +499,7 @@ class TestPromptCredentialField:
         assert result == "test@example.com"
         mock_config.set_value.assert_called_once()
 
-    @patch("indexed.cli.utils.credentials.Prompt.ask")
+    @patch("indexed.cli.utils.prompts.secret")
     def test_prompts_for_api_token(self, mock_prompt):
         """Should prompt for API token with password input."""
         mock_config = Mock()
@@ -495,7 +520,7 @@ class TestPromptCredentialField:
         # Should set ATLASSIAN_TOKEN env var
         assert os.getenv("ATLASSIAN_TOKEN") == "secret_token"
 
-    @patch("indexed.cli.utils.credentials.Prompt.ask")
+    @patch("indexed.cli.utils.prompts.secret")
     def test_prompts_for_jira_token(self, mock_prompt):
         """Should prompt for Jira server token."""
         mock_config = Mock()
@@ -514,7 +539,7 @@ class TestPromptCredentialField:
         assert result == "jira_token"
         assert os.getenv("JIRA_TOKEN") == "jira_token"
 
-    @patch("indexed.cli.utils.credentials.Prompt.ask")
+    @patch("indexed.cli.utils.prompts.secret")
     def test_prompts_for_confluence_token(self, mock_prompt):
         """Should prompt for Confluence server token."""
         mock_config = Mock()
@@ -534,10 +559,10 @@ class TestPromptCredentialField:
         assert os.getenv("CONF_TOKEN") == "conf_token"
 
     @patch("indexed.cli.utils.credentials.console")
-    def test_prompts_for_login(self, mock_console):
+    def test_prompts_for_login(self, mock_console, text_prompt):
         """Should prompt for login/username."""
         mock_config = Mock()
-        mock_console.input.return_value = "testuser"
+        text_prompt.return_value = "testuser"
 
         from indexed.cli.utils.credentials import prompt_credential_field
 
@@ -552,7 +577,7 @@ class TestPromptCredentialField:
         assert result == "testuser"
         assert os.getenv("JIRA_LOGIN") == "testuser"
 
-    @patch("indexed.cli.utils.credentials.Prompt.ask")
+    @patch("indexed.cli.utils.prompts.secret")
     def test_prompts_for_password(self, mock_prompt):
         """Should prompt for password with password input."""
         mock_config = Mock()
@@ -573,10 +598,10 @@ class TestPromptCredentialField:
 
     @patch("indexed.cli.utils.credentials.console")
     @patch("indexed.cli.utils.credentials.print_error")
-    def test_exits_on_empty_email(self, mock_print_error, mock_console):
+    def test_exits_on_empty_email(self, mock_print_error, mock_console, text_prompt):
         """Should exit when email is empty."""
         mock_config = Mock()
-        mock_console.input.return_value = ""
+        text_prompt.return_value = ""
 
         from indexed.cli.utils.credentials import prompt_credential_field
 
@@ -591,7 +616,7 @@ class TestPromptCredentialField:
 
         mock_print_error.assert_called()
 
-    @patch("indexed.cli.utils.credentials.Prompt.ask")
+    @patch("indexed.cli.utils.prompts.secret")
     @patch("indexed.cli.utils.credentials.print_error")
     def test_exits_on_empty_token(self, mock_print_error, mock_prompt):
         """Should exit when token is empty."""
@@ -611,7 +636,7 @@ class TestPromptCredentialField:
 
         mock_print_error.assert_called()
 
-    @patch("indexed.cli.utils.credentials.Prompt.ask")
+    @patch("indexed.cli.utils.prompts.secret")
     def test_handles_unknown_field_sensitive(self, mock_prompt):
         """Should handle unknown sensitive fields."""
         mock_config = Mock()
@@ -631,10 +656,10 @@ class TestPromptCredentialField:
         mock_prompt.assert_called_once()
 
     @patch("indexed.cli.utils.credentials.console")
-    def test_handles_unknown_field_non_sensitive(self, mock_console):
+    def test_handles_unknown_field_non_sensitive(self, mock_console, text_prompt):
         """Should handle unknown non-sensitive fields."""
         mock_config = Mock()
-        mock_console.input.return_value = "value"
+        text_prompt.return_value = "value"
 
         from indexed.cli.utils.credentials import prompt_credential_field
 
@@ -647,7 +672,7 @@ class TestPromptCredentialField:
         )
 
         assert result == "value"
-        mock_console.input.assert_called_once()
+        text_prompt.assert_called_once()
 
 
 class TestIsCredentialField:
@@ -786,8 +811,8 @@ class TestEnsureAtlassianCloudCredentialsExitPaths:
             os.environ, {"ATLASSIAN_EMAIL": "user@example.com"}, clear=False
         ):
             os.environ.pop("ATLASSIAN_TOKEN", None)
-            with patch("indexed.cli.utils.credentials.Prompt") as mock_prompt:
-                mock_prompt.ask.return_value = ""
+            with patch("indexed.cli.utils.prompts.secret") as mock_prompt:
+                mock_prompt.return_value = ""
                 with pytest.raises(typer.Exit):
                     ensure_atlassian_cloud_credentials(
                         mock_config,
@@ -799,7 +824,7 @@ class TestEnsureAtlassianCloudCredentialsExitPaths:
 class TestEnsureServerCredentialsExitPaths:
     """Test exit paths in ensure_server_credentials."""
 
-    def test_exits_when_empty_token_entered_and_no_login_password(self):
+    def test_exits_when_empty_token_entered_and_no_login_password(self, text_prompt):
         """Should raise typer.Exit when empty token and empty login entered."""
         from indexed.cli.utils.credentials import ensure_server_credentials
 
@@ -810,10 +835,10 @@ class TestEnsureServerCredentialsExitPaths:
             os.environ.pop("JIRA_TOKEN", None)
             os.environ.pop("JIRA_LOGIN", None)
             os.environ.pop("JIRA_PASSWORD", None)
-            with patch("indexed.cli.utils.credentials.Prompt") as mock_prompt:
-                with patch("indexed.cli.utils.credentials.console") as mock_console:
-                    mock_prompt.ask.return_value = ""  # Empty token
-                    mock_console.input.return_value = ""  # Empty login → Exit
+            with patch("indexed.cli.utils.prompts.secret") as mock_prompt:
+                with patch("indexed.cli.utils.credentials.console"):
+                    mock_prompt.return_value = ""  # Empty token
+                    text_prompt.return_value = ""  # Empty login → Exit
                     with pytest.raises(typer.Exit):
                         ensure_server_credentials(
                             mock_config,
@@ -824,7 +849,7 @@ class TestEnsureServerCredentialsExitPaths:
                             password_env_var="JIRA_PASSWORD",
                         )
 
-    def test_exits_when_empty_password_entered(self):
+    def test_exits_when_empty_password_entered(self, text_prompt, confirm_prompt):
         """Should raise typer.Exit when user enters empty password."""
         from indexed.cli.utils.credentials import ensure_server_credentials
 
@@ -835,13 +860,11 @@ class TestEnsureServerCredentialsExitPaths:
             os.environ.pop("JIRA_TOKEN", None)
             os.environ.pop("JIRA_LOGIN", None)
             os.environ.pop("JIRA_PASSWORD", None)
-            with patch("indexed.cli.utils.credentials.Prompt") as mock_prompt:
-                with patch("indexed.cli.utils.credentials.console") as mock_console:
-                    mock_prompt.ask.side_effect = [
-                        "",
-                        "",
-                    ]  # Empty token, then empty password
-                    mock_console.input.return_value = "myuser"  # Valid login
+            with patch("indexed.cli.utils.prompts.secret") as mock_prompt:
+                with patch("indexed.cli.utils.credentials.console"):
+                    mock_prompt.return_value = ""  # Empty password
+                    confirm_prompt.return_value = False  # Username and password
+                    text_prompt.return_value = "myuser"  # Valid login
                     with pytest.raises(typer.Exit):
                         ensure_server_credentials(
                             mock_config,
@@ -864,8 +887,8 @@ class TestEnsureOutlineCredentialsExitPaths:
         mock_config.get.return_value = None
 
         with patch.dict(os.environ, {}, clear=True):
-            with patch("indexed.cli.utils.credentials.Prompt") as mock_prompt:
-                mock_prompt.ask.return_value = ""
+            with patch("indexed.cli.utils.prompts.secret") as mock_prompt:
+                mock_prompt.return_value = ""
                 with pytest.raises(typer.Exit):
                     ensure_outline_credentials(mock_config, "sources.outline")
 
@@ -881,8 +904,8 @@ class TestPromptCredentialFieldOutlineBranch:
 
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("OUTLINE_API_TOKEN", None)
-            with patch("indexed.cli.utils.credentials.Prompt") as mock_prompt:
-                mock_prompt.ask.return_value = "ol_my_secret"
+            with patch("indexed.cli.utils.prompts.secret") as mock_prompt:
+                mock_prompt.return_value = "ol_my_secret"
                 result = prompt_credential_field(
                     "api_token",
                     {"sensitive": True},
@@ -894,14 +917,14 @@ class TestPromptCredentialFieldOutlineBranch:
 
         assert result == "ol_my_secret"
 
-    def test_empty_email_raises_exit(self):
+    def test_empty_email_raises_exit(self, text_prompt):
         """Should raise typer.Exit when empty email entered."""
         from indexed.cli.utils.credentials import prompt_credential_field
 
         mock_config = Mock()
 
-        with patch("indexed.cli.utils.credentials.console") as mock_console:
-            mock_console.input.return_value = ""
+        with patch("indexed.cli.utils.credentials.console"):
+            text_prompt.return_value = ""
             with pytest.raises(typer.Exit):
                 prompt_credential_field("email", {}, mock_config, "sources.jira")
 
@@ -911,19 +934,19 @@ class TestPromptCredentialFieldOutlineBranch:
 
         mock_config = Mock()
 
-        with patch("indexed.cli.utils.credentials.Prompt") as mock_prompt:
-            mock_prompt.ask.return_value = ""
+        with patch("indexed.cli.utils.prompts.secret") as mock_prompt:
+            mock_prompt.return_value = ""
             with pytest.raises(typer.Exit):
                 prompt_credential_field("api_token", {}, mock_config, "sources.jira")
 
-    def test_empty_login_raises_exit(self):
+    def test_empty_login_raises_exit(self, text_prompt):
         """Should raise typer.Exit when empty login entered."""
         from indexed.cli.utils.credentials import prompt_credential_field
 
         mock_config = Mock()
 
-        with patch("indexed.cli.utils.credentials.console") as mock_console:
-            mock_console.input.return_value = ""
+        with patch("indexed.cli.utils.credentials.console"):
+            text_prompt.return_value = ""
             with pytest.raises(typer.Exit):
                 prompt_credential_field("login", {}, mock_config, "sources.jira")
 
@@ -933,8 +956,8 @@ class TestPromptCredentialFieldOutlineBranch:
 
         mock_config = Mock()
 
-        with patch("indexed.cli.utils.credentials.Prompt") as mock_prompt:
-            mock_prompt.ask.return_value = ""
+        with patch("indexed.cli.utils.prompts.secret") as mock_prompt:
+            mock_prompt.return_value = ""
             with pytest.raises(typer.Exit):
                 prompt_credential_field("password", {}, mock_config, "sources.jira")
 
@@ -944,8 +967,8 @@ class TestPromptCredentialFieldOutlineBranch:
 
         mock_config = Mock()
 
-        with patch("indexed.cli.utils.credentials.Prompt") as mock_prompt:
-            mock_prompt.ask.return_value = "secret"
+        with patch("indexed.cli.utils.prompts.secret") as mock_prompt:
+            mock_prompt.return_value = "secret"
             result = prompt_credential_field(
                 "password",
                 {},
@@ -959,13 +982,13 @@ class TestPromptCredentialFieldOutlineBranch:
         assert call_kwargs["field_info"]["sensitive"] is True
 
     def test_unknown_sensitive_field_uses_password_prompt(self):
-        """Should use Prompt.ask for unknown sensitive fields."""
+        """Should use a hidden prompt for unknown sensitive fields."""
         from indexed.cli.utils.credentials import prompt_credential_field
 
         mock_config = Mock()
 
-        with patch("indexed.cli.utils.credentials.Prompt") as mock_prompt:
-            mock_prompt.ask.return_value = "secret-value"
+        with patch("indexed.cli.utils.prompts.secret") as mock_prompt:
+            mock_prompt.return_value = "secret-value"
             result = prompt_credential_field(
                 "secret_key",
                 {"sensitive": True},
@@ -974,13 +997,13 @@ class TestPromptCredentialFieldOutlineBranch:
             )
 
         assert result == "secret-value"
-        mock_prompt.ask.assert_called_once()
+        mock_prompt.assert_called_once()
 
 
 class TestEnsureNotionCredentials:
     """Test ensure_notion_credentials and its dispatch."""
 
-    @patch("indexed.cli.utils.credentials.Prompt.ask", return_value="ntn_new")
+    @patch("indexed.cli.utils.prompts.secret", return_value="ntn_new")
     @patch("indexed.cli.utils.credentials.console")
     def test_missing_notion_token_prompts_and_saves_to_env(self, _console, _ask):
         mock_config = Mock()
@@ -996,7 +1019,7 @@ class TestEnsureNotionCredentials:
             field_info={"sensitive": True, "env_var": "NOTION_TOKEN"},
         )
 
-    @patch("indexed.cli.utils.credentials.Prompt.ask")
+    @patch("indexed.cli.utils.prompts.secret")
     def test_existing_token_does_not_prompt(self, mock_ask):
         mock_config = Mock()
         mock_config.get.return_value = None
@@ -1007,7 +1030,7 @@ class TestEnsureNotionCredentials:
         mock_ask.assert_not_called()
         mock_config.set_value.assert_not_called()
 
-    @patch("indexed.cli.utils.credentials.Prompt.ask", return_value="")
+    @patch("indexed.cli.utils.prompts.secret", return_value="")
     @patch("indexed.cli.utils.credentials.console")
     def test_empty_token_exits(self, _console, _ask):
         mock_config = Mock()
@@ -1016,3 +1039,39 @@ class TestEnsureNotionCredentials:
         with patch.dict(os.environ, {}, clear=True):
             with pytest.raises(typer.Exit):
                 ensure_credentials_for_source("notion", mock_config)
+
+
+class TestEnsureSlackCredentials:
+    """Test ensure_slack_credentials and its dispatch."""
+
+    @patch("indexed.cli.utils.prompts.secret", return_value="xoxb-new")
+    @patch("indexed.cli.utils.credentials.console")
+    def test_missing_slack_token_prompts_and_saves_to_env(self, _console, _ask):
+        mock_config = Mock()
+
+        with patch.dict(os.environ, {}, clear=True):
+            ensure_credentials_for_source("slack", mock_config)
+            assert os.environ["SLACK_TOKEN"] == "xoxb-new"
+
+        mock_config.set_value.assert_called_once_with(
+            "sources.slack.token",
+            "xoxb-new",
+            field_info={"sensitive": True, "env_var": "SLACK_TOKEN"},
+        )
+
+    @patch("indexed.cli.utils.prompts.secret")
+    def test_existing_token_does_not_prompt(self, mock_ask):
+        mock_config = Mock()
+
+        with patch.dict(os.environ, {"SLACK_TOKEN": "xoxb-env"}):
+            ensure_credentials_for_source("slack", mock_config)
+
+        mock_ask.assert_not_called()
+        mock_config.set_value.assert_not_called()
+
+    @patch("indexed.cli.utils.prompts.secret", return_value="")
+    @patch("indexed.cli.utils.credentials.console")
+    def test_empty_token_exits(self, _console, _ask):
+        with patch.dict(os.environ, {}, clear=True):
+            with pytest.raises(typer.Exit):
+                ensure_credentials_for_source("slack", Mock())

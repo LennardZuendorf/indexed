@@ -25,6 +25,7 @@ MCP results have no process exit code, so read `schema` directly.
 Captured from a real run: two files (`cache.py` and `caching.md`) indexed into a
 `files` collection, then searched. Paths are shortened to `/home/me`, and each
 `ref` token is cut off with `...`.
+`sources[].refreshed_at` was added later; its value is illustrative.
 
 ```bash
 indexed index search "how is the cache keyed and invalidated" -c docs-demo --json
@@ -47,6 +48,7 @@ indexed index search "how is the cache keyed and invalidated" -c docs-demo --jso
       "collection": "docs-demo",
       "source_type": "localFiles",
       "status": "ok",
+      "refreshed_at": "2026-12-01T10:00:00+00:00",
       "hits": 5
     }
   ],
@@ -165,7 +167,7 @@ re-rank and freshness are all off by default, so none of them appears in it.
 | `refs` | object, optional | `{admitted, omitted}` — how many hits kept their `ref` handle and how many lost it to the payload's size ceiling. Present **only when at least one handle was dropped**; an answer that keeps every handle omits the key for byte-identical output. `omitted > 0` means `expand` cannot open those hits at this `--limit` — lower the limit or narrow the scope to get handles back. |
 | `collections` | string[] | Collections that were **searched and answered**. Empty means nothing was searched or nothing answered, which is not the same as "searched and nothing matched". A source whose `sources.status` is not `ok` (`empty`, `missing`, `unusable`, `failed`) is **not** listed here — it answered nothing, and `sources` says why. A collection whose *requested option* was skipped is still listed here, because it was searched and its documents are in the payload; it then also appears in `collection_errors`. |
 | `collection_errors` | object[] | Always present, `[]` when every request was carried out as asked. Each entry is `{"collection": "<name>", "error": "<message>"}` and means **something was not done as asked** — which is not the same as "this collection failed". Read `collections` to tell the two states apart: a collection that **failed** is absent from `collections` and contributes no documents; a collection whose requested Git option was **skipped** is in `collections` with its documents present, just unfiltered/unranked (see [Requests that were not carried out](#requests-that-were-not-carried-out)). Entries are per request-not-applied, so one collection can have more than one. CLI collections with readable status but no indexers also appear here when other collections are searched. The CLI resolves `collections` through status, so a collection with an unreadable manifest is omitted from both arrays. MCP `search` enumerates every collection directory, so a collection it cannot search is reported here; `search_collection` checks status first and returns a top-level error for a present but unusable named collection (see Failures). |
-| `sources` | object[] | One entry per collection the request meant to search — the `indexed.toml` selection's scope, or the single name given to `--collection` — in that order. It is always present and always a superset of `collections`. Each entry is `{collection, source_type?, status, documents?, hits?, error?}` — `hits` only on `ok`, `error` on every non-`ok` entry, naming the source and the remedy and mirrored into `collection_errors`. `status` is `ok`, `empty`, `missing`, `unusable` or `failed`, and the verdict does not depend on a workspace selection: an undeclared collection whose opened index holds no vectors is `empty` too. This is how "three sources were meant to answer, one did not" becomes visible; before it, a dead source was indistinguishable from a corpus that never had it. See [`sources[]`](#sources--did-every-source-answer). |
+| `sources` | object[] | One entry per collection the request meant to search — the `indexed.toml` selection's scope, or the single name given to `--collection` — in that order. It is always present and always a superset of `collections`. Each entry is `{collection, source_type?, status, documents?, refreshed_at?, hits?, error?}` — `hits` only on `ok`, `error` on every non-`ok` entry, naming the source and the remedy and mirrored into `collection_errors`. `status` is `ok`, `empty`, `missing`, `unusable` or `failed`, and the verdict does not depend on a workspace selection: an undeclared collection whose opened index holds no vectors is `empty` too. This is how "three sources were meant to answer, one did not" becomes visible; before it, a dead source was indistinguishable from a corpus that never had it. See [`sources[]`](#sources--did-every-source-answer). |
 | `documents` | object[] | Matched documents, best first. A document's position reflects its **best** hit; full-precision ties keep discovery order. Ranking happens before output scores are rounded. |
 | `min_relevance` | number, optional | The relevance floor this search applied, in unified relevance (`relevance`, 0–1). Present **only when a floor was configured**; omitted when it is disabled (`0`). Default `0.45` from `[core.v2.search] min_relevance` — measured on a real corpus, not on the synthetic M2 golden set (see [Abstention](#abstention--nothing-cleared-the-floor)). `--min-relevance` (CLI) and the `min_relevance` kwarg (MCP, see [MCP parameters](#mcp-parameters)) override it for one call; `0` disables it. The value is always the **effective** floor — the one applied — so a consumer cannot tell which surface set it, and does not need to. |
 | `abstained` | bool, optional | Present exactly with `min_relevance`. `true` means candidates were retrieved but none cleared the floor — a healthy "nothing here answers this". `false` with `documents: []` means nothing matched at all, and a source that failed is still a `failed` source in `collection_errors`. |
@@ -181,6 +183,14 @@ workspace `indexed.toml` selection, or the one name passed to `--collection`.
 The list is always present, follows declaration order, and is a superset of
 `collections` (a collection the engine answered but the caller never declared is
 appended as `ok`).
+
+`refreshed_at` is how old the answer is: the collection manifest's
+`updatedTime`, unchanged (ISO 8601). It is omitted — never `null` — when the
+manifest states no parseable time, and on `missing` and `unusable` sources. A
+collection with one index per checkout states the time of this checkout's index,
+and omits the key when that index could not be searched.
+`expand` states the same value as
+[`document.refreshed_at`](expand-output.md#top-level).
 
 | `status` | Meaning | `error` |
 |---|---|---|
@@ -346,7 +356,7 @@ for why one constant cannot serve both corpora.
 | Key | Type | Meaning |
 |---|---|---|
 | `collection` | string | Which collection the document came from. |
-| `source_type` | string, optional | The collection's reader type: `localFiles`, `jira`/`jiraCloud`, `confluence`/`confluenceCloud`, `outline`, `notion` or `github`. A collection is fed by one reader, so this is stated once. Omitted when the collection's manifest does not record it. |
+| `source_type` | string, optional | The collection's reader type: `localFiles`, `jira`/`jiraCloud`, `confluence`/`confluenceCloud`, `outline`, `notion`, `github` or `slack`. A collection is fed by one reader, so this is stated once. Omitted when the collection's manifest does not record it. |
 | `id` | string | The document's identity inside its collection (a file name, a page id). |
 | `path` | string, optional | Absolute source path. Present when the hit locators supply exactly one distinct path; that path is hoisted here and removed from the locators. With multiple distinct paths, document `path` is omitted and each located hit retains its own `locator.path`. |
 | `url` | string, optional | Where a human or agent opens the whole document. A **relative** document url — including a root-relative reference such as `/browse/ABC-1` — is resolved against the collection reader's base URL when that reader records a valid http(s) one (`baseUrl`, else `graphqlUrl`, else `host` — the same reader projection `index inspect` shows); otherwise it is emitted exactly as the source stated it, so a consumer can tell it is relative instead of receiving a fabricated absolute link. A malformed base is treated as no base, never as a parse failure. Omitted when unknown, and dropped when it only restates `path` as `file://<path>`. |
@@ -612,29 +622,30 @@ in scope reports that it must be built again and contributes no documents.
 Scope note: the two tools search and report. Neither call watches files — a search answers
 from whatever the server had already indexed, and cannot itself refresh a collection. The
 server those tools run in **can** keep its collections fresh between calls, but only if it
-was configured to: that is opt-in, off by default, and limited to `localFiles` collections —
-see [Keeping an MCP server fresh](../mcp-server.md#keeping-an-mcp-server-fresh). What the
+was configured to. Both ways are opt-in and off by default: a watcher for `localFiles` collections
+([Keeping an MCP server fresh](../mcp-server.md#keeping-an-mcp-server-fresh)) and a timed refresh of
+remote ones, except Slack ([Refreshing remote sources](../mcp-server.md#refreshing-remote-sources)). What the
 payload carries is unchanged either way: no answer-faithfulness or answer-quality score —
 `relevance`, `score`, provenance and freshness are the whole of it.
 
 ## The human CLI view (same identity, same rules)
 
-`indexed search` without `--json` prints one ranked grid, built from the same
+`indexed index search` without `--json` prints one ranked grid, built from the same
 identity projection as the payload (`indexed.core.result_identity`):
 
-- **Each row** is the rank, `collection / name`, `rel` (the unified relevance)
-  and a meter. `name` is the file name for a local file, otherwise
-  `document_label`, falling back to the id.
-- **Under each row:** the locator (line span, page or heading path), the path or
-  url (a relative url that could not be resolved is marked `(relative)`) and the
-  passage. The top hit is shown up to 1500 characters, the others as one line of
-  at most 120 characters. Git rows appear only when requested.
-- **After the list**, `Expand hit 1` gives the
-  [`index expand`](expand-output.md) command that opens the top hit.
-- **`--verbose`** adds the raw score with its `score_kind` and the raw document
-  id, and shows file paths in full.
-- **`--compact` and `--no-content`** print one row per document, without
-  passages.
+- **Each passage** is titled by its heading path (else the file name or
+  `document_label`), followed by the relevance, then the collection, the path
+  relative to the collection's source (or the url), and a line or page range
+  when known. A relative url that could not be resolved is marked `(relative)`.
+  An excerpt of at most three lines around the first query word follows. Git
+  rows appear when requested. `--verbose` shows four-decimal relevance, absolute
+  paths, the raw `Score`, the `Document` id and `Match ID`.
+- **The list-only views** (`--compact`, `--no-content`) print one row per
+  document, titled and placed the same way, without excerpts.
+- **The view ends with the next step**: in the passage view the `expand` command
+  for hit 1, plus `-i to browse` and `-l N for more` when they apply. A list-only
+  view prints a next step only when results were cut: the same search with a
+  wider limit.
 - **`--limit` counts different things in the two shapes.** The list-only views
   keep up to `--limit` **documents per collection**, so a three-collection search
   with `--limit 3` can list nine rows and every source keeps its quota; `--json`
@@ -657,12 +668,15 @@ identity projection as the payload (`indexed.core.result_identity`):
 
   ```console
   $ indexed index search "relevance meter" --limit 3 --compact
-  ⌜▪⌟ 9 documents across 3 collections  top 3 per collection, more may match
+  ⌜▪⌟ "relevance meter" · a, b, c · 9 documents · top 3 per collection, more may match · 0.2s
   ```
 
 Labels and previews are document content: ANSI escapes and control characters
-are stripped before display, and values are rendered as literal text, never
-parsed as Rich markup.
+are stripped before display, and values are printed as literal text, never
+parsed as markup.
+
+Under `indexed --output json` this payload is the envelope's `data`, with a few
+added keys; see [CLI machine output](cli-output.md). `--json` is unchanged.
 
 ## Failures
 

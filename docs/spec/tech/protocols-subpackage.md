@@ -25,6 +25,8 @@ may import `protocols`. Engine-only DTOs stay in core.
   `from_manifest(manifest, config, *, storage_path) -> ConnectorRun` — each connector owns
   its manifest keys and incremental cutoff, so **core's update path has no per-source /
   `localFiles` branches**.
+- **Partial sync** (`protocols/sync.py`): `SourceSync`, `Listing`, `SyncPlan`, `Fetched`.
+- **Links and CLI output** (`protocols/links.py`, `protocols/cli_output.py`).
 - `SourceConfig` and `PhasedProgressCallback` (the progress protocol).
 
 `core` and `connectors` both depend on `protocols`; neither imports the other's

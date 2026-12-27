@@ -21,12 +21,13 @@ from indexed.core.errors import CoreV2Error
 from indexed.core.source_metadata import source_metadata
 from indexed.core.v2._common import collections_base, discover_v2_collections
 from indexed.core.v2.services.expand_service import expand_document
+from indexed.utils.publish_lock import publishing, reading
 
 # ── exception boundary ────────────────────────────────────────────────────
 
 
 @contextmanager
-def _wrap(operation: str) -> Generator[None]:
+def _wrap(operation: str) -> Generator[None, None, None]:
     """Re-raise any upstream (LlamaIndex) failure as a ``CoreV2Error``.
 
     Project errors (``IndexedError`` subtypes — e.g. ``UnknownVectorStoreError``)
@@ -53,6 +54,7 @@ def create(
     caches_path: Optional[str] = None,
     connector_factory: Any,
     cache_decorator_factory: Any = None,
+    rebuild_of: Optional[Path] = None,
 ) -> None:
     from indexed.core.v2 import ingestion
 
@@ -66,6 +68,7 @@ def create(
             caches_path=caches_path,
             connector_factory=connector_factory,
             cache_decorator_factory=cache_decorator_factory,
+            rebuild_of=rebuild_of,
         )
 
 
@@ -129,6 +132,7 @@ def update(
     collections_path: Optional[str] = None,
     *,
     manifest_factory: Any = None,
+    allow_deletions: bool = False,
 ) -> None:
     """Incrementally update v2 collections (only new/changed docs re-embedded).
 
@@ -144,6 +148,7 @@ def update(
             phased_progress=phased_progress,
             collections_path=collections_path,
             manifest_factory=manifest_factory,
+            allow_deletions=allow_deletions,
         )
 
 
@@ -154,11 +159,17 @@ def clear(collection_names: List[str], collections_path: Optional[str] = None) -
     """Delete v2 collection directories by name."""
     import shutil
 
+    from indexed.core.v2 import backends
+
     base = collections_base(collections_path)
     for name in collection_names:
         target = base / name
         if target.is_dir():
-            shutil.rmtree(target, ignore_errors=True)
+            replaced = backends.remote_ref(target)
+            if replaced is not None:
+                backends.drop_remote(*replaced)
+            with publishing(target):  # a reader sees all of it or nothing
+                shutil.rmtree(target, ignore_errors=True)
             if target.exists():
                 logger.warning(f"clear: directory not fully removed: {str(target)!r}")
 
@@ -167,7 +178,8 @@ def collection_exists(name: str, collections_path: Optional[str] = None) -> bool
     """True when a v2 collection dir with a ``manifest.json`` is present."""
     base = collections_base(collections_path)
     coll = base / name
-    return coll.is_dir() and (coll / "manifest.json").is_file()
+    with reading(coll):
+        return coll.is_dir() and (coll / "manifest.json").is_file()
 
 
 # ── status / inspect (field-keyed dicts; facade builds the dataclasses) ────
@@ -267,7 +279,8 @@ def _read_manifest(base: Path, name: str) -> Any:
 
     manifest_path = base / name / "manifest.json"
     try:
-        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        with reading(manifest_path.parent):
+            raw = json.loads(manifest_path.read_text(encoding="utf-8"))
         return V2Manifest.from_disk(raw)
     except Exception as exc:
         logger.error(f"Error reading v2 manifest for collection {name}: {exc}")
@@ -283,12 +296,13 @@ def _relative_path(abs_path: Path) -> str:
 
 def _dir_size(base_dir: Path) -> int:
     total = 0
-    for path in base_dir.rglob("*"):
-        if path.is_file():
-            try:
-                total += path.stat().st_size
-            except OSError:
-                pass
+    with reading(base_dir):
+        for path in base_dir.rglob("*"):
+            if path.is_file():
+                try:
+                    total += path.stat().st_size
+                except OSError:
+                    pass
     return total
 
 

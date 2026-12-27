@@ -16,8 +16,8 @@ reader against the **GraphQL v4** API, a converter that delegates chunking to th
 shared `ParsingModule`, a Pydantic `GitHubConfig` with secret getters, and
 `config_spec()` / `from_config()`. It registers under type `"github"` and
 namespace `"sources.github"` in the two generic connector registries; there is no
-per-connector branch anywhere in core — `since`-based incremental fetch and
-endpoint/host carry-forward both live entirely inside `GitHubConnector.from_manifest`.
+per-connector branch anywhere in core — partial sync
+(`sync.py`) and endpoint/host carry-forward both live inside the connector.
 
 **Parent:** [../../tech.md](../../tech.md)
 **Requirements:** [product.md](product.md)
@@ -35,6 +35,7 @@ src/indexed/connectors/github/
   schema.py                         # GitHubConfig (+ get_token, resolve_graphql_url, repo/project parsing)
   auth.py                           # resolve_token(): explicit/env -> `gh auth token` -> error; GITHUB_CLOUD_HOST
   github_graphql_reader.py          # async httpx GraphQL reader (issues/PRs/project), pagination + rate limit + dedup
+  sync.py                           # GitHubSync: partial sync listing, fetch, deletion confirmation
   github_document_converter.py      # raw item dict -> indexed dict via ParsingModule
   queries.py                        # GraphQL query strings (issues, pull requests, project items, org+user variants)
 
@@ -76,7 +77,6 @@ class GitHubConfig(BaseModel):
     max_chunk_tokens: int = 512
     page_size: int = 100                                  # GraphQL max
     max_concurrent_requests: int = 5
-    modified_since: str | None = None                     # internal: set by from_manifest overlay (ISO)
 
     def get_token(self) -> str: ...                       # delegates to auth.resolve_token(self.token, host=self.host)
     def resolve_graphql_url(self) -> str: ...              # see § Endpoint resolution; graphql_url override wins
@@ -99,7 +99,7 @@ converter:
 {
   "id": "octo/api#123",            # stable document id (repo#number, or "project:<id>" for drafts)
   "url": "https://github.com/octo/api/issues/123",
-  "modifiedTime": "2026-06-20T10:00:00Z",   # issue.updatedAt — drives `since`
+  "modifiedTime": "2026-06-20T10:00:00Z",   # issue.updatedAt
   "title": "...", "body": "...", "state": "OPEN",
   "labels": ["bug"], "author": "octo", "kind": "issue",   # issue | pull_request | draft
   "comments": [{"id": "IC_x", "url": "...", "author": "...", "body": "..."}, ...],
@@ -165,7 +165,7 @@ rather than falling back to the config default.
 Async `httpx.AsyncClient` posting to `config.resolve_graphql_url()`,
 Bearer-authenticated. Three query families in `queries.py`:
 
-- **Issues** — `repository(owner,name){ issues(first:$n, after:$cur, filterBy:{since:$since}, states:$states, labels:$labels) { nodes { ...IssueFields comments(first:100){nodes{...} pageInfo{hasNextPage endCursor}} } pageInfo{hasNextPage endCursor} } }`. One query returns issue + labels + comments; cursor-paginate on `pageInfo`.
+- **Issues** — `repository(owner,name){ issues(first:$n, after:$cur, states:$states, labels:$labels) { nodes { ...IssueFields comments(first:100){nodes{...} pageInfo{hasNextPage endCursor}} } pageInfo{hasNextPage endCursor} } }`. One query returns issue + labels + comments; cursor-paginate on `pageInfo`.
 - **Comment pages** — a GraphQL list selection cannot cursor a *nested* connection, so `comments(first:100)` in the issue/PR/project queries only ever returns the first page. `COMMENT_PAGE_QUERY` (`node(id:){ ... on Issue {...} ... on PullRequest {...} }`) fetches each further page by the thread's node id with `comments(after:)`. This is what makes comment 120 of a 150-comment issue indexable (#356).
 - **Pull requests** — analogous `pullRequests(...)` selection when `include_pull_requests`; conversation comments only (not review comments/review threads — see § Deferred).
 - **Project v2** — `organization(login:).projectV2(number:) { items(first,after){ nodes { content{ ... on Issue {...} ... on PullRequest {...} ... on DraftIssue {title body} } fieldValues(...) } } }`, with an identical `user(login:)` variant (`PROJECT_ITEMS_QUERY_USER`) tried when the organization probe fails. GitHub answers a user-owned project's `organization(login:)` probe with both `data.organization: null` AND a `NOT_FOUND` GraphQL error on `path=["organization"]`; `_is_organization_not_found()` recognizes that exact shape as "not an org, try the user query" rather than a hard failure — a naive `organization is None` check never reaches this branch because the reader's own error-array check raises first. `fieldValues` maps to `project_fields`. Only two value types are requested — `ProjectV2ItemFieldSingleSelectValue` (the field's option `name`, e.g. Status, Priority) and `ProjectV2ItemFieldTextValue` (its `text`) — so number, date, iteration, milestone, labels and linked-PR fields are not indexed; product.md R2's requirement text states that limit. Project items resolve their backing `repository` so they index as repo documents; the reader **dedupes** by `id`, merging `project_fields` from whichever copy has them into the surviving document rather than pure first-wins, so a project item also matched via `repos` is emitted once with its board fields intact (R2 dedupe scenario). `get_number_of_documents()` and `read_all_documents()` both read from one cached, shared crawl (`_deduplicated_documents()`), so counting never re-runs the GraphQL fetch.
@@ -238,32 +238,40 @@ connector gets its own subcommand, matching `create files`/`jira`/`confluence`/
 `outline` exactly.
 
 <!-- merge -->
-### Incremental update (R6 — `since` cutoff shipped; chunk-hash reuse descoped)
+### Partial sync (R6)
 
-**Shipped: server-side `since` cutoff.** `GitHubConnector.from_manifest` reads
-`manifest.last_modified_document_time`, subtracts a 60-second safety buffer, and
-sets it as an in-memory `modified_since` config overlay (mirroring Outline's
-overlay pattern — no `os.environ` side-channel). It also overlays every other
-reader-shaping field stored on the manifest (`repos`, `project`, `host`,
-`graphqlUrl`, `state`, `labels`, `includePullRequests`, `includeComments`,
-`pageSize`, `maxConcurrentRequests`, `verifySsl`) so an update rebuilds an
-identical reader to the one that created the collection. The reader injects
-`since` into the issues query's `filterBy:{since}`; only items updated at/after
-the cutoff are fetched. Deletions are implicit (unmatched items are simply not
-re-fetched), consistent with other network connectors.
+`create` and `update` go through `GitHubSync`, which implements the
+[partial sync contract](../background-refresh/tech.md#partial-sync).
+`from_manifest` overlays every stored reader setting and returns it as
+`ConnectorRun.sync`. There is no date cutoff.
 
-**Descoped: chunk-hash reuse.** `documents_collection_creator` currently removes
-*all* chunks of a re-read document and re-embeds them on UPDATE — true for
-every connector, not GitHub-specific. Reusing FAISS vectors for chunks whose
-content hash is unchanged would need a new on-disk field
-(`index_document_mapping.json` doesn't persist a chunk hash today), a migration
-story for every existing collection across all connector types, and has no
-Core v2 equivalent (v2 only has document-level hash-skip). Research during
-implementation confirmed this is a cross-cutting engine change, not part of
-"making the GitHub connector work" — moved out of this plan entirely (see
-plan.md unit 6 and
-[the retained feature plan](plan.md)).
-Needs its own follow-up plan.
+- **Listing** — after `viewer { login }`, one light query per repository, pull
+  request list and board, unioned by node id before anything is subtracted. A
+  configured repository that no longer resolves is `missing`; a missing board
+  raises.
+- **Ids** — matched case-insensitively and reported as indexed. A new item takes
+  the configured repository spelling; a board-only item takes GitHub's.
+  Containers are casefolded `owner/repo`, or `project:owner/number` for drafts.
+- **Token** — item `updatedAt`, board item `updatedAt`, and a hash of board field
+  values, label names, comment count and newest comment `updatedAt`, so no edit
+  depends on GitHub moving a stamp.
+- **Fetch** — `nodes(ids:)` in batches of 50, then the comment pages below. An
+  unreadable node raises under strict reads; a lost comment page is incomplete.
+- **Confirmation** — gone means: not found in a readable repository, transferred,
+  or neither on the board (archived counts as off) nor matched by the repository
+  settings; a draft that is not found, archived, moved or converted. Under label
+  filters, an item carrying any configured label is kept. With a project
+  configured, unknown memberships (`null`, or a further page) keep the item.
+- **Redacted and unreadable** — unlisted ids in repositories outside the settings
+  that cannot be read, and redacted drafts, are `unsure`; `FORBIDDEN` for such a
+  repository never confirms a deletion. So items of a deleted one stay until the
+  collection is rebuilt. While the board holds redacted items, "not found" is
+  inconclusive outside the settings, and, with `include_pull_requests` off, in a
+  configured repository none of whose pull requests can be read.
+- **Settings** — every reader setting stored in the manifest is replayed, `null`
+  included, so a filter added to config later deletes nothing.
+
+Chunk reuse for equal text is the engine's; see the contract.
 <!-- /merge -->
 
 ---
@@ -283,8 +291,9 @@ Needs its own follow-up plan.
 
 ## Deferred
 
-- **Chunk-hash reuse** (R6's second half) — see § Incremental update above and
-  plan.md unit 6. Cross-cutting, needs its own plan.
+- **Legacy board queries** — `PROJECT_ITEMS_QUERY*` select `state` on both
+  `Issue` and `PullRequest` without aliases, which the public schema rejects.
+  Only `read_all_documents()` uses them; `create` and `update` do not.
 - **`assignees`/`milestone` on issues; PR review/review-thread comments** — R1's
   original requirement text promised these; the shipped GraphQL queries never
   request them (only title/body/author/state/labels/timestamps/URL/conversation

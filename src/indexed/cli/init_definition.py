@@ -14,7 +14,8 @@ from pathlib import Path
 
 import typer
 
-from indexed.cli import init_sources
+from indexed.cli import init_sources, output
+from indexed.cli.utils import prompts
 from indexed.cli.utils.components import print_error
 from indexed.cli.utils.console import console, render_user_text
 
@@ -40,7 +41,7 @@ def offer_definition(workspace: Path, *, write: bool) -> bool:
     path = root / "indexed.toml"
     if not write and not (
         init_sources._interactive()
-        and typer.confirm(
+        and prompts.confirm(
             f"No indexed.toml here. Create '{path}' to index this repository's files?",
             default=False,
         )
@@ -51,7 +52,9 @@ def offer_definition(workspace: Path, *, write: bool) -> bool:
     except FileExistsError:
         _line(f"'{path}' appeared meanwhile; left it alone.")
     except OSError as exc:
-        print_error(f"Cannot create '{path}': {exc.strerror}")
+        message = f"Cannot create '{path}': {exc.strerror}"
+        output.error("storage_error", message)
+        print_error(message)
         raise typer.Exit(1) from None
     else:
         _line(f"Created '{path}'. Commit it to share it.")
