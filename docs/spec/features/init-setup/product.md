@@ -37,6 +37,7 @@ own files.
   hosts pass the existing trust gate. An existing file is never edited.
 - **R7 — The model downloads when needed.** `init` and every call that embeds fetch the
   local model if it is missing, into the same cache they later read, and say so.
+- **R8 — `-c` repeats**, scoping a search like a file without one.
 
 ## Decisions
 

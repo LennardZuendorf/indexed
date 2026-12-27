@@ -217,7 +217,10 @@ def print_hits(
 
 
 def rerun_flags(options: dict[str, object]) -> list[str]:
-    """The options a repeated search must keep; ``None`` means not given."""
+    """The options a repeated search must keep; ``None`` means not given.
+
+    A list repeats its option once per value.
+    """
     flags: list[str] = []
     for name, value in options.items():
         if value is True:
@@ -225,7 +228,8 @@ def rerun_flags(options: dict[str, object]) -> list[str]:
         elif value is False:
             flags.append(name.replace("--", "--no-", 1))
         elif value is not None:
-            flags.extend([name, str(value)])
+            for item in value if isinstance(value, list) else [value]:
+                flags.extend([name, str(item)])
     return flags
 
 

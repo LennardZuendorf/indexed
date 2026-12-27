@@ -44,6 +44,9 @@ Test first, one commit per unit, `task check` before each push.
 - [ ] **init-setup/6 — Specs and docs.** Amend mcp-request-scope R4/R5 and tech,
   workspace-selection non-goals, project-init R9, `tech/app/app-mcp-server.md`, README or
   `docs/*.md` after the rebase, `skills/index-create/SKILL.md`; a lesson.
+- [x] **init-setup/7 — Repeatable `-c` (R8).** `index search` takes `-c` more than once:
+  those names, de-duplicated, in order; an unknown one fails; no `scope` note for two or
+  more. `docs/reference/search-output.md`.
 
 ## Review focus
 

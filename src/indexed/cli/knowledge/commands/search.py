@@ -154,8 +154,11 @@ def _stop(message: str, *, simple: bool, exit_code: int = 1) -> NoReturn:
 def search(
     ctx: typer.Context,
     query: Optional[str] = typer.Argument(None, help="Search query"),
-    collection: Optional[str] = typer.Option(
-        None, "--collection", "-c", help="Collection name to search"
+    collection: Optional[List[str]] = typer.Option(
+        None,
+        "--collection",
+        "-c",
+        help="Collection to search; repeat to search several",
     ),
     limit: Optional[int] = typer.Option(
         None,
@@ -276,6 +279,7 @@ def search(
     Examples:
         indexed search "machine learning"              # Search all collections
         indexed search "bug fix" -c jira              # Search specific collection
+        indexed search "bug fix" -c jira -c docs      # Search exactly these
         indexed search "API docs" --compact           # Compact list view
         indexed search "error handling" --no-content  # Hide content previews
         indexed search "rerank" --json                # Machine payload (indexed.search/1)
@@ -288,14 +292,17 @@ def search(
 
         require_browser(ctx, json_output)
 
+    names = list(dict.fromkeys(collection or []))
     if query is None:
         from ...wizards import ask_search
 
-        query, collection = ask_search(ctx, collection)
+        query, picked = ask_search(ctx, names[0] if names else None)
+        names = names or ([picked] if picked else [])
         # A repeated search from the browser keeps the picked collection.
-        ctx.params["collection"] = collection
+        ctx.params["collection"] = names
 
-    output.require_collection_name(collection)
+    for name in names:
+        output.require_collection_name(name)
 
     if min_relevance is not None and not 0.0 <= min_relevance <= 1.0:
         raise typer.BadParameter("--min-relevance must be between 0 and 1")
@@ -372,7 +379,7 @@ def search(
     # Determine collections to search
     skipped_results: Dict[str, Dict[str, str]] = {}
     declarations: Optional[List[Dict[str, Any]]] = None
-    if collection is None:
+    if not names:
         # Search all collections — or, with a definition, the ones it selects.
         # A selected collection the store no longer serves does NOT abort the
         # query (#340 R4): it was never searched, so the payload must say so per
@@ -419,32 +426,36 @@ def search(
         collections_to_search = [s.name for s in all_statuses]
     else:
         declarations = None
-        # Search specific collection
-        statuses = status_svc([collection], collections_path=collections_path)
-        if not statuses:
+        # Search the named collections
+        statuses = status_svc(names, collections_path=collections_path)
+        if len(statuses) < len(names):
+            found = {status.name for status in statuses}
+            missing = next((n for n in names if n not in found), names[0])
             if output.active():
-                unreadable = (Path(collections_path) / collection).is_dir()
-                output.fail_collection(collection, unreadable=unreadable)
+                unreadable = (Path(collections_path) / missing).is_dir()
+                output.fail_collection(missing, unreadable=unreadable)
             # A JSON error body still exits non-zero, never 0 (foundation/6 E1).
-            _stop(f"Collection '{collection}' not found", simple=simple)
+            _stop(f"Collection '{missing}' not found", simple=simple)
 
-        # An unusable named collection keeps the error answer below instead.
-        if statuses[0].indexers:
-            declarations = declare_sources(names=[collection], statuses=statuses)
-        collections_to_search = [collection]
-        if selection is not None and collection not in selection:
+        # One unusable named collection keeps the error answer below instead.
+        if len(names) > 1 or statuses[0].indexers:
+            declarations = declare_sources(names=names, statuses=statuses)
+        collections_to_search = names
+        outside = [n for n in names if selection is not None and n not in selection]
+        if outside:
             from indexed.config.checkout_generations import is_managed
 
-            if is_managed(Path(collections_path) / collection):
+            if any(is_managed(Path(collections_path) / name) for name in outside):
                 message = "Checkout collection outside workspace scope."
                 if output.active():
                     output.fail("collection_unavailable", message)
                 _stop(message, simple=simple)
+        for name in outside:
             # R5: the definition is a default scope, not an access boundary. An
             # explicit --collection outside it still runs, but never silently.
             notice = (
-                f"Collection '{collection}' is outside the workspace selection in "
-                f"'{selection.path}'; searching it anyway."
+                f"Collection '{name}' is outside the workspace selection in "
+                f"'{getattr(selection, 'path', None)}'; searching it anyway."
             )
             output.warn("outside_selection", notice)
             if simple:
@@ -458,9 +469,7 @@ def search(
     # to raw-IndexError on `coll_status.indexers[0]` (foundation/6 E1). A
     # per-collection guard here means one bad collection is skipped and
     # reported instead of crashing the whole search.
-    status_by_name = {
-        s.name: s for s in (all_statuses if collection is None else statuses)
-    }
+    status_by_name = {s.name: s for s in (statuses if names else all_statuses)}
     search_configs = {}
     declared_notice = {
         str(entry["collection"]): str(entry["error"])
@@ -549,12 +558,12 @@ def search(
         # payload must still name every source it could not answer (#340 R2),
         # because "three sources were meant to be searched" is the answer, not
         # "no searchable collections".
-        named_collection_requested = collection is not None
+        named_collection_requested = bool(names)
         # `declarations` is the intended scope when a workspace definition
         # decided it; `or ()` keeps ty from narrowing it to None here.
         declared_scope = list(declarations or ())
         unanswered = output.active() and not named_collection_requested
-        if declared_scope or unanswered:
+        if unanswered or (declared_scope and not named_collection_requested):
             if simple:
                 from indexed.mcp.formatting import build_search_payload
 
@@ -581,7 +590,7 @@ def search(
         if output.active():
             output.fail(
                 "collection_unavailable",
-                str(skipped_results.get(collection or "", {}).get("error", "")),
+                str(skipped_results.get(next(iter(names), ""), {}).get("error", "")),
                 "indexed index inspect",
             )
         if simple:
@@ -608,7 +617,7 @@ def search(
         ]
         problems = _changed_since_problems(changed_since, collections_path, eligible)
         fatal = [msg for kind, msg in problems if kind == _REF_PROBLEM]
-        if not fatal and collection is not None:
+        if not fatal and len(names) == 1:
             fatal = [msg for _kind, msg in problems]
         if fatal:
             if output.active():
@@ -621,6 +630,7 @@ def search(
     # ordering. Per-collection outcomes still come back keyed by collection,
     # errors included, so a source that failed is reported, never swallowed.
     results = dict(skipped_results)
+    global_fallback = global_fallback and len(names) < 2
     started = time.perf_counter()
     if collections_to_search:
         if workspace and workspace != Path.cwd():
@@ -709,7 +719,7 @@ def search(
             ),
             rerun=rerun_flags(
                 {
-                    "-c": collection,
+                    "-c": names,
                     "--compact": compact or None,
                     "--no-content": no_content or None,
                     "--min-relevance": min_relevance,
@@ -723,7 +733,7 @@ def search(
                 }
             ),
         )
-        if global_fallback and collection is None:
+        if global_fallback and not names:
             print_info(GLOBAL_STORE_SCOPE["note"])
     if not simple and floor_outcome.abstained:
         # The refusal states its cost, not just its verdict: "nothing cleared
@@ -747,13 +757,12 @@ def search(
             "or core.v2.search.min_relevance."
         )
 
-    if (
-        collection is not None
-        and getattr(status_by_name[collection], "engine_version", "2") == "1"
+    if names and all(
+        getattr(status_by_name[name], "engine_version", "2") == "1" for name in names
     ):
         output.error(
             "collection_unavailable",
-            str(results.get(collection, {}).get("error", "")),
+            str(results.get(names[0], {}).get("error", "")),
             "indexed index create",
         )
         raise typer.Exit(1)
