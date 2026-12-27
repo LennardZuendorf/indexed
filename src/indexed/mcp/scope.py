@@ -291,6 +291,13 @@ def _global_scope(
             "no other source names an 'indexed.toml', so its repository is "
             f"unknown and the global store is not searched. {NO_SCOPE_FIX}"
         )
+    for place in roots or (directory,):
+        entry = find_definition(place, any_entry=True)
+        if entry is not None and not entry.is_file():
+            raise NoRequestScopeError(
+                f"'{entry}' is not a readable file, so this repository's scope "
+                "is unknown and the global store is not searched."
+            )
     return RequestScope(
         selection=None,
         collections_path=get_collections_path(get_global_root()),

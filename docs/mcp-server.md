@@ -58,7 +58,8 @@ A request that cannot be placed safely is an error that says why:
 | `AmbiguousRequestScopeError` | the presented roots resolve to more than one `indexed.toml` |
 | `CollectionOutsideScopeError` | a collection named in a call is outside the definition's selection |
 
-A malformed or unreadable `indexed.toml` or an unsupported `version` is an error too
+A malformed `indexed.toml` (or one that is not a readable file) or an unsupported
+`version` is an error too
 (`WorkspaceSelectionError`). To limit a repository's searches, commit a
 definition at its root (`indexed init` sets one up):
 

@@ -129,11 +129,14 @@ class WorkspaceSelection:
 # --- discovery ---------------------------------------------------------------
 
 
-def find_definition(workspace: Path, *, home: Optional[Path] = None) -> Optional[Path]:
+def find_definition(
+    workspace: Path, *, home: Optional[Path] = None, any_entry: bool = False
+) -> Optional[Path]:
     """The nearest ``indexed.toml`` at or above ``workspace``, or ``None``.
 
     The walk stops before ``home`` so a definition dropped in the user's home
-    directory cannot silently scope every project beneath it.
+    directory cannot silently scope every project beneath it. ``any_entry``
+    also stops at a directory or broken link of that name.
     """
     current = Path(workspace).expanduser()
     if current.is_file():
@@ -144,8 +147,7 @@ def find_definition(workspace: Path, *, home: Optional[Path] = None) -> Optional
         if current == boundary:
             return None
         candidate = current / SELECTION_FILENAME
-        # Anything by that name counts: a broken one must not read as absent.
-        if os.path.lexists(candidate):
+        if candidate.is_file() or (any_entry and os.path.lexists(candidate)):
             return candidate
         parent = current.parent
         if parent == current:
