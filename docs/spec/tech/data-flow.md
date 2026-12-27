@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-23
+updated: 2026-12-27
 applies: ["src/indexed/core/**", "src/indexed/connectors/**", "src/indexed/parsing/**"]
 ---
 
@@ -32,4 +32,4 @@ Query → Embedder → Cosine + BM25 candidates → Fusion → Result Mapper →
 2. **Candidates** come from exact cosine search and BM25 over the same scope
 3. **Fusion** puts them in one order ([Cross-source ranking](core/core-search-ranking.md))
 4. **Result Mapper** looks up chunks, documents, metadata
-5. **Formatter** outputs as card/table/compact/JSON
+5. **Formatter** outputs as passages/compact/JSON

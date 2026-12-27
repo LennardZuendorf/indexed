@@ -1,12 +1,12 @@
 ---
 type: tech
-updated: 2026-12-04
+updated: 2026-12-27
 applies: "src/indexed/parsing/**"
 ---
 
 # Parsing overview
 
-Reusable parsing module shared across connectors (Files, Confluence, Outline).
+Reusable parsing module shared across connectors (Files, Jira, Confluence, Outline, GitHub, Notion).
 Lazy-loaded to keep CLI startup fast.
 
 **Parent: [tech.md](../../tech.md).** Consumed by [tech/connectors](../connectors/README.md).
@@ -33,7 +33,7 @@ sees untouched files and skips them.
 The heal is per source type, and only file-system collections automate it: a
 collection with no recorded marker (or a disagreeing one) is re-read in full by
 `FileSystemConnector.from_manifest`. Jira/Confluence/Outline/GitHub re-fetch by
-`lastModifiedDocumentTime`, so for those a bump still needs a rebuild — their
+`lastModifiedDocumentTime`, and Notion re-reads only new or changed pages, so for those a bump still needs a rebuild — their
 parse-cache entries are invalidated, their already-indexed documents are not.
 v2 shares the files path through the same `from_manifest` seam and its upsert
 hash covers the ordered chunk list, so a moved chunk boundary is a different hash

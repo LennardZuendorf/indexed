@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-22
+updated: 2026-12-27
 ---
 
 # Output Formats
@@ -61,7 +61,7 @@ relevance places it among the rows this view prints. Rank ordinals can differ
 from the compact view — that one keeps a single row per document, this one
 keeps every passage — but the number on the row is the same number.
 
-## Inspect output (`indexed inspect`)
+## Inspect output (`indexed index inspect`)
 
 The brief inventory shows collection, source type, document and chunk counts,
 update time and freshness. On narrow terminals it stacks those facts below

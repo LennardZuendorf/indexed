@@ -1,24 +1,22 @@
 ---
 type: tech
-updated: 2026-12-23
+updated: 2026-12-27
 applies: "src/indexed/lsp/**"
 ---
 
 # LSP Server (`indexed lsp`)
 
 `src/indexed/lsp/` is a fourth presentation surface (peer of `cli`/`mcp`),
-served by `indexed lsp` over stdio. Tier 0 scope: `workspace/symbol` and
-`textDocument/hover`, nothing else. Full detail:
+served by `indexed lsp` over stdio. Scope: `workspace/symbol`, `textDocument/hover`,
+`definition`, `references` and published diagnostics. Tier 0 detail:
 [features/lsp-tier0/tech.md](../../features/lsp-tier0/tech.md).
 
 - **Framing is LSP's, not MCP's**: `Content-Length: N\r\n\r\n<utf-8 json>`
   (`lsp/protocol.py`); the MCP stdio transport is newline-delimited and cannot
   be reused. stdout belongs to the protocol — log records and errors go to stderr.
 - **Capabilities are the contract**: `initialize` advertises
-  `textDocumentSync: 0`, `hoverProvider`, `workspaceSymbolProvider` and nothing
-  else. (Tier 1 replaces `textDocumentSync: 0` with open/close/save
-  notifications and adds `definitionProvider`/`referencesProvider` plus pushed
-  diagnostics — see [features/lsp-tier1/tech.md](../../features/lsp-tier1/tech.md).)
+  open/close/save `textDocumentSync`, `hoverProvider`, `workspaceSymbolProvider`,
+  `definitionProvider` and `referencesProvider`, and nothing else (see [features/lsp-tier1/tech.md](../../features/lsp-tier1/tech.md)).
   Anything unimplemented answers `MethodNotFound` (-32601).
 - **One provenance normaliser**: `utils/provenance.py::build_locator` is the
   only locator builder — `mcp/formatting.py` (the `indexed.search/1` payload)

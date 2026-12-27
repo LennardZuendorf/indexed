@@ -1,6 +1,6 @@
 ---
 type: area
-updated: 2026-12-24
+updated: 2026-12-27
 code: [src/indexed/core, src/indexed/connectors]
 ---
 
@@ -19,6 +19,7 @@ code: [src/indexed/core, src/indexed/connectors]
 | **Local watching** | ✅ Shipped | `indexed index watch` keeps a local collection current; MCP watching is opt-in (`[mcp] watch_enabled`) for the local collections present at startup |
 | **Batch Processing** | ✅ Shipped | Efficient batch embedding generation |
 | **GitHub Issues/PRs/Projects** | ◑ Mostly shipped | Index issues, PR threads, and Projects v2 boards ([Feature Sequence](../concepts/feature-sequence.md) Feature 19 — chunk-hash reuse follow-up not yet planned) |
+| **Git history** | ✅ Shipped | Search commit messages and diffs of a checkout, opt-in (`developer.history`) |
 | Google Drive | 📋 Planned | Index Google Docs, Sheets, Slides |
 | **Notion** | ✅ Shipped | Index shared Notion pages and databases, with removals on update; awaiting a live-workspace check ([notion-connector](../features/notion-connector/product.md)) |
 | Slack | 📋 Planned | Index threads from listed Slack channels, after Notion ([#479](https://github.com/LennardZuendorf/indexed/issues/479)) |

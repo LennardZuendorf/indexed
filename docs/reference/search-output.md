@@ -331,7 +331,7 @@ returned again.
 The human CLI view obeys the same floor and states the same cost — it prints one
 line naming the floor and the hits the floor removed instead of listing the
 rejected hits (`No result cleared the relevance floor (0.45); 90 hits from 30
-documents were below it (best 0.40). …`), so `index search` and
+documents were below it (best 0.4026). …`), so `index search` and
 `index search --json` never disagree.
 
 **The M2 benchmark's floor is a different number and stays where it was.**
@@ -570,7 +570,8 @@ status resources (`resource://collections/status` and
 ## MCP parameters
 
 Both search tools — `search` and `search_collection` — accept the same six
-optional kwargs. Each one only *adds* to the payload or narrows the result set;
+optional kwargs, plus the [`workspace`](../mcp-server.md#repository-scope-mcp-roots-env-or-flag)
+scope selector that every tool takes. Each of the six only *adds* to the payload or narrows the result set;
 none changes its shape.
 
 | kwarg | Type | Effect | Omitted means |
@@ -618,24 +619,22 @@ payload carries is unchanged either way: no answer-faithfulness or answer-qualit
 
 ## The human CLI view (same identity, same rules)
 
-`indexed search` without `--json` names a hit exactly as the payload does — the
-label and the url are projected by the same shared module
-(`indexed.core.result_identity`), so the two surfaces cannot drift:
+`indexed search` without `--json` prints one ranked grid, built from the same
+identity projection as the payload (`indexed.core.result_identity`):
 
-- **Top Result Meta** rows: `Collection`, `Title` (= `document_label`),
-  `URL` or `Path` (= `url`/`path`; a relative url that could not be resolved is
-  shown as-is with a `(relative)` marker), `Score`, optional `Relevance`,
-  `Chunk`, and the opt-in git rows. `Document` (the raw `id`) and `Match ID` are
-  **opt-in only** — printed when the command runs verbose, never as the default
-  identity.
-- **Other Search Query Matches** lines: `collection / label / Chunk n / score`,
-  followed by one indented preview line — the matched chunk's text collapsed to
-  a single line of at most 120 characters, `...`-marked when cut, and
-  `(no matched text)` when the chunk carried none. The preview never wraps
-  (a narrow terminal crops it).
-- **The list-only views follow the same rule.** `--compact` and `--no-content`
-  print `label` (falling back to `id`) instead of the raw document id, taking the
-  heading from the document's best matched chunk when it carried one.
+- **Each row** is the rank, `collection / name`, `rel` (the unified relevance)
+  and a meter. `name` is the file name for a local file, otherwise
+  `document_label`, falling back to the id.
+- **Under each row:** the locator (line span, page or heading path), the path or
+  url (a relative url that could not be resolved is marked `(relative)`) and the
+  passage. The top hit is shown up to 1500 characters, the others as one line of
+  at most 120 characters. Git rows appear only when requested.
+- **After the list**, `Expand hit 1` gives the
+  [`index expand`](expand-output.md) command that opens the top hit.
+- **`--verbose`** adds the raw score with its `score_kind` and the raw document
+  id, and shows file paths in full.
+- **`--compact` and `--no-content`** print one row per document, without
+  passages.
 - **`--limit` counts different things in the two shapes.** The list-only views
   keep up to `--limit` **documents per collection**, so a three-collection search
   with `--limit 3` can list nine rows and every source keeps its quota; `--json`
@@ -662,9 +661,8 @@ label and the url are projected by the same shared module
   ```
 
 Labels and previews are document content: ANSI escapes and control characters
-are stripped before display, and any value rendered through Rich markup is
-escaped. Card values go through a literal `Text` sink, which is why they are
-not `escape()`d a second time.
+are stripped before display, and values are rendered as literal text, never
+parsed as Rich markup.
 
 ## Failures
 
@@ -729,7 +727,7 @@ A hit may independently carry `git` for its own recorded line span, adding
 1-based inclusive `startLine`/`endLine`, or `uncommitted: true` with no commit
 keys at all — [Hit `git` block](#hit-git-block). A requested freshness advisory
 adds `freshness[]`, one verdict per collection, with the three verdict words and
-nine reason codes above ([`freshness[]`](#freshness)). A git re-rank reports
+ten reason codes above ([`freshness[]`](#freshness)). A git re-rank reports
 `score_kind: "git-rerank"` only when it actually scored candidates, and its
 `relevance` is the blended cosine returned as-is (so it may exceed 1.0). When
 none of this is requested, the payload is exactly the core shape documented

@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-23
+updated: 2026-12-27
 applies: "src/indexed/config/**"
 ---
 
@@ -12,7 +12,12 @@ schema_version = "1"
 
 [general]
 log_level = "INFO"
-storage_mode = "global"  # or "local"
+
+[workspace]
+mode = "global"  # or "local"; stored in the global config
+[developer]
+history = false           # Git history search over files checkouts
+semantic_history = false  # also vector search over blamed lines
 
 [core.v2.embedding]
 model_name = "sentence-transformers/all-MiniLM-L6-v2"

@@ -146,7 +146,7 @@ indexed init
 | Source | What is indexed | Credentials |
 |---|---|---|
 | Files | Code, Markdown, PDF, DOCX, PPTX, XLSX, HTML and images | none |
-| GitHub | Issues, pull request threads, Projects boards | `GITHUB_TOKEN` or `gh auth login` |
+| GitHub | Issues; with `index create`, also pull request threads and Projects boards | `GITHUB_TOKEN` or `gh auth login` |
 | Jira | Issues matching a JQL query, Cloud and Data Center | `ATLASSIAN_EMAIL` and `ATLASSIAN_TOKEN` |
 | Confluence | Pages matching a CQL query, Cloud and Data Center | `ATLASSIAN_EMAIL` and `ATLASSIAN_TOKEN` |
 | Outline | Documents and attachments, Cloud or self-hosted | `OUTLINE_API_TOKEN` |

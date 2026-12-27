@@ -13,7 +13,7 @@ indexed index create jira --collection jira-issues --url https://your-domain.atl
 indexed index create confluence --collection wiki --url https://your-domain.atlassian.net/wiki
 indexed index create outline --collection docs
 indexed index create notion --collection notes   # needs NOTION_TOKEN
-indexed index create github --collection my-repo --repo owner/repo
+indexed index create github --collection my-repo --repo owner/repo   # issues; --include-pull-requests adds PRs
 
 # Search
 indexed index search "authentication flow"
@@ -25,6 +25,7 @@ indexed index search "who wrote this" --git-provenance
 indexed index search "who wrote these lines" --git-line-blame
 indexed index search "what changed lately" --git-rerank
 indexed index search "auth" --freshness                    # warn if the index is behind
+indexed index expand "<ref>"                             # a hit with its neighbouring chunks
 # A filter a collection cannot honour warns per collection, never silently
 
 # Manage collections

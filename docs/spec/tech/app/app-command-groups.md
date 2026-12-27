@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-27
 applies: "src/indexed/cli/**"
 ---
 
@@ -8,6 +8,6 @@ applies: "src/indexed/cli/**"
 
 Organized in subdirectories, exposed flat for usability:
 
-- **Knowledge:** `create`, `search`, `inspect`, `update`, `watch`, `remove` (as `index create`, …)
-- **Config:** `inspect`, `set`, `validate`
+- **Knowledge:** `create`, `search`, `expand`, `navigate`, `history`, `inspect`, `update`, `watch`, `remove` (as `index create`, …)
+- **Config:** `get`, `set`, `list`, `validate`
 - **MCP:** `run`, `dev`, `inspect`

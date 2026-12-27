@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Plan
@@ -9,13 +9,13 @@ Root roadmap: whole-feature gates only, no unit-level backlog, no long-horizon w
 
 ## Where we are
 
-- [Current status](concepts/current-status.md): Alpha v0.3.2, breaking changes allowed.
+- [Current status](concepts/current-status.md): Alpha v0.4.0, breaking changes allowed.
 - [Current focus](concepts/current-focus/README.md): recently delivered work, by feature.
 - [Versioning strategy](concepts/versioning-strategy.md): MAJOR.MINOR.PATCH and what alpha means.
 
 ## Next
 
-One engine, freshness, linked evidence and more sources
+Freshness, linked evidence and more sources
 ([project init](features/project-init/plan.md) is built). Reasons and issues are in [current focus](concepts/current-focus/current-focus-readiness.md).
 
 ## Sequence

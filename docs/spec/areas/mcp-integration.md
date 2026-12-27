@@ -1,6 +1,6 @@
 ---
 type: area
-updated: 2026-12-23
+updated: 2026-12-27
 code: [src/indexed/mcp]
 ---
 
@@ -8,7 +8,7 @@ code: [src/indexed/mcp]
 
 | Feature | Status | Description |
 |---------|--------|-------------|
-| **Tools** | ✅ Shipped | `search` and `search_collection` |
+| **Tools** | ✅ Shipped | `search`, `search_collection`, `expand`, `navigate`, `search_history` and `open_history` |
 | **Resources** | ✅ Shipped | Collection listings and status endpoints |
 | **Stdio Transport** | ✅ Shipped | For Claude Desktop, Cline |
 | **HTTP Transport** | ✅ Shipped | Network-accessible server |

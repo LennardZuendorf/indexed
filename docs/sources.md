@@ -10,7 +10,9 @@
 | **GitHub** | Issues, PR threads, and Projects v2 boards — github.com, GHE, or self-hosted GHES; whole conversation (paginated past 100 comments, explicit truncation past 1000); project single-select and text fields |
 
 A source is created with `indexed index create <source>` ([Command line](cli.md)) or declared
-in [`indexed.toml`](indexed-toml.md#declaring-sources-version--2).
+in [`indexed.toml`](indexed-toml.md#declaring-sources-version--2). GitHub reads issues by
+default: add `--include-pull-requests` for PR threads or `--project owner/number` for a board.
+A declared `github` source reads issues only.
 
 ## Credentials
 

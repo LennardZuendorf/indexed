@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-22
+updated: 2026-12-27
 ---
 
 # Knowledge Graph
@@ -22,9 +22,9 @@ source states it, and it keeps the field or text it came from.
 | Edge | Where it comes from | Missing today |
 |------|---------------------|---------------|
 | PR closes issue | GitHub closing references | Connector does not fetch them |
-| PR or commit touches file | PR changed files, Git history | Not fetched; history is [#355](https://github.com/LennardZuendorf/indexed/issues/355) |
-| Commit, PR, issue or page mentions a ticket | `#123`, `ABC-123`, pasted URLs | Kept only as chunk text |
-| Page links to page, ticket or file | Confluence, Outline and later Notion links | Kept only as chunk text |
+| PR or commit touches file | PR changed files, Git history | PR changed files not fetched; local Git history ([#355](https://github.com/LennardZuendorf/indexed/issues/355)) links a search hit to its commits at search time, but no edge is stored |
+| Commit, PR, issue or page mentions a ticket | `#123`, `ABC-123`, pasted URLs | Kept as chunk text; only a history hit resolves a commit's `#N` to an issue or PR in the same search |
+| Page links to page, ticket or file | Confluence, Outline and Notion links | Kept only as chunk text |
 
 Rules: an edge may cross collections, and its target must be in the request's scope. A
 reference whose target is not indexed is shown as unresolved. Updating or removing a

@@ -1,13 +1,14 @@
 ---
 type: question
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Open Technical Questions
 
 1. **Index sharding** — handle >10M documents? Shard by source? Date range? Needs benchmarking.
 2. **Embedding versioning** — model update migration? Store model version in manifest? Auto re-index?
-3. **Concurrent writes** — no locking on collection updates today. File locking? Atomic swap?
+3. **Concurrent writes** — **Answered:** collection changes take a cross-process file lock and
+   swap the new directory into place.
 4. **Query caching** — cache query embeddings? Deduplicate identical queries? Invalidation?
 5. **Connector reliability** — transient API failures: retry with backoff? Circuit breaker?
 6. **Multi-user server mode** — DB instead of JSON files? PostgreSQL + pgvector? SQLite?

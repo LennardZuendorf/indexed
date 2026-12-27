@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Product overview
@@ -15,12 +15,12 @@ it, and follow the result to the relevant symbol or change. Developers and
 agents in the same project search the same repository-selected collections.
 Multiple projects can use the same index data.
 
-**Shipped today:** local files, Jira, Confluence, Outline and GitHub (issues, pull
-requests, Projects) through CLI and MCP, one ranked result list across them, Git
-provenance, local watching, editor navigation and installers for nine agent hosts.
+**Shipped today:** local files, Jira, Confluence, Outline, GitHub (issues, pull
+requests, Projects) and Notion through CLI and MCP, one ranked result list across them, Git
+provenance and opt-in Git history search, local watching, editor navigation and installers for nine agent hosts.
 
 **Next:** keep remote sources current, follow recorded links between tickets, pull requests, commits
-and files ([knowledge graph](knowledge-graph.md)), then add Notion and Slack.
+and files ([knowledge graph](knowledge-graph.md)), then add Slack.
 
 **Readiness target:** shared global collections with a repo definition, measured
 merged search over GitHub issues, a local Markdown wiki and code, searchable Git
@@ -28,7 +28,7 @@ history and development sources, code graph traversal, a full language server fo
 supported languages, and plugin setup across the target agent clients. Clear
 documentation and product copy make these workflows usable from a clean install.
 
-**Status:** [Alpha v0.3.2](https://github.com/LennardZuendorf/indexed/releases/tag/v0.3.2).
+**Status:** [Alpha v0.4.0](https://github.com/LennardZuendorf/indexed/releases/tag/v0.4.0).
 
 **Privacy:** keep indexing, embedding and ranking local. Fetch configured remote
 sources and requested model files.

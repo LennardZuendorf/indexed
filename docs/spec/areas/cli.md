@@ -1,6 +1,6 @@
 ---
 type: area
-updated: 2026-12-24
+updated: 2026-12-27
 code: [src/indexed/cli]
 ---
 
@@ -13,7 +13,8 @@ code: [src/indexed/cli]
 | **Update** | ✅ Shipped | `indexed index update` |
 | **Inspect** | ✅ Shipped | `indexed index inspect` |
 | **Remove** | ✅ Shipped | `indexed index remove` |
-| **Config Management** | ✅ Shipped | `get`, `set`, `validate` commands |
+| **Config Management** | ✅ Shipped | `get`, `set`, `list`, `validate` commands |
+| **Evidence** | ✅ Shipped | `indexed index expand`, `index navigate`, `index history search`/`open` |
 | **System Info** | ✅ Shipped | `indexed --version`; `indexed info docs` and `indexed info license` (hidden `info` group) |
 | **Install integrations** | ✅ Shipped | `indexed install <host>` for nine hosts (claude-code, codex, opencode, claude-desktop, hermes, openclaw, droid, omp, pi) — one descriptor-driven lifecycle each, with `--dry-run` and `--remove` |
 | **Engine Selection** | ✅ Shipped | v2 is the only engine; `--engine v2` is accepted, `v1` is refused and names `index create` |

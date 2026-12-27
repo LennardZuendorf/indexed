@@ -1,6 +1,6 @@
 ---
 name: index-update
-description: Update or refresh an existing search collection when source files have changed. Re-reads documents from their original source, re-chunks changed content, and rebuilds the FAISS vector index.
+description: Update or refresh an existing search collection when source files have changed. Re-reads documents from their original source, re-chunks changed content, and rebuilds the vector index.
 argument-hint: [collection-name]
 allowed-tools: Bash, Read
 ---
@@ -24,10 +24,10 @@ built from another repository's folders is read-only here and is skipped: update
 To build a declared source that is missing, run `indexed init`; `update` only refreshes.
 
 This will:
-1. Re-read documents from the collection's original source (files / Jira / Confluence)
+1. Re-read documents from the collection's original source (files / Jira / Confluence / Outline / GitHub / Notion)
 2. Re-chunk any changed content
 3. Re-embed changed chunks via the configured embedding model
-4. Rebuild the FAISS vector index
+4. Rebuild the vector index
 5. Persist the updated index to disk
 
 ## Verify

@@ -9,7 +9,7 @@ Indexed exposes a Model Context Protocol server for AI agent integration. To reg
 | `search` | Search every collection the repository selects |
 | `search_collection` | Search one collection |
 | `expand` | Return a hit with its neighbouring chunks |
-| `navigate` | Follow definitions, references and calls in a checkout |
+| `navigate` | Follow definitions, references and calls in a checkout; needs `INDEXED__DEVELOPER__PYTHON_SERVER` or `INDEXED__DEVELOPER__TYPESCRIPT_SERVER` (absolute path to the language server, set in the server's environment) |
 | `search_history` | Find commits by message, author, path or diff; needs [`developer.history`](cli.md#git-history) |
 | `open_history` | Open the diff or lines behind a `search_history` handle |
 
@@ -32,13 +32,17 @@ first source that can name one:
    writes this into the entry it creates, as the default for a client that
    does not answer roots — a roots-capable client in another repository still
    gets its own scope.
-4. The nearest `indexed.toml` at or above the server's working directory.
+4. The nearest `indexed.toml` at or above the server's working directory, unless it belongs
+   to indexed's own installation or a plugin bundle.
 5. Otherwise a named error.
 
 Sources 1 and 3 are authoritative once reached: a configured path that holds no
 `indexed.toml` is reported as such rather than replaced by a different
 repository. Two clients in two repositories still get two different, correct
 answers.
+
+Every tool also takes an optional `workspace`: the absolute directory of one of the
+client's `indexed.toml` files. It picks between several and cannot override `--workspace`.
 
 A request that cannot be placed fails closed and says why:
 

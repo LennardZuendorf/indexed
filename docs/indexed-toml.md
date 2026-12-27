@@ -138,7 +138,7 @@ use = ["acme-web"]   # built elsewhere
 | `type` | Required | Optional |
 |---|---|---|
 | `files` | `path` | `include`, `exclude`, `respect_gitignore` |
-| `github` | `repos` (list of `owner/name`) | `url` (Enterprise host) |
+| `github` (issues only) | `repos` (list of `owner/name`) | `url` (Enterprise host) |
 | `jira`, `confluence` | `url`, `query` | |
 | `outline` | | `url` |
 | `notion` | | `pages`, `databases`, `exclude`, `database_filters` |
