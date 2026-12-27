@@ -1,12 +1,26 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## A guard no PR runs has never been right (2026-12-27)
+
+**Pattern:** the `v0.4.0` release failed in `Build Distribution` with
+`dist/ holds artifacts beyond the expected wheel + sdist` and then printed the
+wheel and sdist it had just demanded. `uv build` writes a one-byte
+`dist/.gitignore` beside the artifacts; the guard counted the directory with
+`find` and described it with `ls -1`, which hides dotfiles. Nothing in a pull
+request ever executes the release job, so this step ran for the first time on a
+real tag, with a real `uv build`.
+**Rule:** copy any step that only fires on `release`/`schedule` into something a
+PR runs — a script with unit tests, ideally — and make a refusal list what it
+actually saw (dotfiles included) rather than a view that hides the cause.
+**Tags:** ci, release, testing
 
 ## Try a CI lookup on the real history, not on a guess (2026-12-26)
 
