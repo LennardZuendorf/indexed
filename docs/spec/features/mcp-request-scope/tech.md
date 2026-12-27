@@ -25,8 +25,9 @@ explicit configuration otherwise. The sources are tried in this order:
 | 5 | the whole global store | this request |
 
 Rows 1 and 3 are **authoritative once reached**: a configured directory that
-carries no definition means the whole store, never a fall-through to a different
-repository, and a configured path that is not a directory is an error. Row 2 wins over row 3 whenever the client answers: scope is a
+carries no definition means the whole store, and a configured path that is not a
+directory is an error. One exception only narrows: a `--workspace` folder without a
+definition yields to a client root that has one. Row 2 wins over row 3 whenever the client answers: scope is a
 function of the request, so the installer's env — a process-wide default
 written into every host entry — must never pin a roots-capable client to the
 repository the install happened to run in (the #345 behaviour, pinned by a
@@ -56,7 +57,8 @@ Clients using an MCP protocol version without roots can select a workspace with
 ## Resolution (`src/indexed/mcp/scope.py`)
 
 ```
---workspace       → find_definition → 0 → global store (not a directory → NoRequestScopeError)
+--workspace       → find_definition → 0 → roots' definition, else global store
+                     (not a directory → NoRequestScopeError)
 roots (answered)  → (find_definition per root) → distinct definitions
                      0 distinct  → continue (the protocol could not name a scope)
                      >1 distinct → AmbiguousRequestScopeError
@@ -108,7 +110,7 @@ the resource boundary envelopes them like every other failure:
 
 | Type | When |
 |---|---|
-| `NoRequestScopeError` | a configured path that is not a directory; a `workspace` argument matching no definition; an advertised, unanswered `roots/list` that would reach the global store |
+| `NoRequestScopeError` | a configured path that is not a directory; a root that does not exist when the answer would be the global store; a `workspace` argument matching no definition; an advertised, unanswered `roots/list` that would reach the global store |
 | `AmbiguousRequestScopeError` | the presented roots resolve to more than one `indexed.toml` |
 | `CollectionOutsideScopeError` | an explicit collection name is outside the request's selection, or is not a collection name |
 

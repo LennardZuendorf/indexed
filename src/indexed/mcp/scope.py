@@ -44,7 +44,8 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 from loguru import logger
 
@@ -217,8 +218,8 @@ def root_path(uri: Any) -> Optional[Path]:
     parsed = urlparse(str(uri))
     if parsed.scheme != "file":
         return None
-    path = Path(unquote(parsed.path))
-    return path
+    # url2pathname also turns Windows' ``/C:/repo`` into a drive path.
+    return Path(url2pathname(parsed.path))
 
 
 def _describe(paths: Iterable[Path]) -> str:
@@ -278,6 +279,12 @@ def _global_scope(
     """The fallback for a request no definition places. Never listened to."""
     if requested is not None:
         raise _unmatched_workspace(set())
+    if gone := [root for root in roots if not root.exists()]:
+        raise NoRequestScopeError(
+            f"This client's roots name {_describe(gone)}, which does not exist "
+            "here, so its repository is unknown and the global store is not "
+            f"searched. {NO_SCOPE_FIX}"
+        )
     if unanswered:
         raise NoRequestScopeError(
             "This client advertises roots but did not answer 'roots/list', and "
@@ -473,12 +480,11 @@ async def resolve_request_scope(
     """
     # Loading a selection may wait for an index swap, so it runs off the event loop.
     # The flag is an instruction, not a default: it wins over the protocol.
-    if _explicit_workspace is not None:
+    # A folder without a definition only widens, so a client's own file outranks it.
+    flag = _explicit_workspace
+    if flag is not None and (find_definition(flag) is not None or not flag.is_dir()):
         return await asyncio.to_thread(
-            scope_from_workspace,
-            _explicit_workspace,
-            "`--workspace`",
-            requested=workspace,
+            scope_from_workspace, flag, "`--workspace`", requested=workspace
         )
 
     roots = await request_roots(ctx)
@@ -489,6 +495,16 @@ async def resolve_request_scope(
             return await asyncio.to_thread(
                 _scope_from_definitions, definitions, roots, workspace
             )
+
+    if flag is not None:
+        return await asyncio.to_thread(
+            scope_from_workspace,
+            flag,
+            "`--workspace`",
+            requested=workspace,
+            roots=roots or (),
+            unanswered=unanswered,
+        )
 
     # The protocol could not name a scope. INDEXED_WORKSPACE — what
     # `indexed install <host>` writes — is the install-time default for
@@ -555,10 +571,9 @@ def require_in_scope(scope: RequestScope, name: str) -> None:
 
 async def watch_definitions(ctx: Any) -> set[Path]:
     """Resolve all roots for this session without broadening a lost scope."""
-    if _explicit_workspace is not None:
-        scope = await asyncio.to_thread(
-            scope_from_workspace, _explicit_workspace, "--workspace"
-        )
+    flag = _explicit_workspace
+    if flag is not None and find_definition(flag) is not None:
+        scope = await asyncio.to_thread(scope_from_workspace, flag, "--workspace")
     elif _client_advertises_roots(ctx.session):
         roots = await request_roots(ctx)
         return _definitions_in(roots or ())

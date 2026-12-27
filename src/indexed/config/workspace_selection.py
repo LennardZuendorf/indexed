@@ -17,6 +17,7 @@ This is the ``config`` layer: it may import the registry but never ``core`` or
 
 from __future__ import annotations
 
+import os
 import re
 import tomllib
 from dataclasses import dataclass
@@ -143,7 +144,8 @@ def find_definition(workspace: Path, *, home: Optional[Path] = None) -> Optional
         if current == boundary:
             return None
         candidate = current / SELECTION_FILENAME
-        if candidate.is_file():
+        # Anything by that name counts: a broken one must not read as absent.
+        if os.path.lexists(candidate):
             return candidate
         parent = current.parent
         if parent == current:

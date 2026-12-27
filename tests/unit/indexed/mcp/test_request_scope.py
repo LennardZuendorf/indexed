@@ -483,21 +483,6 @@ def test_a_silent_client_falls_back_to_the_working_directory_definition(
     assert elapsed < 1.0
 
 
-def test_a_configured_workspace_without_a_definition_searches_the_global_store(
-    home: Path, tmp_path: Path
-) -> None:
-    """`--workspace` still outranks roots: theirs is not consulted."""
-    _store(home, "alpha-docs")
-    alpha = tmp_path / "repos" / "alpha"
-    _define(alpha, "alpha-docs")
-    plain = tmp_path / "repos" / "plain"
-    plain.mkdir(parents=True)
-
-    set_explicit_workspace(plain)
-
-    _assert_global(_resolve(_FakeContext([_root(alpha)])), home, plain)
-
-
 @pytest.mark.parametrize("source", ["flag", "env"])
 @pytest.mark.parametrize("kind", ["missing", "file"])
 def test_a_configured_path_that_is_not_a_directory_is_an_error(
@@ -872,3 +857,52 @@ def test_a_selection_is_loaded_off_the_event_loop(
     asyncio.run(resolve(ctx))
 
     assert threads and threading.get_ident() not in threads
+
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_a_root_that_does_not_exist_never_widens(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, configured: bool
+):
+    """A repository the server cannot see may well have a definition."""
+    _store(home, "alpha-docs")
+    monkeypatch.chdir(tmp_path)
+    if configured:
+        monkeypatch.setenv("INDEXED_WORKSPACE", str(tmp_path))
+    gone = tmp_path / "gone" / "repo"
+
+    with pytest.raises(NoRequestScopeError, match="gone"):
+        _resolve(_FakeContext([_Root(uri=gone.as_uri())]))
+
+
+@pytest.mark.parametrize("entry", ["directory", "dangling-link"])
+def test_an_indexed_toml_that_is_not_a_file_is_an_error(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry: str
+):
+    _store(home, "alpha-docs")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    if entry == "directory":
+        (repo / "indexed.toml").mkdir()
+    else:
+        (repo / "indexed.toml").symlink_to(repo / "nowhere")
+    monkeypatch.chdir(repo)
+
+    with pytest.raises(IndexedError):
+        _resolve(_FakeContext([_root(repo)]))
+
+
+def test_a_flag_folder_without_a_definition_yields_to_the_roots(
+    home: Path, tmp_path: Path
+):
+    """The flag may narrow or widen nothing a client's own definition scopes."""
+    _store(home, "alpha-docs", "beta-docs")
+    alpha = tmp_path / "alpha"
+    _define(alpha, "alpha-docs")
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    set_explicit_workspace(empty)
+    try:
+        assert _resolve(_FakeContext([_root(alpha)])).names == ("alpha-docs",)
+        _assert_global(_resolve(_FakeContext([_root(empty)])), home, empty)
+    finally:
+        set_explicit_workspace(None)

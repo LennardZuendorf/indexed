@@ -129,7 +129,8 @@ def main(
         help=(
             "Repository this server is scoped to (the directory holding "
             "indexed.toml). Overrides INDEXED_WORKSPACE, the client's MCP roots "
-            "and the working-directory fallback."
+            "and the working-directory fallback. Without a file there, a root's "
+            "own indexed.toml still applies."
         ),
     ),
 ) -> None:
@@ -240,7 +241,8 @@ def run(
         help=(
             "Repository this server is scoped to (the directory holding "
             "indexed.toml). Overrides INDEXED_WORKSPACE, the client's MCP roots "
-            "and the working-directory fallback."
+            "and the working-directory fallback. Without a file there, a root's "
+            "own indexed.toml still applies."
         ),
     ),
 ) -> None:

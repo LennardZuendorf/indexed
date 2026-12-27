@@ -760,12 +760,13 @@ def search(
             "or core.v2.search.min_relevance."
         )
 
-    if names and all(
-        getattr(status_by_name[name], "engine_version", "2") == "1" for name in names
+    answered = [name for name in names if name in status_by_name]
+    if answered and all(
+        getattr(status_by_name[name], "engine_version", "2") == "1" for name in answered
     ):
         output.error(
             "collection_unavailable",
-            str(results.get(names[0], {}).get("error", "")),
+            str(results.get(answered[0], {}).get("error", "")),
             "indexed index create",
         )
         raise typer.Exit(1)

@@ -24,7 +24,9 @@ own files.
   `./.indexed/config.toml`) stays as it is on CLI and LSP.
 - **R2 — A file scopes as before.** Selection, out-of-scope refusal, ambiguous roots and
   unresolved entries are unchanged. A malformed file or unsupported version is an error.
-  A `--workspace` or `INDEXED_WORKSPACE` path that is not a directory is an error.
+  A `--workspace` or `INDEXED_WORKSPACE` path that is not a directory, a client root
+  that does not exist and an `indexed.toml` that is not a readable file are errors.
+  A `--workspace` folder without a file never outranks a client root that has one.
 - **R3 — The result says so.** A search answered by the fallback carries
   `scope: {"kind": "global_store", ...}`, so an agent can tell.
 - **R4 — Init sets a repository up.** On a terminal with no applicable file, `indexed init`

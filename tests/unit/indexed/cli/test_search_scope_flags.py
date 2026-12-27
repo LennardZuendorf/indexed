@@ -225,7 +225,9 @@ def test_an_unreadable_name_is_reported_and_the_others_answer(
 ):
     """The status scan omits a broken collection; it is in the store all the same."""
     monkeypatch.setenv("HOME", str(workspace))
-    (get_collections_path(get_global_root()) / "broken").mkdir(parents=True)
+    (get_collections_path(get_global_root()) / "broken").mkdir(
+        parents=True, exist_ok=True
+    )
 
     payload = _payload("-c", "a", "-c", "broken")
 
@@ -234,4 +236,19 @@ def test_an_unreadable_name_is_reported_and_the_others_answer(
         ("a", "ok"),
         ("broken", "unusable"),
     ]
+    assert searched.calls == [["a"]]
+
+
+def test_an_unreadable_name_listed_first_does_not_crash(
+    searched, workspace, monkeypatch
+):
+    monkeypatch.setenv("HOME", str(workspace))
+    (get_collections_path(get_global_root()) / "broken").mkdir(
+        parents=True, exist_ok=True
+    )
+
+    result = _run("index", "search", "q", "-c", "broken", "-c", "a")
+
+    assert result.exception is None, result.output
+    assert result.exit_code == 0
     assert searched.calls == [["a"]]

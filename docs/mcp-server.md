@@ -26,7 +26,8 @@ One server can serve several agents at once, so **scope is per request**: the
 committed `indexed.toml` that names this request's repository, read from the
 first source that can name one:
 
-1. `indexed mcp run --workspace <path>` — explicit, process-wide.
+1. `indexed mcp run --workspace <path>` — explicit, process-wide. If the folder has no
+   `indexed.toml`, a client root that has one still applies.
 2. MCP **roots** (`roots/list`) — the per-request source, winning whenever the
    client answers. A client that advertises roots but never answers is waited
    for 0.75 s and then treated as silent, so a tool call never hangs.
@@ -39,8 +40,9 @@ first source that can name one:
 5. Otherwise the whole global store (`~/.indexed`), and the search result says
    so in [`scope`](reference/search-output.md#scope--no-indexedtoml-applied).
 
-A `--workspace` or `INDEXED_WORKSPACE` directory without an `indexed.toml` also
-means the whole global store, never a different repository's file. Two clients
+A `--workspace` directory without an `indexed.toml` never widens past a client's own
+file; with no such file it means the whole global store. An `INDEXED_WORKSPACE`
+directory without one means the whole global store. Two clients
 in two repositories with definitions still get two different answers. Without a
 definition, a client can read every collection in the store, including other
 projects'.
@@ -52,11 +54,11 @@ A request that cannot be placed safely is an error that says why:
 
 | Error `type` | Meaning |
 | --- | --- |
-| `NoRequestScopeError` | a configured path is not a directory; the client advertises roots, did not answer and no other source names a definition; or a tool's `workspace` argument matches none |
+| `NoRequestScopeError` | a configured path is not a directory; a client root does not exist; the client advertises roots, did not answer and no other source names a definition; or a tool's `workspace` argument matches none |
 | `AmbiguousRequestScopeError` | the presented roots resolve to more than one `indexed.toml` |
 | `CollectionOutsideScopeError` | a collection named in a call is outside the definition's selection |
 
-A malformed `indexed.toml` or an unsupported `version` is an error too
+A malformed or unreadable `indexed.toml` or an unsupported `version` is an error too
 (`WorkspaceSelectionError`). To limit a repository's searches, commit a
 definition at its root (`indexed init` sets one up):
 
