@@ -1,7 +1,7 @@
-"""``indexed init`` writes a repository's first ``indexed.toml`` (#476 slice 4).
+"""``indexed init --write-definition``, and the rules for creating ``indexed.toml``.
 
-The file is only ever created, never edited, and only after a confirmation or
-``--write-definition``.
+The file is only ever created, never edited. The interactive setup is in
+``init_setup``.
 
 Heavy imports stay inside functions, so ``indexed init --help`` stays fast.
 """
@@ -14,39 +14,23 @@ from pathlib import Path
 
 import typer
 
-from indexed.cli import init_sources, output
-from indexed.cli.utils import prompts
+from indexed.cli import output
 from indexed.cli.utils.components import print_error
 from indexed.cli.utils.console import console, render_user_text
 
 
-def offer_definition(workspace: Path, *, write: bool) -> bool:
-    """Create the file if asked for or confirmed; True if one may now apply.
-
-    ``write`` is ``--write-definition``: no question, and a place that cannot
-    hold the file is an error.
-    """
+def write_requested(workspace: Path) -> bool:
+    """``--write-definition``: no question; True if a file may now apply."""
     from indexed.config.workspace_selection import find_definition
 
     existing = find_definition(workspace)
     if existing is not None:
-        if write:
-            _line(f"'{existing}' already exists; --write-definition left it alone.")
+        _line(f"'{existing}' already exists; --write-definition left it alone.")
         return False
     root, problem = _target(workspace)
     if root is None:
-        if write:
-            raise typer.BadParameter(problem, param_hint="'--write-definition'")
-        return False
+        raise typer.BadParameter(problem, param_hint="'--write-definition'")
     path = root / "indexed.toml"
-    if not write and not (
-        init_sources._interactive()
-        and prompts.confirm(
-            f"No indexed.toml here. Create '{path}' to index this repository's files?",
-            default=False,
-        )
-    ):
-        return False
     try:
         write_definition(root)
     except FileExistsError:
@@ -95,8 +79,12 @@ def write_definition(root: Path) -> None:
     text = (
         f'version = 2\n\n[sources.{_source_name(root)}]\ntype = "files"\npath = "."\n'
     )
+    create_file(root / "indexed.toml", text)
+
+
+def create_file(path: Path, text: str) -> None:
     # Exclusive creation also refuses a symlink, wherever it points.
-    with open(root / "indexed.toml", "x", encoding="utf-8", newline="\n") as file:
+    with open(path, "x", encoding="utf-8", newline="\n") as file:
         file.write(text)
 
 

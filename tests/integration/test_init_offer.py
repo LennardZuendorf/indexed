@@ -1,4 +1,4 @@
-"""``indexed init`` offers to write the first ``indexed.toml`` (#476 slice 4)."""
+"""``indexed init --write-definition`` and what ``init`` never writes over."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from click import unstyle
 from typer.testing import CliRunner
 
 from indexed.cli import init_definition, init_sources
+from indexed.cli.utils import prompts
 from indexed.cli.app import app
 from indexed.cli.utils.simple_output import reset_simple_output
 from indexed.config.storage import get_collections_path, get_global_root
@@ -44,16 +45,15 @@ def _init(monkeypatch: pytest.MonkeyPatch, cwd: Path, *args: str, simple=False):
     )
 
 
-def _terminal(monkeypatch: pytest.MonkeyPatch, answer: bool) -> list[str]:
+def _terminal(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     asked: list[str] = []
 
     def confirm(message: str, **kwargs: Any) -> bool:
-        assert kwargs.get("default") is False
         asked.append(message)
-        return answer
+        return False
 
     monkeypatch.setattr(init_sources, "_interactive", lambda: True)
-    monkeypatch.setattr(init_definition.prompts, "confirm", confirm)
+    monkeypatch.setattr(prompts, "confirm", confirm)
     return asked
 
 
@@ -73,43 +73,12 @@ def _built(name: str) -> bool:
     return (store / name / "manifest.json").is_file()
 
 
-def test_on_a_terminal_accepting_writes_and_builds(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    repo = _repo(tmp_path / "acme-api")
-    asked = _terminal(monkeypatch, True)
-
-    out = _ok(_init(monkeypatch, repo))
-
-    assert len(asked) == 1 and "indexed.toml" in asked[0]
-    assert (repo / "indexed.toml").read_text("utf-8") == (
-        'version = 2\n\n[sources.acme-api]\ntype = "files"\npath = "."\n'
-    )
-    assert _built("acme-api")
-    assert "indexed index update" in out
-
-
-def test_on_a_terminal_declining_writes_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    repo = _repo(tmp_path / "acme-api")
-    asked = _terminal(monkeypatch, False)
-
-    _ok(_init(monkeypatch, repo))
-
-    assert len(asked) == 1
-    assert not (repo / "indexed.toml").exists()
-    assert not _built("acme-api")
-
-
 @pytest.mark.parametrize("simple", [False, True])
 def test_without_a_terminal_nothing_is_asked_or_written(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, simple: bool
 ):
     repo = _repo(tmp_path / "acme-api")
-    monkeypatch.setattr(
-        init_definition.prompts, "confirm", lambda *a, **k: pytest.fail("asked")
-    )
+    monkeypatch.setattr(prompts, "confirm", lambda *a, **k: pytest.fail("asked"))
 
     _ok(_init(monkeypatch, repo, simple=simple))
 
@@ -122,9 +91,7 @@ def test_the_flag_writes_at_the_git_root_without_asking(
 ):
     repo = _repo(tmp_path / "acme-api")
     (repo / "src").mkdir()
-    monkeypatch.setattr(
-        init_definition.prompts, "confirm", lambda *a, **k: pytest.fail("asked")
-    )
+    monkeypatch.setattr(prompts, "confirm", lambda *a, **k: pytest.fail("asked"))
 
     result = _init(monkeypatch, repo / "src", "--write-definition", simple=simple)
 
@@ -139,7 +106,7 @@ def test_the_flag_writes_at_the_git_root_without_asking(
 
 def test_skip_sources_asks_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     repo = _repo(tmp_path / "acme-api")
-    asked = _terminal(monkeypatch, True)
+    asked = _terminal(monkeypatch)
 
     _ok(_init(monkeypatch, repo, "--skip-sources"))
 
@@ -165,7 +132,7 @@ def test_an_existing_definition_is_left_alone(
     (repo / "sub").mkdir()
     text = '# mine\nversion = 2\n[sources.other]\ntype = "files"\npath = "."\n'
     (repo / "indexed.toml").write_text(text, encoding="utf-8")
-    asked = _terminal(monkeypatch, True)
+    asked = _terminal(monkeypatch)
 
     out = _ok(_init(monkeypatch, repo / where, "--write-definition"))
 
@@ -188,7 +155,7 @@ def test_something_else_named_indexed_toml_is_not_clobbered(
         if kind == "symlink-to-directory":
             outside.mkdir()
         target.symlink_to(outside)
-    asked = _terminal(monkeypatch, True)
+    asked = _terminal(monkeypatch)
 
     _ok(_init(monkeypatch, repo))
     result = _init(monkeypatch, repo, "--write-definition")
@@ -199,36 +166,12 @@ def test_something_else_named_indexed_toml_is_not_clobbered(
     assert not outside.is_file()
 
 
-def test_a_file_that_appears_while_asking_is_not_overwritten(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    repo = _repo(tmp_path / "acme-api")
-    text = 'version = 2\n[sources.theirs]\ntype = "files"\npath = "."\n'
-    _terminal(monkeypatch, True)
-
-    def confirm(message: str, **kwargs: Any) -> bool:
-        (repo / "indexed.toml").write_text(text, encoding="utf-8")
-        return True
-
-    monkeypatch.setattr(init_definition.prompts, "confirm", confirm)
-
-    out = _ok(_init(monkeypatch, repo))
-
-    assert (repo / "indexed.toml").read_text("utf-8") == text
-    assert "left it alone" in out
-
-
-def test_outside_a_repository_nothing_is_offered(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
+def test_the_flag_needs_a_repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     folder = tmp_path / "plain"
     folder.mkdir()
-    asked = _terminal(monkeypatch, True)
 
-    _ok(_init(monkeypatch, folder))
     result = _init(monkeypatch, folder, "--write-definition")
 
-    assert asked == []
     assert result.exit_code != 0 and "Git repository" in _out(result)
     assert not (folder / "indexed.toml").exists()
 
@@ -240,7 +183,7 @@ def test_a_repository_at_home_is_not_offered_a_definition(
     home = Path.home()
     (home / ".git").mkdir()
     (home / "projects").mkdir()
-    asked = _terminal(monkeypatch, True)
+    asked = _terminal(monkeypatch)
 
     _ok(_init(monkeypatch, home / where))
     result = _init(monkeypatch, home / where, "--write-definition")

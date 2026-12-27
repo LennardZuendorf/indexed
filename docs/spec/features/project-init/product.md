@@ -3,7 +3,7 @@ type: feature-product
 feature: project-init
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Feature: Project Init — Product
@@ -90,11 +90,12 @@ they should say which project they belong to: `acme-api`, not `code`.
   store lacks. *(Amends workspace-selection R6, which makes `init` fail
   there.)*
 - **R9 — A first file without hand-writing it.** In a repository without a definition,
-  the command offers to create one with the local files as its first source. It never
-  edits an existing file, and never writes without confirmation or an explicit flag
-  (`--write-definition`).
+  `init` on a terminal offers to set one up: existing collections and new sources
+  ([init-setup](../init-setup/product.md) R4). `--write-definition` creates one without
+  asking, with the local files as its source. `index create` may make the same offer. It
+  never edits an existing file, and never writes without confirmation or that flag.
 - **R10 — Today's use of `init` still works.** Outside a repository it prepares the model
-  and directories only. Building can be skipped with a flag, like `--skip-model`. Because
+  and directories only, unless a person on a terminal accepts the setup offer. Building can be skipped with a flag, like `--skip-model`. Because
   indexing can take minutes, `init` lists what it will build before it starts.
 - **R11 — `update` stays in the repository.** Where an `indexed.toml` applies,
   `indexed index update` without a name refreshes the collections in scope, declared and

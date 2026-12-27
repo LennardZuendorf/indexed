@@ -496,6 +496,11 @@ def execute_create_command(
         # run finished, a latent footgun for the long-lived MCP server.
         config.clear_overlay()
 
+    # Only reached on success, with this run's overlay released.
+    from ...init_setup import offer_after_create
+
+    offer_after_create(collection, mode_override=mode_override)
+
 
 def __getattr__(name: str):
     """Lazy load heavy dependencies for tests and performance."""

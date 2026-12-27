@@ -181,8 +181,15 @@ def load_definition(path: Path) -> WorkspaceDefinition:
     degrade into a wider or narrower scope.
     """
     path = Path(path)
-    raw = _read_toml(path)
+    return _definition(_read_toml(path), path=path)
 
+
+def parse_definition(text: str, path: Path) -> WorkspaceDefinition:
+    """Validate ``text`` as the definition about to be created at ``path``."""
+    return _definition(_parse_toml(text, path=path), path=path)
+
+
+def _definition(raw: dict[str, object], *, path: Path) -> WorkspaceDefinition:
     understood = f"versions {SELECTION_VERSION} and {SOURCES_VERSION}"
     version = raw.get("version")
     if version is None:
@@ -218,7 +225,7 @@ def load_definition(path: Path) -> WorkspaceDefinition:
 
 def _read_toml(path: Path) -> dict[str, object]:
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
     except OSError as exc:
         raise WorkspaceSelectionError(
             f"Cannot read workspace definition '{path}': {exc}"
@@ -227,6 +234,12 @@ def _read_toml(path: Path) -> dict[str, object]:
         raise WorkspaceSelectionError(
             f"Workspace definition '{path}' is not valid UTF-8."
         ) from None
+    return _parse_toml(text, path=path)
+
+
+def _parse_toml(text: str, *, path: Path) -> dict[str, object]:
+    try:
+        return tomllib.loads(text)
     # ValueError covers TOMLDecodeError and oversized integers.
     except (ValueError, RecursionError) as exc:
         found = _TOML_POSITION.search(str(exc))

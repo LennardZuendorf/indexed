@@ -151,7 +151,7 @@ def _parse_source(
     for key in sorted(required - options.keys()):
         raise WorkspaceSelectionError(f"{where} needs '{key}' for type '{kind}'.")
     for key, value in options.items():
-        expected = _expected(key, value, path=path, root=root)
+        expected = expected_value(key, value, path=path, root=root)
         if expected:
             raise WorkspaceSelectionError(f"{where} needs '{key}' to be {expected}.")
     return SourceDeclaration(name=name, type=kind, options=options, refresh=refresh)
@@ -186,7 +186,7 @@ def _credential_remedy(key: str, kind: str | None) -> str:
     return f"set {' or '.join(variables)} instead" if variables else "remove it"
 
 
-def _expected(key: str, value: object, *, path: Path, root: Path) -> str | None:
+def expected_value(key: str, value: object, *, path: Path, root: Path) -> str | None:
     """What ``value`` should have been, or ``None`` when it is fine."""
     if key in ("max_age_days", "max_threads"):
         ok = type(value) is int and value >= 0

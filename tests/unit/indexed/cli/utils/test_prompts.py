@@ -109,6 +109,14 @@ def test_checkbox_needs_at_least_one(ask):
     assert validate([]) == "Pick at least one (space)"
 
 
+def test_checkbox_may_allow_none_and_preselect(ask):
+    calls = ask("checkbox", [])
+    choices = [("a", "A"), ("b", "B")]
+    assert prompts.checkbox("Pick", choices, required=False, checked=("b",)) == []
+    assert calls[0][1]["validate"]([]) is True
+    assert [choice.checked for choice in calls[0][1]["choices"]] == [False, True]
+
+
 def test_text_strips_and_validates_required(ask):
     calls = ask("text", "  value  ")
     assert prompts.text("Name:", required=True) == "value"
