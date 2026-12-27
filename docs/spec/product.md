@@ -5,7 +5,7 @@ updated: 2026-12-27
 
 # Product
 
-**indexed** builds a local, privacy-first knowledge base per project: code, docs, issues and wikis become searchable collections, across repositories, exposed to AI agents over MCP. Processing is local by default. Status: [Alpha v0.4.0](https://github.com/LennardZuendorf/indexed/releases/tag/v0.4.0).
+**indexed** builds a local, privacy-first knowledge base per project: code, docs, issues and wikis become searchable collections, across repositories, exposed to AI agents over MCP. Processing is local by default; remote embeddings and stores are opt-in. Status: [Beta v0.4.0](https://github.com/LennardZuendorf/indexed/releases/tag/v0.4.0).
 
 Architecture is in [tech.md](tech.md), sequencing in [plan.md](plan.md), the interface language in [design.md](design.md).
 

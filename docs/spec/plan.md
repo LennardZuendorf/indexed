@@ -9,9 +9,9 @@ Root roadmap: whole-feature gates only, no unit-level backlog, no long-horizon w
 
 ## Where we are
 
-- [Current status](concepts/current-status.md): Alpha v0.4.0, breaking changes allowed.
+- [Current status](concepts/current-status.md): Beta v0.4.0, API stabilizing.
 - [Current focus](concepts/current-focus/README.md): recently delivered work, by feature.
-- [Versioning strategy](concepts/versioning-strategy.md): MAJOR.MINOR.PATCH and what alpha means.
+- [Versioning strategy](concepts/versioning-strategy.md): MAJOR.MINOR.PATCH and what beta means.
 
 ## Next
 
