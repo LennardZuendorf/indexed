@@ -55,8 +55,12 @@ from indexed.protocols import BaseConnector, PhasedProgressCallback, SourceConfi
 from indexed.protocols.models import ReaderDetails
 from indexed.utils import emit_status
 
-from indexed.core.errors import CoreV2Error
-from indexed.core.v2._common import collections_base, resolve_embedding_config
+from indexed.core.errors import BackendError, CoreV2Error
+from indexed.core.v2._common import (
+    collections_base,
+    resolve_embedding_config,
+    resolve_storage_config,
+)
 
 if TYPE_CHECKING:
     from llama_index.core.schema import TextNode
@@ -87,6 +91,7 @@ def create(
     caches_path: Optional[str] = None,
     connector_factory: Callable[[SourceConfig], BaseConnector],
     cache_decorator_factory: Any = None,
+    rebuild_of: Optional[Path] = None,
 ) -> None:
     """Create v2 collections from source configurations (facade-forwarded args).
 
@@ -94,12 +99,48 @@ def create(
     signature parity with v1's ``create`` but the disk read-cache is deferred
     (see module docstring). ``force`` needs no special handling: the build-aside
     swap already overwrites any existing collection durably.
+
+    ``rebuild_of`` is the directory of the collection being rebuilt: its recorded
+    provider, model and store are used instead of the current config.
     """
     del use_cache, caches_path, cache_decorator_factory, force  # parity-only here
     base = collections_base(collections_path)
     base.mkdir(parents=True, exist_ok=True)
     for cfg in configs:
-        _create_one(cfg, base, connector_factory, phased_progress)
+        _create_one(cfg, base, connector_factory, phased_progress, rebuild_of)
+
+
+def _configured_backends() -> tuple[Any, str, Optional[str]]:
+    """``(embedding config, store id, store url)`` for a new collection."""
+    from indexed.core.v2 import egress
+
+    embedding, storage = resolve_embedding_config(), resolve_storage_config()
+    egress.authorize_new(embedding, storage)
+    return embedding, storage.vector_store, storage.url
+
+
+def _recorded_backends(collection_dir: Path) -> tuple[Any, str, Optional[str]]:
+    """The same for a rebuild: what the collection records, if still allowed."""
+    from indexed.core.v2 import egress
+    from indexed.core.v2.config_models import CoreV2EmbeddingConfig
+    from indexed.core.v2.manifest import V2Manifest
+
+    try:
+        raw = _json_loads((collection_dir / "manifest.json").read_text("utf-8"))
+        engine = V2Manifest.from_disk(raw).engine
+    except (OSError, ValueError) as exc:
+        raise BackendError(
+            f"Cannot tell how '{collection_dir.name}' was built. Rebuild it "
+            "explicitly with `indexed index create --force`."
+        ) from exc
+    info = engine.embedding
+    if info.provider == "local":
+        embedding = CoreV2EmbeddingConfig(model_name=info.model)
+    else:
+        embedding = egress.authorize_embedding(info)
+    url = engine.store.url if engine.store is not None else None
+    egress.authorize_store(engine.vector_store, url)
+    return embedding, engine.vector_store, url
 
 
 def _create_one(
@@ -107,7 +148,9 @@ def _create_one(
     base: Path,
     connector_factory: Callable[[SourceConfig], BaseConnector],
     phased_progress: Any,
+    rebuild_of: Optional[Path],
 ) -> None:
+    from indexed.core.v2 import backends, egress
     from indexed.core.v2.adapter import to_nodes
     from indexed.core.v2.embedding.local import (
         build_embed_model,
@@ -115,8 +158,13 @@ def _create_one(
         probe_dimension,
     )
     from indexed.core.v2.manifest import V2Manifest
-    from indexed.core.v2.persist import replace_dir
     from indexed.core.v2.stores import new_storage_context, persist
+
+    # Decided before anything is read or sent.
+    embed_config, vector_store, store_url = (
+        _configured_backends() if rebuild_of is None else _recorded_backends(rebuild_of)
+    )
+    store = backends.new_ref(vector_store, store_url, base / cfg.name)
 
     connector = connector_factory(cfg)
     reader = connector.reader
@@ -139,7 +187,6 @@ def _create_one(
     if phased_progress:
         phased_progress.start_phase("Generating Embeddings")
 
-    embed_config = resolve_embedding_config()
     embed_model = build_embed_model(embed_config)
     dimension = probe_dimension(embed_model)
 
@@ -185,6 +232,10 @@ def _create_one(
         reader=ReaderDetails.model_validate(reader.get_reader_details()),
         embedding_model=embed_config.model_name,
         dimension=dimension,
+        embedding_provider=embed_config.provider,
+        embedding_base_url=egress.endpoint(embed_config),
+        vector_store=vector_store,
+        store=store,
         created_time=now,
         updated_time=now,
         last_modified_document_time=last_modified,
@@ -204,7 +255,7 @@ def _create_one(
         (staging / "manifest.json").write_text(
             _json_dumps(manifest.to_disk()), encoding="utf-8"
         )
-        replace_dir(staging, base / cfg.name)
+        _publish_and_swap(manifest, storage_context, staging, base / cfg.name)
     except Exception:
         # Discard only the aside dir — the prior collection is untouched (a
         # replace_dir swap failure already rolled the original back), so the
@@ -248,11 +299,11 @@ def _update_one(
     manifest_factory: Callable[[Any, str], Any],
     phased_progress: Any,
 ) -> None:
+    from indexed.core.v2 import backends, egress
     from indexed.core.v2.adapter import to_nodes
     from indexed.core.v2.config_models import CoreV2EmbeddingConfig
     from indexed.core.v2.embedding.local import build_embed_model, embed_content_only
     from indexed.core.v2.manifest import V2Manifest
-    from indexed.core.v2.persist import replace_dir
     from indexed.core.v2.stores import load_storage_context, persist
 
     collection_dir = base / cfg.name
@@ -265,6 +316,18 @@ def _update_one(
     manifest = V2Manifest.from_disk(
         _json_loads(manifest_path.read_text(encoding="utf-8"))
     )
+
+    # Refuse before anything is read or sent: a remote model or store must be
+    # the one the current config opts in to.
+    info = manifest.engine.embedding
+    if info.provider == "local":
+        embed_config = CoreV2EmbeddingConfig(model_name=info.model)
+    else:
+        embed_config = egress.authorize_embedding(info)
+    previous = manifest.engine.store
+    if previous is not None:
+        egress.authorize_store(manifest.engine.vector_store, previous.url)
+        backends.refuse_in_checkout(previous.url, collection_dir)
 
     # Rebuild the connector's reader/converter/deletions/post_run from the stored
     # manifest — the SAME source-agnostic seam v1 drives. The change-tracker
@@ -294,9 +357,7 @@ def _update_one(
     # READ here — never mutated until the atomic swap (build-aside durability).
     # The collection's OWN recorded embedding model is used (never the currently
     # configured default) so vectors stay consistent within the collection.
-    embed_model = build_embed_model(
-        CoreV2EmbeddingConfig(model_name=manifest.engine.embedding.model)
-    )
+    embed_model = build_embed_model(embed_config)
     storage_context = load_storage_context(collection_dir / "storage", manifest)
 
     from llama_index.core import load_index_from_storage
@@ -337,6 +398,7 @@ def _update_one(
             # are skipped by hash, but every changed/new doc is re-embedded, so
             # it must use the same content-only text as create (#403).
             embed_content_only(nodes, embed_model)
+            egress.check_dimension(len(nodes[0].embedding or []), info)
             if phased_progress:
                 phased_progress.advance("Generating Embeddings", len(nodes))
             index.insert_nodes(nodes)
@@ -362,6 +424,8 @@ def _update_one(
     # pid-first staging dir (``.tmp-<pid>-<hex>`` — excluded from discovery) and
     # rename-swap it into place. The prior collection is never deleted before
     # the replacement is durably written (PR #86 delete-before-persist defect).
+    if previous is not None:
+        manifest.engine.store = backends.fresh_ref(previous.url)
     staging = base / f"{cfg.name}.tmp-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     staging.mkdir(parents=True, exist_ok=False)
     try:
@@ -369,7 +433,7 @@ def _update_one(
         (staging / "manifest.json").write_text(
             _json_dumps(manifest.to_disk()), encoding="utf-8"
         )
-        replace_dir(staging, collection_dir)
+        _publish_and_swap(manifest, storage_context, staging, collection_dir)
     except Exception:
         # Discard only the aside dir — the live collection is untouched (a
         # replace_dir swap failure already rolled it back), so the staging dir
@@ -389,6 +453,33 @@ def _update_one(
         post_run()
     if not content_changed:
         emit_status("Collection content unchanged")
+
+
+def _publish_and_swap(
+    manifest: Any, storage_context: Any, staging: Path, dest: Path
+) -> None:
+    """Fill the external store (if any), swap the generation in, drop the old one."""
+    from indexed.core.v2 import backends
+    from indexed.core.v2.persist import replace_dir
+
+    replaced = backends.remote_ref(dest)
+    engine = manifest.engine
+    try:
+        if engine.store is not None:
+            backends.publish(
+                engine.vector_store,
+                engine.store,
+                staging / "storage",
+                storage_context.vector_store.data.embedding_dict,
+                engine.embedding.dimension,
+            )
+        replace_dir(staging, dest)
+    except BaseException:
+        if engine.store is not None and engine.store.url:
+            backends.drop_remote(engine.vector_store, engine.store)
+        raise
+    if replaced is not None:
+        backends.drop_remote(*replaced)
 
 
 def _document_hash(doc: dict[str, Any]) -> str:

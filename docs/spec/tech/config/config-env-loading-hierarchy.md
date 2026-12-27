@@ -42,5 +42,12 @@ in a later subprocess or redirect a token. Such a file may set only:
 Names are matched exactly. Any other name is ignored and warned about once per file,
 without its value.
 
+Even these are refused from every such file when they would choose a remote destination
+or carry a remote backend's key (`config/trust.py`): `INDEXED__CORE__V2__EMBEDDING*` and
+`INDEXED__CORE__V2__STORAGE*`, `INDEXED_*` names ending in `KEY`, `PASSWORD`, `TOKEN` or
+`SECRET`, and names with a remote SDK prefix (`OPENAI_`, `QDRANT_`, `PG*`, ...). Only
+`~/.indexed/.env` and the process environment supply remote settings and keys. In local
+mode, `~/.indexed/.env` contributes its protected names before `./.indexed/.env`.
+
 `INDEXED__*` variables, from a file or the real environment, are mapped into the TOML
 config dict separately.

@@ -24,7 +24,8 @@ search the same index from the terminal and from your editor.
   Confluence, Outline, Notion and GitHub are searched together.
 - **Meaning and exact words.** By default, a search combines embeddings with BM25 keyword
   ranking. A reranking model is optional.
-- **Local.** Embedding, storage and search run on your machine. No account or hosted service.
+- **Local.** By default, embedding, storage and search run on your machine, with no account or hosted
+  service. [Remote embeddings and vector stores](https://github.com/LennardZuendorf/indexed/blob/main/docs/backends.md) are opt-in.
 - **Scoped to the repository.** A committed `indexed.toml` decides which collections an agent
   sees, so one project never answers with another project's data.
 
@@ -317,7 +318,9 @@ flowchart TB
 
 - **What leaves your machine.** Indexing contacts only the sources you configure, and the models
   come from Hugging Face. Passages an agent retrieves become part of its conversation, so they go
-  to whichever model provider that agent uses.
+  to whichever model provider that agent uses. If you opt in to a remote embedding provider or
+  vector store, it receives data too: see
+  [Remote embeddings and vector stores](https://github.com/LennardZuendorf/indexed/blob/main/docs/backends.md).
 - **Offline use.** After the model download, code and text files are indexed and searched without
   a network connection. The first PDF or image and the first `--rerank` download further models.
 - **Tokens and hosts.** `indexed.toml` is committed and can name a host that receives your token.

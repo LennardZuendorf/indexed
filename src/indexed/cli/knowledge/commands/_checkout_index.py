@@ -122,6 +122,8 @@ def update_checkout(
             run = wiring["manifest_factory"](manifest, str(target))
             create(
                 [source],
+                # The current config must not move an existing index elsewhere.
+                rebuild_of=collection,
                 connector_factory=lambda _: run,
                 collections_path=str(target.parent),
                 phased_progress=progress,

@@ -119,6 +119,7 @@ def _matches_model(path: Path, model: str) -> bool:
         "version" in manifest.model_fields_set
         and manifest.collection_name == path.parent.name
         and embedding.provider == "local"
+        and manifest.engine.vector_store == "simple"
         and _model_repo_id(embedding.model) == _model_repo_id(model)
     )
 

@@ -7,6 +7,7 @@ from loguru import logger
 
 # Import get_config at module level so tests can patch it.
 from indexed.config import get_config
+from indexed.config.trust import REMOTE_SECTIONS
 from indexed.cli.utils.console import console, render_user_text
 from indexed.cli.utils.components import (
     get_secondary_style,
@@ -72,6 +73,23 @@ def set_config(
         except ConfigurationError as exc:
             console.print()
             print_error(str(exc))
+            raise typer.Exit(1)
+
+    if key.startswith("core.v2.") and _is_sensitive_key(key):
+        console.print()
+        print_error(
+            "Keys for embedding providers and vector stores are not config. Set "
+            "OPENAI_API_KEY or the INDEXED_* key of the backend (see the README) "
+            "in the environment or ~/.indexed/.env."
+        )
+        raise typer.Exit(1)
+
+    if key in ("core", "core.v2") or key.startswith(REMOTE_SECTIONS):
+        # Before the preview too, so a rejected value is never echoed.
+        reason = config.rejection(key, coerced)
+        if reason:
+            console.print()
+            print_error(reason)
             raise typer.Exit(1)
 
     # Get old value if exists

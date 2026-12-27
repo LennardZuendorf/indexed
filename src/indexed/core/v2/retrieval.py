@@ -56,7 +56,7 @@ if TYPE_CHECKING:
 
     from indexed.core.v2.config_models import CoreV2RerankConfig
     from indexed.core.v2.loaded import LoadedCollection
-    from indexed.core.v2.manifest import V2Manifest
+    from indexed.core.v2.manifest import V2EmbeddingInfo, V2Manifest
     from indexed.protocols import SourceConfig
 
 # Upper bound on retrieved chunks so doc-grouping isn't starved by one dominant
@@ -324,20 +324,27 @@ class _QueryVectors:
         self._encoder = encoder
         self._vectors: Dict[str, List[float]] = {}
 
-    def of(self, model_name: str) -> List[float]:
-        if model_name not in self._vectors:
+    def of(self, info: "V2EmbeddingInfo") -> List[float]:
+        from indexed.core.v2 import egress
+
+        model_name = info.model
+        # Checked on every search: a long-lived server must follow the config.
+        config = None if info.provider == "local" else egress.authorize_embedding(info)
+        key = f"{info.provider}\0{info.base_url}\0{model_name}"
+        if key not in self._vectors:
             from indexed.core.v2.loaded import load_embed_model
 
             if self._encoder is None:
-                embed_model = load_embed_model(model_name)
+                embed_model = load_embed_model(model_name, config)
             else:
                 from indexed.core.model_cache import _model_repo_id
 
                 if _model_repo_id(model_name) != self._encoder.model_name:
                     raise ValueError("Collection model changed during search")
                 embed_model = self._encoder
-            self._vectors[model_name] = embed_model.get_query_embedding(self._query)
-        return self._vectors[model_name]
+            self._vectors[key] = embed_model.get_query_embedding(self._query)
+        egress.check_dimension(len(self._vectors[key]), info)
+        return self._vectors[key]
 
 
 def _apply_rerank(
@@ -535,7 +542,7 @@ def _prepare(
     index_size = len(loaded.node_ids)
     nodes_with_scores: List["NodeWithScore"] = []
     if index_size:
-        query_vector = query_vectors.of(manifest.engine.embedding.model)
+        query_vector = query_vectors.of(manifest.engine.embedding)
         fetch_k = max(max_chunks, min(len(loaded.docs), _OVERFETCH_CEILING), 1)
         nodes_with_scores = [
             NodeWithScore(node=loaded.docs[node_id], score=score)
@@ -904,7 +911,12 @@ def _search_hybrid(
     # Cosine from two different embedding models is not one scale, so a fused
     # order over them would be a fiction. Say so and answer in cosine order.
     models = {
-        (entry.manifest.engine.embedding.model, entry.manifest.engine.score_kind)
+        (
+            entry.manifest.engine.embedding.provider,
+            entry.manifest.engine.embedding.base_url,
+            entry.manifest.engine.embedding.model,
+            entry.manifest.engine.score_kind,
+        )
         for entry in prepared
     }
     fused = (

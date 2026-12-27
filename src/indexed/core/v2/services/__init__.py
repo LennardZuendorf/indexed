@@ -26,7 +26,7 @@ from indexed.core.v2.services.expand_service import expand_document
 
 
 @contextmanager
-def _wrap(operation: str) -> Generator[None]:
+def _wrap(operation: str) -> Generator[None, None, None]:
     """Re-raise any upstream (LlamaIndex) failure as a ``CoreV2Error``.
 
     Project errors (``IndexedError`` subtypes — e.g. ``UnknownVectorStoreError``)
@@ -53,6 +53,7 @@ def create(
     caches_path: Optional[str] = None,
     connector_factory: Any,
     cache_decorator_factory: Any = None,
+    rebuild_of: Optional[Path] = None,
 ) -> None:
     from indexed.core.v2 import ingestion
 
@@ -66,6 +67,7 @@ def create(
             caches_path=caches_path,
             connector_factory=connector_factory,
             cache_decorator_factory=cache_decorator_factory,
+            rebuild_of=rebuild_of,
         )
 
 
@@ -154,10 +156,15 @@ def clear(collection_names: List[str], collections_path: Optional[str] = None) -
     """Delete v2 collection directories by name."""
     import shutil
 
+    from indexed.core.v2 import backends
+
     base = collections_base(collections_path)
     for name in collection_names:
         target = base / name
         if target.is_dir():
+            replaced = backends.remote_ref(target)
+            if replaced is not None:
+                backends.drop_remote(*replaced)
             shutil.rmtree(target, ignore_errors=True)
             if target.exists():
                 logger.warning(f"clear: directory not fully removed: {str(target)!r}")
