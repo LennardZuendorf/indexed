@@ -8,7 +8,7 @@
   "homepage": "https://github.com/lennardzuendorf/indexed",
   "repository": "https://github.com/lennardzuendorf/indexed",
   "license": "SEE LICENSE IN LICENSE",
-  "keywords": ["search", "indexing", "semantic", "mcp", "faiss", "codebase"],
+  "keywords": ["search", "indexing", "semantic", "mcp", "codebase"],
   "skills": "./skills/",
   "hooks": "./.claude/hooks/hooks.json",
   "mcpServers": "./.mcp.json"

@@ -1,14 +1,14 @@
 ---
 type: concept
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # UX Principles
 
 ## Privacy First
 
-- Never send data externally
-- All embedding generation local
+- Never send data externally unless a remote source or backend is configured
+- Embedding generation is local by default; remote providers are opt-in
 - Credentials stored in .env (not config)
 - No telemetry or analytics
 

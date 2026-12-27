@@ -341,7 +341,7 @@ returned again.
 The human CLI view obeys the same floor and states the same cost — it prints one
 line naming the floor and the hits the floor removed instead of listing the
 rejected hits (`No result cleared the relevance floor (0.45); 90 hits from 30
-documents were below it (best 0.40). …`), so `index search` and
+documents were below it (best 0.4026). …`), so `index search` and
 `index search --json` never disagree.
 
 **The M2 benchmark's floor is a different number and stays where it was.**
@@ -356,7 +356,7 @@ for why one constant cannot serve both corpora.
 | Key | Type | Meaning |
 |---|---|---|
 | `collection` | string | Which collection the document came from. |
-| `source_type` | string, optional | The collection's reader type: `localFiles`, `jira`/`jiraCloud`, `confluence`/`confluenceCloud`, `outline`, `notion` or `github`. A collection is fed by one reader, so this is stated once. Omitted when the collection's manifest does not record it. |
+| `source_type` | string, optional | The collection's reader type: `localFiles`, `jira`/`jiraCloud`, `confluence`/`confluenceCloud`, `outline`, `notion`, `github` or `slack`. A collection is fed by one reader, so this is stated once. Omitted when the collection's manifest does not record it. |
 | `id` | string | The document's identity inside its collection (a file name, a page id). |
 | `path` | string, optional | Absolute source path. Present when the hit locators supply exactly one distinct path; that path is hoisted here and removed from the locators. With multiple distinct paths, document `path` is omitted and each located hit retains its own `locator.path`. |
 | `url` | string, optional | Where a human or agent opens the whole document. A **relative** document url — including a root-relative reference such as `/browse/ABC-1` — is resolved against the collection reader's base URL when that reader records a valid http(s) one (`baseUrl`, else `graphqlUrl`, else `host` — the same reader projection `index inspect` shows); otherwise it is emitted exactly as the source stated it, so a consumer can tell it is relative instead of receiving a fabricated absolute link. A malformed base is treated as no base, never as a parse failure. Omitted when unknown, and dropped when it only restates `path` as `file://<path>`. |
@@ -580,7 +580,8 @@ status resources (`resource://collections/status` and
 ## MCP parameters
 
 Both search tools — `search` and `search_collection` — accept the same six
-optional kwargs. Each one only *adds* to the payload or narrows the result set;
+optional kwargs, plus the [`workspace`](../mcp-server.md#repository-scope-mcp-roots-env-or-flag)
+scope selector that every tool takes. Each of the six only *adds* to the payload or narrows the result set;
 none changes its shape.
 
 | kwarg | Type | Effect | Omitted means |
@@ -621,27 +622,30 @@ in scope reports that it must be built again and contributes no documents.
 Scope note: the two tools search and report. Neither call watches files — a search answers
 from whatever the server had already indexed, and cannot itself refresh a collection. The
 server those tools run in **can** keep its collections fresh between calls, but only if it
-was configured to: that is opt-in, off by default, and limited to `localFiles` collections —
-see [Keeping an MCP server fresh](../mcp-server.md#keeping-an-mcp-server-fresh). What the
+was configured to. Both ways are opt-in and off by default: a watcher for `localFiles` collections
+([Keeping an MCP server fresh](../mcp-server.md#keeping-an-mcp-server-fresh)) and a timed refresh of
+remote ones, except Slack ([Refreshing remote sources](../mcp-server.md#refreshing-remote-sources)). What the
 payload carries is unchanged either way: no answer-faithfulness or answer-quality score —
 `relevance`, `score`, provenance and freshness are the whole of it.
 
 ## The human CLI view (same identity, same rules)
 
-`indexed search` without `--json` names a hit exactly as the payload does — the
-label and the url are projected by the same shared module
-(`indexed.core.result_identity`), so the two surfaces cannot drift:
+`indexed index search` without `--json` prints one ranked grid, built from the same
+identity projection as the payload (`indexed.core.result_identity`):
 
 - **Each passage** is titled by its heading path (else the file name or
   `document_label`), followed by the relevance, then the collection, the path
   relative to the collection's source (or the url), and a line or page range
-  when known. An excerpt of at most three lines around the first query word
-  follows. Git rows appear when requested. `--verbose` shows four-decimal
-  relevance, absolute paths, the raw `Score`, the `Document` id and `Match ID`.
+  when known. A relative url that could not be resolved is marked `(relative)`.
+  An excerpt of at most three lines around the first query word follows. Git
+  rows appear when requested. `--verbose` shows four-decimal relevance, absolute
+  paths, the raw `Score`, the `Document` id and `Match ID`.
 - **The list-only views** (`--compact`, `--no-content`) print one row per
   document, titled and placed the same way, without excerpts.
-- **The view ends with the next step**: the `expand` command for hit 1, plus
-  `-i to browse` and `-l N for more` when they apply.
+- **The view ends with the next step**: in the passage view the `expand` command
+  for hit 1, plus `-i to browse` and `-l N for more` when they apply. A list-only
+  view prints a next step only when results were cut: the same search with a
+  wider limit.
 - **`--limit` counts different things in the two shapes.** The list-only views
   keep up to `--limit` **documents per collection**, so a three-collection search
   with `--limit 3` can list nine rows and every source keeps its quota; `--json`
@@ -737,7 +741,7 @@ A hit may independently carry `git` for its own recorded line span, adding
 1-based inclusive `startLine`/`endLine`, or `uncommitted: true` with no commit
 keys at all — [Hit `git` block](#hit-git-block). A requested freshness advisory
 adds `freshness[]`, one verdict per collection, with the three verdict words and
-nine reason codes above ([`freshness[]`](#freshness)). A git re-rank reports
+ten reason codes above ([`freshness[]`](#freshness)). A git re-rank reports
 `score_kind: "git-rerank"` only when it actually scored candidates, and its
 `relevance` is the blended cosine returned as-is (so it may exceed 1.0). When
 none of this is requested, the payload is exactly the core shape documented

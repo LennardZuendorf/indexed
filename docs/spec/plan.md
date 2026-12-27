@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # Plan
@@ -9,14 +9,14 @@ Root roadmap: whole-feature gates only, no unit-level backlog, no long-horizon w
 
 ## Where we are
 
-- [Current status](concepts/current-status.md): Alpha v0.3.2, breaking changes allowed.
+- [Current status](concepts/current-status.md): Alpha v0.4.0, breaking changes allowed.
 - [Current focus](concepts/current-focus/README.md): recently delivered work, by feature.
 - [Versioning strategy](concepts/versioning-strategy.md): MAJOR.MINOR.PATCH and what alpha means.
 
 ## Next
 
-One engine, freshness, linked evidence and more sources
-([project init](features/project-init/plan.md) is built). Reasons and issues are in [current focus](concepts/current-focus/current-focus-readiness.md).
+Freshness, linked evidence and Slack are on `main`, unreleased
+([project init](features/project-init/plan.md) is built). Reasons, open checks and issues are in [current focus](concepts/current-focus/current-focus-readiness.md).
 
 ## Sequence
 
@@ -36,6 +36,7 @@ One engine, freshness, linked evidence and more sources
 | knowledge-graph | [product](features/knowledge-graph/product.md), [tech](features/knowledge-graph/tech.md), [plan](features/knowledge-graph/plan.md) |
 | lsp-tier0 | [product](features/lsp-tier0/product.md), [plan](features/lsp-tier0/plan.md) |
 | lsp-tier1 | [product](features/lsp-tier1/product.md) |
+| pluggable-backends | [product](features/pluggable-backends/product.md), [plan](features/pluggable-backends/plan.md) |
 | notion-connector | [product](features/notion-connector/product.md), [plan](features/notion-connector/plan.md) |
 | mcp-request-scope | [product](features/mcp-request-scope/product.md), [plan](features/mcp-request-scope/plan.md) |
 | project-init | [product](features/project-init/product.md), [plan](features/project-init/plan.md) |

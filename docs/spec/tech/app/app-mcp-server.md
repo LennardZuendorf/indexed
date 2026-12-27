@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-24
+updated: 2026-12-27
 applies: "src/indexed/mcp/**"
 ---
 
@@ -8,7 +8,7 @@ applies: "src/indexed/mcp/**"
 
 Embedded `FastMCP` server (`src/indexed/mcp/`), decomposed into
 `server.py`, `tools.py`, `resources.py`, `formatting.py`, `config.py`,
-`scope.py`. Reuses the same `SearchService` + `ConfigService` as the CLI — agent
+`scope.py`, `trail.py`, `links.py`, `refresh.py`. Uses the same `core.engine` facade + `ConfigService` as the CLI — agent
 sees what the user sees.
 
 One process serves many clients, so **scope is per request**: every tool call and

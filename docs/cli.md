@@ -14,7 +14,7 @@ indexed index create confluence --collection wiki --url https://your-domain.atla
 indexed index create outline --collection docs
 indexed index create notion --collection notes   # needs NOTION_TOKEN
 indexed index create slack --collection chat --channel general   # needs SLACK_TOKEN
-indexed index create github --collection my-repo --repo owner/repo
+indexed index create github --collection my-repo --repo owner/repo   # issues; --include-pull-requests adds PRs
 
 # Search
 indexed index search "authentication flow"
@@ -26,6 +26,7 @@ indexed index search "who wrote this" --git-provenance
 indexed index search "who wrote these lines" --git-line-blame
 indexed index search "what changed lately" --git-rerank
 indexed index search "auth" --freshness                    # warn if the index is behind
+indexed index expand "<ref>"                             # a hit with its neighbouring chunks
 indexed index search "authentication flow" -i            # browse the hits
 # A filter a collection cannot honour warns per collection, never silently
 
@@ -210,11 +211,14 @@ command refuses because of one, move it out of the store and retry.
 ## What an update deletes
 
 `indexed index update`, manual or by the server, makes a remote collection mirror its source.
-It reads only new or changed documents, re-embeds only changed text, and **removes** documents
+Except for Slack (below), it reads only new or changed documents, re-embeds only changed text, and **removes** documents
 that are deleted, archived or no longer match the query, selection or filters the collection
 was created with (a query like `updated >= -30d` therefore drops issues as they age out).
 
-Each document is first confirmed with the source, and anything inconclusive is kept. A failed
+Slack differs: every listed channel is read again, and whatever that read no longer returns is
+removed, without the confirmation or refusals below. A failed read changes nothing.
+
+For the other remote sources, each document is first confirmed with the source, and anything inconclusive is kept. A failed
 listing or an unverified login deletes nothing. The update is refused, and the index kept, when:
 
 - the source lists nothing;

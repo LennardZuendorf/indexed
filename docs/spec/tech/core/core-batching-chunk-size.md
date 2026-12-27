@@ -1,12 +1,12 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-27
 applies: "src/indexed/core/**"
 ---
 
 # Batching
 
-`embed_batch` defaults to `DEFAULT_EMBEDDING_BATCH_SIZE = 128` (configurable per call).
+The embedding batch size is `[core.v2.embedding] batch_size`, default 32.
 
 ## Chunk-size invariant
 

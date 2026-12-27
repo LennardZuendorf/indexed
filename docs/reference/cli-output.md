@@ -4,7 +4,7 @@
 stdout, for success and failure alike. `--output` is a root option: it goes before the
 command, and wins over the variable. Nothing prompts in this mode; logs go to stderr.
 
-`--json` (search, expand), `--simple-output` and the MCP tools keep their own payloads.
+`--json` (search, expand, trail, links), `--simple-output` and the MCP tools keep their own payloads.
 
 ## Envelope
 

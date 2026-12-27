@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-25
+updated: 2026-12-27
 applies: "src/indexed/connectors/**"
 ---
 
@@ -10,15 +10,16 @@ applies: "src/indexed/connectors/**"
 |-----------|----------|----------|------|
 | **FileSystemConnector** | `.../connectors/files/` | Local FS | None |
 | **JiraCloudConnector** | `.../connectors/jira/` | REST API | Email + Token |
-| **JiraServerConnector** | `.../connectors/jira/` | REST API | Email + Token |
+| **JiraConnector** (Server/DC) | `.../connectors/jira/` | REST API | Token, or login + password |
 | **ConfluenceCloudConnector** | `.../connectors/confluence/` | REST API | Email + Token |
-| **ConfluenceServerConnector** | `.../connectors/confluence/` | REST API | Email + Token |
+| **ConfluenceConnector** (Server/DC) | `.../connectors/confluence/` | REST API | Token, or login + password |
 | **OutlineConnector** | `.../connectors/outline/` | REST API | Bearer token |
 | **NotionConnector** | `.../connectors/notion/` | REST API (`notion-client`) | Integration token |
-| **GitHubConnector** | `.../connectors/github/` | GraphQL API | Token |
+| **GitHubConnector** | `.../connectors/github/` | GraphQL API | Token (or `gh auth token`) |
 | **SlackConnector** | `.../connectors/slack/` | REST API (`httpx`, Web API) | App token (`SLACK_TOKEN`) |
 
-(All paths under `src/indexed/connectors/`.)
+(All paths under `src/indexed/connectors/`. Git history is not a registry connector:
+`git_history.py` reads a files checkout when `developer.history` is on.)
 
 ## Partial sync
 

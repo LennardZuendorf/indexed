@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-27
 applies: "src/indexed/**"
 ---
 
@@ -10,29 +10,25 @@ applies: "src/indexed/**"
 ┌─────────────────────────────────────────────────────────┐
 │                   User Interfaces                        │
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐     │
-│  │   CLI App   │  │  MCP Server │  │  Python API │     │
-│  │   (Typer)   │  │  (FastMCP)  │  │   (Index)   │     │
+│  │   CLI App   │  │  MCP Server │  │  LSP Server │     │
+│  │   (Typer)   │  │  (FastMCP)  │  │   (stdio)   │     │
 │  └──────┬──────┘  └──────┬──────┘  └──────┬──────┘     │
 └─────────┼─────────────────┼─────────────────┼───────────┘
           │                 │                 │
           └─────────────────┴─────────────────┘
                             │
           ┌─────────────────▼─────────────────┐
-          │        Service Layer               │
-          │  CollectionService                 │
-          │  SearchService                     │
-          │  InspectService                    │
-          │  UpdateService                     │
-          │  ClearService                      │
+          │        Core Facade                 │
+          │  core/engine.py                    │
           └─────────────────┬─────────────────┘
                             │
           ┌─────────────────▼─────────────────┐
-          │         Engine Layer               │
-          │  DocumentCollectionCreator         │
-          │  DocumentCollectionSearcher        │
-          │  FaissIndexer                      │
-          │  SentenceEmbedder                  │
-          │  DiskPersister                     │
+          │         Engine Layer (v2)          │
+          │  Services · Ingestion · Retrieval  │
+          │  Links · Trail (recorded links)    │
+          │  Lexical · Embedding (ONNX, torch fallback)  │
+          │  LlamaIndex stores · Persist       │
+          │  Opt-in remote embeddings/stores   │
           └─────────────────┬─────────────────┘
                             │
           ┌─────────────────▼─────────────────┐

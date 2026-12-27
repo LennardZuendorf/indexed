@@ -1,6 +1,6 @@
 ---
 name: index-create
-description: Create a new semantic search index (collection) from local files, Jira, or Confluence using the indexed CLI. Use when setting up a searchable collection for a codebase or document source before searching with mcp__indexed__search.
+description: Create a new semantic search index (collection) from local files, Jira, Confluence, Outline, GitHub, Notion, or Slack using the indexed CLI. Use when setting up a searchable collection for a codebase or document source before searching with mcp__indexed__search.
 argument-hint: [collection-name] [source-type]
 allowed-tools: Bash, Read, Glob
 ---
@@ -25,6 +25,10 @@ hand is outside an existing `indexed.toml`'s scope until the file lists it.
 - **files** — Local files and directories (most common for codebases)
 - **jira** — Jira issues (requires credentials in `.env`)
 - **confluence** — Confluence pages (requires credentials in `.env`)
+- **outline** — Outline wiki, Cloud or self-hosted (`OUTLINE_API_TOKEN`)
+- **github** — GitHub issues, pull requests and Projects v2 boards (`GITHUB_TOKEN` or `gh auth token`)
+- **notion** — Notion pages and databases shared with an integration (`NOTION_TOKEN`)
+- **slack** — Slack channels the bot has joined, not DMs (`SLACK_TOKEN`)
 
 ## Commands
 
@@ -34,12 +38,11 @@ indexed index create files -c <collection-name> -p <path>
 ```
 
 Common options:
-- `-c, --collection` — Collection name (required)
+- `-c, --collection` — Collection name (default: `files`; pick a specific one)
 - `-p, --path` — Root directory or file path
 - `--include <regex>` — Regex patterns to include (repeatable)
 - `--exclude <regex>` — Regex patterns to exclude (repeatable)
 - `--force` — Overwrite existing collection with same name
-- `--use-cache/--no-cache` — Enable/disable caching (default: enabled)
 - `--fail-fast/--no-fail-fast` — Stop on first read error
 
 Example for a Python codebase:
@@ -58,6 +61,32 @@ indexed index create jira -c <collection-name>
 ```bash
 indexed index create confluence -c <collection-name>
 ```
+
+### From Outline
+```bash
+indexed index create outline -c <collection-name>
+```
+
+### From GitHub
+```bash
+indexed index create github -c <collection-name> --repo <owner/repo>
+```
+
+With `--repo`, pull requests are left out unless you pass `--include-pull-requests`.
+`--project <owner/number>` indexes everything on the board, pull requests included.
+
+### From Notion
+```bash
+indexed index create notion -c <collection-name>
+```
+
+### From Slack
+```bash
+indexed index create slack -c <collection-name> --channel <name-or-id>
+```
+
+`--channel` is repeatable. The default is the last 365 days and the newest 500 threads per
+channel (`--max-age-days`, `--max-threads`; `0` for no limit).
 
 ## Make it searchable over MCP
 

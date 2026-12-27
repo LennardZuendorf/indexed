@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-23
+updated: 2026-12-27
 ---
 
 # Vision
@@ -10,8 +10,8 @@ hard, and what indexed is *for*, is that no one source has all the answers. Code
 doesn't explain why a decision was made; a Jira ticket alone doesn't show what shipped;
 git history alone doesn't say whether it's still true today.
 
-**Shipped today:** indexed connects to files, Jira, Confluence, Outline, and GitHub, and
-indexes each as its own collection ([Areas](../areas/README.md)). A repository selects the
+**Shipped today:** indexed connects to files, Jira, Confluence, Outline, GitHub, and Notion (Slack is on
+`main`, unreleased), and indexes each as its own collection ([Areas](../areas/README.md)). A repository selects the
 collections it needs, its own and those of other repositories, and one search ranks across
 all of them.
 

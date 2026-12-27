@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-24
+updated: 2026-12-27
 applies: "src/indexed/protocols/**"
 ---
 
@@ -14,8 +14,8 @@ may import `protocols`. Engine-only DTOs stay in core.
 - **Typed data contracts** (`protocols/models.py`): `Manifest`, `ConvertedDocument`,
   `Chunk`, `CollectionSearchResult` (+ `DocumentMatch`/`MatchedChunk`) and `SourceConfig`.
   They round-trip today's on-disk **camelCase JSON byte-stable** (fields declared in
-  on-disk key order, dumped `by_alias=True`, `exclude_none=True`) — the on-disk v1 format
-  is the **compatibility boundary**, so a v2 engine reads the same collections. The engine
+  on-disk key order, dumped `by_alias=True`, `exclude_none=True`) — so a v1
+  manifest stays readable and its collection can be listed and built again. The engine
   reads/writes these models, never `dict["stringKey"]`; a field mismatch is a ty error,
   not a runtime `KeyError`.
 - **Corrected connector protocols** (`protocols/connectors.py`): `DocumentReader` declares
@@ -26,9 +26,8 @@ may import `protocols`. Engine-only DTOs stay in core.
   its manifest keys and incremental cutoff, so **core's update path has no per-source /
   `localFiles` branches**.
 - **Partial sync** (`protocols/sync.py`): `SourceSync`, `Listing`, `SyncPlan`, `Fetched`.
-- `SourceConfig`, `ProgressUpdate`, `ProgressCallback`, `PhasedProgressCallback` (the
-  progress callbacks are today's dual system; Feature 14 collapses them to one `Progress`
-  protocol).
+- **Links and CLI output** (`protocols/links.py`, `protocols/cli_output.py`).
+- `SourceConfig` and `PhasedProgressCallback` (the progress protocol).
 
 `core` and `connectors` both depend on `protocols`; neither imports the other's
 concrete types for wiring.

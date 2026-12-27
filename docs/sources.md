@@ -11,7 +11,9 @@
 | **Slack** | Listed channels, by name or ID; threads and daily messages with permalinks. DMs are not indexed |
 
 A source is created with `indexed index create <source>` ([Command line](cli.md)) or declared
-in [`indexed.toml`](indexed-toml.md#declaring-sources-version--2).
+in [`indexed.toml`](indexed-toml.md#declaring-sources-version--2). GitHub reads issues by
+default: add `--include-pull-requests` for PR threads or `--project owner/number` for a board.
+A declared `github` source reads issues only.
 
 ## Credentials
 
@@ -61,7 +63,8 @@ only the channels it has joined (`/invite`). Set `SLACK_TOKEN` in `.env` or the 
 
 `indexed index update` re-reads every listed channel, so new, edited and deleted messages are
 picked up (about 20 minutes per 1,000 threads). Messages Slack no longer returns leave the
-index. DMs are not indexed.
+index, and so do threads and days that have passed the age limit or dropped out of the
+newest-threads limit. DMs are not indexed.
 
 By default the last 365 days and the newest 500 threads per channel are indexed; change this with
 `--max-age-days` and `--max-threads` (`0` for no limit), re-creating an existing collection with `--force`.

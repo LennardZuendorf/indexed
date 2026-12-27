@@ -1,14 +1,14 @@
 ---
 type: question
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Open Technical Questions
 
 1. **Index sharding** — handle >10M documents? Shard by source? Date range? Needs benchmarking.
 2. **Embedding versioning** — model update migration? Store model version in manifest? Auto re-index?
-3. **Concurrent writes** — collection writes take a per-collection file lock and publish by
-   atomic swap. Readers hold a publication lock across
+3. **Concurrent writes** — **Answered:** collection writes take a per-collection file lock and
+   publish by atomic swap. Readers hold a publication lock across
    the swap on POSIX; on Windows they can still meet one.
 4. **Query caching** — cache query embeddings? Deduplicate identical queries? Invalidation?
 5. **Connector reliability** — transient API failures: retry with backoff? Circuit breaker?

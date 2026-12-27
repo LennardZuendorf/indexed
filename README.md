@@ -92,15 +92,15 @@ indexed index search "retry failed requests with backoff"
 ```
 
 ```text
-⌜▪⌟ 2 hits across 1 collection
-⌜
-   1  acme-api / retry.py                                    rel 0.8008  ⣿⣿⣿⣿⣿⣿⣀⣀
-      L5–19
-      src/retry.py
-      def call_with_backoff(send, request, attempts=3):
-          """Send a request, retrying failures with exponential backoff."""
-          delay = 0.5
-          ...
+⌜▪⌟ "retry failed requests with backoff" · acme-api · 1 hit · 1.1s
+
+ 1  retry.py                                                     0.71 ⣿⣿⣿⣿⣿⣿⣀⣀
+    acme-api · src/retry.py · L6–16
+    │ def call_with_backoff(send, request, attempts=3):
+    │     """Send a request, retrying failures with exponential backoff."""
+    │     delay = 0.5…
+
+Next  indexed index expand iref1.eyJjIjoiYWNtZS1hcGki...
 ```
 
 **5. Connect your agent.** Run this in the repository, then restart the agent and ask it about
@@ -147,7 +147,7 @@ indexed init
 | Source | What is indexed | Credentials |
 |---|---|---|
 | Files | Code, Markdown, PDF, DOCX, PPTX, XLSX, HTML and images | none |
-| GitHub | Issues, pull request threads, Projects boards | `GITHUB_TOKEN` or `gh auth login` |
+| GitHub | Issues; with `index create`, also pull request threads and Projects boards | `GITHUB_TOKEN` or `gh auth login` |
 | Jira | Issues matching a JQL query, Cloud and Data Center | `ATLASSIAN_EMAIL` and `ATLASSIAN_TOKEN` |
 | Confluence | Pages matching a CQL query, Cloud and Data Center | `ATLASSIAN_EMAIL` and `ATLASSIAN_TOKEN` |
 | Outline | Documents and attachments, Cloud or self-hosted | `OUTLINE_API_TOKEN` |
@@ -226,8 +226,8 @@ See [Use another repository's collections](https://github.com/LennardZuendorf/in
 
 ### Keep the index current
 
-Updates process only what changed, and remove what was deleted at the source. Run one after a
-commit, a checkout or a pull, or let a watcher follow your edits. Watching works for local files.
+Updates re-embed only what changed and remove what was deleted at the source; Slack channels
+are read again in full. Run one after a commit, a checkout or a pull, or let a watcher follow your edits. Watching works for local files.
 Remote sources need `update`, or an MCP server with
 [refreshing turned on](https://github.com/LennardZuendorf/indexed/blob/main/docs/mcp-server.md#refreshing-remote-sources) (not Slack).
 Before you upgrade existing remote collections, read [what changes](https://github.com/LennardZuendorf/indexed/blob/main/docs/cli.md#upgrading-to-partial-sync).
