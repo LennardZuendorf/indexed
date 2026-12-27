@@ -34,6 +34,7 @@ Freshness, linked evidence and Slack are on `main`, unreleased
 | file-watcher | [product](features/file-watcher/product.md), [plan](features/file-watcher/plan.md) |
 | github-connector | [product](features/github-connector/product.md), [plan](features/github-connector/plan.md) |
 | knowledge-graph | [product](features/knowledge-graph/product.md), [tech](features/knowledge-graph/tech.md), [plan](features/knowledge-graph/plan.md) |
+| init-setup | [product](features/init-setup/product.md), [tech](features/init-setup/tech.md), [plan](features/init-setup/plan.md) |
 | lsp-tier0 | [product](features/lsp-tier0/product.md), [plan](features/lsp-tier0/plan.md) |
 | lsp-tier1 | [product](features/lsp-tier1/product.md) |
 | pluggable-backends | [product](features/pluggable-backends/product.md), [plan](features/pluggable-backends/plan.md) |
