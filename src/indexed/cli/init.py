@@ -12,7 +12,8 @@ import typer
 from rich.text import Text
 
 from indexed.cli import output
-from indexed.cli.init_definition import check_writable, offer_definition
+from indexed.cli.init_definition import check_writable, write_requested
+from indexed.cli.init_setup import offer_setup
 from indexed.cli.init_sources import SourcesOutcome, build_sources
 from indexed.cli.utils.banner import print_indexed_banner, should_print_banner
 from indexed.cli.utils.components import (
@@ -79,8 +80,8 @@ def init(
     """Initialize Indexed: prepare the model and build the declared sources.
 
     Run this once after installation, and in each repository. Where no
-    indexed.toml applies, a terminal run offers to create one. Safe to run again:
-    it builds only what is missing.
+    indexed.toml applies, a terminal run offers to set one up: existing
+    collections and new sources. Safe to run again: it builds only what is missing.
 
     \b
     Examples:
@@ -221,18 +222,25 @@ def _run(
             print_success(f"Model {model_name} downloaded")
 
     # --skip-sources asks nothing; the flag still writes.
-    if write_definition or (context.selection is None and not skip_sources):
-        if offer_definition(Path.cwd(), write=write_definition):
-            before = context.collections_path
-            context = resolve_collections_context(
-                mode_override=mode, strict_selection=False
-            )
-            output.set_store(context, include_unresolved=False)
-            # A definition moves this repository to the global store.
-            if context.collections_path != before:
-                if not is_simple_output():
-                    print_resolved_storage_mode(console, context, mode_override=mode)
-                report_selection_notices(context, include_unresolved=False)
+    if write_definition:
+        written = write_requested(Path.cwd())
+    else:
+        written = (
+            context.selection is None
+            and not skip_sources
+            and offer_setup(Path.cwd(), context)
+        )
+    if written:
+        before = context.collections_path
+        context = resolve_collections_context(
+            mode_override=mode, strict_selection=False
+        )
+        output.set_store(context, include_unresolved=False)
+        # A definition moves this repository to the global store.
+        if context.collections_path != before:
+            if not is_simple_output():
+                print_resolved_storage_mode(console, context, mode_override=mode)
+            report_selection_notices(context, include_unresolved=False)
 
     outcome = build_sources(
         context,

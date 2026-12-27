@@ -23,8 +23,8 @@ code: [src/indexed/cli]
 | **Engine Selection** | ✅ Shipped | v2 is the only engine; `--engine v2` is accepted, `v1` is refused and names `index create` |
 | **Shared Collections** | ✅ Shipped | Collections in the global store, selected per repository by a committed `indexed.toml`; stable ids written by earlier releases still resolve |
 | **Prepare** | ✅ Shipped | `indexed init` — model, directories and the declared sources that are missing |
-| Project setup | ✅ Shipped | `indexed init` writes the first `indexed.toml` and builds every declared source; `index update` follows the repository ([project-init](../features/project-init/product.md)) |
-| **Prompts and wizards** | ✅ Built, unreleased | Bare commands ask on a terminal; never without one; `--force` is needed to remove or overwrite from a script |
-| **Machine envelope** | ✅ Built, unreleased | `--output json` prints `indexed.cli/1` ([note](../tech/app/app-cli-machine-output.md), [reference](../../reference/cli-output.md)) |
+| Project setup | ✅ Shipped | `indexed init` (and `index create`, on a terminal) sets up the first `indexed.toml`; `init` builds every declared source; `index update` follows the repository ([project-init](../features/project-init/product.md)) |
+| **Prompts and wizards** | ✅ Shipped | Bare commands ask on a terminal; never without one; `--force` is needed to remove or overwrite from a script |
+| **Machine envelope** | ✅ Shipped | `--output json` prints `indexed.cli/1` ([note](../tech/app/app-cli-machine-output.md), [reference](../../reference/cli-output.md)) |
 | Interactive TUI | 📋 Planned | Full-screen interactive mode |
 | Progress Indicators | ✅ Shipped | Spinner for unknown totals, count and meter for measured progress, static lines in CI and pipes |

@@ -198,6 +198,7 @@ def _tool(monkeypatch, tmp_path, *scope: str) -> FunctionTool:
     request = SimpleNamespace(
         selection=SimpleNamespace(scope=scope, path=tmp_path / "indexed.toml"),
         collections_path=tmp_path,
+        workspace=tmp_path,
     )
     monkeypatch.setattr(
         mcp_trail, "resolve_request_scope", AsyncMock(return_value=request)

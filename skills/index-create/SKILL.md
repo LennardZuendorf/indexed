@@ -90,9 +90,10 @@ channel (`--max-age-days`, `--max-threads`; `0` for no limit).
 
 ## Make it searchable over MCP
 
-The MCP server searches only the collections a repository's `indexed.toml`
-selects; creating a collection does not add it. Put the file at the repository
-root (commit it) and list the collection by name:
+Without an `indexed.toml`, the MCP server searches every collection in
+`~/.indexed`, so a new one is found at once. With one, the MCP server searches only
+what it lists, and creating a collection does not add it. To scope a repository, put
+the file at its root (commit it) and list the collection by name:
 
 ```toml
 version = 1
@@ -101,9 +102,8 @@ version = 1
 use = ["<collection-name>"]
 ```
 
-If the file already exists, add the name to `use`. A directory with no
-`indexed.toml` at or above it, below your home directory, gets no MCP search
-scope.
+If the file already exists, add the name to `use`. On a terminal,
+`indexed init` offers to set up a new file for you.
 
 ## After Creation
 

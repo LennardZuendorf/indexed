@@ -30,6 +30,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
+from indexed.core.model_cache import _get_hf_cache_dir
 from indexed.eval.adapter import (
     hits_from_engine_result,
     document_ranking,
@@ -172,20 +173,9 @@ def build_collection(
     )
 
 
-def _hf_cache_dir() -> Path:
-    """Resolve the Hub cache using HF_HUB_CACHE, HF_HOME, then the home default."""
-    explicit = os.environ.get("HF_HUB_CACHE")
-    if explicit:
-        return Path(explicit)
-    home = os.environ.get("HF_HOME")
-    if home:
-        return Path(home) / "hub"
-    return Path.home() / ".cache" / "huggingface" / "hub"
-
-
 def _model_cache_hint(model: str) -> Dict[str, Any]:
     """Record the selected model snapshot and its weights."""
-    cache = _hf_cache_dir()
+    cache = _get_hf_cache_dir()
     repo_id = model if "/" in model else f"sentence-transformers/{model}"
     slug = "models--" + repo_id.replace("/", "--")
     snapshots = cache / slug / "snapshots"

@@ -8,6 +8,15 @@ updated: 2026-12-27
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## A fallback must tell "nothing there" from "could not tell" (2026-12-27)
+
+**Pattern:** letting MCP search the whole store when no `indexed.toml` applies made every
+way of *failing* to find one a candidate for widening: a `roots/list` timeout, a mistyped
+`INDEXED_WORKSPACE`, a collection the status scan could not read and so left out.
+**Rule:** widen only on a positive answer that there is no definition. A timeout, a bad
+path or an unreadable entry is named, never treated as absence.
+**Tags:** mcp, security, scope
+
 ## A guard no PR runs has never been right (2026-12-27)
 
 **Pattern:** the `v0.4.0` release failed in `Build Distribution` with

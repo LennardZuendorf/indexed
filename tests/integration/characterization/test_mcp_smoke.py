@@ -132,14 +132,12 @@ def test_mcp_collections_status_resource_keys(mcp_resource_context) -> None:
         assert key in status
 
 
-def test_mcp_resources_without_roots_report_no_request_scope(
+def test_mcp_resources_without_roots_list_the_global_store(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write_manifest
 ) -> None:
-    """A client that presents no roots is told, and served nothing.
+    """A client that presents no roots gets the whole global store.
 
-    The store and a definition selecting ``COLLECTION_NAME`` both exist; the
-    client simply never says which workspace it belongs to, so the server must
-    not fall back to every collection.
+    A definition elsewhere on disk does not place it.
     """
     from fastmcp.server.context import Context
 
@@ -151,5 +149,5 @@ def test_mcp_resources_without_roots_report_no_request_scope(
 
     for uri in RESOURCE_URIS:
         payload = _read_resource_json(uri)
-        assert payload["type"] == "NoRequestScopeError", payload
-        assert "collections" not in payload
+        assert "type" not in payload, payload
+        assert payload["collections"], payload

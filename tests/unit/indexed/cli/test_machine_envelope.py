@@ -660,3 +660,43 @@ def test_config_list_keeps_only_the_named_section(monkeypatch, section, expected
 
     assert list(data["values"]) == expected
     assert {key.split(".")[0] for key in data["sources"]} == set(expected)
+
+
+# --- the global-store scope note ----------------------------------------------
+
+
+@pytest.mark.parametrize("flags", [["--json"], []])
+def test_a_search_no_definition_places_says_it_read_the_global_store(searching, flags):
+    data = _json("search", "secrets", *flags)["data"]
+
+    assert data["scope"]["kind"] == "global_store"
+
+
+def test_an_empty_global_store_carries_the_scope_note(searching):
+    searching.names = []
+    searching.results = {}
+
+    assert _json("search", "q")["data"]["scope"]["kind"] == "global_store"
+
+
+def test_the_text_view_says_it_read_the_global_store(searching):
+    result = CliRunner().invoke(app, ["search", "secrets"])
+
+    assert "No indexed.toml applies" in " ".join(result.output.split())
+
+
+@pytest.mark.parametrize("source", ["definition", "local"])
+def test_a_placed_search_carries_no_scope_note(searching, workspace, source):
+    if source == "definition":
+        (workspace / "indexed.toml").write_text(
+            'version = 1\n[collections]\nuse = ["demo"]\n', encoding="utf-8"
+        )
+        args = ["search", "secrets"]
+    else:
+        args = ["--local", "search", "secrets"]
+
+    document = _json(*args)
+
+    assert "scope" not in document["data"]
+    text = CliRunner().invoke(app, args).output
+    assert "No indexed.toml applies" not in " ".join(text.split())

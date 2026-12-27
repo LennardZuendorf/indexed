@@ -17,10 +17,16 @@ import pytest
 from mcp.shared.exceptions import MCPError
 
 import indexed.mcp.resources as resources_module
+import indexed.mcp.scope as scope_module
 import indexed.mcp.tools as tools_module
 from indexed.mcp.server import mcp
 
 pytestmark = pytest.mark.unit
+
+GLOBAL_STORE = {
+    "kind": "global_store",
+    "note": "No indexed.toml applies: the whole global store is in scope.",
+}
 
 
 # --- harness -----------------------------------------------------------------
@@ -42,6 +48,9 @@ class _FakeContext:
     @property
     def session(self) -> "_FakeContext":
         return self
+
+    def check_client_capability(self, capability: Any) -> bool:
+        return not self._unsupported
 
     async def list_roots(self) -> SimpleNamespace:
         if self._unsupported:
@@ -172,19 +181,137 @@ def test_an_unresolvable_definition_entry_is_declared_missing(
 # --- search ------------------------------------------------------------------
 
 
-def test_search_without_scope_returns_the_documented_error_envelope(
+def test_search_without_scope_searches_the_whole_store_and_says_so(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _store(home, "alpha-docs")
-    # An answered-but-empty roots list falls through: the error needs a
-    # working directory that carries no definition either.
+    _store(home, "alpha-docs", "beta-docs")
     nowhere = tmp_path / "nowhere"
     nowhere.mkdir()
     monkeypatch.chdir(nowhere)
+    statuses = _Statuses("alpha-docs", "beta-docs")
+    asked: list[Any] = []
+
+    def status(names: Any = None, **kwargs: Any) -> list[Any]:
+        asked.append(names)
+        return statuses(names)
+
+    seen: dict[str, Any] = {}
+
+    def fake_search(query: str, configs: Optional[list[Any]] = None, **kwargs: Any):
+        seen.update(kwargs, configs=configs)
+        return {}
+
+    monkeypatch.setattr(tools_module, "svc_status", status)
+    monkeypatch.setattr(tools_module, "svc_search", fake_search)
+
     result = _call(_tool("search").fn, "query", ctx=_FakeContext())
 
-    assert result["type"] == "NoRequestScopeError"
-    assert "documents" not in result
+    assert asked == [None]
+    assert [config.name for config in seen["configs"]] == ["alpha-docs", "beta-docs"]
+    assert seen["workspace"] == nowhere.resolve()
+    assert result["scope"] == GLOBAL_STORE
+
+
+def test_search_collection_without_scope_reaches_any_collection(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _store(home, "alpha-docs", "beta-docs")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(tools_module, "svc_status", _Statuses("beta-docs"))
+    monkeypatch.setattr(tools_module, "svc_search", lambda *a, **k: {})
+
+    result = _call(
+        _tool("search_collection").fn, "beta-docs", "query", ctx=_FakeContext()
+    )
+
+    assert result["scope"] == GLOBAL_STORE
+
+
+@pytest.mark.parametrize("name", ["../beta-docs", "a/b", "", "..", ".recovery"])
+def test_a_path_is_not_a_collection_of_the_global_store(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        tools_module, "svc_status", lambda *a, **k: pytest.fail("store was read")
+    )
+
+    result = _call(_tool("search_collection").fn, name, "query", ctx=_FakeContext())
+
+    assert result["type"] == "CollectionOutsideScopeError"
+
+
+def test_an_empty_global_store_is_an_empty_result(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real status scan over a store that was never created."""
+    monkeypatch.chdir(tmp_path)
+
+    result = _call(_tool("search").fn, "query", ctx=_FakeContext())
+
+    assert result["documents"] == []
+    assert result["sources"] == []
+    assert result["scope"] == GLOBAL_STORE
+
+
+def test_a_scoped_search_carries_no_scope_note(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _store(home, "alpha-docs")
+    repo = _repo(tmp_path, "alpha-docs")
+    monkeypatch.setattr(tools_module, "svc_status", _Statuses("alpha-docs"))
+    monkeypatch.setattr(tools_module, "svc_search", lambda *a, **k: {})
+
+    assert "scope" not in _call(_tool("search").fn, "query", ctx=_ctx(repo))
+
+
+@pytest.mark.parametrize("tool", ["links", "trail"])
+def test_a_link_walk_without_scope_reads_the_whole_store(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: str
+) -> None:
+    _store(home, "alpha-docs", "beta-docs")
+    monkeypatch.chdir(tmp_path)
+    seen: list[Any] = []
+
+    if tool == "links":
+
+        def walk(node: str, names: Any, *args: Any, **kwargs: Any) -> dict:
+            seen.extend(names)
+            return {}
+
+        monkeypatch.setattr("indexed.core.engine.query_links", walk)
+        args: tuple[str, ...] = ("owner/repo#1",)
+    else:
+
+        def walked(workspace: Any, path: Any, names: Any, *args: Any) -> dict:
+            seen.extend(names)
+            return {}
+
+        monkeypatch.setattr("indexed.cli.trail_target.trail_scoped", walked)
+        args = ("alpha-docs", "a.py:1")
+
+    assert _call(_tool(tool).fn, *args, ctx=_FakeContext()) == {}
+    assert seen == ["alpha-docs", "beta-docs"]
+
+
+def test_a_fallback_is_never_watched_or_refreshed(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from indexed.mcp import scope as scope_module
+
+    _store(home, "alpha-docs")
+    monkeypatch.chdir(tmp_path)
+    heard: list[Any] = []
+    monkeypatch.setattr(scope_module, "_scope_listener", heard.append)
+
+    for explicit in (None, tmp_path):
+        monkeypatch.setattr(scope_module, "_explicit_workspace", explicit)
+        assert scope_module.startup_scope() is None
+        ctx = _FakeContext()
+        assert asyncio.run(scope_module.watch_definitions(ctx)) == set()
+        asyncio.run(scope_module.resolve_request_scope(ctx))
+
+    assert heard == []
 
 
 def test_search_sends_only_the_selected_collections_to_the_engine(
@@ -303,19 +430,22 @@ def test_status_resource_agrees_with_search_in_definition_order(
     assert [entry["name"] for entry in result["collections"]] == ["b-docs", "a-docs"]
 
 
-def test_status_resource_without_scope_is_the_named_error(
+def test_status_resources_without_scope_list_the_whole_store(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _store(home, "alpha-docs")
-    # Same fall-through as the tool case: no definition above the CWD either.
-    nowhere = tmp_path / "nowhere"
-    nowhere.mkdir()
-    monkeypatch.chdir(nowhere)
+    _store(home, "alpha-docs", "beta-docs")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        resources_module, "svc_status", _Statuses("alpha-docs", "beta-docs")
+    )
 
-    result = _read("resource://collections/status", _FakeContext())
+    listed = _read("resource://collections", _FakeContext())
+    detailed = _read("resource://collections/status", _FakeContext())
+    one = _read("resource://collection/{name}", _FakeContext(), name="beta-docs")
 
-    assert result["type"] == "NoRequestScopeError"
-    assert "collections" not in result
+    assert listed["collections"] == ["alpha-docs", "beta-docs"]
+    assert [e["name"] for e in detailed["collections"]] == ["alpha-docs", "beta-docs"]
+    assert one["name"] == "beta-docs"
 
 
 def test_collection_resource_refuses_a_collection_outside_the_scope(
@@ -330,3 +460,35 @@ def test_collection_resource_refuses_a_collection_outside_the_scope(
     result = _read("resource://collection/{name}", _ctx(repo), name="beta-docs")
 
     assert result["type"] == "CollectionOutsideScopeError"
+
+
+@pytest.mark.parametrize("surface", ["search", "resource"])
+def test_a_broken_collection_is_named_in_a_whole_store_answer(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, surface: str
+) -> None:
+    """The real status scan omits what it cannot read; the answer must not."""
+    store = _store(home, "broken-docs")
+    (store / "broken-docs" / "manifest.json").write_text("{not json", "utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    if surface == "search":
+        result = _call(_tool("search").fn, "query", ctx=_FakeContext())
+    else:
+        result = _read("resource://collections", _FakeContext())
+
+    assert [(s["collection"], s["status"]) for s in result["sources"]] == [
+        ("broken-docs", "unusable")
+    ]
+
+
+def test_the_repository_root_owns_a_fallback_request(
+    home: Path, tmp_path: Path
+) -> None:
+    """A scratch root listed first must not decide checkout ownership."""
+    scratch, repo = tmp_path / "scratch", tmp_path / "repo"
+    scratch.mkdir()
+    (repo / ".git").mkdir(parents=True)
+
+    scope = asyncio.run(scope_module.resolve_request_scope(_ctx(scratch, repo)))
+
+    assert scope.workspace == repo.resolve()

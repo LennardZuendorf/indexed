@@ -13,7 +13,8 @@
 A source is created with `indexed index create <source>` ([Command line](cli.md)) or declared
 in [`indexed.toml`](indexed-toml.md#declaring-sources-version--2). GitHub reads issues by
 default: add `--include-pull-requests` for PR threads or `--project owner/number` for a board.
-A declared `github` source reads issues only.
+A declared `github` source reads issues only. On a terminal, `indexed init`
+can ask for new sources and [write that file](indexed-toml.md).
 
 ## Credentials
 

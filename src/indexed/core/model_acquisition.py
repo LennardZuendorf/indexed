@@ -211,9 +211,9 @@ def local_load_error(
 _log = logging.getLogger(__name__)
 
 
-def _offline_declared() -> bool:
+def offline_declared() -> bool:
     return any(
-        os.environ.get(name, "").strip().lower() in {"1", "true", "yes"}
+        os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
         for name in _OFFLINE_ENV
     )
 
@@ -304,7 +304,7 @@ def fetch_onnx_export(
     root = Path(snapshot)
     if graph_path(root).is_file() and not repair:
         return ONNX_PRESENT
-    if _offline_declared():
+    if offline_declared():
         _log.info(
             "Not fetching the ONNX export for '%s': offline mode is set.", model_name
         )

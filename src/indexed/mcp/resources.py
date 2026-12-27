@@ -29,6 +29,7 @@ from indexed.cli.errors import MCPError, mcp_error_envelope
 from indexed.cli.search_sources import declare_sources, scope_of
 from .collection_errors import unresolvable_collection_error
 from .config import resolve_config as _resolve_config
+from .links import walked_names
 from .scope import RequestScope, require_in_scope, resolve_request_scope
 
 
@@ -122,14 +123,14 @@ async def _scoped_statuses(
     exactly the scope search applies — and names a selected collection the store
     can no longer serve in ``sources`` instead of dropping it silently (#340).
 
-    The scan is asked for the request's own names (not the whole store) and runs
-    in a worker thread: this server answers many clients from one event loop.
+    The scan is asked for the request's own names (the whole store when no
+    definition applies) and runs in a worker thread: this server answers many clients from one event loop.
     """
     collections_path = str(scope.collections_path)
     try:
         statuses = await asyncio.to_thread(
             svc_status,
-            list(scope.selection.scope),
+            scope.intended_names,
             collections_path=collections_path,
             **status_kwargs,
         )
@@ -137,6 +138,8 @@ async def _scoped_statuses(
         return None, None, _boundary_envelope(e, "while listing collection statuses")
 
     names, unresolved = scope_of(scope.selection, statuses)
+    if scope.selection is None:  # status omits what it cannot read; name it anyway
+        names = sorted({*names, *walked_names(scope)})
     declarations = declare_sources(
         names=names, statuses=statuses, unresolved=unresolved
     )

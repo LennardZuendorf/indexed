@@ -17,9 +17,8 @@ whose ``indexed.toml`` selects both, asserting that
 3. search returns the same v2 hits, with a matching migration diagnostic
    for the saved v1 collection.
 
-A workspace that holds only a local ``./.indexed`` store and no definition is
-now out of scope by design (the #345 ruling), and is asserted as such: the
-server says ``NoRequestScopeError`` instead of reading the store under its cwd.
+A workspace that holds only a local ``./.indexed`` store and no definition
+reads the global store over MCP, never the store under its cwd.
 
 Both surfaces render search through
 ``indexed.mcp.formatting.build_search_payload`` (the CLI's ``--json`` /
@@ -370,11 +369,11 @@ def test_local_only_workspace_without_a_definition_is_out_of_scope(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A local store with no ``indexed.toml`` is no longer a scope (#345).
+    """A local store with no ``indexed.toml`` is not what MCP reads.
 
     The collection really exists — it is created with ``--local`` in the
-    workspace the client presents as its root — but a definition is what pins a
-    scope, so the server must refuse rather than fall back to the server's cwd.
+    workspace the client presents as its root — but the fallback is the global
+    store, never the one under the server's cwd.
     """
     del isolated_home
     workspace = tmp_path / "local-only"
@@ -411,7 +410,7 @@ def test_local_only_workspace_without_a_definition_is_out_of_scope(
         _drive_mcp(workspace, workspace, NEEDLE, per_collection=False)
     )
 
-    assert payload["search"]["type"] == "NoRequestScopeError", payload["search"]
-    assert "documents" not in payload["search"]
-    assert payload["list"]["type"] == "NoRequestScopeError", payload["list"]
-    assert "collections" not in payload["list"]
+    assert payload["search"]["scope"]["kind"] == "global_store", payload["search"]
+    assert LOCAL_ONLY not in payload["search"]["collections"]
+    assert payload["search"]["documents"] == []
+    assert LOCAL_ONLY not in payload["list"]["collections"]

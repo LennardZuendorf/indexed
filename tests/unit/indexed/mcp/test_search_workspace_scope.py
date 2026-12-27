@@ -30,7 +30,10 @@ pytestmark = pytest.mark.unit
 
 def _request_scope(selection: WorkspaceSelection) -> RequestScope:
     return RequestScope(
-        selection=selection, collections_path=Path("/store/collections"), roots=()
+        selection=selection,
+        collections_path=Path("/store/collections"),
+        roots=(),
+        workspace=selection.path.parent,
     )
 
 

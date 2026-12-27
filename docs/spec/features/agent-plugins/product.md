@@ -3,7 +3,7 @@ type: feature-product
 feature: agent-plugins
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-12-24
+updated: 2026-12-27
 status: approved
 ---
 
@@ -38,10 +38,13 @@ and every key the installer does not own, unless `--home`, `--workspace` or
 
 A file or setting the user owns or edited MUST NOT be replaced or removed without `--force`.
 
-### Requirement: The nudge only where search answers (R4)
+### Requirement: The nudge only with a definition (R4)
 
 The session nudge MUST fire only when something is indexed and an `indexed.toml` is at or above
 the project or in the pinned workspace. The grep nudge stays.
+
+Since 2026-12-27 search also answers without a definition
+([init-setup](../init-setup/product.md) R1); the session nudge stays silent there.
 
 ### Requirement: No approval by default (R5)
 

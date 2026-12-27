@@ -27,7 +27,8 @@ search the same index from the terminal and from your editor.
 - **Local.** By default, embedding, storage and search run on your machine, with no account or hosted
   service. [Remote embeddings and vector stores](https://github.com/LennardZuendorf/indexed/blob/main/docs/backends.md) are opt-in.
 - **Scoped to the repository.** A committed `indexed.toml` decides which collections an agent
-  sees, so one project never answers with another project's data.
+  sees there, so one project does not answer with another project's data. Without one, a
+  search covers every collection on the machine.
 
 ## Install
 
@@ -75,8 +76,9 @@ cd acme-api
 indexed index create files --collection acme-api --path .
 ```
 
-**3. Select the collection for this repository.** Save this as `indexed.toml` in the
-repository root and commit it:
+**3. Optional: select the collection for this repository.** Without a file, searches cover
+every collection on the machine. To limit them, say yes when step 2 offers to set up the
+file, or save this as `indexed.toml` in the repository root and commit it:
 
 ```toml
 version = 1
@@ -117,8 +119,9 @@ For another agent, see [Connect an agent](#connect-an-agent).
 ### Declare every source in one file
 
 `indexed.toml` can also say how collections are built. Anyone who clones the repository then
-gets the same setup from one command. In a repository without the file,
-`indexed init --write-definition` creates it with your files as the first source.
+gets the same setup from one command. Where no file applies, `indexed init` on a terminal
+offers to set one up from existing collections and new sources, and
+`indexed init --write-definition` writes one with your files as its source.
 
 ```toml
 version = 2
@@ -160,12 +163,13 @@ Jira and Confluence Data Center use other variables. See
 
 ### Search from the terminal
 
-Search everything the repository selects, or name one collection. Each result comes with a
+Search everything the repository selects, or name collections with `-c`. Each result comes with a
 command that opens the text around it.
 
 ```bash
 indexed index search "authentication flow"
 indexed index search "bug reports" --collection acme-issues
+indexed index search "bug reports" -c acme-issues -c acme-wiki   # exactly these
 indexed index search "why was this refactored" --rerank
 indexed index search "authentication flow" --json
 ```
@@ -233,7 +237,7 @@ Remote sources need `update`, or an MCP server with
 Before you upgrade existing remote collections, read [what changes](https://github.com/LennardZuendorf/indexed/blob/main/docs/cli.md#upgrading-to-partial-sync).
 
 ```bash
-indexed index update           # the collections this repository selects
+indexed index update           # those this repository selects (all without a file)
 indexed index update --all     # every collection on the machine
 indexed index watch acme-api   # update on every edit, until Ctrl-C
 ```
@@ -303,8 +307,8 @@ For Cursor, Windsurf and any other MCP client, add this to its MCP configuration
 }
 ```
 
-If a search fails with `NoRequestScopeError`, the server found no `indexed.toml` for the
-request. Add one, or start the server with `--workspace <path>`.
+Where no `indexed.toml` applies to a request, the server searches every collection on the
+machine, and the result says so. Commit a file to limit a repository's searches.
 
 Every file an install touches is listed in
 [Connect coding agents](https://github.com/LennardZuendorf/indexed/blob/main/docs/agents.md). Tools, scope

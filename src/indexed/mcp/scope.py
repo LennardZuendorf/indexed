@@ -23,13 +23,15 @@ in this order:
    source tree — is **not** a workspace: a server started from a plugin cache
    would otherwise scope every roots-less client to indexed's own corpus
    (kanban t_df2ea677).
-5. ``NoRequestScopeError`` naming what is missing and the one-line fix.
+5. The whole global store, when no source names a definition. That includes a
+   ``--workspace`` or ``INDEXED_WORKSPACE`` directory without one.
 
 A tool's optional ``workspace`` selects one of the definitions discovered above.
-The server never guesses *which* repository a request belongs to. No source, a
-definition that cannot be found where a source points, or two definitions that
-disagree is a named error, not an unfiltered store: a client it cannot place
-must not be able to see another project's collections.
+The server never guesses *which* repository a request belongs to, and a failure
+is not an absence. A broken definition, two roots that disagree, a configured
+path that is not a directory, a ``workspace`` that matches no definition, or a
+client that advertises roots but does not answer (when it would otherwise reach
+the whole store) is a named error.
 
 This is the presentation layer: it may import ``config`` and nothing above it.
 """
@@ -42,16 +44,19 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 from loguru import logger
 
+from indexed.config.collection_names import is_valid_collection_name
 from indexed.config.collections_registry import CollectionRegistry
 from indexed.config.errors import IndexedError
 from indexed.config.storage import get_collections_path, get_global_root
 from indexed.config.workspace_selection import (
     WorkspaceSelection,
     find_definition,
+    find_git_root,
     load_selection,
 )
 
@@ -168,7 +173,7 @@ class MCPScopeError(IndexedError):
 
 
 class NoRequestScopeError(MCPScopeError):
-    """The request presents no roots, or no root carries an ``indexed.toml``."""
+    """The request cannot be placed, and must not fall back to the whole store."""
 
 
 class AmbiguousRequestScopeError(MCPScopeError):
@@ -181,18 +186,26 @@ class CollectionOutsideScopeError(MCPScopeError):
 
 @dataclass(frozen=True)
 class RequestScope:
-    """The one workspace definition a request is scoped to."""
+    """What a request reads: one definition's selection, or the whole store."""
 
-    selection: WorkspaceSelection
+    #: ``None`` when no definition applies: the whole store.
+    selection: Optional[WorkspaceSelection]
     #: Always the global store: a definition pins the whole store, so the
     #: server's own storage mode must never decide where a request reads.
     collections_path: Path
-    #: The client's roots as resolved filesystem paths (diagnostics only).
+    #: The client's roots as resolved filesystem paths.
     roots: tuple[Path, ...]
+    #: The directory that owns the request's checkouts.
+    workspace: Path
 
     @property
-    def names(self) -> tuple[str, ...]:
-        return self.selection.names
+    def names(self) -> Optional[tuple[str, ...]]:
+        return None if self.selection is None else self.selection.names
+
+    @property
+    def intended_names(self) -> Optional[list[str]]:
+        """For ``status``: ``None`` reads the whole store, ``[]`` reads nothing."""
+        return None if self.selection is None else list(self.selection.scope)
 
 
 def root_path(uri: Any) -> Optional[Path]:
@@ -205,8 +218,8 @@ def root_path(uri: Any) -> Optional[Path]:
     parsed = urlparse(str(uri))
     if parsed.scheme != "file":
         return None
-    path = Path(unquote(parsed.path))
-    return path
+    # url2pathname also turns Windows' ``/C:/repo`` into a drive path.
+    return Path(url2pathname(parsed.path))
 
 
 def _describe(paths: Iterable[Path]) -> str:
@@ -238,10 +251,7 @@ def _scope_from_definitions(
         for definition in definitions:
             if requested == definition.parent:
                 return _scope_from_definition(definition, roots)
-        raise NoRequestScopeError(
-            "workspace must be the absolute directory containing one of this "
-            f"request's workspace definitions ({_describe(sorted(definitions))})."
-        )
+        raise _unmatched_workspace(definitions)
     if len(definitions) > 1:
         raise AmbiguousRequestScopeError(
             "This client's roots resolve to more than one workspace definition "
@@ -252,25 +262,79 @@ def _scope_from_definitions(
     return _scope_from_definition(next(iter(definitions)), roots)
 
 
+def _unmatched_workspace(definitions: set[Path]) -> NoRequestScopeError:
+    return NoRequestScopeError(
+        "workspace must be the absolute directory containing one of this "
+        f"request's workspace definitions ({_describe(sorted(definitions))})."
+    )
+
+
+def _global_scope(
+    directory: Path,
+    *,
+    roots: tuple[Path, ...] = (),
+    requested: str | None = None,
+    unanswered: bool = False,
+) -> RequestScope:
+    """The fallback for a request no definition places. Never listened to."""
+    if requested is not None:
+        raise _unmatched_workspace(set())
+    if gone := [root for root in roots if not root.exists()]:
+        raise NoRequestScopeError(
+            f"This client's roots name {_describe(gone)}, which does not exist "
+            "here, so its repository is unknown and the global store is not "
+            f"searched. {NO_SCOPE_FIX}"
+        )
+    if unanswered:
+        raise NoRequestScopeError(
+            "This client advertises roots but did not answer 'roots/list', and "
+            "no other source names an 'indexed.toml', so its repository is "
+            f"unknown and the global store is not searched. {NO_SCOPE_FIX}"
+        )
+    for place in roots or (directory,):
+        entry = find_definition(place, any_entry=True)
+        if entry is not None and not entry.is_file():
+            raise NoRequestScopeError(
+                f"'{entry}' is not a readable file, so this repository's scope "
+                "is unknown and the global store is not searched."
+            )
+    return RequestScope(
+        selection=None,
+        collections_path=get_collections_path(get_global_root()),
+        roots=roots,
+        # A repository root owns checkouts; a scratch folder listed first does not.
+        workspace=next(
+            (root for root in roots if find_git_root(root)),
+            roots[0] if roots else directory,
+        ).resolve(),
+    )
+
+
 def scope_from_workspace(
-    workspace: Path, source: str, *, requested: str | None = None
+    workspace: Path,
+    source: str,
+    *,
+    requested: str | None = None,
+    roots: tuple[Path, ...] = (),
+    unanswered: bool = False,
 ) -> RequestScope:
     """Resolve a scope a *configured* source named (``--workspace`` or env).
 
-    A configured path that holds no definition is an error about that path: it
-    is not quietly replaced by the working directory, because a mistyped
-    ``INDEXED_WORKSPACE`` must say so rather than serve a different
-    repository. The env line is only *consulted* after the protocol could not
-    name a scope — but once it is, it decides.
+    A directory without a definition means the whole store; it is never quietly
+    replaced by the working directory's repository. A path that is not a
+    directory is an error: a mistyped ``INDEXED_WORKSPACE`` must not widen.
     """
     workspace = Path(workspace).expanduser()
     definition = find_definition(workspace)
-    if definition is None:
+    if definition is not None:
+        return _scope_from_definitions({definition}, (workspace,), requested)
+    if not workspace.is_dir():
         raise NoRequestScopeError(
-            f"{source} names '{workspace}', but no 'indexed.toml' was found at "
-            f"or above it. {NO_SCOPE_FIX}"
+            f"{source} names '{workspace}', which is not a directory. {NO_SCOPE_FIX}"
         )
-    return _scope_from_definitions({definition}, (workspace,), requested)
+    return _global_scope(
+        workspace, roots=roots, requested=requested, unanswered=unanswered
+    )
 
 
 def _scope_from_definition(definition: Path, roots: tuple[Path, ...]) -> RequestScope:
@@ -296,7 +360,10 @@ def _scope_from_definition(definition: Path, roots: tuple[Path, ...]) -> Request
             f"one. {NO_SCOPE_FIX}"
         )
     scope = RequestScope(
-        selection=selection, collections_path=collections_path, roots=roots
+        selection=selection,
+        collections_path=collections_path,
+        roots=roots,
+        workspace=selection.path.parent,
     )
     if _scope_listener is not None:
         try:
@@ -321,11 +388,13 @@ def _environment_workspace() -> str:
 
 
 def startup_scope() -> Optional[RequestScope]:
-    """The scope the server can name before any request, or ``None``."""
+    """The defined scope the server can name before any request, or ``None``."""
     if _explicit_workspace is not None:
-        return scope_from_workspace(_explicit_workspace, "`--workspace`")
+        scope = scope_from_workspace(_explicit_workspace, "`--workspace`")
+        return scope if scope.selection is not None else None
     if raw := _environment_workspace():
-        return scope_from_workspace(Path(raw), WORKSPACE_ENV)
+        scope = scope_from_workspace(Path(raw), WORKSPACE_ENV)
+        return scope if scope.selection is not None else None
     definition = find_definition(Path.cwd())
     if definition is None or is_installation_definition(definition):
         return None
@@ -386,13 +455,22 @@ async def request_roots(ctx: Any) -> Optional[tuple[Path, ...]]:
     )
 
 
+def _owes_roots(ctx: Any) -> bool:
+    """Whether a missing answer is a failure, not a client without roots."""
+    try:
+        session = ctx.session
+    except AttributeError, RuntimeError:
+        return False
+    return _client_advertises_roots(session)
+
+
 async def resolve_request_scope(
     ctx: Any, *, workspace: str | None = None
 ) -> RequestScope:
     """Resolve *this request's* scope from the documented sources, in order.
 
     ``--workspace`` → the client's roots → ``INDEXED_WORKSPACE`` → the
-    ``indexed.toml`` above the working directory → a named error. Roots
+    ``indexed.toml`` above the working directory → the whole global store. Roots
     outrank the installer's env because scope is a function of the request:
     one server hosts agents in several repositories, and the env line is a
     process-wide default for a client the protocol cannot place — never a
@@ -402,91 +480,91 @@ async def resolve_request_scope(
     on the next request.
 
     Raises an :class:`IndexedError` for every way a request can be unplaceable —
-    the scope errors below, or ``WorkspaceSelectionError`` out of
-    ``load_selection`` when the definition names a collection the store no longer
-    serves. The MCP boundary envelopes ``IndexedError``, so an agent always gets
-    ``{"error", "type"}`` rather than a protocol error it cannot read.
+    the scope errors above, or ``WorkspaceSelectionError`` out of
+    ``load_selection`` for a broken definition. The MCP boundary envelopes
+    ``IndexedError``, so an agent always gets ``{"error", "type"}`` rather than a
+    protocol error it cannot read.
     """
     # Loading a selection may wait for an index swap, so it runs off the event loop.
     # The flag is an instruction, not a default: it wins over the protocol.
-    if _explicit_workspace is not None:
+    # A folder without a definition only widens, so a client's own file outranks it.
+    flag = _explicit_workspace
+    if flag is not None and (find_definition(flag) is not None or not flag.is_dir()):
         return await asyncio.to_thread(
-            scope_from_workspace,
-            _explicit_workspace,
-            "`--workspace`",
-            requested=workspace,
+            scope_from_workspace, flag, "`--workspace`", requested=workspace
         )
 
-    roots_note = (
-        "no answer to 'roots/list' (the client does not present roots or did not reply)"
-    )
     roots = await request_roots(ctx)
-    if roots is not None:
+    unanswered = roots is None and _owes_roots(ctx)
+    if roots:
         definitions = _definitions_in(roots)
         if definitions:
             return await asyncio.to_thread(
                 _scope_from_definitions, definitions, roots, workspace
             )
-        # The client answered, but no root carries a definition: the protocol
-        # could not name a scope either, so the configured sources get a turn.
-        presented = _describe(roots) if roots else "an empty list"
-        roots_note = (
-            f"'roots/list' answered with {presented}, none of which carries "
-            "an 'indexed.toml'"
+
+    if flag is not None:
+        return await asyncio.to_thread(
+            scope_from_workspace,
+            flag,
+            "`--workspace`",
+            requested=workspace,
+            roots=roots or (),
+            unanswered=unanswered,
         )
 
     # The protocol could not name a scope. INDEXED_WORKSPACE — what
     # `indexed install <host>` writes — is the install-time default for
-    # exactly this case, and once consulted it is authoritative: a configured
-    # path with no definition is an error naming that path, not a silent
-    # slide into a different repository.
+    # exactly this case, and once consulted it is authoritative.
     if raw := _environment_workspace():
         return await asyncio.to_thread(
             scope_from_workspace,
             Path(raw).expanduser(),
             WORKSPACE_ENV,
             requested=workspace,
+            roots=roots or (),
+            unanswered=unanswered,
         )
 
-    # Nothing named a scope: fall back to the repository the server was
-    # started in. This is what makes a hand-written config work without an
-    # env line when the host launches the server from the project directory.
+    # Nothing named a scope: the repository the server was started in. This is
+    # what makes a hand-written config work without an env line when the host
+    # launches the server from the project directory.
     working_directory = Path.cwd()
     definition = find_definition(working_directory)
     if definition is not None and is_installation_definition(definition):
-        # The plugin cache is the server's working directory; its bundled
-        # indexed.toml describes indexed's own repository. Serving it would
-        # answer a user's question from the wrong corpus without failing —
-        # worse than refusing, so refuse and name the fix (t_df2ea677).
-        raise NoRequestScopeError(
-            f"Ignoring '{definition}': it belongs to indexed's own installation "
-            f"('{definition.parent}'), not to a project, so it cannot be this "
-            "request's workspace. "
-            f"{NO_SCOPE_FIX}"
-        )
+        # A plugin cache's bundled indexed.toml describes indexed's own
+        # repository, not the user's (t_df2ea677).
+        logger.debug("Ignoring indexed's own '{}'", definition)
+        definition = None
     if definition is not None:
         logger.debug("MCP scope fell back to {}", definition)
         return await asyncio.to_thread(
             _scope_from_definitions, {definition}, (working_directory,), workspace
         )
 
-    raise NoRequestScopeError(
-        "No workspace scope could be resolved for this MCP request. Missing: "
-        f"no '--workspace' flag, {roots_note}, no "
-        f"'{WORKSPACE_ENV}' in this server's environment, "
-        f"and no 'indexed.toml' at or above '{working_directory}'. "
-        f"{NO_SCOPE_FIX}"
+    return _global_scope(
+        working_directory,
+        roots=roots or (),
+        requested=workspace,
+        unanswered=unanswered,
     )
 
 
 def require_in_scope(scope: RequestScope, name: str) -> None:
     """Raise unless ``name`` is selected by the request's definition.
 
+    Without a definition every collection of the store is in scope, but a path
+    is not a collection.
+
     Membership is judged on the *intended* scope (``selection.scope``), so a name
     the definition lists but the store no longer serves is in scope — it then
     reaches the store and is reported as unusable/missing, which is the true
     problem, instead of being called someone else's collection.
     """
+    if scope.selection is None:
+        if is_valid_collection_name(name):
+            return
+        raise CollectionOutsideScopeError(f"'{name}' is not a collection name.")
     if name in scope.selection.scope:
         return
     selected = ", ".join(f"'{entry}'" for entry in scope.selection.scope)
@@ -500,12 +578,13 @@ def require_in_scope(scope: RequestScope, name: str) -> None:
 
 async def watch_definitions(ctx: Any) -> set[Path]:
     """Resolve all roots for this session without broadening a lost scope."""
-    if _explicit_workspace is not None:
-        scope = await asyncio.to_thread(
-            scope_from_workspace, _explicit_workspace, "--workspace"
-        )
-        return {scope.selection.path}
-    if _client_advertises_roots(ctx.session):
+    flag = _explicit_workspace
+    if flag is not None and find_definition(flag) is not None:
+        scope = await asyncio.to_thread(scope_from_workspace, flag, "--workspace")
+    elif _client_advertises_roots(ctx.session):
         roots = await request_roots(ctx)
         return _definitions_in(roots or ())
-    return {(await resolve_request_scope(None)).selection.path}
+    else:
+        scope = await resolve_request_scope(None)
+    # A whole-store scope has no definition to watch.
+    return set() if scope.selection is None else {scope.selection.path}

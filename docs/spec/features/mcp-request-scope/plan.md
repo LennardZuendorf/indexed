@@ -3,13 +3,17 @@ type: feature-plan
 feature: mcp-request-scope
 sibling: tech.md
 parent: ../../plan.md
-updated: 2026-12-23
+updated: 2026-12-27
 ---
 
 # Feature: MCP Request Scope — Plan
 
 **Parent:** issue [#345](https://github.com/LennardZuendorf/indexed/issues/345) ·
 **Product:** [product.md](product.md) · **Tech:** [tech.md](tech.md).
+
+*Superseded 2026-12-27:* a request no definition places now searches the whole global
+store instead of raising `NoRequestScopeError`
+([init-setup](../init-setup/product.md) R1); the acceptance below is as delivered.
 
 ## Slices
 

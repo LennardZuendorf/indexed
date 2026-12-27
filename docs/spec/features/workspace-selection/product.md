@@ -3,7 +3,7 @@ type: feature-product
 feature: workspace-selection
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Feature: Workspace Selection — Product
@@ -77,6 +77,9 @@ repository search the same collections without any per-clone setup.
 
 ## Non-goals
 
+- **Editing a definition.** No command changes an existing `indexed.toml`. `init` and
+  `index create` may offer to write a new one
+  ([init-setup](../init-setup/product.md) R4, R5).
 - **Per-repo settings overrides.** `[search]`/engine overrides in the definition
   are deliberately out of this slice: they must interact with `ConfigService`'s
   precedence chain, which is a separate, riskier change. The format reserves room

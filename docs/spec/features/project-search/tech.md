@@ -3,7 +3,7 @@ type: feature-tech
 feature: project-search
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-23
+updated: 2026-12-27
 ---
 
 # Feature: Project Search — Tech
@@ -14,7 +14,7 @@ issue [#340](https://github.com/LennardZuendorf/indexed/issues/340).
 ## Where the source list comes from
 
 A search knows two things: the **intended scope** (the workspace selection's
-names, or the one name `--collection` asked for) and the **answered scope** (the
+names, or the names `-c` asked for) and the **answered scope** (the
 dict the engine returned for this query). Until now only the second reached the
 payload.
 
@@ -186,7 +186,7 @@ reference tokens are all computed on what survives.
 
 - `index search` (no `--collection`) no longer exits 1 when a selected
   collection vanished: the resolvable statuses are searched, the dead entries
-  become source declarations, exit stays 0. `--collection NAME` that cannot be
+  become source declarations, exit stays 0. A search where no `-c` name can be
   searched keeps exiting 1 — an unanswered *request* is a failure.
 - MCP `search` stops passing `configs=None`: it resolves the same
   `CliContext.selection`, searches the selected names (falling back to the whole

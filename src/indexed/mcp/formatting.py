@@ -86,6 +86,13 @@ class FloorOutcome:
         return self.candidates > 0 and self.candidates == self.rejected_hits
 
 
+#: ``scope`` on a payload no ``indexed.toml`` placed.
+GLOBAL_STORE_SCOPE = {
+    "kind": "global_store",
+    "note": "No indexed.toml applies: the whole global store is in scope.",
+}
+
+
 def order_content_first(document: Dict[str, Any], hits: List[Hit]) -> List[Hit]:
     """Order one document's hits so a passage always precedes its own name.
 
@@ -198,6 +205,7 @@ def build_search_payload(
     suppressed_hits: int = 0,
     suppressed_documents: int = 0,
     top_suppressed_relevance: Optional[float] = None,
+    global_fallback: bool = False,
 ) -> Dict[str, Any]:
     """Turn the core search result into the documented payload.
 
@@ -228,6 +236,8 @@ def build_search_payload(
     was the evidence far away, or was it the next band down? They are emitted
     exactly when the floor is, and never without a value (a search that
     suppressed nothing states ``0``, an absent floor states nothing).
+
+    ``global_fallback`` adds ``scope``: no definition applied to this request.
     """
     collection_errors: List[Dict[str, Any]] = []
     searched: List[str] = []
@@ -459,6 +469,8 @@ def build_search_payload(
             payload["top_suppressed_relevance"] = round(top_suppressed_relevance, 4)
     if answered_freshness:
         payload["freshness"] = answered_freshness
+    if global_fallback:
+        payload["scope"] = dict(GLOBAL_STORE_SCOPE)
     _admit_references(payload, pending_refs)
     return payload
 

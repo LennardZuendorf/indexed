@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-23
+updated: 2026-12-27
 applies: ["src/indexed/mcp/**", src/indexed/protocols/results.py]
 ---
 
@@ -12,7 +12,7 @@ applies: ["src/indexed/mcp/**", src/indexed/protocols/results.py]
   every chunk was most of the old payload's token cost.
 - **`sources` states intent; `collections` states what answered.** One record per
   collection the request meant to search (the workspace selection's scope, or the one
-  name `--collection` asked for), in that order, each with `status` ∈ `ok | empty |
+  names `-c` asked for), in that order, each with `status` ∈ `ok | empty |
   missing | unusable | failed`. `collections` remains the answered scope, so a
   consumer that predates this key is not misled — but `sources` is a superset of it
   and every non-`ok` record also produces a `collection_errors` entry with the same

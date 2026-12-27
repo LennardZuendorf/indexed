@@ -303,7 +303,10 @@ class ManagedSubscriptions:
 
         def selected() -> set[Path]:
             scope = _scope_from_definition(definition, (definition.parent,))
-            return {scope.collections_path / name for name in scope.selection.names}
+            return {
+                scope.collections_path / name
+                for name in (scope.selection.names if scope.selection else ())
+            }
 
         collections = selected()
         for collection in watches.keys() - collections:

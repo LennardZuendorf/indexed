@@ -77,13 +77,26 @@ def select(
     )
 
 
-def checkbox(message: str, choices: Sequence[tuple[str, str]]) -> list[str]:
-    """Pick any number of ``(value, label)``; at least one."""
+def checkbox(
+    message: str,
+    choices: Sequence[tuple[str, str]],
+    *,
+    required: bool = True,
+    checked: Sequence[str] = (),
+) -> list[str]:
+    """Pick any number of ``(value, label)``; at least one unless not ``required``."""
+
+    def validate(picked: list[str]) -> bool | str:
+        return bool(picked) or not required or "Pick at least one (space)"
+
     return _ask(
         lambda q: q.checkbox(
-            message,
-            choices=[q.Choice(strip_control(label), value) for value, label in choices],
-            validate=lambda picked: bool(picked) or "Pick at least one (space)",
+            strip_control(message),
+            choices=[
+                q.Choice(strip_control(label), value, checked=value in checked)
+                for value, label in choices
+            ],
+            validate=validate,
         )
     )
 
