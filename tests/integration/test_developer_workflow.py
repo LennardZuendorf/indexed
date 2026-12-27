@@ -40,12 +40,15 @@ def test_cli_checkout_handles(tmp_path, monkeypatch):
             raise AssertionError(result.stdout + result.stderr + repr(result.exception))
         return result.stdout
 
+    ages = {}
+
     def lookup(tree, expected):
         payload = json.loads(
             cli(tree, "search", "lookup", "--collection", "checkout", "--json")
         )
         check_hit(payload, expected)
         assert Path(payload["documents"][0]["path"]) == tree / "api.py"
+        ages[expected] = payload["sources"][0]["refreshed_at"]
         return payload["documents"][0]["hits"][0]
 
     with patch(
@@ -74,7 +77,9 @@ def test_cli_checkout_handles(tmp_path, monkeypatch):
                 ["git", "rev-parse", "HEAD"], cwd=repo, text=True
             ).strip()
         )
-        assert "main" in cli(repo, "expand", original["ref"], "--json")
+        expanded = json.loads(cli(repo, "expand", original["ref"], "--json"))
+        assert "main" in json.dumps(expanded)
+        assert expanded["document"]["refreshed_at"] == ages["main"]
         query = (
             "history",
             "search",
@@ -115,9 +120,13 @@ def test_cli_checkout_handles(tmp_path, monkeypatch):
             rejected["documents"] == []
             and "stale" in rejected["collection_errors"][0]["error"]
         )
+        assert "refreshed_at" not in rejected["sources"][0]
         cli(linked, "expand", topic["ref"], "--json", ok=False)
         cli(linked, "update", "checkout")
         changed = lookup(linked, "dirty")
         assert not changed.get("history")
         cli(linked, "expand", topic["ref"], "--json", ok=False)
+        main_age = ages["main"]
         assert lookup(repo, "main")["ref"] == original["ref"]
+        # Each checkout states the age of its own index, not of the first build.
+        assert ages["main"] == main_age < ages["topic"] < ages["dirty"]

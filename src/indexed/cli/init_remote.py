@@ -72,7 +72,7 @@ def _overlay(source: SourceDeclaration) -> dict[str, Any]:
         from indexed.connectors.github.schema import GitHubConfig
 
         unset = ("project", "graphql_url", "state", "labels")
-        unset += ("include_pull_requests", "modified_since")
+        unset += ("include_pull_requests",)
         values: dict[str, Any] = {
             key: GitHubConfig.model_fields[key].default for key in unset
         }
@@ -89,7 +89,7 @@ def _overlay(source: SourceDeclaration) -> dict[str, Any]:
     else:
         values = {"url": source_url(source)}
         if source.type == "outline":
-            values |= {"collection_ids": None, "modified_since": None}
+            values |= {"collection_ids": None}
         else:
             values["query"] = options["query"]
     return isolation(source.type) | {

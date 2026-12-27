@@ -1,7 +1,6 @@
 """Tests for Confluence reader attachment fetching."""
 
-import asyncio
-from unittest.mock import MagicMock, patch, AsyncMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -281,325 +280,133 @@ class TestConfluenceDocumentReaderAttachments:
 
 
 # ---------------------------------------------------------------------------
-# Confluence Cloud async reader
+# Confluence Cloud reader (REST v2 attachments)
 # ---------------------------------------------------------------------------
 
 
-class TestAsyncConfluenceCloudReaderAttachments:
-    """Test attachment fetching in AsyncConfluenceCloudDocumentReader."""
+def _cloud_reader(include_attachments=True, max_mb=10):
+    return AsyncConfluenceCloudDocumentReader(
+        base_url="https://company.atlassian.net",
+        query="space = DEV",
+        email="user@example.com",
+        api_token="tok",
+        include_attachments=include_attachments,
+        max_attachment_size_mb=max_mb,
+        number_of_retries=1,
+    )
 
-    def _make_reader(self, include_attachments=True, max_mb=10):
-        return AsyncConfluenceCloudDocumentReader(
-            base_url="https://company.atlassian.net",
-            query="space = DEV",
-            email="user@example.com",
-            api_token="tok",
-            include_attachments=include_attachments,
-            max_attachment_size_mb=max_mb,
+
+def _v2(title="good.pdf", size=100, link="/download/good.pdf"):
+    return {
+        "id": "att1",
+        "title": title,
+        "fileSize": size,
+        "mediaType": "application/pdf",
+        "version": {"number": 3},
+        "downloadLink": link,
+    }
+
+
+def _download(status=200, content=b"pdf data"):
+    response = MagicMock(status_code=status, ok=status < 400, content=content)
+    return patch("requests.get", return_value=response)
+
+
+class TestCloudReaderAttachments:
+    def test_list_attachments_follows_the_next_link(self):
+        reader = _cloud_reader()
+        next_link = "/wiki/api/v2/pages/1/attachments?cursor=b"
+        pages = [
+            {"results": [_v2("a")], "_links": {"next": next_link}},
+            {"results": [_v2("b")]},
+        ]
+
+        with patch.object(reader, "get_json", side_effect=pages) as get:
+            listed = reader.list_attachments("1")
+
+        assert [a["title"] for a in listed] == ["a", "b"]
+        assert listed[0]["version"] == 3
+        assert listed[0]["download"] == (
+            "/rest/api/content/1/child/attachment/att1/download"
+        )
+        assert get.call_args.args == (
+            "https://company.atlassian.net/wiki/api/v2/pages/1/attachments?cursor=b",
+            None,
         )
 
-    def test_include_attachments_stored(self):
-        reader = self._make_reader(include_attachments=True)
-        assert reader.include_attachments is True
+    def test_download_uses_the_wiki_path_and_follows_redirects(self):
+        reader = _cloud_reader()
 
-        reader2 = self._make_reader(include_attachments=False)
-        assert reader2.include_attachments is False
+        with _download() as get:
+            got = reader.download_attachment({**_attachment(), "size": 1})
 
-    def test_yield_pages_with_attachments(self):
-        """_yield_pages_with_comments includes attachments when enabled."""
-        reader = self._make_reader(include_attachments=True)
+        assert got == {
+            "filename": "good.pdf",
+            "bytes": b"pdf data",
+            "mimeType": "application/pdf",
+        }
+        assert get.call_args.kwargs["url"] == (
+            "https://company.atlassian.net/wiki/download/good.pdf"
+        )
+        assert "allow_redirects" not in get.call_args.kwargs
 
-        pages = [{"content": {"id": "1", "children": {"comment": {"size": 0}}}}]
+    @pytest.mark.parametrize(
+        "change",
+        [{"size": 50_000_000}, {"download": ""}],
+        ids=["oversized", "no link"],
+    )
+    def test_skipped_without_a_request(self, change):
+        reader = _cloud_reader()
+
+        with _download() as get:
+            assert reader.download_attachment({**_attachment(), **change}) is None
+
+        get.assert_not_called()
+
+    def test_http_error_is_skipped(self):
+        with _download(status=404):
+            assert _cloud_reader().download_attachment(_attachment()) is None
+
+    def test_network_error_is_skipped(self):
+        with patch("requests.get", side_effect=ConnectionError("down")):
+            assert _cloud_reader().download_attachment(_attachment()) is None
+
+    @pytest.mark.parametrize("enabled", [True, False])
+    def test_read_all_documents_adds_attachments_when_enabled(self, enabled):
+        reader = _cloud_reader(include_attachments=enabled)
+        page = {"content": {"id": "1"}}
+
+        with (
+            patch.object(reader, "_read_pages_sync", return_value=[page]),
+            patch.object(reader, "read_comments", return_value=[]),
+            patch.object(reader, "list_attachments", return_value=[_attachment()]),
+            _download(),
+        ):
+            (doc,) = reader.read_all_documents()
+
+        assert ("attachments" in doc) is enabled
+
+    def test_failed_listing_leaves_the_page_without_attachments(self):
+        reader = _cloud_reader()
 
         with (
             patch.object(
-                reader,
-                "_fetch_all_comments_async",
-                new_callable=AsyncMock,
-                return_value={0: []},
+                reader, "_read_pages_sync", return_value=[{"content": {"id": "1"}}]
             ),
-            patch.object(
-                reader,
-                "_fetch_all_attachments_async",
-                new_callable=AsyncMock,
-                return_value={0: [{"filename": "test.pdf", "bytes": b"data"}]},
-            ),
+            patch.object(reader, "read_comments", return_value=[]),
+            patch.object(reader, "list_attachments", side_effect=RuntimeError("x")),
         ):
-            results = list(reader._yield_pages_with_comments(pages))
+            (doc,) = reader.read_all_documents()
 
-        assert len(results) == 1
-        assert "attachments" in results[0]
-        assert results[0]["attachments"][0]["filename"] == "test.pdf"
+        assert doc["attachments"] == []
 
-    def test_yield_pages_without_attachments(self):
-        """No attachments key when include_attachments=False."""
-        reader = self._make_reader(include_attachments=False)
 
-        pages = [{"content": {"id": "1", "children": {"comment": {"size": 0}}}}]
-
-        with patch.object(
-            reader,
-            "_fetch_all_comments_async",
-            new_callable=AsyncMock,
-            return_value={0: []},
-        ):
-            results = list(reader._yield_pages_with_comments(pages))
-
-        assert "attachments" not in results[0]
-
-    def test_fetch_attachments_for_page_no_content_id(self):
-        """Page without content id returns empty list."""
-        reader = self._make_reader()
-
-        async def run():
-            sem = asyncio.Semaphore(5)
-            client = AsyncMock()
-            return await reader._fetch_attachments_for_page(client, sem, {})
-
-        result = asyncio.run(run())
-        assert result == []
-
-    def test_fetch_attachments_for_page_oversized_skipped(self):
-        """Oversized attachments are skipped in async reader."""
-        reader = self._make_reader(max_mb=1)
-
-        list_resp = MagicMock()
-        list_resp.json.return_value = {
-            "results": [
-                {
-                    "title": "huge.bin",
-                    "extensions": {"fileSize": 50_000_000},
-                    "_links": {"download": "/download/huge.bin"},
-                    "metadata": {},
-                },
-            ]
-        }
-        list_resp.raise_for_status = MagicMock()
-
-        async def run():
-            sem = asyncio.Semaphore(5)
-            client = AsyncMock()
-            client.get = AsyncMock(return_value=list_resp)
-            page = {"content": {"id": "99"}}
-            return await reader._fetch_attachments_for_page(client, sem, page)
-
-        result = asyncio.run(run())
-        assert result == []
-
-    def test_fetch_attachments_for_page_no_download_link(self):
-        """Attachments without download link are skipped."""
-        reader = self._make_reader()
-
-        list_resp = MagicMock()
-        list_resp.json.return_value = {
-            "results": [
-                {
-                    "title": "no_link.pdf",
-                    "extensions": {"fileSize": 100},
-                    "_links": {},
-                    "metadata": {},
-                },
-            ]
-        }
-        list_resp.raise_for_status = MagicMock()
-
-        async def run():
-            sem = asyncio.Semaphore(5)
-            client = AsyncMock()
-            client.get = AsyncMock(return_value=list_resp)
-            page = {"content": {"id": "99"}}
-            return await reader._fetch_attachments_for_page(client, sem, page)
-
-        result = asyncio.run(run())
-        assert result == []
-
-    def test_fetch_attachments_for_page_success(self):
-        """Successfully downloads attachment bytes."""
-        reader = self._make_reader()
-
-        list_resp = MagicMock()
-        list_resp.json.return_value = {
-            "results": [
-                {
-                    "title": "good.pdf",
-                    "extensions": {"fileSize": 100},
-                    "_links": {"download": "/download/good.pdf"},
-                    "metadata": {"mediaType": "application/pdf"},
-                },
-            ]
-        }
-        list_resp.raise_for_status = MagicMock()
-
-        download_resp = MagicMock()
-        download_resp.content = b"pdf data"
-        download_resp.is_success = True
-        download_resp.raise_for_status = MagicMock()
-
-        async def run():
-            sem = asyncio.Semaphore(5)
-            client = AsyncMock()
-
-            # First call = list attachments, second call = download
-            client.get = AsyncMock(side_effect=[list_resp, download_resp])
-            page = {"content": {"id": "99"}}
-            return await reader._fetch_attachments_for_page(client, sem, page)
-
-        result = asyncio.run(run())
-        assert len(result) == 1
-        assert result[0]["filename"] == "good.pdf"
-        assert result[0]["bytes"] == b"pdf data"
-
-    def test_fetch_attachments_for_page_http_error_skipped(self):
-        """D1: a 4xx/5xx download response is skipped, not raised."""
-        reader = self._make_reader()
-
-        list_resp = MagicMock()
-        list_resp.json.return_value = {
-            "results": [
-                {
-                    "title": "gone.pdf",
-                    "extensions": {"fileSize": 100},
-                    "_links": {"download": "/download/gone.pdf"},
-                    "metadata": {},
-                },
-            ]
-        }
-        list_resp.raise_for_status = MagicMock()
-
-        download_resp = MagicMock()
-        download_resp.is_success = False
-        download_resp.status_code = 404
-
-        async def run():
-            sem = asyncio.Semaphore(5)
-            client = AsyncMock()
-            client.get = AsyncMock(side_effect=[list_resp, download_resp])
-            page = {"content": {"id": "99"}}
-            return await reader._fetch_attachments_for_page(client, sem, page)
-
-        result = asyncio.run(run())
-        assert result == []
-
-    def test_fetch_all_attachments_client_follows_redirects(self):
-        """D1: the attachment client must be constructed with
-        follow_redirects=True so the Cloud media/CDN 302 is followed."""
-        reader = self._make_reader()
-
-        with patch(
-            "indexed.connectors.confluence.async_confluence_cloud_reader.httpx.AsyncClient"
-        ) as MockClient:
-            mock_client = AsyncMock()
-            mock_client.get = AsyncMock(
-                return_value=MagicMock(json=MagicMock(return_value={"results": []}))
-            )
-            mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-            mock_client.__aexit__ = AsyncMock(return_value=False)
-            MockClient.return_value = mock_client
-
-            asyncio.run(reader._fetch_all_attachments_async([{"content": {"id": "1"}}]))
-
-        _, kwargs = MockClient.call_args
-        assert kwargs.get("follow_redirects") is True
-
-    def test_fetch_attachments_for_page_download_error(self):
-        """Download failure for individual attachment is handled."""
-        reader = self._make_reader()
-
-        list_resp = MagicMock()
-        list_resp.json.return_value = {
-            "results": [
-                {
-                    "title": "fail.pdf",
-                    "extensions": {"fileSize": 100},
-                    "_links": {"download": "/download/fail.pdf"},
-                    "metadata": {},
-                },
-            ]
-        }
-        list_resp.raise_for_status = MagicMock()
-
-        async def run():
-            sem = asyncio.Semaphore(5)
-            client = AsyncMock()
-            # First call succeeds (list), second fails (download)
-            client.get = AsyncMock(
-                side_effect=[list_resp, ConnectionError("download failed")]
-            )
-            page = {"content": {"id": "99"}}
-            return await reader._fetch_attachments_for_page(client, sem, page)
-
-        result = asyncio.run(run())
-        assert result == []
-
-    def test_fetch_attachments_for_page_list_error(self):
-        """Error listing attachments returns empty list."""
-        reader = self._make_reader()
-
-        async def run():
-            sem = asyncio.Semaphore(5)
-            client = AsyncMock()
-            client.get = AsyncMock(side_effect=ConnectionError("list failed"))
-            page = {"content": {"id": "99"}}
-            return await reader._fetch_attachments_for_page(client, sem, page)
-
-        result = asyncio.run(run())
-        assert result == []
-
-    def test_fetch_all_attachments_async_handles_exceptions(self):
-        """Exceptions from individual page fetches are caught."""
-        reader = self._make_reader()
-
-        pages = [
-            {"content": {"id": "1"}},
-            {"content": {"id": "2"}},
-        ]
-
-        with patch.object(
-            reader,
-            "_fetch_attachments_for_page",
-            new_callable=AsyncMock,
-            side_effect=[
-                [{"filename": "ok.pdf", "bytes": b"ok"}],
-                RuntimeError("page 2 failed"),
-            ],
-        ):
-            result = asyncio.run(reader._fetch_all_attachments_async(pages))
-
-        assert len(result[0]) == 1
-        assert result[1] == []  # failed page gets empty list
-
-    def test_fetch_all_attachments_async_handles_cancelled_error(self):
-        """CancelledError (a BaseException, not an Exception) from a page
-        fetch must land in the failure branch, not be stored as the
-        attachments value (R4)."""
-        reader = self._make_reader()
-
-        pages = [{"content": {"id": "1"}}]
-
-        with patch.object(
-            reader,
-            "_fetch_attachments_for_page",
-            new_callable=AsyncMock,
-            side_effect=asyncio.CancelledError(),
-        ):
-            result = asyncio.run(reader._fetch_all_attachments_async(pages))
-
-        assert result[0] == []
-
-    def test_fetch_all_comments_async_handles_cancelled_error(self):
-        """CancelledError (a BaseException, not an Exception) from a page
-        fetch must land in the failure branch, not be stored as the
-        comments value (R4)."""
-        reader = self._make_reader()
-
-        pages = [{"content": {"id": "1"}}]
-
-        with patch.object(
-            reader,
-            "_fetch_comments_for_page",
-            new_callable=AsyncMock,
-            side_effect=asyncio.CancelledError(),
-        ):
-            result = asyncio.run(reader._fetch_all_comments_async(pages))
-
-        assert result[0] == []
+def _attachment():
+    return {
+        "id": "att1",
+        "title": "good.pdf",
+        "version": 3,
+        "size": 100,
+        "mediaType": "application/pdf",
+        "download": "/download/good.pdf",
+    }

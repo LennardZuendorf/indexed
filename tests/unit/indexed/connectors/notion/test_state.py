@@ -12,8 +12,11 @@ from indexed.connectors.notion.notion_document_reader import (
 from indexed.connectors.notion.notion_state import (
     NotionState,
     PageRecord,
-    diff,
+    digest,
+    page_token,
 )
+from indexed.core.v2.sync import plan_sync
+from indexed.protocols import Listing
 
 from .fake_notion import FakeNotion
 
@@ -48,6 +51,22 @@ def state_of(inventory, synced_at=_LATER) -> NotionState:
             inventory.ancestors[id],
         )
     return NotionState(synced_at, "ws", records)
+
+
+def diff(inventory, state) -> tuple[list[str], list[str]]:
+    """``(fetch, delete candidates)`` as the engine plans them from tokens."""
+    items = {}
+    for id in inventory.pages:
+        record = state.pages.get(id)
+        shown = record.shown_titles if record else {}
+        items[id] = page_token(inventory, id, shown, state.synced_at)
+    stored = {
+        id: digest(r.last_edited_time, r.ancestors, r.shown_titles)
+        for id, r in state.pages.items()
+    }
+    listing = Listing(items, {}, unsure=frozenset(inventory.unsure))
+    plan = plan_sync(listing, stored, set(state.pages))
+    return plan.fetch, plan.candidates
 
 
 @pytest.fixture
@@ -271,14 +290,14 @@ def test_forbidden_aborts(fake, path):
         take(fake, state)
 
 
-def test_all_gone_and_empty_inventory_aborts(fake):
+def test_all_gone_lists_nothing_and_leaves_it_to_the_guard(fake):
+    """The engine refuses an empty listing, and ``--allow-deletions`` lifts that."""
     pages = [fake.add_page(t) for t in "ab"]
     state = state_of(take(fake))
     for page in pages:
         fake.unshare(page)
 
-    with pytest.raises(ConfigurationError, match="token"):
-        take(fake, state)
+    assert diff(take(fake, state), state) == ([], pages)
 
 
 def test_every_row_filtered_out_is_not_gone(fake):

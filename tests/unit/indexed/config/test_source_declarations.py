@@ -62,6 +62,68 @@ def refused(root: Path, body: str) -> str:
     return message
 
 
+# --- refresh -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "written, seconds",
+    [('"30m"', 1800), ('"6h"', 21600), ('"5m"', 300), ('"off"', "off")],
+)
+def test_refresh_parses_to_seconds_and_is_not_a_build_option(
+    tmp_path: Path, written: str, seconds: object
+):
+    body = source(f'type = "outline"\nrefresh = {written}')
+
+    (declared,) = load_definition(write(tmp_path, body)).sources
+
+    assert declared.refresh == seconds
+    assert declared.options == {}
+
+
+def test_refresh_is_unset_by_default(tmp_path: Path):
+    path = write(tmp_path, source('type = "outline"'))
+
+    assert load_definition(path).sources[0].refresh is None
+
+
+@pytest.mark.parametrize(
+    "written",
+    ['"4m"', '"299s"', '"0m"', '"soon"', '""', "1800", "false", f'"{SECRET}"'],
+)
+def test_a_bad_refresh_is_refused(tmp_path: Path, written: str):
+    message = refused(tmp_path, source(f'type = "outline"\nrefresh = {written}'))
+
+    assert "'refresh'" in message
+    assert "five minutes" in message
+
+
+@pytest.mark.parametrize("written", ['"30m"', '"off"'])
+def test_refresh_on_a_files_source_points_to_watching(tmp_path: Path, written: str):
+    body = source(f'type = "files"\npath = "."\nrefresh = {written}')
+
+    assert "watch_enabled" in refused(tmp_path, body)
+
+
+def test_load_selection_carries_the_declared_refresh(tmp_path: Path):
+    write(
+        tmp_path,
+        source('type = "outline"\nrefresh = "30m"', "paced")
+        + '[sources.stopped]\ntype = "outline"\nrefresh = "off"\n'
+        + '[sources.plain]\ntype = "outline"\n',
+    )
+    store = tmp_path / "store"
+
+    selection = load_selection(
+        tmp_path,
+        registry=CollectionRegistry(tmp_path / "registry.json"),
+        collections_path=store,
+        strict=False,
+    )
+
+    assert selection is not None
+    assert dict(selection.refresh) == {"paced": 1800, "stopped": "off"}
+
+
 # --- accepted ----------------------------------------------------------------
 
 

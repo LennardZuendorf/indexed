@@ -7,6 +7,7 @@ import os
 import stat
 from contextlib import ExitStack
 from functools import lru_cache
+from itertools import islice
 from pathlib import Path
 from typing import Any, Literal
 
@@ -23,13 +24,18 @@ from indexed.core.v2._common import (
     resolve_search_config,
 )
 from indexed.core.v2.manifest import V2Manifest
+from indexed.utils.publish_lock import reading
+
+_FILES_PER_COLLECTION = 3
 
 
 class _Search(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
     version: Literal[1]
     root: str
-    names: list[str] = Field(min_length=1, max_length=MAX_DESCRIPTORS // 3)
+    names: list[str] = Field(
+        min_length=1, max_length=MAX_DESCRIPTORS // _FILES_PER_COLLECTION
+    )
     query: str = Field(min_length=1)
     ranking: Literal["dense", "hybrid"]
     max_docs: int = Field(ge=1)
@@ -127,7 +133,11 @@ def _matches_model(path: Path, model: str) -> bool:
 def _generation(
     root: Path, search: _Search, descriptors: list[int]
 ) -> list[tuple[int, int]] | None:
-    """Reject stale file handles and handles without actual permission to read."""
+    """Reject stale file handles and handles without actual permission to read.
+
+    No publication lock: a swap under way also ends in ``None``, and the caller then
+    searches for itself.
+    """
     try:
         stamps = []
         for path, fd in zip(_paths(root, search), descriptors, strict=True):
@@ -183,13 +193,20 @@ def try_search(
                 include_matched_chunks=kwargs.get("include_matched_chunks", False),
             )
             descriptors = []
-            for path in _paths(root, search):
-                if not stat.S_ISREG(path.lstat().st_mode):
-                    return None
-                stream = opened.enter_context(path.open("rb"))
-                descriptors.append(stream.fileno())
-                if path.name == "manifest.json" and not _matches_model(path, model):
-                    return None
+            paths = iter(_paths(root, search))
+            for name in search.names:
+                # Released before the request: the worker locks for itself, and waiting
+                # for it with a hold would deadlock behind a waiting publisher.
+                with reading(root / name):
+                    for path in islice(paths, _FILES_PER_COLLECTION):
+                        if not stat.S_ISREG(path.lstat().st_mode):
+                            return None
+                        stream = opened.enter_context(path.open("rb"))
+                        descriptors.append(stream.fileno())
+                        if path.name == "manifest.json" and not _matches_model(
+                            path, model
+                        ):
+                            return None
         except OSError, ValueError, CoreV2Error, RuntimeError:
             return None
         return runtime_transport.request(root, model, search.model_dump(), descriptors)

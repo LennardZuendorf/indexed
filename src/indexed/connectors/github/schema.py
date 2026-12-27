@@ -26,7 +26,6 @@ class GitHubConfig(BaseModel):
     max_chunk_tokens: int = Field(default=512, ge=64, le=2048)
     page_size: int = Field(default=100, ge=1, le=100)
     max_concurrent_requests: int = Field(default=5, ge=1, le=20)
-    modified_since: str | None = None
 
     @field_validator("host", mode="before")
     @classmethod

@@ -17,6 +17,7 @@ from uuid import uuid4
 
 from indexed.protocols.developer import CheckoutContext
 from indexed.utils import git_meta
+from indexed.utils.publish_lock import reading
 
 from .errors import ConfigurationError
 from .workspace_selection import find_definition, find_git_root, load_definition
@@ -290,10 +291,9 @@ def reads_foreign(workspace: Path | None, collection: Path) -> bool:
 
     A workspace that declares the name itself is in conflict, not a reader.
     """
-    if not is_managed(collection):
+    if (data := _read_index(collection)) is None:
         return False
     workspace = workspace or Path.cwd()
-    data = _read(collection / _STORE / _INDEX)
     if (root := find_git_root(workspace)) and _owns_checkout(data, root):
         return False
     definition = find_definition(workspace)
@@ -302,16 +302,25 @@ def reads_foreign(workspace: Path | None, collection: Path) -> bool:
     }
 
 
+def _read_index(collection: Path) -> dict[str, Any] | None:
+    """The bindings, ``None`` if unmanaged; a swap of ``collection`` is waited out."""
+    with reading(collection):
+        if not is_managed(collection):
+            return None
+        return _read(collection / _STORE / _INDEX)
+
+
 def _latest(collection: Path, data: dict[str, Any]) -> CheckoutContext:
     """The owner's most recent build, preferring checkouts that still exist."""
     built = []
-    for row in data["bindings"].values():
-        manifest = _generation(collection, row["generation"]) / "manifest.json"
-        try:
-            when = datetime.fromisoformat(_read(manifest)["updatedTime"])
-        except ConfigurationError, KeyError, TypeError, ValueError:
-            continue
-        built.append((not row["pending"], when, row["generation"], row))
+    with reading(collection):
+        for row in data["bindings"].values():
+            manifest = _generation(collection, row["generation"]) / "manifest.json"
+            try:
+                when = datetime.fromisoformat(_read(manifest)["updatedTime"])
+            except ConfigurationError, KeyError, TypeError, ValueError:
+                continue
+            built.append((not row["pending"], when, row["generation"], row))
     if not built:
         raise ConfigurationError(
             f"Collection {collection.name} has no built version. "
@@ -363,7 +372,9 @@ def lease_checkout(
             raise
         if not read_foreign:
             raise _foreign_error(collection) from exc
-        ctx = _latest(collection, _read(collection / _STORE / _INDEX))
+        if (data := _read_index(collection)) is None:
+            raise
+        ctx = _latest(collection, data)
     if ctx is None:
         yield collection, None
         return
@@ -566,9 +577,8 @@ def reconcile(repository: Path, collection: Path) -> None:
 
 
 def inspect_checkouts(workspace: Path, collection: Path) -> list[dict[str, Any]]:
-    if not is_managed(collection):
+    if (data := _read_index(collection)) is None:
         return []
-    data = _read(collection / _STORE / _INDEX)
     try:
         ctx, _ = _snapshot(workspace, collection, data)
     except ConfigurationError:

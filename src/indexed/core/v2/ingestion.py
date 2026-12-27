@@ -15,11 +15,19 @@ context into memory, rebuilds the ``ConnectorRun`` from the stored manifest (the
 same ``manifest_factory``/``from_manifest`` seam v1 uses), and upserts each
 incoming document keyed on ``ref_doc_id`` via the docstore's per-doc hash
 (DocstoreStrategy.UPSERTS semantics): an unchanged hash SKIPS the document (no
-re-embed, node ids stay stable), a changed hash deletes the old ref-doc nodes
-and re-embeds, a new document is inserted. ``ConnectorRun.deletions`` are honored
+re-embed, node ids stay stable), a changed hash replaces the old ref-doc nodes,
+a new document is inserted. ``ConnectorRun.deletions`` are honored
 via ``delete_ref_doc`` (the document becomes unfindable), and under
-``ConnectorRun.snapshot`` so is every stored document the reader did not yield.
-Only the changed/new set is ever embedded (R5).
+``ConnectorRun.snapshot`` so is every stored document the reader did not yield. Only the changed/new
+set is ever embedded (R5), and of a changed document only the chunks whose
+embedded text is new; the others keep their stored vector. When every document is unchanged and nothing was
+deleted, and no recorded link changed, only the manifest is written; the storage
+files stay as they are.
+
+A connector that implements partial sync (:mod:`indexed.protocols.sync`) is read
+through :mod:`indexed.core.v2.sync` by both paths: only new and changed items are
+fetched, confirmed gone ones are deleted and ``sync_state.json`` is published with
+the index. Its documents are also rewritten when only their metadata differs.
 
 Durability: both paths build into a staging dir and atomically rename-swap into
 place (:func:`indexed.core.v2.persist.replace_dir`); the prior collection is
@@ -39,6 +47,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -62,9 +71,16 @@ from indexed.core.v2._common import (
     resolve_embedding_config,
     resolve_storage_config,
 )
+from indexed.core.v2.sync import SyncState, read_changes
 
 if TYPE_CHECKING:
     from llama_index.core.schema import TextNode
+
+    from indexed.core.v2.manifest import V2Manifest
+
+
+# Files tracker (freshness baseline) and Notion: written by a connector's post_run.
+_CONNECTOR_STATE_FILES = ("state.json", "notion_state.json")
 
 
 def _json_dumps(data: Any) -> str:
@@ -172,7 +188,21 @@ def _create_one(
     reader = connector.reader
     converter = connector.converter
 
-    documents = _read_documents(reader, converter, phased_progress)
+    source = getattr(connector, "sync", None)
+    state = None
+    if source is None:
+        documents = _read_documents(reader, converter, phased_progress)
+    else:
+        result = read_changes(
+            cfg.name,
+            source,
+            converter,
+            SyncState(),
+            {},
+            creating=True,
+            progress=phased_progress,
+        )
+        documents, state = result.documents, result.state
 
     if not documents:
         # Typed IndexedError so the service boundary's ``_wrap`` passes it through
@@ -258,6 +288,12 @@ def _create_one(
         (staging / "manifest.json").write_text(
             _json_dumps(manifest.to_disk()), encoding="utf-8"
         )
+        # The change-tracker state (files today) is published with the index, so no
+        # reader finds a collection without its freshness baseline.
+        if isinstance(connector, _SupportsSaveState):
+            connector.save_state(str(staging))
+        if state is not None:
+            state.save(staging)
         _publish_and_swap(manifest, storage_context, staging, base / cfg.name)
     except Exception:
         # Discard only the aside dir — the prior collection is untouched (a
@@ -265,15 +301,8 @@ def _create_one(
         # staging dir never leaks on a graceful failure. A hard kill
         # (BaseException) skips this and leaves a .tmp- dir, which discovery
         # excludes.
-        import shutil
-
         shutil.rmtree(staging, ignore_errors=True)
         raise
-
-    # Persist change-tracker state into the FINAL dir (used by the incremental
-    # update path); only when the connector supports it (files today).
-    if isinstance(connector, _SupportsSaveState):
-        connector.save_state(str(base / cfg.name))
 
 
 def update(
@@ -282,6 +311,7 @@ def update(
     collections_path: Optional[str] = None,
     *,
     manifest_factory: Callable[[Any, str], Any],
+    allow_deletions: bool = False,
 ) -> None:
     """Incrementally update v2 collections (only new/changed docs re-embedded).
 
@@ -289,11 +319,15 @@ def update(
     ``manifest_factory`` rebuilds a ``ConnectorRun`` from the stored manifest,
     the reader/converter yield the source documents, and each is upserted into
     the existing index keyed on ``ref_doc_id`` (unchanged → skipped, no
-    re-embed). Deletions are honored and the collection is built aside + swapped.
+    re-embed). Deletions are honored. The collection is built aside and swapped only when
+    its content changed; otherwise only the manifest is written.
+
+    ``allow_deletions`` lifts the deletion guard of a syncing connector; each
+    deletion is still confirmed with the source.
     """
     base = collections_base(collections_path)
     for cfg in configs:
-        _update_one(cfg, base, manifest_factory, phased_progress)
+        _update_one(cfg, base, manifest_factory, phased_progress, allow_deletions)
 
 
 def _update_one(
@@ -301,12 +335,13 @@ def _update_one(
     base: Path,
     manifest_factory: Callable[[Any, str], Any],
     phased_progress: Any,
+    allow_deletions: bool,
 ) -> None:
     from indexed.core.v2 import backends, egress
     from indexed.core.v2.adapter import to_nodes
     from indexed.core.v2.config_models import CoreV2EmbeddingConfig
     from indexed.core.v2.embedding.local import build_embed_model, embed_content_only
-    from indexed.core.v2.links_store import write_links
+    from indexed.core.v2.links_store import links_changed, write_links
     from indexed.core.v2.manifest import V2Manifest
     from indexed.core.v2.stores import load_storage_context, persist
 
@@ -338,10 +373,32 @@ def _update_one(
     # state is read from the LIVE collection dir; nothing is written there yet.
     run = manifest_factory(manifest, str(collection_dir))
     reader, converter = run.reader, run.converter
-    deletions = list(run.deletions or [])
     post_run = run.post_run
 
-    documents = _read_documents(reader, converter, phased_progress)
+    storage_context = None
+    state = None
+    if run.sync is None:
+        deletions = list(run.deletions or [])
+        documents = _read_documents(reader, converter, phased_progress)
+    else:
+        storage_context = load_storage_context(
+            collection_dir / "storage", manifest, skip_graph=True
+        )
+        indexed = storage_context.docstore.get_all_ref_doc_info() or {}
+        result = read_changes(
+            cfg.name,
+            run.sync,
+            converter,
+            SyncState.load(collection_dir),
+            {
+                doc_id: (info.metadata or {}).get("url") or ""
+                for doc_id, info in indexed.items()
+            },
+            allow_deletions=allow_deletions,
+            progress=phased_progress,
+        )
+        documents, deletions = result.documents, result.deletions
+        state = result.state
 
     now = datetime.now(timezone.utc).isoformat()
 
@@ -350,6 +407,8 @@ def _update_one(
     # empty update is a no-op, never a crash).
     # A snapshot run is never short-cut: an empty read means the source is empty.
     if not documents and not deletions and not run.snapshot:
+        if state is not None:
+            state.save(collection_dir)
         manifest.updated_time = now
         _atomic_write(manifest_path, _json_dumps(manifest.to_disk()))
         if post_run is not None:
@@ -366,6 +425,10 @@ def _update_one(
     storage_context = load_storage_context(
         collection_dir / "storage", manifest, skip_graph=True
     )
+    if storage_context is None:
+        storage_context = load_storage_context(
+            collection_dir / "storage", manifest, skip_graph=True
+        )
 
     from llama_index.core import load_index_from_storage
 
@@ -383,6 +446,8 @@ def _update_one(
     # unfindable. Deleting an absent id is a safe no-op (raise_error=False).
     for doc_id in deletions:
         index.delete_ref_doc(doc_id, delete_from_docstore=True)
+        # A document without chunks has no ref-doc info, only its hash.
+        docstore.delete_document(doc_id, raise_error=False)
 
     embeddings_started = False
     content_changed = bool(deletions)
@@ -397,19 +462,33 @@ def _update_one(
         doc_id = doc["id"]
         new_hash = _document_hash(doc)
         exists = docstore.get_ref_doc_info(doc_id) is not None
-        if exists and docstore.get_document_hash(doc_id) == new_hash:
-            continue
+        nodes = None
+        # A document without chunks has a hash but no ref-doc info.
+        if docstore.get_document_hash(doc_id) == new_hash and (
+            exists or not doc.get("chunks")
+        ):
+            if run.sync is None or not exists:
+                continue
+            # The source says it changed: equal text may carry new metadata.
+            nodes = to_nodes(doc, cfg.name)
+            if _same_metadata(_indexed_nodes(docstore, doc_id), nodes):
+                continue
         content_changed = True
+        vectors: dict[str, list[float]] = {}
         if exists:
+            # Read before the delete drops them.
+            vectors = _reusable_vectors(storage_context, docstore, doc_id, manifest)
             index.delete_ref_doc(doc_id, delete_from_docstore=True)
-        nodes = to_nodes(doc, cfg.name)
+        if nodes is None:
+            nodes = to_nodes(doc, cfg.name)
+        for node in nodes:
+            node.embedding = vectors.get(_embedding_key(node))
         if nodes:
             if phased_progress and not embeddings_started:
                 phased_progress.start_phase("Generating Embeddings")
                 embeddings_started = True
-            # Content-only vectors on the incremental path too: unchanged docs
-            # are skipped by hash, but every changed/new doc is re-embedded, so
-            # it must use the same content-only text as create (#403).
+            # Only the nodes without a reused vector are embedded, content-only
+            # as on create (#403).
             embed_content_only(nodes, embed_model)
             egress.check_dimension(len(nodes[0].embedding or []), info)
             if phased_progress:
@@ -420,16 +499,31 @@ def _update_one(
     if embeddings_started:
         phased_progress.finish_phase("Generating Embeddings")
 
+    manifest.updated_time = now
+    # A partial sync may read only older documents; the time never goes back.
+    earlier = [{"modifiedTime": manifest.last_modified_document_time}]
+    manifest.last_modified_document_time = _latest_modified_time(
+        documents + (earlier if state is not None else []),
+        default=manifest.last_modified_document_time,
+    )
+
+    # Nothing changed (the Jira/Confluence overlap re-returns documents): write
+    # the manifest only, never the storage files. Links change on their own.
+    if not content_changed and not links_changed(collection_dir / "storage", documents):
+        if state is not None:
+            state.save(collection_dir)
+        _atomic_write(manifest_path, _json_dumps(manifest.to_disk()))
+        if post_run is not None:
+            post_run()
+        emit_status("Collection content unchanged")
+        return
+
     # Recompute counts from the mutated docstore (distinct source documents /
     # total chunk nodes); preserve createdTime + the engine + reader blocks.
     source_ids = {
         (node.metadata or {}).get("source_id") for node in docstore.docs.values()
     }
     source_ids.discard(None)
-    manifest.updated_time = now
-    manifest.last_modified_document_time = _latest_modified_time(
-        documents, default=manifest.last_modified_document_time
-    )
     manifest.number_of_documents = len(source_ids)
     manifest.number_of_chunks = len(docstore.docs)
 
@@ -454,14 +548,19 @@ def _update_one(
         (staging / "manifest.json").write_text(
             _json_dumps(manifest.to_disk()), encoding="utf-8"
         )
+        # Carry the connectors' own state until post_run writes the new one: a crash
+        # in between cannot lose it, and a reader sees the source as stale, not unknown.
+        for name in _CONNECTOR_STATE_FILES:
+            if (collection_dir / name).is_file():
+                shutil.copyfile(collection_dir / name, staging / name)
+        if state is not None:
+            state.save(staging)
         _publish_and_swap(manifest, storage_context, staging, collection_dir)
     except Exception:
         # Discard only the aside dir — the live collection is untouched (a
         # replace_dir swap failure already rolled it back), so the staging dir
         # never leaks on a graceful failure. A hard kill (BaseException) skips
         # this and leaves a .tmp- dir, which discovery excludes.
-        import shutil
-
         shutil.rmtree(staging, ignore_errors=True)
         raise
 
@@ -472,8 +571,43 @@ def _update_one(
     # change-tracker sidecar is stale → the next update re-scans, still correct).
     if post_run is not None:
         post_run()
-    if not content_changed:
-        emit_status("Collection content unchanged")
+
+
+def _indexed_nodes(docstore: Any, doc_id: str) -> list["TextNode"]:
+    info = docstore.get_ref_doc_info(doc_id)
+    return [docstore.get_document(node_id) for node_id in info.node_ids]
+
+
+def _same_metadata(old: list["TextNode"], new: list["TextNode"]) -> bool:
+    """Whether two chunk sets of equal text also carry equal metadata."""
+
+    def by_id(nodes: list["TextNode"]) -> dict[str, Any]:
+        # The stored side went through JSON.
+        return {n.node_id: _json_loads(_json_dumps(n.metadata)) for n in nodes}
+
+    return by_id(old) == by_id(new)
+
+
+def _reusable_vectors(
+    storage_context: Any, docstore: Any, doc_id: str, manifest: "V2Manifest"
+) -> dict[str, list[float]]:
+    """A document's stored vectors, by the text that was embedded for each."""
+    # 0.0.x releases also embedded the path line, so such a vector may not match.
+    path_embedded = manifest.engine.indexed_version.startswith("0.0.")
+    vectors: dict[str, list[float]] = {}
+    for node in _indexed_nodes(docstore, doc_id):
+        key = _embedding_key(node)
+        if path_embedded and key != node.get_content():
+            continue
+        # The local store holds every vector; external ones are copies of it.
+        vectors[key] = storage_context.vector_store.get(node.node_id)
+    return vectors
+
+
+def _embedding_key(node: "TextNode") -> str:
+    from indexed.utils.provenance import embedding_text
+
+    return embedding_text(node.get_content(), node.metadata or {})
 
 
 def _publish_and_swap(
@@ -525,7 +659,7 @@ def _document_hash(doc: dict[str, Any]) -> str:
 def _atomic_write(path: Path, text: str) -> None:
     """Write ``text`` to ``path`` via a temp file + atomic ``os.replace``.
 
-    Used only by the empty-body timestamp bump: the manifest is rewritten in one
+    Used when an update changes no content: the manifest is rewritten in one
     atomic step so a crash can never leave a half-written manifest on disk.
     """
     tmp = path.with_name(f"{path.name}.tmp-{os.getpid()}")

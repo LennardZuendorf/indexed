@@ -5,6 +5,13 @@ from indexed.protocols.connectors import (
     DocumentReader,
 )
 from indexed.protocols.metadata import ConnectorMetadata
+from indexed.protocols.sync import (
+    MIN_ABSENCE,
+    Fetched,
+    Listing,
+    SourceSync,
+    SyncPlan,
+)
 from indexed.protocols.models import (
     Chunk,
     CollectionSearchResult,
@@ -28,10 +35,15 @@ __all__ = [
     "DocumentConverter",
     "DocumentMatch",
     "DocumentReader",
+    "Fetched",
     "IndexerRef",
+    "Listing",
+    "MIN_ABSENCE",
     "Manifest",
     "MatchedChunk",
     "PhasedProgressCallback",
     "ReaderDetails",
     "SourceConfig",
+    "SourceSync",
+    "SyncPlan",
 ]

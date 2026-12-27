@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-24
 applies: "src/indexed/connectors/**"
 ---
 
@@ -39,3 +39,8 @@ transforms them into searchable chunks (text + metadata) via the parsing module.
 `from_manifest` rebuilds `(reader, converter, deletions, post_run)` (a `ConnectorRun`) for
 an incremental update from the collection's own manifest, so **core's update path is
 source-agnostic** — one call for every connector, no per-type / `localFiles` branch.
+
+`ConnectorRun.sync` (and a `sync` attribute, for `create`) opts a remote connector into
+partial sync with deletions (`protocols/sync.py`,
+[contract](../../features/background-refresh/tech.md#partial-sync)). Without it the run
+behaves as above.

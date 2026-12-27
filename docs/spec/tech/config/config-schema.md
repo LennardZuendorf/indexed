@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-23
+updated: 2026-12-24
 applies: "src/indexed/config/**"
 ---
 
@@ -48,6 +48,11 @@ port = 8000
 watch_enabled = false
 watch_debounce_seconds = 2.0        # quiet period before one update runs
 watch_poll_interval_seconds = 2.0   # seconds between scans of the source tree
+# Opt-in refresh of remote collections while the server runs. Both keys are read
+# only from the global config.toml and the environment from before any `.env`:
+# a repository cannot turn them on. Off on Windows.
+refresh_enabled = false
+refresh_interval = "1h"             # "30m", "6h", "1d"; at least 5m
 
 [watch]
 debounce_seconds = 2.0     # quiet period before one update runs
