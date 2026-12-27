@@ -55,6 +55,7 @@ from indexed.config.storage import get_collections_path, get_global_root
 from indexed.config.workspace_selection import (
     WorkspaceSelection,
     find_definition,
+    find_git_root,
     load_selection,
 )
 
@@ -287,7 +288,11 @@ def _global_scope(
         selection=None,
         collections_path=get_collections_path(get_global_root()),
         roots=roots,
-        workspace=(roots[0] if roots else directory).resolve(),
+        # A repository root owns checkouts; a scratch folder listed first does not.
+        workspace=next(
+            (root for root in roots if find_git_root(root)),
+            roots[0] if roots else directory,
+        ).resolve(),
     )
 
 

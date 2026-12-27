@@ -29,6 +29,7 @@ from indexed.cli.errors import MCPError, mcp_error_envelope
 from indexed.cli.search_sources import declare_sources, scope_of
 from .collection_errors import unresolvable_collection_error
 from .config import resolve_config as _resolve_config
+from .links import walked_names
 from .scope import RequestScope, require_in_scope, resolve_request_scope
 
 
@@ -137,6 +138,8 @@ async def _scoped_statuses(
         return None, None, _boundary_envelope(e, "while listing collection statuses")
 
     names, unresolved = scope_of(scope.selection, statuses)
+    if scope.selection is None:  # status omits what it cannot read; name it anyway
+        names = sorted({*names, *walked_names(scope)})
     declarations = declare_sources(
         names=names, statuses=statuses, unresolved=unresolved
     )

@@ -25,7 +25,7 @@ from .collection_errors import unresolvable_collection_error
 from .config import resolve_config as _resolve_config
 from .formatting import apply_relevance_floor, build_search_payload
 from .scope import require_in_scope, resolve_request_scope
-from .links import run_links
+from .links import run_links, walked_names
 from .trail import run_trail
 
 _Workspace = Annotated[
@@ -314,6 +314,8 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
 
         whole_store = scope.selection is None
         scope_names, unresolved = scope_of(scope.selection, statuses)
+        if whole_store:  # status omits what it cannot read; name it anyway
+            scope_names = sorted({*scope_names, *walked_names(scope)})
         declarations = declare_sources(
             names=scope_names, statuses=statuses, unresolved=unresolved
         )

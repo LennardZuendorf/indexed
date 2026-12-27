@@ -17,6 +17,7 @@ import pytest
 from mcp.shared.exceptions import MCPError
 
 import indexed.mcp.resources as resources_module
+import indexed.mcp.scope as scope_module
 import indexed.mcp.tools as tools_module
 from indexed.mcp.server import mcp
 
@@ -459,3 +460,35 @@ def test_collection_resource_refuses_a_collection_outside_the_scope(
     result = _read("resource://collection/{name}", _ctx(repo), name="beta-docs")
 
     assert result["type"] == "CollectionOutsideScopeError"
+
+
+@pytest.mark.parametrize("surface", ["search", "resource"])
+def test_a_broken_collection_is_named_in_a_whole_store_answer(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, surface: str
+) -> None:
+    """The real status scan omits what it cannot read; the answer must not."""
+    store = _store(home, "broken-docs")
+    (store / "broken-docs" / "manifest.json").write_text("{not json", "utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    if surface == "search":
+        result = _call(_tool("search").fn, "query", ctx=_FakeContext())
+    else:
+        result = _read("resource://collections", _FakeContext())
+
+    assert [(s["collection"], s["status"]) for s in result["sources"]] == [
+        ("broken-docs", "unusable")
+    ]
+
+
+def test_the_repository_root_owns_a_fallback_request(
+    home: Path, tmp_path: Path
+) -> None:
+    """A scratch root listed first must not decide checkout ownership."""
+    scratch, repo = tmp_path / "scratch", tmp_path / "repo"
+    scratch.mkdir()
+    (repo / ".git").mkdir(parents=True)
+
+    scope = asyncio.run(scope_module.resolve_request_scope(_ctx(scratch, repo)))
+
+    assert scope.workspace == repo.resolve()

@@ -11,7 +11,7 @@ from .collection_errors import enveloped
 from .scope import RequestScope, resolve_request_scope
 
 
-def _walked_names(scope: RequestScope) -> tuple[str, ...]:
+def walked_names(scope: RequestScope) -> tuple[str, ...]:
     """The collections a link walk reads, as ``link_scope_names`` does for the CLI."""
     if scope.selection is not None:
         return scope.selection.scope
@@ -29,7 +29,7 @@ async def run_links(
 
     async def body() -> dict[str, Any]:
         scope = await resolve_request_scope(ctx, workspace=workspace)
-        names = await asyncio.to_thread(_walked_names, scope)
+        names = await asyncio.to_thread(walked_names, scope)
         return await asyncio.to_thread(
             engine.query_links,
             node,
