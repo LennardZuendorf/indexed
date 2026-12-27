@@ -508,6 +508,9 @@ jobs:
       # One interpreter for both measured sides, whatever the base pins.
       UV_PYTHON: "3.14"
     steps:
+    - name: Pin the model cache
+      # The tests isolate HOME; without this they miss the model fetched before.
+      run: echo "HF_HUB_CACHE=$RUNNER_TEMP/hf-hub" >> "$GITHUB_ENV"
     - name: Measure base and merge result
       id: bench
       uses: lennardzuendorf/pytest-bench-action@04a84ebbea593ea1a8be4d2e0edc23254ddd8a64 # v1.1.0
