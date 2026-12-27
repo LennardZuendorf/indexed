@@ -1,12 +1,13 @@
 ---
 type: hub
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Decisions
 
 Dated planning decisions, in the order recorded.
 
+- [2026-12-27: Beta status; supersedes Alpha status](beta-status.md)
 - [2026-12-26: PRs are benchmarked against their base, by pytest-bench-action](benchmark-compare-base.md)
 - [2026-12-23: Both migrate commands removed](remove-migrate-commands.md)
 - [2026-12-23: one change-aware CI workflow, Python 3.14 only](ci-overhaul.md)
