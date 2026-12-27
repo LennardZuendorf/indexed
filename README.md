@@ -8,7 +8,7 @@
 [![ci](https://img.shields.io/github/actions/workflow/status/LennardZuendorf/indexed/ci.yml?branch=main&label=ci&labelColor=2A2A30)](https://github.com/LennardZuendorf/indexed/actions/workflows/ci.yml)
 [![license: Sustainable Use](https://img.shields.io/badge/license-Sustainable%20Use-5C5C66?labelColor=2A2A30)](https://github.com/LennardZuendorf/indexed/blob/main/LICENSE)
 
-[Quick start](#quick-start) · [What you can do](#what-you-can-do) · [Connect an agent](#connect-an-agent) · [Docs](https://indexed.sh/docs) · [Guides](https://indexed.sh/guides)
+[Install](#install) · [Quick start](#quick-start) · [What you can do](#what-you-can-do) · [Connect an agent](#connect-an-agent) · [Docs](https://indexed.sh/docs) · [Guides](https://indexed.sh/guides)
 
 </div>
 
