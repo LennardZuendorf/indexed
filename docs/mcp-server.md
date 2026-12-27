@@ -6,7 +6,7 @@ Indexed exposes a Model Context Protocol server for AI agent integration. To reg
 
 | Tool | What it does |
 | --- | --- |
-| `search` | Search every collection the repository selects |
+| `search` | Search every collection the repository selects, or the whole store without an `indexed.toml` |
 | `search_collection` | Search one collection |
 | `expand` | Return a hit with its neighbouring chunks |
 | `navigate` | Follow definitions, references and calls in a checkout; needs `INDEXED__DEVELOPER__PYTHON_SERVER` or `INDEXED__DEVELOPER__TYPESCRIPT_SERVER` (absolute path to the language server, set in the server's environment) |
@@ -36,26 +36,29 @@ first source that can name one:
    gets its own scope.
 4. The nearest `indexed.toml` at or above the server's working directory, unless it belongs
    to indexed's own installation or a plugin bundle.
-5. Otherwise a named error.
+5. Otherwise the whole global store (`~/.indexed`), and the search result says
+   so in [`scope`](reference/search-output.md#scope--no-indexedtoml-applied).
 
-Sources 1 and 3 are authoritative once reached: a configured path that holds no
-`indexed.toml` is reported as such rather than replaced by a different
-repository. Two clients in two repositories still get two different, correct
-answers.
+A `--workspace` or `INDEXED_WORKSPACE` directory without an `indexed.toml` also
+means the whole global store, never a different repository's file. Two clients
+in two repositories with definitions still get two different answers. Without a
+definition, a client can read every collection in the store, including other
+projects'.
 
 Every tool also takes an optional `workspace`: the absolute directory of one of the
 client's `indexed.toml` files. It picks between several and cannot override `--workspace`.
 
-A request that cannot be placed fails closed and says why:
+A request that cannot be placed safely is an error that says why:
 
 | Error `type` | Meaning |
 | --- | --- |
-| `NoRequestScopeError` | no flag, the client did not answer roots (or its roots carry no definition), no env, and no working-directory definition — or a configured path has none |
+| `NoRequestScopeError` | a configured path is not a directory; the client advertises roots, did not answer and no other source names a definition; or a tool's `workspace` argument matches none |
 | `AmbiguousRequestScopeError` | the presented roots resolve to more than one `indexed.toml` |
-| `CollectionOutsideScopeError` | a collection named in a call is outside that selection |
+| `CollectionOutsideScopeError` | a collection named in a call is outside the definition's selection |
 
-The remedy is a committed definition at the repository root (`indexed init
---write-definition` creates one):
+A malformed `indexed.toml` or an unsupported `version` is an error too
+(`WorkspaceSelectionError`). To limit a repository's searches, commit a
+definition at its root (`indexed init` sets one up):
 
 ```toml
 version = 1
@@ -64,14 +67,12 @@ version = 1
 use = ["my-docs"]
 ```
 
-A client with no MCP roots works when the server is scoped explicitly:
+A client with no MCP roots is scoped to a repository by the server's setup:
 
 ```bash
 indexed install hermes                      # writes INDEXED_WORKSPACE = this repo
 indexed mcp run --workspace ~/src/my-repo   # hand-written configs
 ```
-
-The error envelope names this one-line fix, instead of hanging the call.
 
 ## Server mode
 

@@ -18,8 +18,8 @@ indexed index create files --collection my-code --path . --checkout-index
 indexed index create github --collection my-github --repo owner/name --include-pull-requests
 ```
 
-The MCP server needs a committed `indexed.toml` that lists both collections. The CLI and
-editor use it too, and without one they read every collection in the store:
+A committed `indexed.toml` that lists both collections scopes the MCP server, the CLI and
+the editor to them; without one they read every collection in the store:
 
 ```toml
 # indexed.toml — commit this file.

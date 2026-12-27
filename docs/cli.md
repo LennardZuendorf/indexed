@@ -5,7 +5,7 @@ The commands by task. `indexed <command> --help` lists every option, and
 
 ```bash
 # Setup
-indexed init                              # model + data dirs; builds what indexed.toml declares
+indexed init                              # model + data dirs; builds what indexed.toml declares (or offers one)
 
 # Create collections (Jira/Confluence auto-detect Cloud vs Server from --url)
 indexed index create files --collection my-project --path ./src
@@ -19,6 +19,7 @@ indexed index create github --collection my-repo --repo owner/repo   # issues; -
 # Search
 indexed index search "authentication flow"
 indexed index search "bug reports" --collection jira-issues
+indexed index search "bug reports" -c jira-issues -c wiki  # exactly these
 indexed index search "why was this refactored" --rerank
 indexed index search "authentication flow" --json        # indexed.search/1 payload
 indexed index search "recent work" --changed-since HEAD~5  # files collections
@@ -140,24 +141,28 @@ removes a collection without `--force`.
 ## Without a definition file
 
 ```bash
-indexed init                                                      # fetch the model only
+indexed init --skip-sources                                       # fetch the model, ask nothing
 indexed index create files --collection my-project --path ./src
 indexed index search "your query"
 indexed index search "your query" --json                          # the payload MCP tools return
 ```
 
+Without an `indexed.toml`, a search covers every collection in the store. On a terminal,
+`indexed init` and `indexed index create` offer to
+[set one up](indexed-toml.md).
+
 ## The model download
 
 `indexed init` creates `~/.indexed`, validates your config and fetches the embedding model
-`sentence-transformers/all-MiniLM-L6-v2` into the Hugging Face cache (`~/.cache/huggingface`,
-override with `HF_HOME`). It fetches only the files the embedder loads: the ONNX export it
+`sentence-transformers/all-MiniLM-L6-v2` into the Hugging Face cache (`~/.cache/huggingface`;
+`HF_HOME`, `HF_HUB_CACHE` and `XDG_CACHE_HOME` move it). It fetches only the files the embedder loads: the ONNX export it
 runs by default, the safetensors weights it falls back to, the tokenizer, and the configs the
 sentence-transformers modules read, about 178 MB on a clean cache. It does not fetch the
 repository's other exports (OpenVINO, TF, the quantised ONNX, the torch `.bin`). It is
 idempotent.
 
 Skipping it is safe, and it defers nothing beyond that download: the first
-`index create` fetches the same ~178 MB at that moment instead. Neither path ever
+command that embeds fetches the same ~178 MB at that moment instead, and says so. Neither path ever
 pulls the whole repository, and after that one download every command reads the
 cache and works offline (`HF_HUB_OFFLINE=1`). A cache from an older
 release has no ONNX export: re-running `indexed init` fetches just that one file (90 MB) and

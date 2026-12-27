@@ -3,10 +3,18 @@
 A committed `indexed.toml` at the root of a repository decides which collections the CLI, the
 MCP server and the editor search there. `version = 2` can also declare how to build them.
 
+Without a file, the CLI, the MCP server and the editor search every collection in
+`~/.indexed`.
+
 `indexed init --write-definition` writes the first one with the repository's own files as a
-source, and builds it. It needs a Git repository and never edits an existing file. On a
-terminal, plain `indexed init` offers the same, default no. Collection names are shared by
-every project on the machine, so keep them specific.
+source, and builds it. It needs a Git repository and never edits an existing file.
+Collection names are shared by every project on the machine, so keep them specific.
+
+On a terminal where no `indexed.toml` applies, plain `indexed init` offers to set one up
+instead (default no): pick existing collections, add new sources, review the file, then it
+builds them. `indexed index create` makes the same offer afterwards, with the new
+collection preselected (not with `--local`). Both also work outside Git, never in your home
+folder or above, and neither asks without a terminal, in CI or in a machine output mode.
 
 ## Add issues and a wiki
 
@@ -31,7 +39,7 @@ names are in [Sources](sources.md#credentials).
 | Flag | Effect |
 |---|---|
 | `--trust-host <host>` | Let declared sources send your token to a self-hosted or Enterprise host (repeatable) |
-| `--skip-sources` | Prepare the model and directories only |
+| `--skip-sources` | Prepare the model and directories only, and ask nothing |
 | `--rebuild-changed` | Rebuild sources whose declaration changed, without asking |
 
 Refresh from inside the repository after a commit, checkout or pull, or when files
@@ -91,9 +99,9 @@ the machine that has them. Both resolve against `~/.indexed/data/`, so nothing i
 into the repository. A collection in a project's own `./.indexed` is not shared: build it
 again in the shared store. With the file in place `indexed index search` searches **only** the listed or
 declared collections, and `indexed lsp` scopes `workspace/symbol`, hover and diagnostics
-the same way; `--collection NAME` still searches outside them, with one
-warning line. Without the file nothing changes: every collection in the store is
-in scope.
+the same way; `-c NAME` (repeatable) still searches outside them, with one
+warning line per outside name. Without the file every collection in the store is
+in scope, over MCP too.
 
 The file is a **declaration**, not a lock: it says what the repository will
 search, and the store says what exists today. So a fresh clone is not deadlocked
@@ -107,7 +115,7 @@ command: tolerance is about the store's contents, never about a file that cannot
 be read. `index search` answers from the entries that resolve and names a dead
 one per source in the payload (`sources[].status = "missing"`, with the file and
 the remedy); `indexed init` builds it or names it, and `indexed lsp` fails loudly, because
-it cannot report a per-entry gap. `index create` never edits the file: a
+it cannot report a per-entry gap. `index create` never edits an existing file: a
 collection created in a repo with a definition warns that it is outside the scope
 until you list it — unless the definition already names it, which is exactly the
 bootstrap. Names are what travel: a stable id binds one machine's registry
