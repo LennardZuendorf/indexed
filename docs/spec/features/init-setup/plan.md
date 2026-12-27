@@ -11,7 +11,7 @@ updated: 2026-12-27
 **Requirements:** [product.md](product.md). Base branch: `claude/cli-experience`.
 Test first, one commit per unit, `task check` before each push.
 
-- [ ] **init-setup/1 — MCP fallback (R1, R2).** `mcp/scope.py`: `RequestScope.selection`
+- [x] **init-setup/1 — MCP fallback (R1, R2).** `mcp/scope.py`: `RequestScope.selection`
   becomes optional and the scope carries its own workspace directory (first root, else the
   flag or env directory, else cwd) for checkout ownership. No definition (flag or env
   directory without one, indexed's own bundled file) yields a whole-store scope on the
@@ -22,14 +22,14 @@ Test first, one commit per unit, `task check` before each push.
   `startup_scope`, `watch_definitions` and `require_in_scope` handle it; it never registers
   for refresh or watch. Callers in `mcp/tools.py`, `resources.py`, `trail.py`, `links.py`
   read it. Tool docstrings change. Tests that assert `NoRequestScopeError` change.
-- [ ] **init-setup/2 — Scope note (R3).** Optional `scope` key in `indexed.search/1`
+- [x] **init-setup/2 — Scope note (R3).** Optional `scope` key in `indexed.search/1`
   (`mcp/formatting.py`), MCP and CLI `--json`, only on fallback to the global store; one
   line in the CLI text view. `docs/reference/search-output.md`.
-- [ ] **init-setup/3 — Model download (R7).** `core/model_cache.py` honours
+- [x] **init-setup/3 — Model download (R7).** `core/model_cache.py` honours
   `XDG_CACHE_HOME`, `HUGGINGFACE_HUB_CACHE`, `~` and `$VARS` like
   `huggingface_hub`; one stderr notice before a first download.
   Offline variables still fail as today.
-- [ ] **init-setup/4 — Setup flow (R4, R6).** New `cli/init_setup.py`: checkbox of global
+- [x] **init-setup/4 — Setup flow (R4, R6).** New `cli/init_setup.py`: checkbox of global
   collections (`use`; skipped on an empty store, may select none), a repeat loop for
   sources with its own prompts for the `indexed.toml` keys (`path` relative and inside the
   repository; quoted table names where needed), review, then one exclusive create validated
@@ -37,7 +37,7 @@ Test first, one commit per unit, `task check` before each push.
   resolved store is the global one, so a local store or legacy pointer is never stranded. Building stays
   `build_sources`. `--write-definition` is unchanged. Git root, or outside Git the current
   folder, never `$HOME` or above.
-- [ ] **init-setup/5 — Offer after create (R5, R6).** Hook at the end of
+- [x] **init-setup/5 — Offer after create (R5, R6).** Hook at the end of
   `execute_create_command`, after its config overlay is released; a cancel or
   failed build there does not fail the create or drop the wizard's rerun line. Calls unit 4 with the new collection preselected (checkbox
   gains a default). Skipped for `--local` and for builds `init` runs.
