@@ -28,6 +28,10 @@ indexed index search "what changed lately" --git-rerank
 indexed index search "auth" --freshness                    # warn if the index is behind
 # A filter a collection cannot honour warns per collection, never silently
 
+# Follow recorded links (see knowledge-graph.md)
+indexed index trail my-code src/app.py:42     # commit, pull request, issue
+indexed index links owner/name#12             # what links to and from it
+
 # Manage collections
 indexed index inspect                    # list all collections
 indexed index inspect my-project         # inspect specific collection (+ freshness)

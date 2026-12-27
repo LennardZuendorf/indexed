@@ -188,6 +188,18 @@ indexed index search "retry policy" --git-provenance --freshness
 Commit messages and diffs can be searched too, once you turn that on. See
 [Git history](https://github.com/LennardZuendorf/indexed/blob/main/docs/cli.md#git-history).
 
+### Ask why a line is there
+
+indexed follows recorded links from a line of code to its commit, pull request and issue, and
+names every hop it cannot find. It needs Git history turned on. (Built, not yet released.)
+
+```bash
+indexed index trail my-code src/app.py:42
+indexed index links owner/name#12
+```
+
+Setup, MCP tools and the editor view: [Knowledge graph](https://github.com/LennardZuendorf/indexed/blob/main/docs/knowledge-graph.md).
+
 ### Share an index between repositories
 
 Build a collection once, then list its name in any other repository on the same machine. That

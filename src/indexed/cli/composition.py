@@ -287,6 +287,17 @@ def resolve_collections_context(
     )
 
 
+def link_scope_names(context: CliContext) -> tuple[str, ...]:
+    """The collections a CLI or LSP link walk may read."""
+    if context.selection is not None:
+        return context.selection.scope
+    from indexed.core import engine
+
+    # No definition selects a subset, so the whole store is the scope.
+    # Not ``status``: it drops a corrupt manifest, and the walk must name it.
+    return tuple(engine.link_collection_names(context.collections_path))
+
+
 # --- the two core-facade callables + wiring bundles ---------------------------
 
 

@@ -10,6 +10,9 @@ code: [src/indexed/cli]
 |---------|--------|-------------|
 | **Create Collections** | ✅ Shipped | `indexed index create` |
 | **Search** | ✅ Shipped | `indexed index search` |
+| **Trail** | ✅ Built, unreleased | `indexed index trail <collection> <path:line>`: commit, pull request and issue behind a line ([knowledge-graph](../features/knowledge-graph/design.md)) |
+| **Links** | ✅ Built, unreleased | `indexed index links <node>`: what links to and from a node; `--html` writes an offline graph page |
+| **Editor history** | ✅ Built, unreleased | `indexed lsp` hover adds "This line"; a code action opens its graph |
 | **Update** | ✅ Shipped | `indexed index update` |
 | **Inspect** | ✅ Shipped | `indexed index inspect` |
 | **Remove** | ✅ Shipped | `indexed index remove` |
