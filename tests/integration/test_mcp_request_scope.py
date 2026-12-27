@@ -416,3 +416,43 @@ def test_a_client_sees_declared_and_used_collections(
     assert set(sources) == {declared, used, ghost}
     assert sources[ghost]["status"] == "missing"
     assert f"builds what [sources.{ghost}] declares" in sources[ghost]["error"]
+
+
+def test_a_default_client_is_asked_for_its_roots(
+    tmp_path: Path, isolated_home: Path, server: str
+) -> None:
+    """The default connect mode has no back-channel for `roots/list`."""
+    from fastmcp import Client
+
+    repo = tmp_path / "repo"
+    _define(repo, ALPHA)
+
+    async def drive() -> tuple[dict, dict, dict]:
+        async with Client(server, roots=_roots(repo)) as client:
+            search = await client.call_tool("search", {"query": "q"})
+            outside = await _read(client, f"resource://collection/{BETA}")
+            listing = await _read(client, "resource://collections")
+        return _payload(search), outside, listing
+
+    search, outside, listing = asyncio.run(drive())
+
+    assert "scope" not in search, search
+    assert [source["collection"] for source in search["sources"]] == [ALPHA]
+    assert outside["type"] == "CollectionOutsideScopeError"
+    assert [source["collection"] for source in listing["sources"]] == [ALPHA]
+
+
+def test_a_default_client_with_two_definitions_is_ambiguous(
+    tmp_path: Path, isolated_home: Path, server: str
+) -> None:
+    from fastmcp import Client
+
+    alpha, beta = tmp_path / "alpha", tmp_path / "beta"
+    _define(alpha, ALPHA)
+    _define(beta, BETA)
+
+    async def drive() -> dict:
+        async with Client(server, roots=_roots(alpha, beta)) as client:
+            return _payload(await client.call_tool("search", {"query": "q"}))
+
+    assert asyncio.run(drive())["type"] == "AmbiguousRequestScopeError"

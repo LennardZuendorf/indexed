@@ -418,6 +418,51 @@ def _client_advertises_roots(session: Any) -> bool:
         return True
 
 
+#: The key a modern client answers the roots question under.
+ROOTS_KEY = "roots"
+
+
+def _is_modern(ctx: Any) -> bool:
+    """Whether this request's protocol has no back-channel to ask over."""
+    from mcp_types.version import MODERN_PROTOCOL_VERSIONS
+
+    request = getattr(ctx, "request_context", None)
+    return getattr(request, "protocol_version", None) in MODERN_PROTOCOL_VERSIONS
+
+
+def roots_question(ctx: Any) -> Any:
+    """What to answer instead of the result so the client sends its roots, or ``None``.
+
+    A modern client is asked inside the reply and retries with the answer
+    (SEP-2322); ``roots/list`` cannot be sent to it.
+    """
+    if not _is_modern(ctx) or ctx.input_responses is not None:
+        return None
+    if not _client_advertises_roots(ctx.session):
+        return None
+    flag = _explicit_workspace
+    if flag is not None and (find_definition(flag) is not None or not flag.is_dir()):
+        return None
+    from mcp import types
+
+    return types.InputRequiredResult(
+        input_requests={ROOTS_KEY: types.ListRootsRequest()}
+    )
+
+
+def _answered_roots(ctx: Any) -> Optional[tuple[Path, ...]]:
+    declared = getattr((ctx.input_responses or {}).get(ROOTS_KEY), "roots", None)
+    if declared is None:
+        return None
+    return _root_paths(declared)
+
+
+def _root_paths(declared: Iterable[Any]) -> tuple[Path, ...]:
+    return tuple(
+        path for path in (root_path(root.uri) for root in declared) if path is not None
+    )
+
+
 async def request_roots(ctx: Any) -> Optional[tuple[Path, ...]]:
     """The client's roots as paths, or ``None`` when the client did not answer.
 
@@ -433,6 +478,8 @@ async def request_roots(ctx: Any) -> Optional[tuple[Path, ...]]:
     if not _client_advertises_roots(session):
         logger.debug("MCP client did not advertise the roots capability")
         return None
+    if _is_modern(ctx):
+        return _answered_roots(ctx)
     try:
         declared = await asyncio.wait_for(
             session.list_roots(), timeout=ROOTS_TIMEOUT_SECONDS
@@ -448,11 +495,7 @@ async def request_roots(ctx: Any) -> Optional[tuple[Path, ...]]:
     except Exception as exc:  # noqa: BLE001 - any failure here means "no answer"
         logger.debug("MCP client did not present roots: {}", exc)
         return None
-    return tuple(
-        path
-        for path in (root_path(root.uri) for root in declared.roots)
-        if path is not None
-    )
+    return _root_paths(declared.roots)
 
 
 def _owes_roots(ctx: Any) -> bool:
