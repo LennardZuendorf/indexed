@@ -181,7 +181,7 @@ def _line(text: str) -> None:
 
 
 def _show(report: SourceReport) -> None:
-    # Masked once, for the terminal and for the machine payload.
+    # Masked once, for the terminal and for both machine payloads.
     report.detail = masking.clean_external(report.detail)
     _line(f"{report.name}: {_summary(report)}")
 

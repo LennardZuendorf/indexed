@@ -15,6 +15,7 @@ import pytest
 from typer.testing import CliRunner
 
 from indexed.cli import init_sources
+from indexed.cli.knowledge.commands import _checkout_index
 from indexed.cli.app import app
 from indexed.config.source_declarations import SourceDeclaration
 from indexed.config.storage import get_collections_path, get_global_root
@@ -731,3 +732,33 @@ def test_search_references_expand_in_a_managed_checkout(
     )
     assert "penguin migration survey" in _ok(expanded)
     assert next(picks, None) is None
+
+
+@pytest.mark.parametrize("machine", [True, False])
+def test_an_interrupted_managed_watch_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, machine: bool
+):
+    repo = _committed(tmp_path / "repo")
+    _ok(_init(monkeypatch, repo))
+    _write(repo / "docs" / "more.md")
+
+    def interrupt(*args: Any, **kwargs: Any) -> bool:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(_checkout_index, "update_checkout", interrupt)
+    root = ["--output", "json"] if machine else []
+
+    result = runner.invoke(
+        app, ["--log-level", "ERROR", *root, "index", "watch", DOCS, "--once"]
+    )
+
+    if not machine:
+        assert "Stopped watching." in _ok(result)
+        return
+    document = json.loads(result.stdout)
+    assert (result.exit_code, document["exit_code"], document["ok"]) == (
+        130,
+        130,
+        False,
+    )
+    assert [error["code"] for error in document["errors"]] == ["cancelled"]

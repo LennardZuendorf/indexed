@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import sys
 from typing import Any
 
 from rich.cells import cell_len
@@ -152,6 +153,15 @@ def _runs_mcp_server(group: Any, ctx: Any, args: list[str]) -> bool:
 
 class IndexedRootGroup(IndexedGroup):
     """The main CLI shows its wordmark on interactive root help."""
+
+    def main(self, args=None, *pargs, **kwargs):
+        from .output_runner import is_machine_run, run
+
+        line = sys.argv[1:] if args is None else list(args)
+        if not is_machine_run(self, line):
+            return super().main(args, *pargs, **kwargs)
+        prog_name = pargs[0] if pargs else kwargs.pop("prog_name", None)
+        return run(self, line, super().main, prog_name=prog_name, **kwargs)
 
     def parse_args(self, ctx, args):
         # --help is eager and runs before --simple-output's callback.

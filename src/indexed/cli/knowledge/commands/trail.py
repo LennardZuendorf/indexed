@@ -16,6 +16,7 @@ from rich.text import Text
 from indexed.config.errors import ConfigurationError, IndexedError
 from indexed.core.result_identity import strip_control
 
+from ... import output
 from ...errors import exit_code_for, format_cli_error, mcp_error_envelope
 from ...utils.components import print_error
 from ...utils.components.theme import get_dim_style, get_heading_style
@@ -68,6 +69,11 @@ def _gaps(
 
 def _fail(exc: Exception, json_output: bool) -> NoReturn:
     error = exc if isinstance(exc, IndexedError) else IndexedError(str(exc))
+    if output.active():
+        code = 1 if json_output else exit_code_for(error)
+        if isinstance(exc, ValueError):  # what was asked for, not a defect
+            output.fail("usage_error", output.clean_external(str(exc)), exit_code=code)
+        output.fail_exception(exc, exit_code=code)
     if json_output:
         print_json(mcp_error_envelope(error))
         raise typer.Exit(1)
@@ -131,6 +137,7 @@ def trail(
         resolved = resolve_collections_context(
             mode_override=(ctx.obj or {}).get("mode_override"), strict_selection=False
         )
+        output.set_store(resolved)
         names = link_scope_names(resolved)
         if resolved.selection is not None and collection not in names:
             raise ConfigurationError("Collection outside workspace scope.")
@@ -145,8 +152,8 @@ def trail(
     except (IndexedError, ValueError, OSError) as exc:
         _fail(exc, json_output)
 
-    if json_output:
-        print_json(payload)
+    if json_output or output.active():
+        output.emit(payload)
     else:
         _render(payload)
 

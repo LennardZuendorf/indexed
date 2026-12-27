@@ -21,6 +21,7 @@ from .knowledge.commands.search_view import expand_command, hit_reference
 from .utils import prompts
 from .utils.components import print_error
 from .utils.console import console, render_user_text
+from . import output
 from .utils.simple_output import is_simple_output
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -44,6 +45,8 @@ class _Refused(Exception):
 
 def require_browser(ctx: typer.Context, json_output: bool) -> None:
     """Exit 2 before searching when nobody can browse."""
+    if output.active():
+        ctx.fail("--interactive cannot be used with --output json.")
     if json_output or is_simple_output():
         ctx.fail("--interactive cannot be used with --json or --simple-output.")
     if not prompts.can_prompt():

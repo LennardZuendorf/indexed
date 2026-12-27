@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from typing import Any, Callable, NoReturn, Sequence
 
 import typer
 
+from indexed.protocols.cli_output import ErrorCode
+
+from .. import output
 from .components import print_error
 from .console import console, strip_control
 from .simple_output import is_simple_output
@@ -30,8 +34,15 @@ def _env_flag(name: str) -> bool:
     return os.getenv(name, "").lower() not in ("", "0", "false", "no")
 
 
-def refuse(message: str) -> NoReturn:
+def refuse(
+    message: str, code: ErrorCode = "missing_argument", *, hint: str | None = None
+) -> NoReturn:
     """Stop a run that cannot prompt; ``message`` names what supplies the value."""
+    if hint is None:
+        # Guessed from the message: pass ``hint`` when it quotes user text.
+        named = re.search(r"--[a-z][a-z-]*|\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b", message)
+        hint = named[0] if named else None
+    output.error(code, message, hint)
     if is_simple_output():
         # stdout carries only the machine payload.
         typer.echo(f"Error: {message}", err=True)

@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 import questionary
 
+from indexed.cli import output
 from indexed.cli.utils import simple_output
 from indexed.config import reload as reload_config
 
@@ -18,11 +19,14 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.delenv("INDEXED_WORKSPACE", raising=False)
+    # CI runners set it, which would point host configs outside the fake home.
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     monkeypatch.chdir(work)
     monkeypatch.setattr(Path, "home", lambda: home)
     simple_output.reset_simple_output()
     reload_config()
     yield home
+    assert not output.active()
     simple_output.reset_simple_output()
     reload_config()
 
