@@ -14,7 +14,7 @@
 
 indexed builds a search index over your code, docs, issues and wikis, and by default keeps it
 on your machine. Coding agents such as Claude Code, Codex and OpenCode search it over MCP. You can
-search the same index from the terminal and from your editor.
+search the same index from the terminal and from your editor. indexed is in beta.
 
 ## Why indexed
 
@@ -58,8 +58,6 @@ uv run indexed --help
 Keep `--python 3.14`. Without it, uv may install an older release that still accepts your
 default Python. Python 3.15 does not work, because `onnxruntime` has no build for it.
 
-Packaged installs give you the latest release; this page describes `main`.
-
 ## Quick start
 
 **1. Prepare the machine.** This downloads the embedding model, about 178 MB, once:
@@ -81,7 +79,7 @@ every collection on the machine. To limit them, say yes when step 2 offers to se
 file, or save this as `indexed.toml` in the repository root and commit it:
 
 ```toml
-version = 1
+version = 2
 
 [collections]
 use = ["acme-api"]
@@ -150,11 +148,11 @@ indexed init
 | Source | What is indexed | Credentials |
 |---|---|---|
 | Files | Code, Markdown, PDF, DOCX, PPTX, XLSX, HTML and images | none |
-| GitHub | Issues; with `index create`, also pull request threads and Projects boards | `GITHUB_TOKEN` or `gh auth login` |
 | Jira | Issues matching a JQL query, Cloud and Data Center | `ATLASSIAN_EMAIL` and `ATLASSIAN_TOKEN` |
 | Confluence | Pages matching a CQL query, Cloud and Data Center | `ATLASSIAN_EMAIL` and `ATLASSIAN_TOKEN` |
 | Outline | Documents and attachments, Cloud or self-hosted | `OUTLINE_API_TOKEN` |
 | Notion | Pages and databases shared with your integration | `NOTION_TOKEN` |
+| GitHub | Issues; with `index create`, also pull request threads and Projects boards | `GITHUB_TOKEN` or `gh auth login` |
 | Slack | Threads and daily messages of listed channels, not DMs | `SLACK_TOKEN` |
 
 Jira and Confluence Data Center use other variables. See
@@ -200,7 +198,7 @@ Commit messages and diffs can be searched too, once you turn that on. See
 ### Ask why a line is there
 
 indexed follows recorded links from a line of code to its commit, pull request and issue, and
-names every hop it cannot find. It needs Git history turned on. (Built, not yet released.)
+names every hop it cannot find. It needs Git history turned on.
 
 ```bash
 indexed index trail my-code src/app.py:42
@@ -264,7 +262,7 @@ Run the command inside your repository. It becomes the default for clients that 
 server which project they are in.
 
 ```bash
-indexed install                 # every agent found on this machine
+indexed install                 # pick agents; in scripts, every agent found
 indexed install --dry-run       # show each file that would change
 indexed install --remove        # take it all out again
 ```
@@ -276,12 +274,12 @@ To set up one agent, name it:
 | Claude Code | `indexed install claude-code` | skills, session and search nudges |
 | Codex | `indexed install codex` | skills, session and search nudges |
 | OpenCode | `indexed install opencode` | skills, session nudge |
-| Droid | `indexed install droid` | skills, session nudge |
+| Claude Desktop | `indexed install claude-desktop` | server only |
 | Hermes Agent | `indexed install hermes` | skills, session nudge |
 | OpenClaw | `indexed install openclaw` | skills, session nudge |
+| Droid | `indexed install droid` | skills, session nudge |
 | Oh My Pi | `indexed install omp` | skills, session nudge |
 | pi | `indexed install pi` | skills, session nudge |
-| Claude Desktop | `indexed install claude-desktop` | server only |
 
 The nudges remind the agent to search the index. They never approve or block a tool call, and
 the rest of your agent's configuration stays as it is. Codex, Hermes and OpenClaw run them only

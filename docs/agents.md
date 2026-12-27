@@ -7,7 +7,7 @@ short config entry by hand. What the server answers for a repository is in
 ## Install
 
 ```bash
-indexed install              # every agent found on this machine
+indexed install              # pick agents; in scripts, every agent found
 indexed install --dry-run    # show each file that would change
 indexed install --remove     # take it all out again
 ```
