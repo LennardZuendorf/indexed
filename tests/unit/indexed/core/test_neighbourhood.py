@@ -292,6 +292,7 @@ def test_mcp_links_uses_request_scope(world: World, monkeypatch):
     request = SimpleNamespace(
         selection=SimpleNamespace(scope=("gh",), path=world.repo / "indexed.toml"),
         collections_path=world.store,
+        workspace=world.repo,
     )
     resolve = AsyncMock(return_value=request)
     monkeypatch.setattr(mcp_links, "resolve_request_scope", resolve)

@@ -3,7 +3,7 @@ type: feature-product
 feature: mcp-request-scope
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-12-07
+updated: 2026-12-27
 ---
 
 # Feature: MCP Request Scope — Product
@@ -36,8 +36,10 @@ into the entry it creates, and `indexed mcp run --workspace <path>` covers
 hand-written configs. That default is a fallback, never a lock — a client that
 does answer roots always gets its own per-request scope.
 
-The server never falls back: no roots, no definition, or roots that disagree are
-an error the agent can read, not an unfiltered store.
+A request no definition places searches the whole global store and says so
+([init-setup](../init-setup/product.md) R1, R3). A failure to place it is not an
+absence: roots that disagree or go unanswered, and broken files or paths, stay
+errors the agent can read.
 
 ## Requirements
 
@@ -54,17 +56,19 @@ an error the agent can read, not an unfiltered store.
   `resource://collections*` resources and the per-collection resource all apply
   the same scope to the same request; there is no path where search is scoped but
   status is not.
-- **R4 — Fail closed, loud and named.** A request no source can place — no
-  flag, no usable roots, no env, no working-directory definition — or whose
-  roots resolve to two conflicting definitions gets a documented error envelope
-  naming the error type and zero collections. It never inherits another
-  request's scope and never widens to the whole store.
-- **R5 — MCP scope is a boundary, unlike the CLI's default.** On the CLI a
-  missing definition means "every collection" (workspace-selection R4) and an
-  explicit `--collection` outside the selection still runs with a warning
-  (R5). The MCP server is shared by unrelated projects, so there absence and
-  out-of-scope names are errors. This divergence is deliberate and documented;
-  the parity claim covers a workspace that *has* a definition.
+- **R4 — Absence reads the whole store; failure is named.** *Superseded
+  2026-12-27 by the owner's request: "we should always default to our global".*
+  A request no source places (no definition from the flag, roots, env or working
+  directory) searches every collection of the global store. Conflicting
+  definitions, a malformed file, a configured path that is not a directory, an
+  unmatched tool `workspace` and an advertised but unanswered `roots/list` (when
+  no definition is found elsewhere) get a documented error envelope. A request
+  never inherits another request's scope.
+- **R5 — A definition is a boundary over MCP, unlike the CLI's default.**
+  *Narrowed 2026-12-27, same request.* Under a definition an out-of-scope name
+  is an error, where the CLI runs an explicit `--collection` with a warning.
+  Without one the whole store is in scope, so such a client can read every
+  global collection, including other projects'.
 
 ## Non-goals
 

@@ -30,6 +30,7 @@ from ...utils.components import print_error, print_info
 from ...errors import exit_code_for, format_cli_error
 from indexed.core.errors import CoreError, EmptyQueryError
 from indexed.config.errors import ConfigurationError
+from indexed.config.storage import get_collections_path, get_global_root
 from indexed.utils.publish_lock import reading
 from .search_render import format_search_results, quota_filled
 from .search_envelope import effective_limits, emit_search
@@ -335,6 +336,12 @@ def search(
     workspace = workspace if isinstance(workspace, Path) else None
     selection = getattr(cli_ctx, "selection", None)
     output.set_store(cli_ctx)
+    # No definition and the global store (not --local, not a legacy pointer).
+    global_fallback = (
+        selection is None
+        and getattr(cli_ctx, "mode", None) != "local"
+        and Path(collections_path) == get_collections_path(get_global_root())
+    )
 
     # Notices the resolver produced (deprecated pointer, ignored --local) belong
     # to whoever owns the output stream: plain text on stderr under --json /
@@ -560,6 +567,7 @@ def search(
                         # abstention rule the scope would have used — MCP's
                         # twin branch reports it too (the #397 contract).
                         min_relevance=effective_floor,
+                        global_fallback=global_fallback,
                     ),
                     collections_path=collections_path,
                     workspace=workspace,
@@ -668,13 +676,15 @@ def search(
                 suppressed_hits=floor_outcome.rejected_hits,
                 suppressed_documents=floor_outcome.rejected_documents,
                 top_suppressed_relevance=floor_outcome.top_rejected_relevance,
+                global_fallback=global_fallback,
             ),
             collections_path=collections_path,
             workspace=workspace,
             limits=limits,
         )
     else:
-        from indexed.config.storage import get_collections_path, get_local_root
+        from indexed.config.storage import get_local_root
+        from indexed.mcp.formatting import GLOBAL_STORE_SCOPE
 
         local_store = Path(collections_path) == get_collections_path(
             get_local_root(getattr(cli_ctx, "workspace", None))
@@ -713,6 +723,8 @@ def search(
                 }
             ),
         )
+        if global_fallback and collection is None:
+            print_info(GLOBAL_STORE_SCOPE["note"])
     if not simple and floor_outcome.abstained:
         # The refusal states its cost, not just its verdict: "nothing cleared
         # the floor" hiding an answer one band down reads exactly like an

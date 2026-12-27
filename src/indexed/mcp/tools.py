@@ -97,6 +97,7 @@ def _run_search(
     git_line_blame: Optional[bool] = None,
     git_rerank: Optional[bool] = None,
     include_freshness: Optional[bool] = None,
+    global_fallback: bool = False,
 ) -> Dict[str, Any]:
     """Execute a search and return formatted results or a graceful error envelope."""
     # Only the requested git keys are splatted: all default to None (off), and
@@ -149,6 +150,7 @@ def _run_search(
             suppressed_hits=floor_outcome.rejected_hits,
             suppressed_documents=floor_outcome.rejected_documents,
             top_suppressed_relevance=floor_outcome.top_rejected_relevance,
+            global_fallback=global_fallback,
         )
     except IndexedError as e:
         return mcp_error_envelope(e)
@@ -230,10 +232,11 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
 
         Scope is per request: the server reads the client's MCP roots, finds the
         committed `indexed.toml` at the repository root and searches exactly its
-        selection from the global store. With no available definition or unresolved
-        ambiguity the call returns the documented error envelope
-        (`NoRequestScopeError` / `AmbiguousRequestScopeError`) and searches
-        nothing — it never falls back to every collection.
+        selection from the global store. When no `indexed.toml` applies it searches
+        every collection in the global store, and the payload says so in `scope`.
+        A request it cannot place safely (roots advertised but unanswered, two
+        definitions, a broken file) returns the documented error envelope
+        (`NoRequestScopeError` / `AmbiguousRequestScopeError`) and searches nothing.
 
         Returns the documented machine payload (schema ``indexed.search/1``):
         matched documents, each stating its collection, source type, id, url
@@ -300,7 +303,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             # clients, so a blocking call here would stall every other request.
             statuses = await asyncio.to_thread(
                 svc_status,
-                list(scope.selection.scope),
+                scope.intended_names,
                 collections_path=collections_path,
             )
         except IndexedError as e:
@@ -309,6 +312,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             logger.exception("Unexpected error resolving the request's scope")
             return mcp_error_envelope(MCPError(f"Internal error: {e}"))
 
+        whole_store = scope.selection is None
         scope_names, unresolved = scope_of(scope.selection, statuses)
         declarations = declare_sources(
             names=scope_names, statuses=statuses, unresolved=unresolved
@@ -334,6 +338,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
                 query,
                 sources=declarations,
                 min_relevance=_effective_floor(min_relevance, search_cfg) or None,
+                global_fallback=whole_store,
             )
 
         return await asyncio.to_thread(
@@ -342,9 +347,10 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             configs,
             search_cfg,
             collections_path,
-            workspace=scope.selection.path.parent,
+            workspace=scope.workspace,
             min_relevance=min_relevance,
             sources=declarations,
+            global_fallback=whole_store,
             changed_since=changed_since,
             git_provenance=git_provenance,
             git_line_blame=git_line_blame,
@@ -373,7 +379,8 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
         The collection must be in this client's request scope (the selection of
         the `indexed.toml` at the repository root): a name outside it returns a
         `CollectionOutsideScopeError` envelope, so a client cannot reach another
-        project's collections by naming one.
+        project's collections by naming one. When no `indexed.toml` applies, any
+        collection in the global store may be named.
 
         Args:
             collection: Name of the collection to search
@@ -439,9 +446,10 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             [source_config],
             search_cfg,
             collections_path,
-            workspace=scope.selection.path.parent,
+            workspace=scope.workspace,
             min_relevance=min_relevance,
             sources=declare_sources(names=[collection], statuses=statuses),
+            global_fallback=scope.selection is None,
             changed_since=changed_since,
             git_provenance=git_provenance,
             git_line_blame=git_line_blame,
@@ -506,7 +514,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             max_chunks,
             max_chars,
             collections_path,
-            workspace=scope.selection.path.parent,
+            workspace=scope.workspace,
         )
 
     @mcp.tool
@@ -555,7 +563,7 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             require_in_scope(scope, collection)
             return await asyncio.to_thread(
                 handler,
-                scope.selection.path.parent,
+                scope.workspace,
                 scope.collections_path,
                 collection,
                 *args,

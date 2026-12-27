@@ -5,7 +5,8 @@ returned and the user had nothing to report (kanban t_99333b24). This drives the
 real process over pipes: initialize advertising roots, then never reply to the
 server's `roots/list`. Both outcomes are asserted — the named no-scope envelope
 with the one-line fix, and a configured `INDEXED_WORKSPACE` resolving the scope
-without the protocol ever supplying one.
+without the protocol ever supplying one. A client that does not advertise roots
+searches the global store instead.
 
 The third case answers `roots/list` instead of ignoring it, with
 `INDEXED_WORKSPACE` naming a different repository: the env line is the
@@ -40,8 +41,13 @@ class StdioSession:
         cwd: Path,
         env: dict[str, str],
         roots: list[dict[str, str]] | None = None,
+        capabilities: dict[str, Any] | None = None,
     ) -> None:
         self._roots = roots
+        # The capability that made 0.3.0 ask, and then wait.
+        self._capabilities = (
+            {"roots": {"listChanged": True}} if capabilities is None else capabilities
+        )
         self.proc = subprocess.Popen(
             [
                 sys.executable,
@@ -107,8 +113,7 @@ class StdioSession:
                 "method": "initialize",
                 "params": {
                     "protocolVersion": "2024-11-05",
-                    # The capability that made 0.3.0 ask, and then wait.
-                    "capabilities": {"roots": {"listChanged": True}},
+                    "capabilities": self._capabilities,
                     "clientInfo": {"name": "roots-less", "version": "0"},
                 },
             }
@@ -174,8 +179,9 @@ def session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
         cwd: Path,
         extra: dict[str, str] | None = None,
         roots: list[dict[str, str]] | None = None,
+        capabilities: dict[str, Any] | None = None,
     ) -> StdioSession:
-        client = StdioSession(cwd, {**env, **(extra or {})}, roots)
+        client = StdioSession(cwd, {**env, **(extra or {})}, roots, capabilities)
         client.start()
         return client
 
@@ -206,12 +212,30 @@ def test_a_roots_less_client_gets_the_named_error_within_a_second(
         assert outcome["elapsed"] < 2.0, outcome["elapsed"]
 
 
+def test_a_client_without_the_roots_capability_searches_the_global_store(
+    tmp_path: Path, session: Any
+) -> None:
+    _, start = session
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    client = start(empty, capabilities={})
+    try:
+        outcome = client.call("search", {"query": "anything"})
+    finally:
+        client.close()
+
+    payload = _payload(outcome["reply"])
+    assert payload["scope"]["kind"] == "global_store", payload
+    assert payload["documents"] == []
+    assert outcome["elapsed"] < 2.0, outcome["elapsed"]
+
+
 def test_a_plugin_bundle_is_never_the_scope(tmp_path: Path, session: Any) -> None:
     """The installed plugin ships indexed's own ``indexed.toml`` (t_df2ea677).
 
     A roots-less client started in the plugin cache used to get ``wiki``,
     ``issues`` and ``code`` — indexed's own corpus — with no warning. The
-    process must refuse that definition by name, not serve it.
+    process must ignore that definition, not serve it.
     """
     home, start = session
     bundle = tmp_path / "plugins" / "cache" / "indexed" / "indexed" / "abc123"
@@ -223,16 +247,16 @@ def test_a_plugin_bundle_is_never_the_scope(tmp_path: Path, session: Any) -> Non
         'version = 1\n\n[collections]\nuse = ["wiki", "issues", "code"]\n',
         encoding="utf-8",
     )
-    client = start(bundle)
+    client = start(bundle, capabilities={})
     try:
         outcome = client.call("search", {"query": "changelog"})
     finally:
         client.close()
 
     payload = _payload(outcome["reply"])
-    assert payload["type"] == "NoRequestScopeError", payload
-    assert "installation" in payload["error"]
-    assert "wiki" not in json.dumps(payload.get("sources", []))
+    # The user's (empty) global store answered, not the bundle's selection.
+    assert payload["scope"]["kind"] == "global_store", payload
+    assert payload["sources"] == []
     assert outcome["elapsed"] < 2.0, outcome["elapsed"]
 
 

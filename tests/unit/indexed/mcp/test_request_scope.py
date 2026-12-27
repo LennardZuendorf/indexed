@@ -3,8 +3,9 @@
 The server is one process for many clients, so scope is a property of the
 request: ``--workspace``, then the client's answered MCP roots, then
 ``INDEXED_WORKSPACE`` (the installer's default for clients the protocol cannot
-place), then the working directory. Nothing that can name a scope is skipped,
-and what no source can place is a named error — never the whole store.
+place), then the working directory. Nothing that can name a scope is skipped.
+What no source can place searches the whole global store; a source that failed
+to answer, or names something that cannot be, is still a named error.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from indexed.mcp.scope import (
     resolve_request_scope,
     set_explicit_workspace,
 )
+from indexed.config.errors import IndexedError
 
 pytestmark = pytest.mark.unit
 
@@ -52,6 +54,9 @@ class _FakeContext:
     @property
     def session(self) -> "_FakeContext":
         return self
+
+    def check_client_capability(self, capability: Any) -> bool:
+        return not self._unsupported
 
     async def list_roots(self) -> SimpleNamespace:
         if self._unsupported:
@@ -117,6 +122,13 @@ def _resolve(ctx: Any) -> RequestScope:
     return asyncio.run(resolve_request_scope(ctx))
 
 
+def _assert_global(scope: RequestScope, home: Path, workspace: Path) -> None:
+    assert scope.selection is None
+    assert scope.names is None
+    assert scope.collections_path == home / ".indexed" / "data" / "collections"
+    assert scope.workspace == workspace.resolve()
+
+
 # --- resolution --------------------------------------------------------------
 
 
@@ -159,36 +171,31 @@ def test_two_clients_two_roots_two_answers(home: Path, tmp_path: Path):
     assert _resolve(other).selection.names == ("beta-docs",)
 
 
-def test_no_roots_is_a_named_error(
+def test_no_roots_searches_the_global_store(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """An answered empty roots list continues; with nothing else, a named error."""
+    """An answered empty roots list continues; with nothing else, the whole store."""
     nowhere = tmp_path / "nowhere"
     nowhere.mkdir()
     monkeypatch.chdir(nowhere)
 
-    with pytest.raises(NoRequestScopeError) as raised:
-        _resolve(_FakeContext([]))
-    assert "root" in str(raised.value).lower()
+    _assert_global(_resolve(_FakeContext([])), home, nowhere)
 
 
-def test_a_client_without_the_roots_capability_is_a_named_error(
+def test_a_client_without_the_roots_capability_searches_the_global_store(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     nowhere = tmp_path / "nowhere"
     nowhere.mkdir()
     monkeypatch.chdir(nowhere)
 
-    with pytest.raises(NoRequestScopeError) as raised:
-        _resolve(_FakeContext(unsupported=True))
-    assert "roots" in str(raised.value).lower()
-    assert "INDEXED_WORKSPACE" in str(raised.value)
+    _assert_global(_resolve(_FakeContext(unsupported=True)), home, nowhere)
 
 
-def test_a_root_without_a_definition_is_a_named_error(
+def test_a_root_without_a_definition_searches_the_global_store(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """Roots that carry no definition fall through; nothing else → named error."""
+    """The first root stays the request's workspace for checkout ownership."""
     _store(home, "alpha-docs")
     scratch = tmp_path / "scratch"
     scratch.mkdir()
@@ -196,10 +203,7 @@ def test_a_root_without_a_definition_is_a_named_error(
     nowhere.mkdir()
     monkeypatch.chdir(nowhere)
 
-    with pytest.raises(NoRequestScopeError) as raised:
-        _resolve(_FakeContext([_root(scratch)]))
-
-    assert "indexed.toml" in str(raised.value)
+    _assert_global(_resolve(_FakeContext([_root(scratch)])), home, scratch)
 
 
 def test_two_definitions_are_ambiguous(home: Path, tmp_path: Path):
@@ -256,12 +260,15 @@ def test_a_non_file_root_is_ignored(
     assert scope.selection.names == ("alpha-docs",)
 
     # A non-file root contributes no path, so the answer falls through; with
-    # no env and no working-directory definition it is the named error.
+    # no env and no working-directory definition it is the whole store.
     nowhere = tmp_path / "nowhere"
     nowhere.mkdir()
     monkeypatch.chdir(nowhere)
-    with pytest.raises(NoRequestScopeError):
-        _resolve(_FakeContext([_Root(uri="git+ssh://example.invalid/repo")]))
+    _assert_global(
+        _resolve(_FakeContext([_Root(uri="git+ssh://example.invalid/repo")])),
+        home,
+        nowhere,
+    )
 
 
 def test_scope_is_re_resolved_per_request(home: Path, tmp_path: Path):
@@ -409,24 +416,19 @@ def test_the_env_answers_when_roots_carry_no_definition(
     assert scope.selection.names == ("beta-docs",)
 
 
-def test_the_env_path_without_a_definition_is_a_named_error(
+def test_the_env_path_without_a_definition_searches_the_global_store(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Authoritative once reached: a mistyped env must not slide into the CWD."""
+    """Authoritative once reached: it never slides into the CWD's definition."""
     _store(home, "alpha-docs")
     alpha = tmp_path / "repos" / "alpha"
     _define(alpha, "alpha-docs")
-    mistyped = tmp_path / "repos" / "alpah"
-    mistyped.mkdir(parents=True)
-    monkeypatch.setenv("INDEXED_WORKSPACE", str(mistyped))
-    # Even a working-directory definition must not rescue a configured path.
+    plain = tmp_path / "repos" / "plain"
+    plain.mkdir(parents=True)
+    monkeypatch.setenv("INDEXED_WORKSPACE", str(plain))
     monkeypatch.chdir(alpha)
 
-    with pytest.raises(NoRequestScopeError) as raised:
-        _resolve(_FakeContext([]))
-
-    assert str(mistyped) in str(raised.value)
-    assert "INDEXED_WORKSPACE" in str(raised.value)
+    _assert_global(_resolve(_FakeContext([])), home, plain)
 
 
 def test_roots_with_no_definition_fall_back_to_the_working_directory(
@@ -481,29 +483,52 @@ def test_a_silent_client_falls_back_to_the_working_directory_definition(
     assert elapsed < 1.0
 
 
-def test_a_configured_workspace_without_a_definition_is_a_named_error(
+def test_a_configured_workspace_without_a_definition_searches_the_global_store(
     home: Path, tmp_path: Path
 ) -> None:
-    """A mistyped INDEXED_WORKSPACE must say so, not serve another repository."""
+    """`--workspace` still outranks roots: theirs is not consulted."""
     _store(home, "alpha-docs")
     alpha = tmp_path / "repos" / "alpha"
     _define(alpha, "alpha-docs")
-    mistyped = tmp_path / "repos" / "alpah"
-    mistyped.mkdir(parents=True)
+    plain = tmp_path / "repos" / "plain"
+    plain.mkdir(parents=True)
 
-    set_explicit_workspace(mistyped)
+    set_explicit_workspace(plain)
+
+    _assert_global(_resolve(_FakeContext([_root(alpha)])), home, plain)
+
+
+@pytest.mark.parametrize("source", ["flag", "env"])
+@pytest.mark.parametrize("kind", ["missing", "file"])
+def test_a_configured_path_that_is_not_a_directory_is_an_error(
+    home: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+    kind: str,
+) -> None:
+    """A mistyped path must say so, not widen to the whole store."""
+    path = tmp_path / "alpah"
+    if kind == "file":
+        path.write_text("", encoding="utf-8")
+    if source == "flag":
+        set_explicit_workspace(path)
+    else:
+        monkeypatch.setenv("INDEXED_WORKSPACE", str(path))
 
     with pytest.raises(NoRequestScopeError) as raised:
-        _resolve(_FakeContext([_root(alpha)]))
+        _resolve(_FakeContext([]))
 
-    assert str(mistyped) in str(raised.value)
-    assert "--workspace" in str(raised.value)
+    message = str(raised.value)
+    assert str(path) in message
+    assert "directory" in message
+    assert ("--workspace" if source == "flag" else "INDEXED_WORKSPACE") in message
 
 
-def test_no_source_at_all_is_one_named_error_with_the_fix(
+def test_an_unanswered_roots_list_never_widens_to_the_global_store(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The error names every missing source and the one-line fix."""
+    """The client has a repository it did not name; the error gives the fix."""
     _store(home, "alpha-docs")
     nowhere = tmp_path / "nowhere"
     nowhere.mkdir()
@@ -517,8 +542,43 @@ def test_no_source_at_all_is_one_named_error_with_the_fix(
     assert "INDEXED_WORKSPACE" in message
     assert "--workspace" in message
     assert "roots/list" in message
-    assert "indexed.toml" in message
-    assert str(nowhere) in message
+
+
+@pytest.mark.parametrize("source", ["env", "bundle"])
+def test_a_failed_roots_list_is_an_error_on_every_fallback_path(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    """An env directory or an ignored bundle does not answer for the client."""
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    if source == "env":
+        monkeypatch.setenv("INDEXED_WORKSPACE", str(plain))
+    else:
+        _plugin_bundle(plain, "wiki")
+    monkeypatch.chdir(plain)
+
+    class _Broken(_FakeContext):
+        async def list_roots(self) -> SimpleNamespace:
+            raise MCPError(code=0, message="boom")
+
+    with pytest.raises(NoRequestScopeError, match="roots/list"):
+        _resolve(_Broken())
+
+
+@pytest.mark.parametrize(
+    "text", ["version = ", "version = 9\n[collections]\nuse = []\n"]
+)
+def test_a_broken_definition_is_an_error_not_a_fallback(
+    home: Path, tmp_path: Path, text: str
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "indexed.toml").write_text(text, encoding="utf-8")
+
+    with pytest.raises(IndexedError) as raised:
+        _resolve(_FakeContext([_root(repo)]))
+
+    assert "indexed.toml" in str(raised.value)
 
 
 # --- an installation is not a workspace (t_df2ea677) -------------------------
@@ -538,24 +598,17 @@ def test_a_plugin_bundles_definition_is_not_a_workspace(
 ) -> None:
     """The plugin cache is the server's CWD; its toml is indexed's own repo.
 
-    A roots-less client with no env used to get ``wiki``/``issues``/``code`` —
-    indexed's own corpus — from this directory. It must get the named error.
+    It is ignored: the request is unplaced, never scoped to indexed's corpus.
     """
     _store(home, "wiki", "issues", "code")
     bundle = tmp_path / "plugins" / "cache" / "indexed" / "indexed" / "778ba3fc"
-    definition = _plugin_bundle(bundle, "wiki", "issues", "code")
+    _plugin_bundle(bundle, "wiki", "issues", "code")
     monkeypatch.chdir(bundle)
 
-    with pytest.raises(NoRequestScopeError) as raised:
-        _resolve(_FakeContext(unsupported=True))
-
-    message = str(raised.value)
-    assert str(definition) in message
-    assert "installation" in message
-    assert "INDEXED_WORKSPACE" in message
+    _assert_global(_resolve(_FakeContext(unsupported=True)), home, bundle)
 
 
-def test_a_plugin_definition_is_refused_from_a_subdirectory_too(
+def test_a_plugin_definition_is_ignored_from_a_subdirectory_too(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The walk upward finds the bundle's toml; the refusal follows the file."""
@@ -566,10 +619,7 @@ def test_a_plugin_definition_is_refused_from_a_subdirectory_too(
     nested.mkdir(parents=True)
     monkeypatch.chdir(nested)
 
-    with pytest.raises(NoRequestScopeError) as raised:
-        _resolve(_FakeContext([]))
-
-    assert "installation" in str(raised.value)
+    _assert_global(_resolve(_FakeContext([])), home, nested)
 
 
 def test_a_definition_inside_the_installed_package_is_not_a_workspace(
@@ -580,15 +630,11 @@ def test_a_definition_inside_the_installed_package_is_not_a_workspace(
     site_packages = tmp_path / "venv" / "lib" / "python3.14" / "site-packages"
     package = site_packages / "indexed"
     package.mkdir(parents=True)
-    definition = _define(package, "wiki")
+    _define(package, "wiki")
     monkeypatch.setattr(scope_module, "installation_directories", lambda: (package,))
     monkeypatch.chdir(package)
 
-    with pytest.raises(NoRequestScopeError) as raised:
-        _resolve(_FakeContext(unsupported=True))
-
-    assert str(definition) in str(raised.value)
-    assert "installation" in str(raised.value)
+    _assert_global(_resolve(_FakeContext(unsupported=True)), home, package)
 
 
 def test_the_running_package_directory_is_an_installation_directory() -> None:
@@ -609,16 +655,12 @@ def test_indexeds_own_source_tree_is_not_a_workspace(
     (checkout / "pyproject.toml").write_text(
         '[project]\nname = "indexed-sh"\nversion = "0.0.0"\n', encoding="utf-8"
     )
-    definition = _define(checkout, "wiki")
+    _define(checkout, "wiki")
     source = checkout / "src"
     source.mkdir()
     monkeypatch.chdir(source)
 
-    with pytest.raises(NoRequestScopeError) as raised:
-        _resolve(_FakeContext(unsupported=True))
-
-    assert str(definition) in str(raised.value)
-    assert "installation" in str(raised.value)
+    _assert_global(_resolve(_FakeContext(unsupported=True)), home, source)
 
 
 def test_a_users_own_pyproject_does_not_make_it_an_installation(
@@ -660,17 +702,14 @@ def test_a_literal_env_placeholder_is_treated_as_unset(
 def test_a_placeholder_env_does_not_rescue_a_plugin_bundle(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Unset placeholder + plugin CWD is the named error, not the bundled toml."""
+    """Unset placeholder + plugin CWD is unplaced, not the bundled toml."""
     _store(home, "wiki")
     bundle = tmp_path / "cache" / "indexed" / "abc123"
     _plugin_bundle(bundle, "wiki")
     monkeypatch.chdir(bundle)
     monkeypatch.setenv("INDEXED_WORKSPACE", "${CLAUDE_PROJECT_DIR}")
 
-    with pytest.raises(NoRequestScopeError) as raised:
-        _resolve(_FakeContext(unsupported=True))
-
-    assert "installation" in str(raised.value)
+    _assert_global(_resolve(_FakeContext(unsupported=True)), home, bundle)
 
 
 def test_a_users_own_repository_still_scopes_the_working_directory(

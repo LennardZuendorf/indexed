@@ -211,6 +211,23 @@ collection therefore exits 0 with the remaining evidence and the dead source
 named here; naming an unsearchable collection explicitly with `--collection`
 still fails.
 
+### `scope` — no `indexed.toml` applied
+
+Present only when no `indexed.toml` places the request, so every collection in
+the global store was searched:
+
+```json
+"scope": {
+  "kind": "global_store",
+  "note": "No indexed.toml applies: the whole global store is in scope."
+}
+```
+
+The MCP tools `search` and `search_collection` and `indexed index search --json`
+carry it. A search under an `indexed.toml`, in local mode or through a legacy
+pointer has no `scope` key. With an empty global store the MCP result is empty
+and still carries it.
+
 ## Abstention — nothing cleared the floor
 
 A search that finds candidates but none that clear the relevance floor returns

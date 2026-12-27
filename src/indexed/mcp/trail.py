@@ -6,6 +6,7 @@ import asyncio
 from typing import Any
 
 from .collection_errors import enveloped
+from .links import _walked_names
 from .scope import require_in_scope, resolve_request_scope
 
 
@@ -18,11 +19,12 @@ async def run_trail(
     async def body() -> dict[str, Any]:
         scope = await resolve_request_scope(ctx, workspace=workspace)
         require_in_scope(scope, collection)
+        names = await asyncio.to_thread(_walked_names, scope)
         return await asyncio.to_thread(
             trail_scoped,
-            scope.selection.path.parent,
+            scope.workspace,
             scope.collections_path,
-            scope.selection.scope,
+            names,
             collection,
             target,
         )

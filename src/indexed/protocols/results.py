@@ -256,6 +256,13 @@ class ExpandPayload(TypedDict):
     chunks: List[ExpandChunk]
 
 
+class ScopeNote(TypedDict):
+    """Why a search read more than a repository's own selection."""
+
+    kind: str
+    note: str
+
+
 class SearchPayload(TypedDict):
     """The whole machine payload, for both surfaces."""
 
@@ -282,6 +289,10 @@ class SearchPayload(TypedDict):
     never declared are appended, so this is a superset of ``collections``."""
 
     documents: List[DocumentResult]
+
+    scope: NotRequired[ScopeNote]
+    """Present only when no ``indexed.toml`` applied and the whole global store
+    was searched."""
 
 
 __all__ = [

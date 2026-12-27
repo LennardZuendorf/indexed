@@ -89,6 +89,7 @@ def test_resource_entries_carry_the_block(
     scope = SimpleNamespace(
         collections_path=tmp_path,
         selection=SimpleNamespace(scope=("docs",)),
+        intended_names=["docs"],
     )
 
     async def resolve(*_: Any, **__: Any) -> Any:

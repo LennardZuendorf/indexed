@@ -2,8 +2,8 @@
 
 One long-lived server, two clients in two repositories, one shared global store.
 This is the acceptance test for the milestone's foundation: a client cannot see
-another project's collections, and a client that presents no scope (or an
-ambiguous one) is told so instead of searching the whole store.
+another project's collections. A client no definition places searches the whole
+store and is told so; an ambiguous one is refused.
 
 Out-of-process on purpose: an in-process FastMCP client next to llama-index and
 torch segfaults, the reason recorded in ``docs/spec/lessons.md``. One HTTP server
@@ -276,7 +276,7 @@ def test_two_clients_see_their_own_selection(
 
 
 @requires_model
-def test_a_client_without_scope_is_told_and_sees_nothing(
+def test_a_client_without_scope_searches_the_global_store_and_is_told(
     tmp_path: Path, isolated_home: Path, server: str
 ) -> None:
     from fastmcp import Client
@@ -293,10 +293,9 @@ def test_a_client_without_scope_is_told_and_sees_nothing(
 
     search, listing = asyncio.run(drive())
 
-    assert search["type"] == "NoRequestScopeError"
-    assert "documents" not in search
-    assert listing["type"] == "NoRequestScopeError"
-    assert "collections" not in listing
+    assert search["scope"]["kind"] == "global_store", search
+    assert ALPHA in search["collections"]
+    assert ALPHA in listing["collections"]
 
 
 @requires_model

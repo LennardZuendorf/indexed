@@ -69,6 +69,9 @@ class RefreshScheduler:
                 entry[definition] = interval
 
     def register_scope(self, scope: scope_module.RequestScope) -> None:
+        # A whole-store fallback asks for no refresh.
+        if scope.selection is None:
+            return
         declared = dict(scope.selection.refresh)
         intervals: dict[str, float | None] = {}
         for name in scope.selection.scope:

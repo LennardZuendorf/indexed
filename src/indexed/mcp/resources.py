@@ -122,14 +122,14 @@ async def _scoped_statuses(
     exactly the scope search applies — and names a selected collection the store
     can no longer serve in ``sources`` instead of dropping it silently (#340).
 
-    The scan is asked for the request's own names (not the whole store) and runs
-    in a worker thread: this server answers many clients from one event loop.
+    The scan is asked for the request's own names (the whole store when no
+    definition applies) and runs in a worker thread: this server answers many clients from one event loop.
     """
     collections_path = str(scope.collections_path)
     try:
         statuses = await asyncio.to_thread(
             svc_status,
-            list(scope.selection.scope),
+            scope.intended_names,
             collections_path=collections_path,
             **status_kwargs,
         )

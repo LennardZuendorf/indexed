@@ -19,7 +19,9 @@ from indexed.mcp import tools
 )
 def test_reject_foreign_collection(monkeypatch, tmp_path, name, args):
     scope = SimpleNamespace(
-        selection=SimpleNamespace(scope=(), path=tmp_path), collections_path=tmp_path
+        selection=SimpleNamespace(scope=(), path=tmp_path),
+        collections_path=tmp_path,
+        workspace=tmp_path,
     )
     monkeypatch.setattr(tools, "resolve_request_scope", AsyncMock(return_value=scope))
     tool = asyncio.run(mcp.get_tool(name))
@@ -41,6 +43,7 @@ def test_disabled_and_legacy_history(monkeypatch, tmp_path):
 
     scope = SimpleNamespace(
         selection=SimpleNamespace(scope=("code",), path=tmp_path / "indexed.toml"),
+        workspace=tmp_path,
         collections_path=tmp_path,
     )
     monkeypatch.setattr(tools, "resolve_request_scope", AsyncMock(return_value=scope))
@@ -65,6 +68,7 @@ def test_history_lease(monkeypatch, tmp_path):
 
     scope = SimpleNamespace(
         selection=SimpleNamespace(scope=("code",), path=tmp_path / "indexed.toml"),
+        workspace=tmp_path,
         collections_path=tmp_path,
     )
     monkeypatch.setattr(tools, "resolve_request_scope", AsyncMock(return_value=scope))
