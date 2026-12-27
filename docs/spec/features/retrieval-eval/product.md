@@ -3,7 +3,7 @@ type: feature-product
 feature: retrieval-eval
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-11-22
+updated: 2026-12-27
 ---
 
 # Feature: Retrieval Evaluation Baseline — Product
@@ -42,7 +42,8 @@ In:
   the retrieval configuration alongside the numbers.
 - A committed baseline plus a comparison command that returns a verdict
   (improved / regressed / unchanged / incomparable).
-- One command to reproduce, one to compare — both offline, no keys, no network.
+- One command to reproduce, one to compare — both offline, no keys, no network with the
+  default local backends.
 - Measured dense and dense-plus-rerank artifacts with effective configuration
   and model/cache identities. Cross-mode results are a configuration experiment.
 - Strict artifact identity/shape validation and missing/corrupt-collection

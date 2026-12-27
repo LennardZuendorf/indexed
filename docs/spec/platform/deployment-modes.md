@@ -1,6 +1,6 @@
 ---
 type: platform
-updated: 2026-11-22
+updated: 2026-12-27
 ---
 
 # Deployment Modes
@@ -8,7 +8,8 @@ updated: 2026-11-22
 ## Local (Primary)
 
 **What:** Run indexed on developer workstation
-**Why:** Privacy, offline access, zero ops overhead
+**Why:** Privacy and offline access by default (remote embeddings
+and vector stores are opt-in), zero ops overhead
 **Storage:** `~/.indexed/` (global) or `./.indexed/` (local)
 
 ## Server (Future)

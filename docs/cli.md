@@ -151,6 +151,10 @@ Without an `indexed.toml`, a search covers every collection in the store. On a t
 `indexed init` and `indexed index create` offer to
 [set one up](indexed-toml.md).
 
+Where no `indexed.toml` applies, `--local` on `index create` keeps a collection in
+`./.indexed` of the current folder instead. Search it with `indexed --local index search`.
+Under an `indexed.toml`, `--local` is ignored.
+
 ## The model download
 
 `indexed init` creates `~/.indexed`, validates your config and fetches the embedding model
@@ -163,8 +167,11 @@ idempotent.
 
 Skipping it is safe, and it defers nothing beyond that download: the first
 command that embeds fetches the same ~178 MB at that moment instead, and says so. Neither path ever
-pulls the whole repository, and after that one download every command reads the
-cache and works offline (`HF_HUB_OFFLINE=1`). A cache from an older
+pulls the whole repository. After that one download, code and text files are indexed and
+searched offline (`HF_HUB_OFFLINE=1`); remote sources and
+[remote backends](backends.md) still need the network. A remote embedding provider has no
+local model to prepare, though the first index still fetches the default tokenizer from
+Hugging Face. A cache from an older
 release has no ONNX export: re-running `indexed init` fetches just that one file (90 MB) and
 switches the search path over — no `--force`, no weight re-download.
 

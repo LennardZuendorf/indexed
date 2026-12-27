@@ -49,4 +49,4 @@ install `index create` parses (and chunk-counts) every document before the
 embedder downloads the model's load set, so parsing fetches the tokenizer alone on a
 cache miss and caches that outcome — see [tech/parsing](../parsing/README.md) § Token window &
 tokenizer acquisition. `indexed init` runs this whole acquisition up front
-(weights + tokenizer), so nothing after it needs the network.
+(weights + tokenizer), so the local model needs no network after it.

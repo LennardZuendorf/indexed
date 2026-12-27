@@ -1,6 +1,7 @@
 # Remote embeddings and other vector stores (opt-in)
 
-By default everything runs on your machine. These choices are extras:
+By default embedding, storage and search run on your machine; remote sources are still
+fetched over the network. These choices are extras:
 
 ```bash
 uv tool install "indexed-sh[openai,qdrant]"   # only the ones you need

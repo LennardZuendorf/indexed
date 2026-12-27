@@ -27,4 +27,5 @@ The lifespan's `CliContext` is **not** the request scope; it is resolved once at
 startup for the watcher's root only.
 
 With `refresh_enabled` the lifespan also runs the refresh scheduler, which every resolved
-scope registers with ([features/background-refresh](../../features/background-refresh/tech.md)).
+definition registers with; the whole-store fallback does not
+([features/background-refresh](../../features/background-refresh/tech.md)).

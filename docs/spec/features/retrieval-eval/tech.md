@@ -3,7 +3,7 @@ type: feature-tech
 feature: retrieval-eval
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-23
+updated: 2026-12-27
 ---
 
 # Feature: Retrieval Evaluation Baseline — Architecture
@@ -12,7 +12,8 @@ A new top layer package `src/indexed/eval/` that consumes core **only through th
 `indexed.core.engine` facade** — the same entry point the CLI and the MCP server
 use — plus two committed data artifacts (`eval/corpus/` + `eval/cases.json`) and a
 committed report (`eval/baseline.json`). No new engine code, no new retrieval
-path, no LLM, no network beyond the local embedding-model cache.
+path, no LLM, no network beyond the local embedding-model cache with the default local
+backends.
 
 **Parent:** [../../tech.md](../../tech.md)
 **Requirements:** [product.md](product.md)

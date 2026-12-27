@@ -81,7 +81,7 @@ def _version_callback(value: bool) -> None:
 app = typer.Typer(
     cls=IndexedRootGroup,
     add_completion=True,
-    help="One local index over code, docs, issues and wikis, served to coding agents over MCP and CLI.",
+    help="One local-first index over code, docs, issues and wikis, served to coding agents over MCP and CLI.",
     rich_markup_mode="rich",
     pretty_exceptions_enable=True,
     context_settings={"help_option_names": ["--help"]},
@@ -179,7 +179,7 @@ def _init_app(
         if not is_simple_output():
             console.print(
                 locator_heading(
-                    "indexed", "Local search for code and docs", target=console
+                    "indexed", "Local-first search for code and docs", target=console
                 )
             )
             for name, summary in _NEXT_COMMANDS:
