@@ -20,7 +20,9 @@ def format_source_type(source_type: Optional[str]) -> str:
         "confluenceCloud": "Confluence Cloud",
         "localFiles": "Local Files",
         "outline": "Outline",
+        "github": "GitHub",
         "notion": "Notion",
+        "slack": "Slack",
     }
     return type_map.get(source_type, source_type.capitalize())
 

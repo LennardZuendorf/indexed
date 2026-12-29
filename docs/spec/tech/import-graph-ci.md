@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-23
+updated: 2026-12-27
 applies: [scripts/check_imports.py, "src/indexed/**"]
 ---
 
@@ -16,6 +16,6 @@ expanded:
 | `connectors` | `core`, `cli`, `mcp` |
 | `config`, `parsing`, `utils`, `protocols` | `core`, `connectors`, `cli`, `mcp` |
 
-`cli`/`mcp` sit at the top of the stack and may import any subpackage — they have
-no forbidden edge of their own. Run `python scripts/check_imports.py --self-test`
+`lsp` counts with `cli`/`mcp` in the table. These sit at the top of the stack and may
+import any subpackage, except `core.v1`/`core.v2` directly ([facade rule](core-facade-wiring.md)). Run `python scripts/check_imports.py --self-test`
 to verify a synthetic forbidden edge is still caught.

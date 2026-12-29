@@ -1,0 +1,559 @@
+{
+  "schema": "indexed.eval.links-baseline.v1",
+  "inputs": {
+    "items_sha256": "0364f62d1623fc6b6cdadc6dbd0891236ba5bd7c642c83d3561183ca5a2fd607",
+    "questions_sha256": "c12390257548daa045803a7e3e25300d41aae6608a6c5f09dc56c245c4b31a5b",
+    "code_revision": "ab1e2fc22faf42d459176d089196660ce2f7e1fa"
+  },
+  "configuration": {
+    "collection": "github",
+    "engine": "2",
+    "top_k": 5,
+    "max_docs": 10,
+    "rerank": true,
+    "ranking": "hybrid",
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "embedding_batch_size": 32,
+    "score_threshold": 0.0,
+    "reranker_model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "reranker_top_n": 10
+  },
+  "environment": {
+    "python": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+    "machine": {
+      "cpu": {
+        "brand_raw": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "arch": "x86_64",
+        "count": 4
+      },
+      "system": "Linux"
+    },
+    "indexed_version": "0.3.2.post46+g5ac9556be",
+    "indexed_git_rev": "12b1e4bd6c2a292f9597d629dc2deed291ebdae0",
+    "indexed_worktree_dirty": false,
+    "indexed_source_sha256": "fe9ca0b8b2d89df2ceab526e69742f2bde1b1739d17ba9d097840cea22694dce",
+    "numerical_dependencies": {
+      "numpy": "2.5.5",
+      "torch": "2.16.0",
+      "transformers": "5.27.1",
+      "sentence-transformers": "6.3.0",
+      "llama-index-core": "0.14.26"
+    }
+  },
+  "seconds": 600.7,
+  "k": 5,
+  "total": 40,
+  "hits": 28,
+  "hit_rate": 0.7,
+  "cases": [
+    {
+      "id": "q01",
+      "issue": 89,
+      "rank": 4,
+      "hit": true,
+      "top": [
+        118,
+        87,
+        40,
+        89,
+        116
+      ]
+    },
+    {
+      "id": "q02",
+      "issue": 129,
+      "rank": null,
+      "hit": false,
+      "top": [
+        130,
+        123,
+        148,
+        40,
+        181
+      ]
+    },
+    {
+      "id": "q03",
+      "issue": 123,
+      "rank": 1,
+      "hit": true,
+      "top": [
+        123,
+        149,
+        497,
+        462,
+        181
+      ]
+    },
+    {
+      "id": "q04",
+      "issue": 124,
+      "rank": 1,
+      "hit": true,
+      "top": [
+        124,
+        149,
+        76,
+        447,
+        449
+      ]
+    },
+    {
+      "id": "q05",
+      "issue": 188,
+      "rank": null,
+      "hit": false,
+      "top": [
+        476,
+        174,
+        185,
+        111,
+        191
+      ]
+    },
+    {
+      "id": "q06",
+      "issue": 186,
+      "rank": 1,
+      "hit": true,
+      "top": [
+        186,
+        476,
+        185,
+        199,
+        463
+      ]
+    },
+    {
+      "id": "q07",
+      "issue": 187,
+      "rank": 2,
+      "hit": true,
+      "top": [
+        198,
+        187,
+        357,
+        186,
+        384
+      ]
+    },
+    {
+      "id": "q08",
+      "issue": 90,
+      "rank": 8,
+      "hit": false,
+      "top": [
+        401,
+        423,
+        404,
+        475,
+        200
+      ]
+    },
+    {
+      "id": "q09",
+      "issue": 210,
+      "rank": null,
+      "hit": false,
+      "top": [
+        228,
+        215,
+        318,
+        322,
+        252
+      ]
+    },
+    {
+      "id": "q10",
+      "issue": 211,
+      "rank": 2,
+      "hit": true,
+      "top": [
+        230,
+        211,
+        331,
+        107,
+        318
+      ]
+    },
+    {
+      "id": "q11",
+      "issue": 112,
+      "rank": 2,
+      "hit": true,
+      "top": [
+        232,
+        112,
+        326,
+        382,
+        321
+      ]
+    },
+    {
+      "id": "q12",
+      "issue": 126,
+      "rank": null,
+      "hit": false,
+      "top": [
+        244,
+        346,
+        360
+      ]
+    },
+    {
+      "id": "q13",
+      "issue": 253,
+      "rank": null,
+      "hit": false,
+      "top": [
+        254,
+        255,
+        156,
+        328,
+        247
+      ]
+    },
+    {
+      "id": "q14",
+      "issue": 267,
+      "rank": 3,
+      "hit": true,
+      "top": [
+        254,
+        305,
+        267,
+        299,
+        269
+      ]
+    },
+    {
+      "id": "q15",
+      "issue": 280,
+      "rank": 1,
+      "hit": true,
+      "top": [
+        280,
+        281,
+        304,
+        298,
+        297
+      ]
+    },
+    {
+      "id": "q16",
+      "issue": 320,
+      "rank": 1,
+      "hit": true,
+      "top": [
+        320,
+        321,
+        384,
+        242,
+        314
+      ]
+    },
+    {
+      "id": "q17",
+      "issue": 335,
+      "rank": 1,
+      "hit": true,
+      "top": [
+        335,
+        337,
+        361,
+        318
+      ]
+    },
+    {
+      "id": "q18",
+      "issue": 357,
+      "rank": 3,
+      "hit": true,
+      "top": [
+        365,
+        359,
+        357,
+        447,
+        317
+      ]
+    },
+    {
+      "id": "q19",
+      "issue": 358,
+      "rank": null,
+      "hit": false,
+      "top": [
+        361,
+        481,
+        112,
+        326,
+        67
+      ]
+    },
+    {
+      "id": "q20",
+      "issue": 346,
+      "rank": 1,
+      "hit": true,
+      "top": [
+        346,
+        363,
+        372,
+        344,
+        229
+      ]
+    },
+    {
+      "id": "q21",
+      "issue": 347,
+      "rank": 1,
+      "hit": true,
+      "top": [
+        347,
+        365,
+        436,
+        364
+      ]
+    },
+    {
+      "id": "q22",
+      "issue": 349,
+      "rank": null,
+      "hit": false,
+      "top": [
+        365,
+        367,
+        366
+      ]
+    },
+    {
+      "id": "q23",
+      "issue": 350,
+      "rank": 4,
+      "hit": true,
+      "top": [
+        368,
+        364,
+        222,
+        350
+      ]
+    },
+    {
+      "id": "q24",
+      "issue": 125,
+      "rank": 2,
+      "hit": true,
+      "top": [
+        374,
+        125,
+        186,
+        382,
+        432
+      ]
+    },
+    {
+      "id": "q25",
+      "issue": 356,
+      "rank": null,
+      "hit": false,
+      "top": [
+        386,
+        383,
+        384,
+        200,
+        422
+      ]
+    },
+    {
+      "id": "q26",
+      "issue": 463,
+      "rank": 1,
+      "hit": true,
+      "top": [
+        463,
+        464,
+        477,
+        394
+      ]
+    },
+    {
+      "id": "q27",
+      "issue": 470,
+      "rank": null,
+      "hit": false,
+      "top": [
+        472,
+        471,
+        414,
+        402
+      ]
+    },
+    {
+      "id": "q28",
+      "issue": 204,
+      "rank": null,
+      "hit": false,
+      "top": [
+        265,
+        264,
+        340,
+        494,
+        355
+      ]
+    },
+    {
+      "id": "q29",
+      "issue": 67,
+      "rank": null,
+      "hit": false,
+      "top": [
+        316,
+        326,
+        481,
+        112,
+        142
+      ]
+    },
+    {
+      "id": "q30",
+      "issue": 222,
+      "rank": 2,
+      "hit": true,
+      "top": [
+        365,
+        222,
+        317,
+        347,
+        350
+      ]
+    },
+    {
+      "id": "q31",
+      "issue": 344,
+      "rank": 3,
+      "hit": true,
+      "top": [
+        372,
+        405,
+        344,
+        229,
+        406
+      ]
+    },
+    {
+      "id": "q32",
+      "issue": 345,
+      "rank": 1,
+      "hit": true,
+      "top": [
+        345,
+        382,
+        229,
+        246,
+        232
+      ]
+    },
+    {
+      "id": "q33",
+      "issue": 340,
+      "rank": 5,
+      "hit": true,
+      "top": [
+        383,
+        384,
+        382,
+        397,
+        340
+      ]
+    },
+    {
+      "id": "q34",
+      "issue": 108,
+      "rank": 1,
+      "hit": true,
+      "top": [
+        108,
+        389,
+        315,
+        187
+      ]
+    },
+    {
+      "id": "q35",
+      "issue": 109,
+      "rank": 2,
+      "hit": true,
+      "top": [
+        390,
+        109,
+        451,
+        110,
+        242
+      ]
+    },
+    {
+      "id": "q36",
+      "issue": 205,
+      "rank": 1,
+      "hit": true,
+      "top": [
+        205,
+        394,
+        405,
+        264,
+        464
+      ]
+    },
+    {
+      "id": "q37",
+      "issue": 397,
+      "rank": 4,
+      "hit": true,
+      "top": [
+        398,
+        414,
+        413,
+        397,
+        399
+      ]
+    },
+    {
+      "id": "q38",
+      "issue": 424,
+      "rank": 1,
+      "hit": true,
+      "top": [
+        424,
+        425,
+        426
+      ]
+    },
+    {
+      "id": "q39",
+      "issue": 476,
+      "rank": 2,
+      "hit": true,
+      "top": [
+        496,
+        476,
+        489,
+        491,
+        371
+      ]
+    },
+    {
+      "id": "q40",
+      "issue": 91,
+      "rank": 3,
+      "hit": true,
+      "top": [
+        497,
+        67,
+        91,
+        449,
+        161
+      ]
+    }
+  ]
+}

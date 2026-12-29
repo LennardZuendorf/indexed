@@ -5,8 +5,9 @@ from typing import Annotated, Callable, Optional
 
 import typer
 from rich.markup import escape
-from rich.prompt import Confirm
 
+from ... import output
+from ...utils import prompts
 from ...utils.console import console
 from ...utils.components.info_row import print_fact_rows
 from ...utils.components.theme import locator_heading
@@ -38,7 +39,13 @@ def _confirm_removal(path: Path) -> None:
             ("Effect", "Delete the stored index. Source files are kept."),
         ],
     )
-    if not Confirm.ask("Continue?", default=False):
+    if not prompts.can_prompt():
+        prompts.refuse(
+            "Removing needs confirmation; pass --force to remove.",
+            "confirmation_required",
+            hint="--force",
+        )
+    if not prompts.confirm("Continue?"):
         console.print(f"[{get_dim_style()}]Cancelled[/{get_dim_style()}]")
         raise typer.Exit(0)
 
@@ -126,19 +133,27 @@ def remove(
         indexed remove my-collection      # Remove with confirmation
         indexed remove my-collection -f   # Remove without confirmation
     """
-    if collection_opt is not None:
-        if collection and collection != collection_opt:
-            print_error(
-                "Pass the collection once — as a positional OR --collection, not both."
-            )
-            raise typer.Exit(1)
-        collection = collection_opt
+    collection = output.one_collection(collection, collection_opt)
 
     if not collection:
-        print_error(
-            "Missing collection name — pass it as a positional argument or with --collection/-c."
+        from ...wizards import pick_collection
+
+        collection = pick_collection(
+            ctx, "Remove which collection?", include_unreadable=True
         )
-        raise typer.Exit(1)
+        # --force vouches for a typed name, not for a pick from a list.
+        force = force and collection is None
+
+    if not collection:
+        output.refuse(
+            "missing_argument",
+            "Missing collection name",
+            "--collection",
+            printed="Missing collection name — pass it as a positional argument "
+            "or with --collection/-c.",
+        )
+
+    output.require_collection_name(collection)
 
     # Use module-level lazy-loaded services (supports mocking in tests)
     from . import remove as this_module
@@ -156,6 +171,7 @@ def remove(
         mode_override=mode_override, strict_selection=False
     )
     collections_path = str(cli_ctx.collections_path)
+    output.set_store(cli_ctx)
 
     # Pass an explicit --engine through so a retired selector is refused (R2).
     engine_flag = ctx.obj.get("engine") if ctx.obj else None
@@ -181,6 +197,20 @@ def remove(
         if coll.name == collection:
             target_collection = coll
             break
+
+    if output.active():
+        from ...collection_report import remove_collection
+
+        remove_collection(
+            collection,
+            collections_path,
+            target_collection,
+            exists=collection_exists_svc,
+            force=force,
+            clear=clear_svc,
+            engine_kwargs=engine_kwargs,
+        )
+        return
 
     if target_collection is None:
         # inspect() OMITS collections whose manifest can't be read (foundation/6

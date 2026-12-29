@@ -2,8 +2,8 @@
 
 One long-lived server, two clients in two repositories, one shared global store.
 This is the acceptance test for the milestone's foundation: a client cannot see
-another project's collections, and a client that presents no scope (or an
-ambiguous one) is told so instead of searching the whole store.
+another project's collections. A client no definition places searches the whole
+store and is told so; an ambiguous one is refused.
 
 Out-of-process on purpose: an in-process FastMCP client next to llama-index and
 torch segfaults, the reason recorded in ``docs/spec/lessons.md``. One HTTP server
@@ -276,7 +276,7 @@ def test_two_clients_see_their_own_selection(
 
 
 @requires_model
-def test_a_client_without_scope_is_told_and_sees_nothing(
+def test_a_client_without_scope_searches_the_global_store_and_is_told(
     tmp_path: Path, isolated_home: Path, server: str
 ) -> None:
     from fastmcp import Client
@@ -293,10 +293,9 @@ def test_a_client_without_scope_is_told_and_sees_nothing(
 
     search, listing = asyncio.run(drive())
 
-    assert search["type"] == "NoRequestScopeError"
-    assert "documents" not in search
-    assert listing["type"] == "NoRequestScopeError"
-    assert "collections" not in listing
+    assert search["scope"]["kind"] == "global_store", search
+    assert ALPHA in search["collections"]
+    assert ALPHA in listing["collections"]
 
 
 @requires_model
@@ -417,3 +416,43 @@ def test_a_client_sees_declared_and_used_collections(
     assert set(sources) == {declared, used, ghost}
     assert sources[ghost]["status"] == "missing"
     assert f"builds what [sources.{ghost}] declares" in sources[ghost]["error"]
+
+
+def test_a_default_client_is_asked_for_its_roots(
+    tmp_path: Path, isolated_home: Path, server: str
+) -> None:
+    """The default connect mode has no back-channel for `roots/list`."""
+    from fastmcp import Client
+
+    repo = tmp_path / "repo"
+    _define(repo, ALPHA)
+
+    async def drive() -> tuple[dict, dict, dict]:
+        async with Client(server, roots=_roots(repo)) as client:
+            search = await client.call_tool("search", {"query": "q"})
+            outside = await _read(client, f"resource://collection/{BETA}")
+            listing = await _read(client, "resource://collections")
+        return _payload(search), outside, listing
+
+    search, outside, listing = asyncio.run(drive())
+
+    assert "scope" not in search, search
+    assert [source["collection"] for source in search["sources"]] == [ALPHA]
+    assert outside["type"] == "CollectionOutsideScopeError"
+    assert [source["collection"] for source in listing["sources"]] == [ALPHA]
+
+
+def test_a_default_client_with_two_definitions_is_ambiguous(
+    tmp_path: Path, isolated_home: Path, server: str
+) -> None:
+    from fastmcp import Client
+
+    alpha, beta = tmp_path / "alpha", tmp_path / "beta"
+    _define(alpha, ALPHA)
+    _define(beta, BETA)
+
+    async def drive() -> dict:
+        async with Client(server, roots=_roots(alpha, beta)) as client:
+            return _payload(await client.call_tool("search", {"query": "q"}))
+
+    assert asyncio.run(drive())["type"] == "AmbiguousRequestScopeError"

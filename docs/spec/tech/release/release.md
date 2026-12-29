@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-27
 applies: [".github/workflows/**", pyproject.toml]
 ---
 
@@ -19,6 +19,20 @@ drift, so nothing has to be written back. Still no `sync_version.py`.
 `uv.lock`'s root-package entry simply omits the `version` field (uv reports the
 change as `indexed-sh v0.0.5 -> (dynamic)`; no such token is written to the
 file), so the lock does not churn per commit.
+
+The `+g<sha>` local segment is also a tripwire: PyPI rejects local versions, and
+the release job's assert catches the mismatch before upload.
+
+That assert is `scripts/check_release_dist.py`, and it checks two things: the
+built wheel and sdist carry the tag's version, and `dist/` holds **nothing
+else** (the publish step uploads the whole directory, not just the two names).
+It ignores exactly one entry — the `dist/.gitignore` (contents `*`) that
+`uv build` writes itself — and lists the directory *including* dotfiles
+whenever it refuses, because a refusal that hides the entry it counted cannot
+be diagnosed from its own output. It is a script rather than inline shell
+because no pull request runs the release job: a script has unit tests, inline
+shell is only ever exercised at release time. See the `v0.4.0` lesson in
+[lessons](../../lessons.md).
 
 Because no version string lives in the repo, the only way to ask a build what it
 is at runtime is the installed metadata — surfaced to users as

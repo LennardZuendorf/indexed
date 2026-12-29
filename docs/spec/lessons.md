@@ -1,12 +1,101 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## Tests that pin a protocol mode test only that mode (2026-12-27)
+
+**Pattern:** every MCP scope test used `mode="legacy"`. A client in its default mode has no
+back-channel, so `roots/list` could not be sent and a root's `indexed.toml` was ignored.
+**Rule:** drive a protocol feature with the client's default mode too; pin a mode only for
+the test that is about that mode.
+**Tags:** mcp, testing, protocol
+
+## A fallback must tell "nothing there" from "could not tell" (2026-12-27)
+
+**Pattern:** letting MCP search the whole store when no `indexed.toml` applies made every
+way of *failing* to find one a candidate for widening: a `roots/list` timeout, a mistyped
+`INDEXED_WORKSPACE`, a collection the status scan could not read and so left out.
+**Rule:** widen only on a positive answer that there is no definition. A timeout, a bad
+path or an unreadable entry is named, never treated as absence.
+**Tags:** mcp, security, scope
+
+## A guard no PR runs has never been right (2026-12-27)
+
+**Pattern:** the `v0.4.0` release failed in `Build Distribution` with
+`dist/ holds artifacts beyond the expected wheel + sdist` and then printed the
+wheel and sdist it had just demanded. `uv build` writes a one-byte
+`dist/.gitignore` beside the artifacts; the guard counted the directory with
+`find` and described it with `ls -1`, which hides dotfiles. Nothing in a pull
+request ever executes the release job, so this step ran for the first time on a
+real tag, with a real `uv build`.
+**Rule:** copy any step that only fires on `release`/`schedule` into something a
+PR runs — a script with unit tests, ideally — and make a refusal list what it
+actually saw (dotfiles included) rather than a view that hides the cause.
+**Tags:** ci, release, testing
+
+## Try a CI lookup on the real history, not on a guess (2026-12-26)
+
+**Pattern:** the weekly benchmark found its base with `git describe`, but the release tags
+sit on release branches, so on `main` it finds nothing. The job had never run, so nobody
+saw it. The last release also names its tests without `tests/`, so the sides did not match.
+**Rule:** before merging a job that no PR runs, run its commands on a full clone of `main`
+and on the oldest revision it measures.
+**Tags:** ci, benchmarks, release
+
+## actionlint runs whatever shellcheck is on PATH (2026-12-26)
+
+**Pattern:** actionlint silently adds shellcheck when it finds one. GitHub runners have it,
+a dev machine often does not, so `task lint` could pass locally and fail in CI.
+**Rule:** pin the optional tools a linter picks up from PATH next to the linter itself.
+**Tags:** ci, lint, tooling
+
+## Drive a terminal feature through a real terminal and a real checkout (2026-12-24)
+
+**Pattern:** unit tests were green while `search -i` could not expand hits in Git-checkout
+collections, a wizard raised tracebacks on ordinary input, and a secret reached stderr
+under the JSON mode. Each was found by running the real CLI.
+
+- **Run new interactive and machine paths as a subprocess or pseudo-terminal**, with a
+  built collection of each kind, including a managed checkout.
+- **A redaction rule has one implementation**, used by every surface and both streams.
+**Tags:** cli, testing, security
+
+## Move the race to every gap between two locks (2026-12-24)
+
+**Pattern:** retry designs for reads during an index swap each missed a path, because their
+tests started the read only once the swap was already paused.
+
+- **Test "before" as well as "during"**: begin the swap after the read's first lock, then
+  after its second, until the read ends. This finds each unlocked read in between.
+- **Remove each lock in turn** and expect a red test. A survivor is a missing test or a lock
+  that is not needed.
+- **Look at what is written after the swap.** The index was complete, but its freshness
+  baseline came later, so readers lost it for a moment.
+
+**Tags:** concurrency, testing, locks
+
+## Under deletion-by-absence, a swallowed failure destroys data (2026-12-25)
+
+**Pattern:** the Slack reader passed its tests but could drop live replies (a short `replies`
+answer), and a swallowed parser error replaced indexed file text with a file name.
+**Rule:** when an update deletes or replaces what a run did not yield, every fallback in the
+read path must either prove the item is gone or unreadable for good, or raise.
+**Tags:** connectors, incremental-update, data-safety
+
+## An integration fills unset arguments from the environment (2026-12-24)
+
+**Pattern:** LlamaIndex's OpenAI embedding reads `OPENAI_API_KEY` and `OPENAI_BASE_URL`
+when `api_key` or `api_base` is unset, so a custom endpoint could receive the OpenAI key,
+or text could go to a host no config named.
+**Rule:** pass every endpoint and credential to a third-party client explicitly, and test
+that a key never reaches a host it was not issued for.
+**Tags:** core, security, config
 
 ## Temporary XDG roots still share the OpenCode service port (2026-12-25)
 
@@ -54,6 +143,17 @@ found, trashed, out of scope). Keep it when the listing was partial or the way u
 cannot be read, and abort on a failure that would hit every item.
 
 **Tags:** connectors, incremental-update, data-safety
+
+## A guard that skips some items must skip them on both sides (2026-12-24)
+
+**Pattern:** The deletion guard left candidates kept by an earlier run out of the count of
+vanishing documents, but not out of the total or the container size, so a mass deletion passed
+in two halves.
+
+**Rule:** When a threshold ignores some items, decide for each term of the comparison whether
+they belong in it, and test the threshold across several runs, not one call.
+
+**Tags:** connectors, data-safety, testing
 
 ## Hand-written configs need an edit, not a rebuild (2026-12-24)
 
@@ -1819,7 +1919,8 @@ with `git add`/`git status`, since that's what CI actually runs.
   push itself needed `contents: write`, so dropping that scope is the guarantee
   and the tolerance is only log hygiene. Prefer the permission boundary over the
   tool's own off-switch; state in the workflow comment which one is the
-  guarantee so nobody re-grants write "because the action needs it".
+  guarantee so nobody re-grants write "because the action needs it". (Since
+  2026-12-26 the `bench` job has write on purpose: saved results decide nothing.)
 - **A composite action owns the job's git checkout, so a later step inherits
   whatever it left behind.** The benchmark action does its own `checkout` at a
   hardcoded `fetch-depth: 2`; a step after it can still branch, commit and
@@ -2163,7 +2264,7 @@ with `git add`/`git status`, since that's what CI actually runs.
   landed on: #252 succeeded and #268 failed minutes apart on 2026-11-01. The
   repair is structural, not statistical — measure the captured event base and
   its corresponding merge result back to back on one runner, and compare those two
-  files (`scripts/benchmark_ab.py`). A committed baseline can then only be a
+  files (since 2026-12-26 `pytest-bench-action` with `compare: base`). A committed baseline can then only be a
   drift report. Make its failure advisory, and independently enforce setup and
   complete measurements in the hard A/B; a finite report tolerance is not a boundary.
 - **Same fingerprint is still not same machine, so compare the best round, not
@@ -2172,15 +2273,14 @@ with `git add`/`git status`, since that's what CI actually runs.
   shared-vCPU tenancy adds time but never removes it. On unchanged code
   measured both ways locally, means disagreed by 20 % (one slow round in a
   3-round benchmark), medians by 12 %, minimums by 0.7 % — so the gate compares
-  the minimum and keeps `--stat` as the escape hatch. A real regression moves
+  the minimum. A real regression moves
   the minimum too; noise does not.
 - **A harness bug must not spend the verdict.** A machine mismatch inside a
   same-job A/B, a different interpreter, or two files with no shared rows is
   not a red PR and not a green one: exit with its own code (2), name it
   `same-job measurement invalid`, and say it is a bug. Keeping "no verdict"
-  separate from "regressed" is what makes the red mean something — and the
-  committed unit test proves it without a runner (`tests/unit/test_benchmark_ab.py`:
-  +25 % fails, +2 % passes).
+  separate from "regressed" is what makes the red mean something — and a
+  unit test over two result files proves it without a runner.
 - **A guard around a comparison that no longer decides anything is dead weight
   with a red exit.** #268's fail-on-skip step was right while a cross-run
   comparison was the gate and became a random red generator once the A/B took
@@ -2477,10 +2577,9 @@ with `git add`/`git status`, since that's what CI actually runs.
 - **Same machine, same rows is still not the same experiment: name the corpus.**
   The eval lane refused differing corpus/case-set digests from the start; the
   benchmark lane compared two runs over different fixtures as like-for-like.
-  Stamp the input identity in the writer (`--stamp-corpus`, a digest of the
-  measured tree's frozen fixture set) and require agreement on read, with a
-  missing identity as a refusal. Stamp each side from its OWN worktree so a PR
-  that edits the corpus cannot pass by comparing against the base it changed.
+  Compare the identity of each side's OWN input (since 2026-12-26 the action's
+  `data-path`) and refuse when it differs or is missing, so a PR that edits the
+  corpus cannot pass by comparing against the base it changed.
 - **Pin the gate itself, or a future edit deletes it silently.** Assert by test
   that the workflow step exists with its `trap … exit 2` failure path, its
   tolerance, and its advisory report policy; the comparator's refusals did not
@@ -2952,6 +3051,7 @@ per collection with a shared `threading.Event` for shutdown, and pin
 read. Assert the off-path in a test by `sys.modules` membership plus thread
 count, not by a wall-clock threshold.
 **Tags:** mcp, concurrency, tests
+
 ## A first import shared with a worker thread (issue #335, 2026-11-20)
 **Pattern:** a server lifespan that hands work to `asyncio.to_thread` races the
 request path for whichever module both touch first; caching a failure turns one
@@ -3656,6 +3756,56 @@ the semantic server in Codecov's patch report. Keep deterministic protocol tests
 in `tests/unit/` alongside live integration checks in the system suite.
 **Tags:** testing, coverage, ci, lsp
 
+### Raising the Python floor also changes ruff's output (2026-12-24)
+
+Ruff derives its target from `requires-python`. At 3.14 the formatter drops the
+parentheses in `except (A, B):`, so a floor bump must include a tree-wide
+`ruff format src tests` or the format check fails. Scripts that a system
+`python3` runs (`scripts/check_spec_root.py`) must stay valid on older versions.
+**Tags:** python-versions, ruff, ci
+
+### Check that a provider endpoint still answers before building on it (2026-12-24)
+
+Cloud sites answer the deprecated v1 content reads with 410 while CQL search and
+`user/current` work, and the documented v2 replacements misbehave too
+(`inline-comments` 404 for commented pages, `downloadLink` 401 with an API token),
+so readers that passed their mocks failed live. A mocked wire should reproduce
+those answers, and a child's 404 never proves that its page is gone.
+**Tags:** connectors, confluence, api-deprecation, testing
+
+### A reused vector is only as good as what produced it (2026-12-24)
+
+Keying vector reuse on today's `embedding_text` assumes the stored vector was
+made from it. Releases 0.0.x embedded the path line too, so their vectors are
+reused only for chunks without one. When the embedded string changes, gate reuse
+on the collection's `indexedVersion`, and test with a content-dependent fake
+embedding: `MockEmbedding` returns one vector for every text and hides a wrong one.
+**Tags:** embeddings, incremental-update, testing
+
+### An asyncio subprocess is killed when its loop closes (2026-12-24)
+
+`BaseSubprocessTransport.close()` sends `kill` to a child that is still running, so a
+server shutting down would kill a worker between the two renames of a publication. Start
+a child that must finish by itself with `subprocess.Popen`, and send its output to a file
+so it needs no reader.
+**Tags:** asyncio, subprocess, shutdown, data-safety
+
+### A child that holds secrets must not inherit a repository's `.env` (2026-12-24)
+
+Loading a `.env` changes `os.environ`, which a child started without `env=` inherits. The
+loader's allow list still lets a repository set `INDEXED__*`, and the global `.env` may hold
+anything. Build such a child's environment from the one before any `.env`
+plus named credentials, start it with `-I` from `/`, and test it with a hostile `.env`
+and a real child. `-P` alone keeps `PYTHONPATH`.
+**Tags:** security, subprocess, dotenv
+
+### A record written for the crash case is also read in the live case (2026-12-24)
+
+The refresh worker records its attempt as failed before fetching, so status reads showed a
+healthy running refresh as failed. Test a status read during the work and after a kill. Tell
+the two apart with an OS lock the worker holds, not a pid, which can be reused.
+**Tags:** subprocess, state, locks, testing
+
 ### Test a shared store from the second repository (2026-12-24)
 
 Per-checkout versions (#494) passed their tests, which only read from the owner's
@@ -3664,6 +3814,23 @@ project-init R2. When a change keys stored data to a repository, add an end-to-e
 that reads and bulk-updates from another repository, a folder outside Git and an owner
 worktree.
 **Tags:** checkout, workspace, testing
+### Closing a pipe to a dead child can raise (2026-12-24)
+
+`test_eof_fails_pending_request` failed only under load: the peer had closed its
+pipes but `poll()` still said alive, so `shutdown` left unflushed bytes and the
+later `stdin.close()` raised `BrokenPipeError`. Suppress `OSError` on that close
+(the descriptor is closed anyway), and force such windows in tests with a child
+that drops its pipes and stays alive.
+**Tags:** testing, lsp, subprocess, race
+
+### Re-parent onto a rewritten main only across identical trees (2026-12-25)
+
+When `main` is rewritten, a commit whose tree equals an old base's tree can stand
+in for it: compare `git rev-parse <commit>^{tree}` on both sides first, then
+re-parent the branch's commits (`git commit-tree`) without replaying diffs. If
+the trees differ, rebase and resolve instead.
+**Tags:** git, rebase, history
+
 
 ### A repository with no commits has no git baseline — fall back to stored hashes (2026-12-25)
 

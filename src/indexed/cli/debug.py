@@ -8,6 +8,7 @@ import sys
 import typer
 from rich.text import Text
 
+from . import output
 from .utils.console import console
 from .utils.components.info_row import print_fact_rows
 from .utils.components.theme import locator_heading
@@ -58,7 +59,7 @@ def debug(
         (label, _pkg_version(pkg)) for label, pkg in _EXTERNAL_DEPS
     ]
 
-    if json_output:
+    if json_output or output.active():
         import json as json_mod
 
         data = {
@@ -66,7 +67,10 @@ def debug(
             "environment": dict(rows_env),
             "dependencies": dict(rows_deps),
         }
-        console.print_json(json_mod.dumps(data))
+        if output.active():
+            output.set_data(data)
+        else:
+            console.print_json(json_mod.dumps(data))
         return
 
     console.print(locator_heading("Indexed Debug Info", target=console))

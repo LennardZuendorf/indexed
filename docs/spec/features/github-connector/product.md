@@ -172,29 +172,22 @@ The system SHALL support filtering indexed content by issue `state`
 
 ### Requirement: Smart incremental update
 
-The system SHALL update a GitHub collection incrementally by fetching only items
-changed since the last run (server-side `since` cutoff derived from the manifest).
+The system SHALL update a GitHub collection by listing what the source holds,
+fetching only new and changed items, and deleting only items confirmed gone
+([partial sync](../background-refresh/product.md)). This covers issues, pull
+requests and Projects v2 boards.
 
-> **Amendment (2026-09-07):** the original requirement text also promised
-> skipping re-embedding of chunks whose content hash is unchanged
-> ("chunk-hash reuse"). That half is **descoped from this feature** — see
-> plan.md unit 6 and tech.md § Deferred. It needs a new on-disk schema field
-> shared by every connector type (not GitHub-specific) and has no Core v2
-> story yet; it is a known, deliberate gap tracked for a follow-up plan, not
-> an implemented guarantee. Today, a re-fetched GitHub document has ALL its
-> chunks re-embedded, same as every other connector.
+#### Scenario: Only changed items re-fetched
 
-#### Scenario: Only changed issues re-fetched
-
-- **Given** an existing GitHub collection updated yesterday and one issue edited since
+- **Given** an existing GitHub collection and one issue, pull request or board item edited since
 - **When** the user runs `indexed index update <collection>`
-- **Then** only issues updated at/after the cutoff are fetched, and the unchanged issues are left untouched in the index.
+- **Then** only that item is fetched, and the others are left untouched in the index.
 
-#### Scenario: Unchanged chunks not re-embedded (DESCOPED — not implemented)
+#### Scenario: Items that left the collection are deleted
 
-- **Given** an issue that was re-fetched because a new comment was added
-- **When** the document is re-indexed
-- **Then** chunks whose content hash matches the previously indexed chunk would be reused, embedding only the new/changed chunks — this scenario describes chunk-hash reuse, which was **not built** in this feature (see amendment above). Today all of the re-fetched document's chunks are re-embedded.
+- **Given** an indexed item that was deleted, transferred, removed from the board or filtered out
+- **When** the user runs `indexed index update <collection>`
+- **Then** it is deleted once GitHub confirms it; a closed issue still on the board and redacted content are kept.
 
 ### Requirement: Parse via the shared parsing module
 
@@ -231,7 +224,7 @@ include_comments = true             # include issue/PR comments (default true)
 ```bash
 indexed index create github --repo octo/api --repo octo/web --project octo/12
 indexed index search "flaky retry logic" --collection github
-indexed index update github    # incremental: only changed issues, all their chunks re-embedded
+indexed index update github    # incremental: fetches changes, deletes what is confirmed gone
 ```
 
 `create github` is a dedicated Typer subcommand (like `create files`/`jira`/
@@ -257,6 +250,5 @@ flags mirror the config keys above: `--repo` (repeatable), `--project`,
 1. **GitHub App auth** — deferred to a follow-up. Token + `gh` CLI covers the
    local-first use case; App auth (installation id + private key) matters mainly
    for org-wide automation and can be added behind the same auth resolver later.
-2. **Deleted/transferred issues** — like other network connectors, deletions are
-   not actively reconciled (a deleted issue simply stops matching). Acceptable for
-   v1; revisit if it proves noisy.
+2. **Deleted non-configured repositories** — a board item's repository that
+   cannot be read looks like redacted content, so its documents are kept.

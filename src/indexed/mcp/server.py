@@ -11,11 +11,14 @@ from contextlib import asynccontextmanager
 from typing import Any, AsyncGenerator, Type, TypedDict
 
 from fastmcp import FastMCP
+from fastmcp.resources.base import InputRequiredResourceResult
 from fastmcp.server.middleware import Middleware
+from fastmcp.tools.base import InputRequiredToolResult
 
 from indexed.core.facade_config import (
     CoreV2SearchConfig,
     MCPConfig,
+    resolve_refresh_interval,
     resolve_search_config,
 )
 from indexed.config import get_config
@@ -26,6 +29,7 @@ from indexed.cli.composition import resolve_engine_selector
 
 from .config import resolve_cli_context
 from .resources import register_resources
+from .scope import roots_question
 from .tools import register_tools
 
 
@@ -38,6 +42,8 @@ class LifespanState(TypedDict):
     # Effective engine reported by lifespan metadata.
     engine: str
     watchers: Any
+    #: The refresh scheduler, or ``None`` when refreshing is off.
+    refresher: Any
 
 
 def _get_config(model_cls: Type[Any]) -> Any:
@@ -103,6 +109,13 @@ async def lifespan(server: FastMCP) -> AsyncGenerator[LifespanState, None]:
             config_service=config_service,
             manifest_factory=update_wiring["manifest_factory"],
         )
+    # Opt-in refresh of remote collections (issue #481). Off imports nothing.
+    refresher = None
+    refresh_interval = resolve_refresh_interval()
+    if refresh_interval is not None:
+        from .refresh import start_refresh
+
+        refresher = start_refresh(refresh_interval)
     try:
         yield {
             "mcp_config": mcp_config,
@@ -110,8 +123,11 @@ async def lifespan(server: FastMCP) -> AsyncGenerator[LifespanState, None]:
             "cli_context": cli_context,
             "engine": engine,
             "watchers": watchers,
+            "refresher": refresher,
         }
     finally:
+        if refresher is not None:
+            await refresher.stop()
         if watchers is not None:
             await watchers.stop()
 
@@ -127,8 +143,23 @@ class _SessionWatch(Middleware):
         return result
 
 
+class _AskForRoots(Middleware):
+    """Asks a modern client for its roots before a tool or resource runs."""
+
+    async def on_call_tool(self, context: Any, call_next: Any) -> Any:
+        if question := roots_question(context.fastmcp_context):
+            return InputRequiredToolResult(question)
+        return await call_next(context)
+
+    async def on_read_resource(self, context: Any, call_next: Any) -> Any:
+        if question := roots_question(context.fastmcp_context):
+            return InputRequiredResourceResult(question)
+        return await call_next(context)
+
+
 mcp = FastMCP("Indexed MCP Server", lifespan=lifespan)
 mcp.add_middleware(_SessionWatch())
+mcp.add_middleware(_AskForRoots())
 
 register_tools(mcp, lambda: _get_config(CoreV2SearchConfig))
 register_resources(mcp, lambda: _get_config(MCPConfig))

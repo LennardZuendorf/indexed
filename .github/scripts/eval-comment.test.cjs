@@ -119,9 +119,36 @@ test('manual and fork runs keep summary and explain skipped comments', async t =
     assert.deepEqual(f.events.map(e => e[0]), ['summary', 'write', 'notice']);
   }
 });
+const savedFile = { filename: '.benchmarks/baselines/main/amd-epyc-7763.json' };
+function moveHead(f, commit) {
+  f.github.rest.pulls.get = async () => ({ data: { head: { sha: 'new' } } });
+  f.github.rest.repos = { getCommit: async args => { assert.deepEqual(args, { owner: 'o', repo: 'r', ref: 'new' }); return { data: { parents: [{ sha: 'head123' }], files: [savedFile], ...commit } }; } };
+}
+test('a saved-results commit on the tested head keeps the comment', async t => {
+  const f = await fixture(t); moveHead(f, {});
+  await publishReport(f); assert.deepEqual(f.events.map(e => e[0]), ['summary', 'write', 'paginate', 'create']);
+});
 test('stale run cannot change a newer PR head comment', async t => {
-  const f = await fixture(t); f.github.rest.pulls.get = async () => ({ data: { head: { sha: 'new' } } });
-  await publishReport(f); assert.deepEqual(f.events.map(e => e[0]), ['summary', 'write', 'notice']);
+  for (const commit of [
+    { files: [{ filename: 'src/a.py' }] },
+    { files: [savedFile, { filename: 'src/a.py' }] },
+    { files: [{ filename: '.benchmarks/baselines/run.py' }] },
+    { files: [{ filename: 'x/.benchmarks/baselines/main/a.json' }] },
+    { files: [{ ...savedFile, previous_filename: 'eval/cases.json' }] },
+    { files: [] },
+    { files: undefined },
+    { files: Array(300).fill(savedFile) },
+    { parents: [{ sha: 'other' }] },
+    { parents: [{ sha: 'head123' }, { sha: 'other' }] },
+    { parents: [] },
+  ]) {
+    const f = await fixture(t); moveHead(f, commit);
+    await publishReport(f); assert.deepEqual(f.events.map(e => e[0]), ['summary', 'write', 'notice'], JSON.stringify(commit).slice(0, 200));
+  }
+});
+test('an unreadable moved head warns and posts nothing', async t => {
+  const f = await fixture(t); moveHead(f, {}); f.github.rest.repos.getCommit = async () => { throw new Error('not found'); };
+  await publishReport(f); assert.deepEqual(f.events.map(e => e[0]), ['summary', 'write', 'warning']);
 });
 test('missing and malformed gate JSON produce an unavailable summary', async t => {
   const f = await fixture(t); await fs.writeFile(f.abPath, '{bad');

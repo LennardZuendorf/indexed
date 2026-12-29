@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-11-22
+updated: 2026-12-27
 ---
 
 # Current Focus: Note
@@ -9,7 +9,8 @@ updated: 2026-11-22
 facade names* but over a **new version-marked on-disk format** — the "same
 on-disk format" drop-in premise was superseded by core-v2 ADR-1 (v2's goals —
 pluggable stores, deletes/filters — cannot be expressed in the v1 format;
-core-v2 ADR-1, git history / PR #158). The v1 format stays frozen and fully supported.
+core-v2 ADR-1, git history / PR #158). The v1 format stayed frozen and fully supported
+until #466 removed the v1 engine.
 
 **Non-gating deferral (Feature 14):** the indexer factory/registry + multi-indexer
 plumbing were NOT deleted — the audit's "phantom generality" premise was wrong

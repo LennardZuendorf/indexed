@@ -40,7 +40,12 @@ from indexed.utils.git_meta import (
     provenance_skip_message,
     rerank_skip_message,
 )
-from indexed.utils.provenance import build_locator, chunk_parts, strip_context_prefix
+from indexed.utils.provenance import (
+    build_locator,
+    chunk_parts,
+    refreshed_at,
+    strip_context_prefix,
+)
 from indexed.utils.relevance import V1_SCORE_KIND, unified_relevance
 
 #: Precision of emitted floats; ranking retains full precision internally.
@@ -79,6 +84,13 @@ class FloorOutcome:
         list is not an abstention.
         """
         return self.candidates > 0 and self.candidates == self.rejected_hits
+
+
+#: ``scope`` on a payload no ``indexed.toml`` placed.
+GLOBAL_STORE_SCOPE = {
+    "kind": "global_store",
+    "note": "No indexed.toml applies: the whole global store is in scope.",
+}
 
 
 def order_content_first(document: Dict[str, Any], hits: List[Hit]) -> List[Hit]:
@@ -193,6 +205,7 @@ def build_search_payload(
     suppressed_hits: int = 0,
     suppressed_documents: int = 0,
     top_suppressed_relevance: Optional[float] = None,
+    global_fallback: bool = False,
 ) -> Dict[str, Any]:
     """Turn the core search result into the documented payload.
 
@@ -205,9 +218,10 @@ def build_search_payload(
 
     ``sources`` is the *intended* scope, in order, as resolved by the caller
     (``indexed.cli.search_sources.declare_sources``): ``{"collection": str,
-    "status"?, "source_type"?, "documents"?, "error"?}``. Absent means "no
-    intent beyond what the engine answered", which is what a test double and an
-    ad-hoc caller have; the answered collections then become the source list.
+    "status"?, "source_type"?, "documents"?, "refreshed_at"?, "error"?}``.
+    Absent means "no intent beyond what the engine answered", which is what a
+    test double and an ad-hoc caller have; the answered collections then become
+    the source list.
 
     ``min_relevance`` is the floor the caller already applied to
     ``raw_results`` (see :func:`apply_relevance_floor`); passing it states the
@@ -222,6 +236,8 @@ def build_search_payload(
     was the evidence far away, or was it the next band down? They are emitted
     exactly when the floor is, and never without a value (a search that
     suppressed nothing states ``0``, an absent floor states nothing).
+
+    ``global_fallback`` adds ``scope``: no definition applied to this request.
     """
     collection_errors: List[Dict[str, Any]] = []
     searched: List[str] = []
@@ -453,6 +469,8 @@ def build_search_payload(
             payload["top_suppressed_relevance"] = round(top_suppressed_relevance, 4)
     if answered_freshness:
         payload["freshness"] = answered_freshness
+    if global_fallback:
+        payload["scope"] = dict(GLOBAL_STORE_SCOPE)
     _admit_references(payload, pending_refs)
     return payload
 
@@ -562,6 +580,12 @@ def _build_sources(
         state["status"] = status
         if isinstance(documents, int):
             state["documents"] = documents
+        # The searched index states its own age; the status may be an older read.
+        stamp = refreshed_at(
+            data.get("refreshedAt") if isinstance(data, dict) else None
+        ) or declaration.get("refreshed_at")
+        if stamp:
+            state["refreshed_at"] = stamp
         if status == "ok" and name in collections:
             state["hits"] = hits_per_collection.get(name, 0)
         if status != "ok":
@@ -581,9 +605,8 @@ def _build_sources(
             continue
         if "error" in data:
             # An undeclared failure is still a source the request meant to use:
-            # MCP `search` without a selection and CLI `--collection` have no
-            # declarations, and a failure there used to vanish from `sources`
-            # while lingering in `collection_errors` (#340 review).
+            # without this it would vanish from `sources` while lingering in
+            # `collection_errors` (#340 review).
             states.append(
                 {
                     "collection": name,
@@ -599,8 +622,8 @@ def _build_sources(
         # The same R3 verdict applies with no declaration to carry a document
         # count: the opened index is the only witness. `indexSize == 0` means
         # nothing could have matched, so an `ok` with zero hits would be the
-        # silent failure #340 exists to prevent (CLI `--collection`, and any
-        # caller that hands the engine a scope without declaring it).
+        # silent failure #340 exists to prevent (a caller that hands the
+        # engine a scope without declaring it).
         status: SourceStatus = "empty" if _indexes_nothing(data, None) else "ok"
         answered: Dict[str, Any] = {"collection": name}
         if source_type:

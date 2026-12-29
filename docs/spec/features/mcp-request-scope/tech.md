@@ -3,7 +3,7 @@ type: feature-tech
 feature: mcp-request-scope
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-23
+updated: 2026-12-27
 ---
 
 # Feature: MCP Request Scope — Tech
@@ -22,11 +22,12 @@ explicit configuration otherwise. The sources are tried in this order:
 | 2 | MCP **roots** (`roots/list`) | this request, when the client answers |
 | 3 | `INDEXED_WORKSPACE` in the server's environment | this server process; `indexed install <host>` writes it into the entry |
 | 4 | nearest `indexed.toml` at or above the server's CWD | this server process |
-| 5 | `NoRequestScopeError` | — |
+| 5 | the whole global store | this request |
 
-Rows 1 and 3 are **authoritative once reached**: a configured path that carries
-no definition is an error naming that path, not a fall-through to a different
-repository. Row 2 wins over row 3 whenever the client answers: scope is a
+Rows 1 and 3 are **authoritative once reached**: a configured directory that
+carries no definition means the whole store, and a configured path that is not a
+directory is an error. One exception only narrows: a `--workspace` folder without a
+definition yields to a client root that has one. Row 2 wins over row 3 whenever the client answers: scope is a
 function of the request, so the installer's env — a process-wide default
 written into every host entry — must never pin a roots-capable client to the
 repository the install happened to run in (the #345 behaviour, pinned by a
@@ -53,26 +54,39 @@ ambiguity error).
 Clients using an MCP protocol version without roots can select a workspace with
 `INDEXED_WORKSPACE` or `--workspace`, or start the server in the workspace.
 
+## Asking for roots
+
+A client on the handshake protocol is asked with `roots/list`. A modern (2026-07-28)
+request has no back-channel, so `_AskForRoots` in `server.py` answers `tools/call` and
+`resources/read` with a roots request and the client retries with the answer (SEP-2322).
+The background watcher cannot ask a modern client and follows no definition for it.
+
 ## Resolution (`src/indexed/mcp/scope.py`)
 
 ```
---workspace       → find_definition → 0 → NoRequestScopeError naming the path
+--workspace       → find_definition → 0 → roots' definition, else global store
+                     (not a directory → NoRequestScopeError)
 roots (answered)  → (find_definition per root) → distinct definitions
                      0 distinct  → continue (the protocol could not name a scope)
                      >1 distinct → AmbiguousRequestScopeError
                      1 distinct  → that definition
-INDEXED_WORKSPACE → find_definition → 0 → NoRequestScopeError naming the path
-roots (silent)    → falls through to INDEXED_WORKSPACE, then CWD
-CWD               → find_definition → 0 → NoRequestScopeError
+INDEXED_WORKSPACE → find_definition → 0 → global store (not a directory → NoRequestScopeError)
+CWD               → find_definition → 0, or indexed's own bundled file → global store
+global store      → roots advertised but unanswered → NoRequestScopeError instead
+                  → a tool `workspace` argument → NoRequestScopeError instead
 1 definition      → WorkspaceSelection via load_selection (same resolver as CLI/LSP)
 ```
 
 - `find_definition` is the workspace-selection discovery: nearest
   `indexed.toml` at or above the root, stopping before `$HOME`. Same rule for
   CLI, LSP and MCP — the parity requirement is one fixture, three surfaces.
-- Roots that resolve to **no** definition contribute nothing and never widen a
-  request to the whole store. A root set with exactly one definition is scoped
-  to it even if another root (a scratch directory, a tool cache) has none.
+- Roots that resolve to **no** definition contribute nothing. A root set with
+  exactly one definition is scoped to it even if another root (a scratch
+  directory, a tool cache) has none.
+- `RequestScope.selection` is `None` for the whole store: status gets `None`
+  (never `[]`), link walks get every stored name, and the scope is not
+  registered for refresh or watch. `RequestScope.workspace` owns checkouts: the
+  definition's directory, else the first root, the configured directory or CWD.
 - Two roots resolving to the **same** definition (a repo root and a subdirectory,
   two worktrees on identical branches) are one scope, not an ambiguity.
 - Resolution runs per request and is not cached: a branch switch or an edited
@@ -80,7 +94,7 @@ CWD               → find_definition → 0 → NoRequestScopeError
   `load_selection` reads it in one go.
 - A client that does not advertise the roots capability is not asked at all;
   the request falls through to `INDEXED_WORKSPACE`, then the working-directory
-  definition, then the named error — the capability check short-circuits, so a
+  definition, then the global store — the capability check short-circuits, so a
   roots-less host still resolves instantly. A client that advertises it but
   stays silent is bounded by the timeout above, once. Neither becomes a
   protocol error or a pending request.
@@ -103,17 +117,17 @@ the resource boundary envelopes them like every other failure:
 
 | Type | When |
 |---|---|
-| `NoRequestScopeError` | no flag, the client did not answer roots or its roots carry no definition, no env, and the CWD has no definition; or a configured path (flag or env) with no `indexed.toml` |
+| `NoRequestScopeError` | a configured path that is not a directory; a root that does not exist when the answer would be the global store; a `workspace` argument matching no definition; an advertised, unanswered `roots/list` that would reach the global store |
 | `AmbiguousRequestScopeError` | the presented roots resolve to more than one `indexed.toml` |
-| `CollectionOutsideScopeError` | an explicit collection name is outside the request's selection |
+| `CollectionOutsideScopeError` | an explicit collection name is outside the request's selection, or is not a collection name |
 
 Messages name the sources that were consulted, the definitions found (or the
-configured path that has none), and the remedy: add
+configured path), and the remedy: add
 `"INDEXED_WORKSPACE": "<repo>"` to the server's env, start it with
 `indexed mcp run --workspace <repo>`, or commit an `indexed.toml` at the
 repository root. Every one is an error, never an empty success: an agent must be
-able to tell "nothing matched" from "you may not see". The no-source envelope
-arrives in about a second, never as a pending call.
+able to tell "nothing matched" from "you may not see". An unanswered `roots/list`
+is given up on within about a second, never a pending call.
 
 ## Where the scope is applied
 
@@ -138,12 +152,9 @@ the tool and resource boundaries envelope with its own type.
 
 ## Divergence from the CLI, on purpose
 
-The CLI's absence-of-definition rule ("every collection", workspace-selection
-R4) and its explicit-`--collection`-wins rule (R5) are user-at-the-keyboard
-affordances: one user, one process, one store. The MCP server is one process for
-many unrelated repositories, so both become errors (product R5). Parity is
-asserted on a repository that has a definition — the case every surface must
-agree on.
+Without a definition MCP and CLI both read every collection (product R4). Under
+one, an explicit name outside the selection is an error over MCP and a warning
+on the CLI (product R5): the server is one process for many repositories.
 
 ## Module boundaries
 

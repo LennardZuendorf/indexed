@@ -8,6 +8,7 @@ import logging
 import mimetypes
 import socket
 import threading
+from collections.abc import Set
 from contextlib import closing
 from datetime import datetime, timezone
 from functools import partial
@@ -20,13 +21,15 @@ from loguru import logger
 
 from indexed.config import ConfigurationError
 from indexed.parsing.router import DOCLING_EXTENSIONS
-from indexed.utils.retry import execute_with_retry, is_transient_http_error
+from indexed.utils.retry import execute_with_retry
+from indexed.utils.strict_reads import fail_if_strict
 
 from .notion_document_converter import child_ids, media_urls, replace_unknown
 from .notion_state import (
     Inventory,
     NotionState,
     PageRecord,
+    is_gone,
     take_inventory,
     title_of,
 )
@@ -121,7 +124,7 @@ class NotionDocumentReader:
         self.inventory: Optional[Inventory] = None
         self.synced_at = ""
         self.workspace_id = ""
-        self.only_ids: Optional[list[str]] = None  # set by an update
+        self.kept: set[str] = set()  # deletion candidates that were not gone
         self.fetched: dict[str, PageRecord] = {}
         self.failed: set[str] = set()
 
@@ -130,11 +133,15 @@ class NotionDocumentReader:
         me = self._request("GET", "users/me")
         return me.get("bot", {}).get("workspace_id") or f"{_BOT}{me['id']}"
 
-    def take_inventory(self, known: Optional[NotionState]) -> Inventory:
+    def take_inventory(
+        self, known: Optional[NotionState], indexed: Set[str] = frozenset()
+    ) -> Inventory:
         """Return the selected pages that exist now; see ``notion_state``."""
-        return take_inventory(self, known)
+        return take_inventory(self, known, indexed)
 
-    def scan(self, known: Optional[NotionState]) -> Inventory:
+    def scan(
+        self, known: Optional[NotionState], indexed: Set[str] = frozenset()
+    ) -> Inventory:
         """Take the inventory and note when and where, for the next state."""
         self.known = known
         self.synced_at = datetime.now(timezone.utc).isoformat()
@@ -147,12 +154,15 @@ class NotionDocumentReader:
                     "NOTION_TOKEN belongs to another workspace than this collection; "
                     "use its token, or create the collection again"
                 )
-        self.inventory = self.take_inventory(known)
+        self.inventory = self.take_inventory(known, indexed)
         return self.inventory
 
     def read_all_documents(self) -> Iterator[dict]:
-        """Yield the converter's input for each page to index."""
-        ids = self._ids()
+        """Yield the converter's input for each selected page."""
+        yield from self.read(self._ids())
+
+    def read(self, ids: list[str]) -> Iterator[dict]:
+        """Yield the converter's input for each of ``ids`` still there."""
         for start in range(0, len(ids), _WINDOW):
             yield from asyncio.run(self._fetch_window(ids[start : start + _WINDOW]))
         if self.failed:
@@ -170,7 +180,7 @@ class NotionDocumentReader:
 
     def _ids(self) -> list[str]:
         inventory = self.inventory or self.scan(None)
-        return list(inventory.pages) if self.only_ids is None else self.only_ids
+        return list(inventory.pages)
 
     async def _fetch_window(self, ids: list[str]) -> list[dict]:
         semaphore = asyncio.Semaphore(self.max_concurrent_requests)
@@ -187,8 +197,15 @@ class NotionDocumentReader:
             return self._fetch(id, self.inventory)
         except Exception as error:
             lost = isinstance(error, (ConnectionError, TimeoutError))
-            if lost or getattr(error, "status_code", None) in _ABORT:
+            status = getattr(error, "status_code", None)
+            if lost or status in _ABORT:
                 raise
+            # Gone since the listing: nothing failed.
+            if (isinstance(error, LookupError) or status == 404) and is_gone(
+                self.page(id)
+            ):
+                return None
+            fail_if_strict(f"Failed to fetch Notion page {id}", error)
             self.failed.add(id)
             logger.warning(
                 "Failed to fetch Notion page '{}' ({}): {}",
@@ -203,7 +220,7 @@ class NotionDocumentReader:
         response = self.markdown(id)
         if response is None:
             raise LookupError("its content is no longer readable")
-        markdown = self._full_markdown(id, response)
+        markdown, whole = self._full_markdown(id, response)
         relations = self._relations(id, page, inventory)
         above: list[str] = []
         parent = inventory.parents.get(id)
@@ -216,7 +233,7 @@ class NotionDocumentReader:
         if self.include_attachments:
             attachments, complete = self._attachments(markdown)
         doc = {
-            "page": page,
+            "page": {**page, "id": id},  # the id the index knows
             "markdown": markdown,
             "relations": relations,
             "parent_path": [shown[other] or "Untitled" for other in reversed(above)],
@@ -226,8 +243,8 @@ class NotionDocumentReader:
         }
         self.fetched[id] = PageRecord(
             id,
-            # No edit stamp matches "": a lost download is tried again.
-            page["last_edited_time"] if complete else "",
+            # No edit stamp matches "": a partial read is tried again.
+            page["last_edited_time"] if complete and whole else "",
             inventory.parents.get(id),
             child_ids(markdown),
             shown,
@@ -256,12 +273,18 @@ class NotionDocumentReader:
             relations[name] = pairs
         return relations
 
-    def _full_markdown(self, page_id: str, response: dict) -> str:
-        """Put cut-off subtrees and link preview URLs where their tags stand."""
+    def _full_markdown(self, page_id: str, response: dict) -> tuple[str, bool]:
+        """Put cut-off subtrees and link preview URLs where their tags stand.
+
+        The second value is ``False`` if content was cut off with nothing to ask for.
+        """
+        whole = True
 
         def cut_short(part: dict) -> list[str]:
             ids = part.get("unknown_block_ids") or []
+            nonlocal whole
             if part.get("truncated") and not ids:
+                whole = False
                 _warn_incomplete(page_id)
             return ids
 
@@ -278,7 +301,7 @@ class NotionDocumentReader:
             except NotionAPIError as error:
                 if error.code != "validation_error":  # a block with no Markdown
                     raise
-                _warn_incomplete(page_id)
+                _warn_incomplete(page_id)  # lasting, so still complete
                 continue
             if part:  # else not shared with the integration
                 subtrees[id] = part.get("markdown") or ""
@@ -299,7 +322,7 @@ class NotionDocumentReader:
         while subtrees:  # no tag named them
             rest = subtrees.pop(next(iter(subtrees)))
             text += "\n\n" + replace_unknown(rest, expand)
-        return text
+        return text, whole
 
     def _attachments(self, markdown: str) -> tuple[list[dict], bool]:
         """Return the files and whether none is missing for a passing reason."""
@@ -317,7 +340,7 @@ class NotionDocumentReader:
                     max_delay=_MAX_WAIT,
                 )
             except Exception as error:
-                complete = complete and not is_transient_http_error(error)
+                complete = complete and not _may_work_later(error, url)
                 reason = (
                     str(error) if isinstance(error, _Refused) else type(error).__name__
                 )
@@ -390,7 +413,7 @@ class NotionDocumentReader:
             except httpx.ConnectError, httpx.ConnectTimeout:
                 if number == len(addresses):
                     raise
-        raise _Refused("unknown host")
+        raise _UnknownHost("unknown host")
 
     def search_objects(self) -> list[dict]:
         """Return every page and data source that search lists."""
@@ -398,6 +421,7 @@ class NotionDocumentReader:
         for response in self._paginate("POST", "search"):
             found.extend(response["results"])
             if _is_incomplete(response):
+                # Not fatal: every indexed page is asked for by id anyway.
                 logger.warning("Notion search hit its result limit; results are cut")
         return found
 
@@ -426,9 +450,13 @@ class NotionDocumentReader:
                 f"(data source {id}): {error.response}",
             ) from error
         if not complete:
-            logger.warning(
-                "Notion data source {} hit the query result limit; rows are missing", id
+            message = (
+                f"Notion data source {id} hit the query result limit; rows are "
+                "missing. Narrow it with database_filters, then create the collection "
+                "again"
             )
+            fail_if_strict(message)
+            logger.warning(message)
         return rows, complete
 
     def page(self, id: str) -> Optional[dict]:
@@ -543,6 +571,43 @@ class _Refused(Exception):
     """An attachment we will not take, now or on a later run."""
 
 
+class _UnknownHost(_Refused):
+    """A name that did not resolve."""
+
+
+def _notion_hosted(url: str) -> bool:
+    """Is ``url`` a file Notion stores, rather than a link to somewhere else."""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+    except ValueError:
+        return False
+    if host.endswith(".amazonaws.com"):
+        buckets = ("prod-files-secure.", "secure.notion-static.com.")
+        return host.startswith(buckets) or parts.path.startswith(
+            "/secure.notion-static.com/"
+        )
+    domains = ("notion.so", "notion-static.com", "notionusercontent.com")
+    return any(host == d or host.endswith(f".{d}") for d in domains)
+
+
+def _may_work_later(error: Exception, url: str) -> bool:
+    """Whether a failed download leaves the page to be read again.
+
+    Only for a file Notion hosts: a dead external link must not hold its page back
+    for ever. Then as ``strict_reads.fail_if_transient``, and Notion's file host
+    does exist, so an unknown host passes too.
+    """
+    if not _notion_hosted(url):
+        return False
+    if isinstance(error, _UnknownHost):
+        return True
+    if isinstance(error, (_Refused, httpx.InvalidURL, ValueError)):
+        return False
+    status = getattr(error, "status_code", None)
+    return status is None or status >= 500 or status in (401, 408, 429)
+
+
 def _public_addresses(url: httpx.URL) -> list[str]:
     """Resolve ``url``; refuse it if it could reach this machine or its network."""
     if url.scheme not in ("http", "https") or not url.host:
@@ -553,7 +618,7 @@ def _public_addresses(url: httpx.URL) -> list[str]:
     except socket.gaierror as error:
         if error.errno == socket.EAI_AGAIN:
             raise ConnectionError("name resolution failed") from None
-        raise _Refused("unknown host") from None
+        raise _UnknownHost("unknown host") from None
     addresses = [str(address[0]).split("%")[0] for *_, address in found]
     for ip in map(ipaddress.ip_address, addresses):
         ip = getattr(ip, "ipv4_mapped", None) or ip

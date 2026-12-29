@@ -3,7 +3,7 @@ type: feature-tech
 feature: project-init
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Feature: Project Init — Tech
@@ -34,6 +34,10 @@ issue [#476](https://github.com/LennardZuendorf/indexed/issues/476)
 | `outline` | | `url` |
 | `notion` | | `pages`, `databases`, `exclude` (lists), `database_filters` (table of tables) |
 
+- Every type except `files` also takes `refresh`, the pace of
+  [background refresh](../background-refresh/tech.md#the-refresh-key). It is not a build
+  option, so changing it never makes a source *changed*.
+
 - A declared name is a valid collection name and does not look like a stable id. The form
   `text:text@text` is refused as in `use`.
 - `path` is relative to the directory holding `indexed.toml`, written with `/`. It must
@@ -57,18 +61,19 @@ downstream (CLI, MCP request scope, LSP) keeps reading `WorkspaceSelection`, so 
 else learns about sources. A declared collection that is not built yet is an
 `UnresolvedEntry`; its remedy is `indexed init`.
 
-Only `init` writes the file, and only to create it
+Only `init` and the offer after `index create` write the file, and only to create it
 ([below](#the-first-file)). `storage migrate` wrote it until 2026-12-23
 ([decision](../../decisions/remove-migrate-commands.md)).
 
 ## `indexed init`
 
 `cli/init_sources.py` holds comparing and reporting, `cli/init_remote.py` building the
-remote types, `cli/init_definition.py` creating the first file; `cli/init.py` stays thin.
+remote types, `cli/init_definition.py` `--write-definition` and file creation,
+`cli/init_setup.py` the interactive setup; `cli/init.py` stays thin.
 
 1. Resolve the definition without failing on unbuilt entries, then prepare directories
    and the model.
-2. No definition: offer to write [the first file](#the-first-file). Unless one is written,
+2. No definition: offer to set up [the first file](#the-first-file). Unless one is written,
    finish.
 3. Name every missing `use` entry. Compare each declared source with the store:
 
@@ -87,6 +92,9 @@ remote types, `cli/init_definition.py` creating the first file; `cli/init.py` st
 
 `source_reader` in the core facade returns the manifest `reader` block behind the same
 checks `create` runs before replacing a collection.
+
+**Same source** treats a manifest without `includeAttachments` (older Jira and Confluence
+collections) as unknown, not as changed.
 
 **Same source** is decided from the collection manifest's `reader` block, which already
 stores type, location and options. Location is the resolved path for `files`, host and
@@ -162,8 +170,14 @@ variable to check.
 
 ## The first file
 
-In a Git repository where no definition applies, a terminal run asks (default no) whether
-to create `indexed.toml` at the Git root:
+Where no definition applies and the resolved store is the global one, a terminal run of
+`init`, or of `index create` after it succeeds, asks (default no) whether to set up
+`indexed.toml`: existing collections for `use` and any number of new sources, reviewed
+before one exclusive create ([init-setup](../init-setup/tech.md)). The place is the Git
+root, or outside Git the current folder, never `$HOME` or above. Nothing is asked without
+a terminal or under a machine output mode.
+
+`--write-definition` asks nothing and creates this file at the Git root:
 
 ```toml
 version = 2
@@ -183,9 +197,9 @@ name is a valid collection name and a bare TOML key, and needs no escaping.
   those three write nothing, and `--skip-sources` does not ask.
 - The file is created exclusively: nothing is edited, replaced or followed.
 - A definition that already applies is left alone; the flag says so.
-- Nothing is offered outside a Git repository, when the Git root is `$HOME` or above it
-  seen from inside `$HOME` (discovery would not read the file), or when `indexed.toml` is
-  something other than a file. There the flag fails before any model download.
+- The flag needs a Git repository. It fails before any model download outside one, when
+  the Git root is `$HOME` or above it seen from inside `$HOME` (discovery would not read
+  the file), or when `indexed.toml` is something other than a file.
 
 ## Token and host trust
 
@@ -251,7 +265,7 @@ This changes what an existing command does, so it goes in the release notes.
 - `indexed init --help` and startup stay under one second: import connectors and engine
   inside the build step.
 - Building writes aside and swaps, as `create` does, so a failed rebuild keeps the old index.
-- Two `init` runs at once: the store has no cross-process lock for `create` today. The
-  second run re-checks a source right before building it. Full locking is
-  [open question 3](../../questions/open-technical-questions.md).
+- Two `init` runs at once: `create` holds the per-collection lock in
+  `core/collection_guard.py`, so the second waits. It re-checks a source right before
+  building it.
 - `index create` still never edits `indexed.toml`.

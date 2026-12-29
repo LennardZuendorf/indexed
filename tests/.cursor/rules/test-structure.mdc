@@ -16,7 +16,7 @@ tests/
 │   └── characterization/  # behaviour guards on a real on-disk collection
 ├── e2e/           # shell smokes against the installed wheel (`task e2e`)
 ├── eval/          # retrieval assertions on pinned corpora (`task eval`)
-├── benchmarks/    # performance tests (`task bench`)
+├── benchmarks/    # performance tests (CI job `bench`)
 └── fixtures/      # shared test data
 ```
 

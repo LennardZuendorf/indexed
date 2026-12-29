@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-11-22
+updated: 2026-12-27
 applies: "src/indexed/config/**"
 ---
 
@@ -12,7 +12,7 @@ Resolves to **one** `config.toml` — local OR global, never both. No merging.
 
 | Priority | Source | Example |
 |----------|--------|---------|
-| 1 (highest) | CLI `mode_override` | `--local` / `--global` |
+| 1 (highest) | CLI `mode_override` | `--local` |
 | 2 | Workspace preference | global config `[workspace].mode` |
 | 3 | Auto-detect | local `.indexed/config.toml` exists → local |
 | 4 (lowest) | Default | `"global"` |

@@ -1,9 +1,11 @@
 ---
 type: decision
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # 2026-12-23: one change-aware CI workflow, Python 3.14 only
+
+> The benchmark part is superseded 2026-12-26 by [comparing PRs with their base](benchmark-compare-base.md).
 
 **Decision:** Support Python 3.14 only. One `ci.yml` with a required `ci` check,
 a `weekly.yml` for slow checks, and Task commands shared with local runs. The

@@ -1,6 +1,6 @@
 ---
 name: index-create
-description: Create a new semantic search index (collection) from local files, Jira, or Confluence using the indexed CLI. Use when setting up a searchable collection for a codebase or document source before searching with mcp__indexed__search.
+description: Create a new semantic search index (collection) from local files, Jira, Confluence, Outline, GitHub, Notion, or Slack using the indexed CLI. Use when setting up a searchable collection for a codebase or document source before searching with mcp__indexed__search.
 argument-hint: [collection-name] [source-type]
 allowed-tools: Bash, Read, Glob
 ---
@@ -25,6 +25,10 @@ hand is outside an existing `indexed.toml`'s scope until the file lists it.
 - **files** — Local files and directories (most common for codebases)
 - **jira** — Jira issues (requires credentials in `.env`)
 - **confluence** — Confluence pages (requires credentials in `.env`)
+- **outline** — Outline wiki, Cloud or self-hosted (`OUTLINE_API_TOKEN`)
+- **github** — GitHub issues, pull requests and Projects v2 boards (`GITHUB_TOKEN` or `gh auth token`)
+- **notion** — Notion pages and databases shared with an integration (`NOTION_TOKEN`)
+- **slack** — Slack channels the bot has joined, not DMs (`SLACK_TOKEN`)
 
 ## Commands
 
@@ -34,12 +38,11 @@ indexed index create files -c <collection-name> -p <path>
 ```
 
 Common options:
-- `-c, --collection` — Collection name (required)
+- `-c, --collection` — Collection name (default: `files`; pick a specific one)
 - `-p, --path` — Root directory or file path
 - `--include <regex>` — Regex patterns to include (repeatable)
 - `--exclude <regex>` — Regex patterns to exclude (repeatable)
 - `--force` — Overwrite existing collection with same name
-- `--use-cache/--no-cache` — Enable/disable caching (default: enabled)
 - `--fail-fast/--no-fail-fast` — Stop on first read error
 
 Example for a Python codebase:
@@ -59,11 +62,38 @@ indexed index create jira -c <collection-name>
 indexed index create confluence -c <collection-name>
 ```
 
+### From Outline
+```bash
+indexed index create outline -c <collection-name>
+```
+
+### From GitHub
+```bash
+indexed index create github -c <collection-name> --repo <owner/repo>
+```
+
+With `--repo`, pull requests are left out unless you pass `--include-pull-requests`.
+`--project <owner/number>` indexes everything on the board, pull requests included.
+
+### From Notion
+```bash
+indexed index create notion -c <collection-name>
+```
+
+### From Slack
+```bash
+indexed index create slack -c <collection-name> --channel <name-or-id>
+```
+
+`--channel` is repeatable. The default is the last 365 days and the newest 500 threads per
+channel (`--max-age-days`, `--max-threads`; `0` for no limit).
+
 ## Make it searchable over MCP
 
-The MCP server searches only the collections a repository's `indexed.toml`
-selects; creating a collection does not add it. Put the file at the repository
-root (commit it) and list the collection by name:
+Without an `indexed.toml`, the MCP server searches every collection in
+`~/.indexed`, so a new one is found at once. With one, the MCP server searches only
+what it lists, and creating a collection does not add it. To scope a repository, put
+the file at its root (commit it) and list the collection by name:
 
 ```toml
 version = 1
@@ -72,9 +102,8 @@ version = 1
 use = ["<collection-name>"]
 ```
 
-If the file already exists, add the name to `use`. A directory with no
-`indexed.toml` at or above it, below your home directory, gets no MCP search
-scope.
+If the file already exists, add the name to `use`. On a terminal,
+`indexed init` offers to set up a new file for you.
 
 ## After Creation
 

@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Documentation and Readiness (M6)

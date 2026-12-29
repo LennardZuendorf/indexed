@@ -30,6 +30,7 @@ from indexed.connectors.files.schema import FileSystemConfig
 from indexed.connectors.github.schema import GitHubConfig
 from indexed.connectors.jira.schema import JiraCloudConfig, JiraConfig
 from indexed.connectors.notion.schema import NotionConfig
+from indexed.connectors.slack.schema import SlackConfig
 from indexed.connectors.outline.schema import OutlineConfig
 
 SECRET = "s3ntinel-hunter2"
@@ -59,6 +60,68 @@ def refused(root: Path, body: str) -> str:
     assert SECRET not in message
     assert SECRET not in "".join(traceback.format_exception(excinfo.value))
     return message
+
+
+# --- refresh -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "written, seconds",
+    [('"30m"', 1800), ('"6h"', 21600), ('"5m"', 300), ('"off"', "off")],
+)
+def test_refresh_parses_to_seconds_and_is_not_a_build_option(
+    tmp_path: Path, written: str, seconds: object
+):
+    body = source(f'type = "outline"\nrefresh = {written}')
+
+    (declared,) = load_definition(write(tmp_path, body)).sources
+
+    assert declared.refresh == seconds
+    assert declared.options == {}
+
+
+def test_refresh_is_unset_by_default(tmp_path: Path):
+    path = write(tmp_path, source('type = "outline"'))
+
+    assert load_definition(path).sources[0].refresh is None
+
+
+@pytest.mark.parametrize(
+    "written",
+    ['"4m"', '"299s"', '"0m"', '"soon"', '""', "1800", "false", f'"{SECRET}"'],
+)
+def test_a_bad_refresh_is_refused(tmp_path: Path, written: str):
+    message = refused(tmp_path, source(f'type = "outline"\nrefresh = {written}'))
+
+    assert "'refresh'" in message
+    assert "five minutes" in message
+
+
+@pytest.mark.parametrize("written", ['"30m"', '"off"'])
+def test_refresh_on_a_files_source_points_to_watching(tmp_path: Path, written: str):
+    body = source(f'type = "files"\npath = "."\nrefresh = {written}')
+
+    assert "watch_enabled" in refused(tmp_path, body)
+
+
+def test_load_selection_carries_the_declared_refresh(tmp_path: Path):
+    write(
+        tmp_path,
+        source('type = "outline"\nrefresh = "30m"', "paced")
+        + '[sources.stopped]\ntype = "outline"\nrefresh = "off"\n'
+        + '[sources.plain]\ntype = "outline"\n',
+    )
+    store = tmp_path / "store"
+
+    selection = load_selection(
+        tmp_path,
+        registry=CollectionRegistry(tmp_path / "registry.json"),
+        collections_path=store,
+        strict=False,
+    )
+
+    assert selection is not None
+    assert dict(selection.refresh) == {"paced": 1800, "stopped": "off"}
 
 
 # --- accepted ----------------------------------------------------------------
@@ -104,6 +167,11 @@ def test_the_product_example_parses_in_file_order(tmp_path: Path):
         source('type = "outline"'),
         source('type = "outline"\nurl = "https://[::1]:3000"'),
         source('type = "notion"'),
+        source('type = "slack"\nchannels = ["#general", "C0123"]'),
+        source(
+            'type = "slack"\nchannels = ["a"]\nmax_age_days = 0\n'
+            "max_threads = 5\ninclude_files = false"
+        ),
         source(
             'type = "notion"\npages = ["a"]\ndatabases = ["b"]\nexclude = ["c"]\n'
             'database_filters = { d = { property = "Status" } }'
@@ -171,7 +239,7 @@ JIRA = 'type = "jira"\nurl = "https://j.example.com"\nquery = "q"\n'
         (v2('[collections]\nuse = [""]\n'), "[collections].use"),
         # D4: keys and types
         (source('path = "."'), "'type'"),
-        (source('type = "slack"'), "'type'"),
+        (source('type = "nope"'), "'type'"),
         (source("type = 1"), "'type'"),
         (source('type = "files"'), "'path'"),
         (source('type = "files"\npath = " "'), "'path'"),
@@ -185,6 +253,22 @@ JIRA = 'type = "jira"\nurl = "https://j.example.com"\nquery = "q"\n'
         (source('type = "jira"\nquery = "q"'), "'url'"),
         (source('type = "confluence"\nurl = "https://c.example.com"'), "'query'"),
         (source('type = "notion"\npages = "a"'), "'pages'"),
+        (source('type = "slack"'), "'channels'"),
+        (source('type = "slack"\nchannels = []'), "'channels'"),
+        (source('type = "slack"\nchannels = ["#"]'), "'channels'"),
+        (
+            source('type = "slack"\nchannels = ["a"]\nmax_age_days = -1'),
+            "'max_age_days'",
+        ),
+        (
+            source('type = "slack"\nchannels = ["a"]\nmax_threads = true'),
+            "'max_threads'",
+        ),
+        (
+            source('type = "slack"\nchannels = ["a"]\ninclude_files = 1'),
+            "'include_files'",
+        ),
+        (source('type = "slack"\nchannels = ["a"]\nurl = "https://x.test"'), "'url'"),
         (source('type = "notion"\ndatabases = [""]'), "'databases'"),
         (source('type = "notion"\ndatabase_filters = ["a"]'), "'database_filters'"),
         (source('type = "notion"\ndatabase_filters = { a = 1 }'), "'database_filters'"),
@@ -308,6 +392,7 @@ def test_an_integer_too_large_to_print_is_refused(
         ('type = "confluence"\n', "token", "CONF_TOKEN (Server)"),
         ('type = "outline"\n', "api_token", "OUTLINE_API_TOKEN"),
         ('type = "notion"\n', "token", "NOTION_TOKEN"),
+        ('type = "slack"\n', "token", "SLACK_TOKEN"),
         (FILES, "password", "remove it"),
         # checked before every other source rule
         ('type = "nope"\nbogus = 1\n', "token", "GITHUB_TOKEN"),
@@ -473,6 +558,7 @@ _SCHEMAS = {
     "confluence": (ConfluenceConfig, ConfluenceCloudConfig),
     "outline": (OutlineConfig,),
     "notion": (NotionConfig,),
+    "slack": (SlackConfig,),
 }
 _FIELD_NAMES = {
     ("files", "include"): "include_patterns",

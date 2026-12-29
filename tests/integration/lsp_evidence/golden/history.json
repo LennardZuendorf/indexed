@@ -1,0 +1,4 @@
+[
+  "**This line** \u00b7 line 1 of the saved file\n\n- Last changed in <first> Add first value \u2014 blame \u00b7 commit <first>\n- Gap `no_pr_recorded`: no indexed pull request names this commit at <first>",
+  "**This line** \u00b7 line 2 of the saved file\n\n- Last changed in <second> Add second value \u2014 blame \u00b7 commit <second>\n- Gap `no_pr_recorded`: no indexed pull request names this commit at <second>"
+]

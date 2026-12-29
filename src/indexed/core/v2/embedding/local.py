@@ -32,6 +32,7 @@ from indexed.core.model_acquisition import (
     acquire_with_retry,
     fetch_onnx_export,
     local_load_error,
+    offline_declared,
 )
 from indexed.core.model_cache import (
     _get_hf_cache_dir as _hf_hub_cache_dir,
@@ -149,6 +150,11 @@ def build_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding":
     ordinary case for a repo that publishes none); an export that will not
     load is WARNING with its exception — never a silent optimisation attempt.
     """
+    if config.provider != "local":
+        from indexed.core.v2.embedding.providers import build_remote
+
+        return build_remote(config)
+
     cache_dir = _hf_hub_cache_dir()
     cached = _is_model_cached(config.model_name)
 
@@ -191,6 +197,10 @@ def build_embed_model(config: "CoreV2EmbeddingConfig") -> "BaseEmbedding":
                 cache_dir=cache_dir,
                 cache_state=_cache_state(config.model_name),
             ) from exc
+
+    # Said once, ahead of the retries, so a long first run does not look hung.
+    if not offline_declared():
+        logger.warning(f"Downloading embedding model {config.model_name} (first use)…")
 
     # Not cached: a first run downloads, bounded + categorized so an
     # unreachable Hub or a gated/missing repo yields ONE actionable error

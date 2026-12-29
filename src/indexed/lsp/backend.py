@@ -29,6 +29,7 @@ from typing import (
 )
 
 from indexed.protocols.models import SourceConfig
+from indexed.utils.publish_lock import reading
 from loguru import logger
 
 #: Derived once from the SourceConfig Literal so the set stays in sync with the
@@ -158,7 +159,8 @@ class KnowledgeBackend:
         base: Optional[str] = None
         manifest_path = Path(self.collections_path) / collection / "manifest.json"
         try:
-            raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+            with reading(manifest_path.parent):
+                raw = json.loads(manifest_path.read_text(encoding="utf-8"))
         except OSError, ValueError:
             raw = {}
         reader = raw.get("reader") if isinstance(raw, dict) else None
@@ -205,8 +207,10 @@ class KnowledgeBackend:
 
         directory = Path(self.collections_path) / collection
         try:
+            # Lease first: resolving it runs Git, which must not hold up a swap.
             with lease_checkout(self.workspace, directory) as (active, _):
-                return self._state_hashes(active / "state.json")
+                with reading(active):
+                    return self._state_hashes(active / "state.json")
         except ConfigurationError:
             return None
 

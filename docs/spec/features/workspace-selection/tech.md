@@ -3,7 +3,7 @@ type: feature-tech
 feature: workspace-selection
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Feature: Workspace Selection — Tech
@@ -162,8 +162,8 @@ Two consequences worth naming:
   `missing`), with the other selected sources still answering — see
   [project-search](../project-search/tech.md). A malformed definition raises on
   every path.
-- `indexed search --collection NAME` outside the selection warns and proceeds
-  (R5).
+- `indexed search -c NAME` (repeatable) outside the selection warns per name and
+  proceeds (R5).
 - `indexed index create` does **not** edit the definition (a committed file is
   not a command's to rewrite). The collection lands in the global store, so the
   command warns that the new collection is not yet in the repository's scope —
@@ -174,8 +174,8 @@ Two consequences worth naming:
 - The MCP server resolves the definition **per request** from the client's
   declared roots — see [mcp-request-scope](../mcp-request-scope/tech.md). It uses
   this feature's discovery and resolver unchanged, and differs in two documented
-  ways: a request with no definition fails closed (product R4 is CLI-only), and an
-  explicit collection outside the selection is an error rather than R5's warning.
+  way: an explicit collection outside the selection is an error rather than R5's
+  warning. A request with no definition reads the whole store, as in R4.
 
 ## Removed: writing the file (2026-12-23)
 

@@ -112,25 +112,19 @@ jobs:
       # tag (`X.Y.Z.postN+g<sha>`, `0.0.0.postN+g<sha>`, or a bare `0.0.0`) —
       # and neither validate_wheel.py nor `twine check --strict` rejects any of
       # them. This step is the only thing between that and PyPI, so it runs
-      # before both. The count check matters because the publish step uploads
-      # everything in dist/, not just the two files named here.
+      # before both. The count matters as much as the names: the publish step
+      # uploads everything in dist/, not just the two files named here.
+      #
+      # It lives in a script because the inline shell version counted
+      # `uv build`'s own `dist/.gitignore` (contents `*`) and then described the
+      # directory with `ls -1`, which hides dotfiles: the v0.4.0 release failed
+      # on it and printed the two artifacts it had just asked for. No PR ever
+      # ran that step, so it had never been right.
       if: github.event_name == 'release'
       env:
         REF_NAME: ${{ github.ref_name }}
       run: |
-        ver="${REF_NAME#v}"
-        if [ ! -f "dist/indexed_sh-${ver}-py3-none-any.whl" ] \
-           || [ ! -f "dist/indexed_sh-${ver}.tar.gz" ]; then
-          echo "::error::built dists do not carry version $ver (tag $REF_NAME)"
-          ls -1 dist
-          exit 1
-        fi
-        if [ "$(find dist -mindepth 1 -maxdepth 1 | wc -l)" -ne 2 ]; then
-          echo "::error::dist/ holds artifacts beyond the expected wheel + sdist"
-          ls -1 dist
-          exit 1
-        fi
-        echo "built dists carry $ver"
+        uv run python scripts/check_release_dist.py --version "${REF_NAME#v}"
 
     - name: Validate wheel with PyPI's archive validator
       # Same checks PyPI's warehouse runs on upload. Wheel-only: this is a ZIP

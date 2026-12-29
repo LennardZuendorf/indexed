@@ -11,6 +11,7 @@ import click
 import typer
 
 from indexed.cli import install as base
+from indexed.cli import install_report
 from indexed.cli.installer import plugin
 from indexed.cli.installer.spec import HOSTS
 from indexed.cli.utils.components import (
@@ -136,6 +137,7 @@ def with_plugin(host: str, command: Callable[..., None]) -> Callable[..., None]:
         base.reset_backups()
         if plugin.other_owner(host):
             # The MCP entry in a shared directory is the owner's too.
+            install_report.start(host, remove=extra["remove"], dry_run=extra["dry_run"])
             run_plugin(host, **extra)
         elif extra["remove"]:
             run_plugin(host, **extra)
@@ -244,6 +246,14 @@ def install_all(commands: dict[str, Callable[..., None]]) -> Callable[..., None]
             if dry_run or remove or force or home or workspace or approve_hooks:
                 print_error("Put options after the agent name.")
                 raise typer.Exit(2)
+            return
+        from indexed.cli import wizards
+        from indexed.cli.utils import prompts
+
+        # A person with no options picks hosts; scripts and flags act on detection.
+        flags = (dry_run, remove, force, home, workspace, approve_hooks)
+        if prompts.can_prompt() and not any(flags):
+            wizards.install_hosts(ctx)
             return
         install_detected(
             commands,

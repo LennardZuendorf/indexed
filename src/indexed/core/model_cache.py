@@ -125,15 +125,20 @@ def _tokenizer_missing(snapshot: Path) -> bool:
     return not any((snapshot / f).exists() for f in _TOKENIZER_FILES)
 
 
-def _get_hf_cache_dir() -> Path:
-    """Resolve the active HuggingFace Hub cache directory.
+def _expand(path: str) -> str:
+    return os.path.expandvars(os.path.expanduser(path))
 
-    Priority: HF_HUB_CACHE > HF_HOME/hub > ~/.cache/huggingface/hub
+
+def _get_hf_cache_dir() -> Path:
+    """Resolve the Hub cache exactly as ``huggingface_hub.constants`` does.
+
+    Mirrored, not imported, to keep startup cheap; read at call time.
     """
-    if env := os.environ.get("HF_HUB_CACHE"):
-        return Path(env)
-    hf_home = os.environ.get("HF_HOME", str(Path.home() / ".cache" / "huggingface"))
-    return Path(hf_home) / "hub"
+    default_home = str(Path.home() / ".cache")
+    xdg_home = os.getenv("XDG_CACHE_HOME", default_home)
+    hf_home = _expand(os.getenv("HF_HOME", os.path.join(xdg_home, "huggingface")))
+    legacy = os.getenv("HUGGINGFACE_HUB_CACHE", os.path.join(hf_home, "hub"))
+    return Path(_expand(os.getenv("HF_HUB_CACHE", legacy)))
 
 
 def _model_repo_id(model_name: str) -> str:

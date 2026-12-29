@@ -17,6 +17,7 @@ from uuid import uuid4
 
 from indexed.protocols.developer import CheckoutContext
 from indexed.utils import git_meta
+from indexed.utils.publish_lock import reading
 
 from .errors import ConfigurationError
 from .workspace_selection import find_definition, find_git_root, load_definition
@@ -150,7 +151,7 @@ def is_managed(collection: Path) -> bool:
 @contextmanager
 def _lock(
     path: Path, *, shared: bool = False, blocking: bool = True
-) -> Generator[None]:
+) -> Generator[None, None, None]:
     if path.is_symlink():
         raise ConfigurationError(f"Unsafe lock {path}")
     with path.open("a+b") as lock:
@@ -224,6 +225,28 @@ def _snapshot(
     data: dict[str, Any],
     observed: CheckoutContext | None = None,
 ) -> CheckoutSnapshot:
+    ctx = _located(workspace, collection, data, observed)
+    row = data["bindings"].get(_key(ctx))
+    digest = _digest(ctx, collection)
+    if not row:
+        return ctx, digest
+    state = "stale"
+    if (
+        row["head"] == ctx.head
+        and row["root"] == str(ctx.root)
+        and row["digest"] == digest
+    ):
+        state = "active"
+    return replace(ctx, generation=row["generation"], freshness=state), digest
+
+
+def _located(
+    workspace: Path,
+    collection: Path,
+    data: dict[str, Any],
+    observed: CheckoutContext | None = None,
+) -> CheckoutContext:
+    """This checkout's identity, ownership checked; freshness is not judged."""
     if (
         observed is not None
         and observed.collection_id == collection.name
@@ -242,18 +265,7 @@ def _snapshot(
             raise
     if not _owns(data, ctx.repository_id, ctx.root):
         raise _foreign_error(collection)
-    row = data["bindings"].get(_key(ctx))
-    digest = _digest(ctx, collection)
-    if not row:
-        return ctx, digest
-    state = "stale"
-    if (
-        row["head"] == ctx.head
-        and row["root"] == str(ctx.root)
-        and row["digest"] == digest
-    ):
-        state = "active"
-    return replace(ctx, generation=row["generation"], freshness=state), digest
+    return ctx
 
 
 def _owns(data: dict[str, Any], repository_id: str, root: Path) -> bool:
@@ -279,10 +291,9 @@ def reads_foreign(workspace: Path | None, collection: Path) -> bool:
 
     A workspace that declares the name itself is in conflict, not a reader.
     """
-    if not is_managed(collection):
+    if (data := _read_index(collection)) is None:
         return False
     workspace = workspace or Path.cwd()
-    data = _read(collection / _STORE / _INDEX)
     if (root := find_git_root(workspace)) and _owns_checkout(data, root):
         return False
     definition = find_definition(workspace)
@@ -291,16 +302,25 @@ def reads_foreign(workspace: Path | None, collection: Path) -> bool:
     }
 
 
+def _read_index(collection: Path) -> dict[str, Any] | None:
+    """The bindings, ``None`` if unmanaged; a swap of ``collection`` is waited out."""
+    with reading(collection):
+        if not is_managed(collection):
+            return None
+        return _read(collection / _STORE / _INDEX)
+
+
 def _latest(collection: Path, data: dict[str, Any]) -> CheckoutContext:
     """The owner's most recent build, preferring checkouts that still exist."""
     built = []
-    for row in data["bindings"].values():
-        manifest = _generation(collection, row["generation"]) / "manifest.json"
-        try:
-            when = datetime.fromisoformat(_read(manifest)["updatedTime"])
-        except ConfigurationError, KeyError, TypeError, ValueError:
-            continue
-        built.append((not row["pending"], when, row["generation"], row))
+    with reading(collection):
+        for row in data["bindings"].values():
+            manifest = _generation(collection, row["generation"]) / "manifest.json"
+            try:
+                when = datetime.fromisoformat(_read(manifest)["updatedTime"])
+            except ConfigurationError, KeyError, TypeError, ValueError:
+                continue
+            built.append((not row["pending"], when, row["generation"], row))
     if not built:
         raise ConfigurationError(
             f"Collection {collection.name} has no built version. "
@@ -328,10 +348,17 @@ def resolve_checkout(
     return checkout_snapshot(workspace or Path.cwd(), collection)[0]
 
 
+def locate_checkout(workspace: Path, collection: Path) -> CheckoutContext | None:
+    """``resolve_checkout`` without hashing the source; freshness is unset."""
+    if not is_managed(collection):
+        return None
+    return _located(workspace, collection, _read(collection / _STORE / _INDEX))
+
+
 @contextmanager
 def lease_checkout(
     workspace: Path | None, collection: Path, *, read_foreign: bool = False
-) -> Generator[tuple[Path, CheckoutContext | None]]:
+) -> Generator[tuple[Path, CheckoutContext | None], None, None]:
     """Hold this checkout's version of ``collection``.
 
     ``read_foreign`` lets another repository hold the owner's latest version; its
@@ -345,14 +372,18 @@ def lease_checkout(
             raise
         if not read_foreign:
             raise _foreign_error(collection) from exc
-        ctx = _latest(collection, _read(collection / _STORE / _INDEX))
+        if (data := _read_index(collection)) is None:
+            raise
+        ctx = _latest(collection, data)
     if ctx is None:
         yield collection, None
         return
     if ctx.freshness not in ("active", "foreign"):
-        raise ConfigurationError(
+        error = ConfigurationError(
             f"Checkout index {collection.name} is {ctx.freshness}. Run indexed index update {collection.name}."
         )
+        error.stale_checkout = True
+        raise error
     directory = _generation(collection, ctx.generation)
     with ExitStack() as stack:
         try:
@@ -546,9 +577,8 @@ def reconcile(repository: Path, collection: Path) -> None:
 
 
 def inspect_checkouts(workspace: Path, collection: Path) -> list[dict[str, Any]]:
-    if not is_managed(collection):
+    if (data := _read_index(collection)) is None:
         return []
-    data = _read(collection / _STORE / _INDEX)
     try:
         ctx, _ = _snapshot(workspace, collection, data)
     except ConfigurationError:

@@ -15,10 +15,13 @@ import pytest
 from typer.testing import CliRunner
 
 from indexed.cli import init_sources
+from indexed.cli.knowledge.commands import _checkout_index
 from indexed.cli.app import app
 from indexed.config.source_declarations import SourceDeclaration
 from indexed.config.storage import get_collections_path, get_global_root
+from indexed.cli.utils import prompts
 from indexed.cli.utils.simple_output import reset_simple_output
+from indexed.protocols.reference import decode_reference
 from tests.conftest import seed_v2_collection
 
 pytestmark = pytest.mark.indexed
@@ -184,8 +187,8 @@ def test_on_a_terminal_a_changed_source_is_confirmed(
         asked.append(message)
         return answer
 
-    monkeypatch.setattr(init_sources, "_interactive", lambda: True)
-    monkeypatch.setattr(init_sources.typer, "confirm", confirm)
+    monkeypatch.setattr(init_sources.prompts, "can_prompt", lambda: True)
+    monkeypatch.setattr(init_sources.prompts, "confirm", confirm)
 
     _ok(_init(monkeypatch, repo))
 
@@ -413,6 +416,31 @@ def test_a_stored_confluence_query_matches_its_declaration(tmp_path: Path):
     assert init_sources._compare(source, tmp_path, stored) == (True, [])
     stored["query"] = "type=page AND (space = OPS)"
     assert init_sources._compare(source, tmp_path, stored) == (True, ["query"])
+
+
+@pytest.mark.parametrize("built", ["", 'refresh = "30m"\n'])
+def test_a_changed_refresh_is_not_a_changed_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, built: str
+):
+    seed_v2_collection(_store(), "acme-wiki", documents=[{"id": "a", "text": "x"}])
+    path = _store() / "acme-wiki" / "manifest.json"
+    manifest = json.loads(path.read_text("utf-8"))
+    manifest["reader"] = {
+        "type": "outline",
+        "baseUrl": "https://wiki.example.com",
+    }
+    path.write_text(json.dumps(manifest), "utf-8")
+    wiki = '[sources.acme-wiki]\ntype = "outline"\nurl = "https://wiki.example.com"\n'
+    repo = _define(tmp_path / "r", wiki + built)
+    assert "acme-wiki: up to date" in _ok(_init(monkeypatch, repo))
+    before = path.read_bytes()
+
+    for refresh in ('"6h"', '"off"'):
+        _define(repo, wiki + f"refresh = {refresh}\n")
+        out = _ok(_init(monkeypatch, repo, "--rebuild-changed"))
+        assert "acme-wiki: up to date" in out
+
+    assert path.read_bytes() == before
 
 
 # --- notion ---------------------------------------------------------------------
@@ -677,3 +705,60 @@ def test_a_checkout_without_a_version_is_not_reported_as_fine(
     assert _versions(DOCS) == before
     _ok(_init(monkeypatch, linked, "--rebuild-changed"))
     assert len(_versions(DOCS)) == 2
+
+
+def test_search_references_expand_in_a_managed_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    repo = _committed(tmp_path / "repo")
+    _ok(_init(monkeypatch, repo))
+    monkeypatch.setenv("COLUMNS", "1000")
+    monkeypatch.setattr(prompts, "can_prompt", lambda: True)
+    picks = iter(["0", "expand", "reference", "quit"])
+    monkeypatch.setattr(prompts, "select", lambda *a, **kw: next(picks))
+
+    result = runner.invoke(
+        app, ["--log-level", "ERROR", "index", "search", "penguin", "-i"]
+    )
+
+    out = _ok(result)
+    (generation,) = [row["generation"] for row in _versions(DOCS).values()]
+    token = out.split("Next indexed index expand ")[1].split()[0]
+    assert decode_reference(token).generation == generation
+    assert f"indexed index expand {token}" in out.split("Next ")[1]
+    assert "stale" not in out.lower() and "penguin migration survey" in out
+    expanded = runner.invoke(
+        app, ["--log-level", "ERROR", "index", "expand", token, "--json"]
+    )
+    assert "penguin migration survey" in _ok(expanded)
+    assert next(picks, None) is None
+
+
+@pytest.mark.parametrize("machine", [True, False])
+def test_an_interrupted_managed_watch_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, machine: bool
+):
+    repo = _committed(tmp_path / "repo")
+    _ok(_init(monkeypatch, repo))
+    _write(repo / "docs" / "more.md")
+
+    def interrupt(*args: Any, **kwargs: Any) -> bool:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(_checkout_index, "update_checkout", interrupt)
+    root = ["--output", "json"] if machine else []
+
+    result = runner.invoke(
+        app, ["--log-level", "ERROR", *root, "index", "watch", DOCS, "--once"]
+    )
+
+    if not machine:
+        assert "Stopped watching." in _ok(result)
+        return
+    document = json.loads(result.stdout)
+    assert (result.exit_code, document["exit_code"], document["ok"]) == (
+        130,
+        130,
+        False,
+    )
+    assert [error["code"] for error in document["errors"]] == ["cancelled"]

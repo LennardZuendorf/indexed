@@ -163,6 +163,26 @@
     {"id": "notion-17", "source": "notion", "kind": "near-miss", "split": "dev", "query": "what do we do in case of a chemical spill", "relevant": []},
     {"id": "notion-18", "source": "notion", "kind": "near-miss", "split": "holdout", "query": "which advertising agency runs our campaigns", "relevant": []},
     {"id": "notion-19", "source": "notion", "kind": "near-miss", "split": "dev", "query": "leasing terms for company cars", "relevant": []},
-    {"id": "notion-20", "source": "notion", "kind": "absent-identifier", "split": "holdout", "query": "form PO-99", "relevant": []}
+    {"id": "notion-20", "source": "notion", "kind": "absent-identifier", "split": "holdout", "query": "form PO-99", "relevant": []},
+    {"id": "slack-01", "source": "slack", "kind": "paraphrase", "split": "dev", "query": "it is freezing where we pack the parcels", "relevant": ["slack:slack:C0DEPOTFLR:1768208400.000100"]},
+    {"id": "slack-02", "source": "slack", "kind": "paraphrase", "split": "holdout", "query": "where can I leave my car while the lot is being repaved", "relevant": ["slack:slack:C0DEPOTFLR:1780909200.000100"]},
+    {"id": "slack-03", "source": "slack", "kind": "paraphrase", "split": "dev", "query": "how do I hand my overnight shift to someone else", "relevant": ["slack:slack:C0DEPOTFLR:1772528400.000100"]},
+    {"id": "slack-04", "source": "slack", "kind": "paraphrase", "split": "holdout", "query": "a message wants my account number so my wages get paid", "relevant": ["slack:slack:C0ITHELPDK:1784019600.000100"]},
+    {"id": "slack-05", "source": "slack", "kind": "keyword", "split": "dev", "query": "wasp nest canopy side entrance", "relevant": ["slack:slack:C0DEPOTFLR:1776762000.000100"]},
+    {"id": "slack-06", "source": "slack", "kind": "keyword", "split": "holdout", "query": "winter jacket size order lockers", "relevant": ["slack:slack:C0DEPOTFLR:1779094800.000100"]},
+    {"id": "slack-07", "source": "slack", "kind": "comment", "split": "dev", "query": "which firmware stops the second screen going black", "relevant": ["slack:slack:C0ITHELPDK:1773651600.000100"]},
+    {"id": "slack-08", "source": "slack", "kind": "comment", "split": "holdout", "query": "what time does the party boat get back", "relevant": ["slack:slack:C0SOCIALCL:1780390800.000100"]},
+    {"id": "slack-09", "source": "slack", "kind": "identifier", "split": "dev", "query": "DOCK-D4", "relevant": ["slack:slack:C0DEPOTFLR:1770627600.000100"]},
+    {"id": "slack-10", "source": "slack", "kind": "identifier", "split": "holdout", "query": "DK-7.2", "relevant": ["slack:slack:C0ITHELPDK:1773651600.000100"]},
+    {"id": "slack-11", "source": "slack", "kind": "title", "split": "dev", "query": "Running club", "relevant": ["slack:slack:C0SOCIALCL:1787648400.000100"]},
+    {"id": "slack-12", "source": "slack", "kind": "paraphrase", "split": "holdout", "query": "why does every appointment show up double on my mobile", "relevant": ["slack:slack:C0ITHELPDK:1775552400.000100"]},
+    {"id": "slack-13", "source": "slack", "kind": "quoted", "split": "dev", "query": "what is the password rule for `harbor-guest`", "relevant": ["slack:slack:C0ITHELPDK:1769504400.000100"]},
+    {"id": "slack-14", "source": "slack", "kind": "quoted", "split": "holdout", "query": "who do I send to another door because of `DOCK-D4`", "relevant": ["slack:slack:C0DEPOTFLR:1770627600.000100"]},
+    {"id": "slack-15", "source": "slack", "kind": "unanswerable", "split": "dev", "query": "how do I claim money back for my glasses", "relevant": []},
+    {"id": "slack-16", "source": "slack", "kind": "unanswerable", "split": "holdout", "query": "who is the new head of marketing", "relevant": []},
+    {"id": "slack-17", "source": "slack", "kind": "near-miss", "split": "dev", "query": "when is the winter holiday party", "relevant": []},
+    {"id": "slack-18", "source": "slack", "kind": "near-miss", "split": "holdout", "query": "how do I order a new keyboard", "relevant": []},
+    {"id": "slack-19", "source": "slack", "kind": "near-miss", "split": "dev", "query": "is there a yoga class after work", "relevant": []},
+    {"id": "slack-20", "source": "slack", "kind": "absent-identifier", "split": "holdout", "query": "DOCK-D9", "relevant": []}
   ]
 }

@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-23
+updated: 2026-12-27
 applies: "src/indexed/core/**, src/indexed/utils/onnx_embedding.py"
 ---
 
@@ -10,8 +10,13 @@ applies: "src/indexed/core/**, src/indexed/utils/onnx_embedding.py"
 `src/indexed/core/v2/embedding/local.py`, `src/indexed/core/v2/embedding/onnx.py`,
 `src/indexed/utils/onnx_embedding.py`, `src/indexed/core/model_acquisition.py`
 
-The embedding model lives in the shared HF hub cache (`HF_HUB_CACHE` >
-`HF_HOME/hub` > `~/.cache/huggingface/hub`, `models--<org>--<name>/snapshots/<rev>/`).
+The embedding model lives in the shared HF hub cache
+(`models--<org>--<name>/snapshots/<rev>/`). `_get_hf_cache_dir` resolves it as
+`huggingface_hub` does: `HF_HUB_CACHE` > `HUGGINGFACE_HUB_CACHE` > `HF_HOME/hub`,
+where `HF_HOME` defaults to `$XDG_CACHE_HOME/huggingface`, else
+`~/.cache/huggingface`, with `~` and `$VARS` expanded. A test compares it with the
+installed library. Before an uncached local model loads, `build_embed_model` logs one
+`Downloading embedding model X (first use)…` warning to stderr (none when offline).
 A model counts as **cached** only when a snapshot holds a real weights file
 (`model.safetensors` / `pytorch_model.bin`, resolving to a completed blob) — hub
 symlinks a snapshot file only once its blob completes, so an interrupted download

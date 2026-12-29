@@ -9,7 +9,8 @@ from indexed.protocols import ConnectorMetadata, ConnectorRun, Manifest
 
 from .notion_document_converter import NotionDocumentConverter
 from .notion_document_reader import MANIFEST_OPTIONS, NotionDocumentReader
-from .notion_state import NotionState, diff
+from .notion_state import NotionState
+from .notion_sync import NotionSync
 from .schema import NotionConfig
 
 _NAMESPACE = "sources.notion"
@@ -45,6 +46,11 @@ class NotionConnector:
             ocr=config.ocr_enabled,
             include_attachments=config.include_attachments,
         )
+        self._sync = NotionSync(self._reader, None)
+
+    @property
+    def sync(self) -> NotionSync:
+        return self._sync
 
     @property
     def reader(self) -> NotionDocumentReader:
@@ -81,7 +87,7 @@ class NotionConnector:
     def from_manifest(
         cls, manifest: Manifest, config_service: Any, *, storage_path: str
     ) -> ConnectorRun:
-        """Rebuild for an update: list what exists now and fetch what changed."""
+        """Rebuild for an update; ``sync`` lists what exists and fetches changes."""
         state = NotionState.load(storage_path)
         stored = manifest.reader.model_dump(by_alias=True)
         # The manifest alone says what the collection holds; config.toml gives
@@ -93,21 +99,22 @@ class NotionConnector:
         }
         token = _configured(config_service).token
         connector = cls(NotionConfig.model_validate({**replayed, "token": token}))
-        reader = connector.reader
-        changed, deleted = diff(reader.scan(state), state)
-        reader.only_ids = changed
+        connector._sync = NotionSync(connector.reader, state)
         save = partial(connector.save_state, storage_path)
-        return ConnectorRun(reader, connector.converter, deleted, save)
+        return ConnectorRun(
+            connector.reader, connector.converter, [], save, sync=connector.sync
+        )
 
     def save_state(self, storage_path: str) -> None:
         """Record what the index now holds, after a create or an update."""
         reader = self._reader
         inventory = reader.inventory
         assert inventory is not None, "nothing was read"
+        held = inventory.pages.keys() | inventory.unsure | reader.kept
         pages = {
             id: record
             for id, record in (reader.known.pages if reader.known else {}).items()
-            if id in inventory.pages or id in inventory.unsure
+            if id in held
         }
         for id in reader.failed & pages.keys():
             # No edit stamp matches this, so the next update fetches it again.

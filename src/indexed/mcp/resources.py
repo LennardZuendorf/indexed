@@ -14,11 +14,13 @@ return a dict envelope so v3 serializes them as a single JSON content block.
 """
 
 import asyncio
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from fastmcp import Context
 from loguru import logger
 
+from indexed.core import refresh_state
 from indexed.core.engine import status as svc_status
 from indexed.core.errors import LegacyCollectionError
 from indexed.config.errors import IndexedError
@@ -27,6 +29,7 @@ from indexed.cli.errors import MCPError, mcp_error_envelope
 from indexed.cli.search_sources import declare_sources, scope_of
 from .collection_errors import unresolvable_collection_error
 from .config import resolve_config as _resolve_config
+from .links import walked_names
 from .scope import RequestScope, require_in_scope, resolve_request_scope
 
 
@@ -54,6 +57,42 @@ def _format_status(s: Any) -> Dict[str, Any]:
         out["engine"] = "1"
         out["migration_required"] = str(LegacyCollectionError(s.name, s.relative_path))
     return out
+
+
+def _refresh_block(refresher: Any, collections_path: Path, name: str) -> Dict[str, Any]:
+    """Whether this server refreshes the collection, and how that last went."""
+    failure = refresh_state.history(collections_path, name) or {}
+    interval = refresher and refresher.interval_of(collections_path, name)
+    if interval is None:
+        return {"state": "off", **failure}
+    stamp = refresh_state.read_stamp(collections_path, name)
+    if stamp is not None:
+        from indexed.cli.composition import refresh_blocker
+
+        reason = refresh_blocker(name, collections_path, stamp.reader)
+        if reason:
+            return {"state": "not_incremental", "reason": reason, **failure}
+    return {"state": "on", "interval_seconds": interval, **failure}
+
+
+async def _with_refresh(
+    ctx: Any, collections_path: Path, statuses: List[Any]
+) -> List[Dict[str, Any]]:
+    """The formatted statuses, each v2 one with its ``refresh`` block."""
+    refresher = _resolve_config(ctx, "refresher", lambda: None)
+
+    def build() -> List[Dict[str, Any]]:
+        entries = []
+        for status in statuses:
+            entry = _format_status(status)
+            if "migration_required" not in entry:
+                entry["refresh"] = _refresh_block(
+                    refresher, collections_path, status.name
+                )
+            entries.append(entry)
+        return entries
+
+    return await asyncio.to_thread(build)
 
 
 def _boundary_envelope(exc: Exception, context: str) -> Dict[str, Any]:
@@ -84,14 +123,14 @@ async def _scoped_statuses(
     exactly the scope search applies — and names a selected collection the store
     can no longer serve in ``sources`` instead of dropping it silently (#340).
 
-    The scan is asked for the request's own names (not the whole store) and runs
-    in a worker thread: this server answers many clients from one event loop.
+    The scan is asked for the request's own names (the whole store when no
+    definition applies) and runs in a worker thread: this server answers many clients from one event loop.
     """
     collections_path = str(scope.collections_path)
     try:
         statuses = await asyncio.to_thread(
             svc_status,
-            list(scope.selection.scope),
+            scope.intended_names,
             collections_path=collections_path,
             **status_kwargs,
         )
@@ -99,6 +138,8 @@ async def _scoped_statuses(
         return None, None, _boundary_envelope(e, "while listing collection statuses")
 
     names, unresolved = scope_of(scope.selection, statuses)
+    if scope.selection is None:  # status omits what it cannot read; name it anyway
+        names = sorted({*names, *walked_names(scope)})
     declarations = declare_sources(
         names=names, statuses=statuses, unresolved=unresolved
     )
@@ -151,10 +192,13 @@ def register_resources(mcp: Any, get_mcp_config: Callable[[], Any]) -> None:
         )
         if error is not None:
             return error
-        return {
-            "collections": [_format_status(s) for s in statuses or []],
-            "sources": declarations,
-        }
+        try:
+            collections = await _with_refresh(
+                ctx, scope.collections_path, statuses or []
+            )
+        except Exception as e:  # noqa: BLE001 - MCP boundary must never leak
+            return _boundary_envelope(e, "while reading refresh state")
+        return {"collections": collections, "sources": declarations}
 
     @mcp.resource(
         "resource://collection/{name}",
@@ -183,6 +227,7 @@ def register_resources(mcp: Any, get_mcp_config: Callable[[], Any]) -> None:
                 return unresolvable_collection_error(
                     name, collections_path, f"Collection '{name}' not found"
                 )
-            return _format_status(statuses[0])
+            (entry,) = await _with_refresh(ctx, scope.collections_path, statuses[:1])
+            return entry
         except Exception as e:  # noqa: BLE001 - MCP boundary must never leak a raw error
             return _boundary_envelope(e, f"resolving status for collection '{name}'")

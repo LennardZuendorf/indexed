@@ -109,6 +109,17 @@ function renderReport({ ab, runUrl, headSha, outcomes = {}, errors = [] }) {
   return body + (truncated ? omitted : '');
 }
 
+// The bench job can push its results while this job runs. That commit sits on the
+// tested head and holds only saved results, so the verdict still describes it.
+async function onlySavesResults(github, repo, tested, sha) {
+  const { data } = await github.rest.repos.getCommit({ ...repo, ref: sha });
+  const saved = name => /^\.benchmarks\/baselines\/.+\.json$/.test(name);
+  return data.parents.length === 1 && data.parents[0].sha === tested
+    // A full page of 300 files may hide more.
+    && data.files?.length > 0 && data.files.length < 300
+    && data.files.every(file => saved(file.filename) && saved(file.previous_filename ?? file.filename));
+}
+
 async function publishReport({ github, context, core, abPath = 'eval-ab.json', outcomes = {} }) {
   const errors = [];
   let ab = null;
@@ -125,7 +136,8 @@ async function publishReport({ github, context, core, abPath = 'eval-ab.json', o
   try {
     const args = { ...context.repo, pull_number: pr.number };
     const current = await github.rest.pulls.get(args);
-    if (current.data.head.sha !== pr.head.sha) {
+    const head = current.data.head.sha;
+    if (head !== pr.head.sha && !await onlySavesResults(github, context.repo, pr.head.sha, head)) {
       core.notice('Evaluation comment skipped: PR head changed since this run started.');
       return;
     }

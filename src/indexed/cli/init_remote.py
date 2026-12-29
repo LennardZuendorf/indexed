@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 import typer
 
+from indexed.cli.utils import prompts
 from indexed.cli.utils.components.theme import locator_heading
 from indexed.cli.utils.console import console, render_user_text
 from indexed.cli.utils.progress_bar import build_progress_title, create_phased_progress
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
     from indexed.cli.composition import CliContext
     from indexed.config.source_declarations import SourceDeclaration
 
-_NAMESPACES = ("files", "github", "jira", "confluence", "outline", "notion")
+_NAMESPACES = ("files", "github", "jira", "confluence", "outline", "notion", "slack")
 
 
 class BuildRefused(Exception):
@@ -43,8 +44,8 @@ def github_host(source: SourceDeclaration) -> str:
 
 
 def source_url(source: SourceDeclaration) -> str:
-    """What ``index create`` takes as the URL (GitHub: the host); "" for Notion."""
-    if source.type == "notion":
+    """What ``index create`` takes as the URL (GitHub: the host); "" for Notion and Slack."""
+    if source.type in ("notion", "slack"):
         return ""
     if source.type == "github":
         return github_host(source)
@@ -72,18 +73,24 @@ def _overlay(source: SourceDeclaration) -> dict[str, Any]:
         from indexed.connectors.github.schema import GitHubConfig
 
         unset = ("project", "graphql_url", "state", "labels")
-        unset += ("include_pull_requests", "modified_since")
+        unset += ("include_pull_requests",)
         values: dict[str, Any] = {
             key: GitHubConfig.model_fields[key].default for key in unset
         }
         values |= {"repos": list(options["repos"]), "host": github_host(source)}
+    elif source.type == "slack":
+        from indexed.connectors.slack.schema import SlackConfig
+
+        unset = ("max_age_days", "max_threads", "include_files", "url")
+        values = {key: SlackConfig.model_fields[key].default for key in unset}
+        values |= options
     elif source.type == "notion":
         keys = ("pages", "databases", "exclude", "database_filters")
         values = {key: options.get(key) or None for key in keys}
     else:
         values = {"url": source_url(source)}
         if source.type == "outline":
-            values |= {"collection_ids": None, "modified_since": None}
+            values |= {"collection_ids": None}
         else:
             values["query"] = options["query"]
     return isolation(source.type) | {
@@ -107,7 +114,7 @@ def _tls_overlay(kind: str) -> dict[str, bool]:
 
 def _endpoint(source: SourceDeclaration) -> str | None:
     """The URL the token goes to; ``None`` when the API address is fixed."""
-    if source.type == "notion":
+    if source.type in ("notion", "slack"):
         return None
     if source.type != "github":
         return source_url(source)
@@ -173,7 +180,7 @@ class TrustGate:
     def _confirm(self, source: SourceDeclaration, origin: str, variables: str) -> bool:
         if not self._interactive or origin in self._declined:
             return False
-        approved = typer.confirm(
+        approved = prompts.confirm(
             f"'{source.name}' sends {variables} to {origin}, a host you have not "
             "trusted yet. Trust it?",
             default=False,
@@ -260,7 +267,10 @@ def _credentials(
             ensure_credentials_for_source(
                 source_type, ctx.config_service, namespace=namespace
             )
-        except typer.Exit, EOFError:
+        except typer.Exit as exc:
+            if exc.exit_code == prompts.CANCEL_EXIT_CODE:
+                raise
+        except EOFError:
             pass
         needed = missing()
     if needed:
@@ -296,6 +306,8 @@ def _create(
             [config],
             use_cache=False,
             force=rebuild,
+            # The current config must not move an existing index elsewhere.
+            rebuild_of=ctx.collections_path / source.name if rebuild else None,
             phased_progress=progress,
             collections_path=collections_path,
             caches_path=str(ctx.caches_path),

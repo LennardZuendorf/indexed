@@ -17,17 +17,21 @@ This is the ``config`` layer: it may import the registry but never ``core`` or
 
 from __future__ import annotations
 
+import os
 import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Collection, Optional, Sequence
+from typing import Collection, Literal, Optional, Sequence
+
+from indexed.utils.publish_lock import reading
 
 from .collection_names import (
     STABLE_ID,
-    internal_collection_name,
     is_valid_collection_name,
     may_hold_password,
+    stored_names,
+    trash_directories,
 )
 from .collections_registry import CollectionRegistry
 from .errors import WorkspaceSelectionError
@@ -103,6 +107,8 @@ class WorkspaceSelection:
     collections: tuple[SelectedCollection, ...]
     #: Entries that no longer resolve (strict resolution raises instead).
     unresolved: tuple[UnresolvedEntry, ...] = ()
+    #: ``(name, refresh)`` of each declared source that sets one.
+    refresh: tuple[tuple[str, int | Literal["off"]], ...] = ()
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -123,11 +129,14 @@ class WorkspaceSelection:
 # --- discovery ---------------------------------------------------------------
 
 
-def find_definition(workspace: Path, *, home: Optional[Path] = None) -> Optional[Path]:
+def find_definition(
+    workspace: Path, *, home: Optional[Path] = None, any_entry: bool = False
+) -> Optional[Path]:
     """The nearest ``indexed.toml`` at or above ``workspace``, or ``None``.
 
     The walk stops before ``home`` so a definition dropped in the user's home
-    directory cannot silently scope every project beneath it.
+    directory cannot silently scope every project beneath it. ``any_entry``
+    also stops at a directory or broken link of that name.
     """
     current = Path(workspace).expanduser()
     if current.is_file():
@@ -138,7 +147,7 @@ def find_definition(workspace: Path, *, home: Optional[Path] = None) -> Optional
         if current == boundary:
             return None
         candidate = current / SELECTION_FILENAME
-        if candidate.is_file():
+        if candidate.is_file() or (any_entry and os.path.lexists(candidate)):
             return candidate
         parent = current.parent
         if parent == current:
@@ -176,8 +185,15 @@ def load_definition(path: Path) -> WorkspaceDefinition:
     degrade into a wider or narrower scope.
     """
     path = Path(path)
-    raw = _read_toml(path)
+    return _definition(_read_toml(path), path=path)
 
+
+def parse_definition(text: str, path: Path) -> WorkspaceDefinition:
+    """Validate ``text`` as the definition about to be created at ``path``."""
+    return _definition(_parse_toml(text, path=path), path=path)
+
+
+def _definition(raw: dict[str, object], *, path: Path) -> WorkspaceDefinition:
     understood = f"versions {SELECTION_VERSION} and {SOURCES_VERSION}"
     version = raw.get("version")
     if version is None:
@@ -213,7 +229,7 @@ def load_definition(path: Path) -> WorkspaceDefinition:
 
 def _read_toml(path: Path) -> dict[str, object]:
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
     except OSError as exc:
         raise WorkspaceSelectionError(
             f"Cannot read workspace definition '{path}': {exc}"
@@ -222,6 +238,12 @@ def _read_toml(path: Path) -> dict[str, object]:
         raise WorkspaceSelectionError(
             f"Workspace definition '{path}' is not valid UTF-8."
         ) from None
+    return _parse_toml(text, path=path)
+
+
+def _parse_toml(text: str, *, path: Path) -> dict[str, object]:
+    try:
+        return tomllib.loads(text)
     # ValueError covers TOMLDecodeError and oversized integers.
     except (ValueError, RecursionError) as exc:
         found = _TOML_POSITION.search(str(exc))
@@ -322,19 +344,23 @@ def read_definition(path: Path) -> tuple[str, ...]:
 # --- resolution --------------------------------------------------------------
 
 
-def _available_names(collections_path: Path) -> set[str]:
-    """The collection names a store can actually serve (a dir with a manifest)."""
-    root = Path(collections_path)
-    if not root.is_dir():
-        return set()
-    return {
-        child.name
-        for child in root.iterdir()
-        if not internal_collection_name(child.name)
-        and not child.is_symlink()
-        and not (child / _MANIFEST).is_symlink()
-        and (child / _MANIFEST).is_file()
-    }
+def _has_manifest(directory: Path) -> bool:
+    manifest = directory / _MANIFEST
+    return (
+        not directory.is_symlink() and not manifest.is_symlink() and manifest.is_file()
+    )
+
+
+def _is_served(collections_path: Path, name: str) -> bool:
+    """Whether the store can serve ``name``: a directory with a manifest.
+
+    A writer killed during its swap leaves only the ``.trash-`` directory. That counts:
+    the search restores it, or names the real problem.
+    """
+    with reading(collections_path / name):
+        return _has_manifest(collections_path / name) or any(
+            map(_has_manifest, trash_directories(collections_path, name))
+        )
 
 
 def resolve_entries(
@@ -357,7 +383,8 @@ def resolve_entries(
     line while it runs the command that can create the collection.
     ``declared`` holds the ``[sources]`` names, whose remedy is ``indexed init``.
     """
-    available = _available_names(collections_path)
+    collections_path = Path(collections_path)
+    stored = set(stored_names(collections_path))
     resolved: list[SelectedCollection] = []
     unresolved: list[UnresolvedEntry] = []
     seen: set[str] = set()
@@ -400,7 +427,7 @@ def resolve_entries(
             )
         seen.add(name)
 
-        if name not in available:
+        if name not in stored or not _is_served(collections_path, name):
             verb, remedy = (
                 "selects",
                 f"`indexed index create <source> --collection {name}`",
@@ -455,4 +482,9 @@ def load_selection(
         root=path.parent,
         collections=collections,
         unresolved=unresolved,
+        refresh=tuple(
+            (source.name, source.refresh)
+            for source in definition.sources
+            if source.refresh is not None
+        ),
     )

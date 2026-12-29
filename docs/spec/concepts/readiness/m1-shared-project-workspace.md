@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-23
+updated: 2026-12-27
 ---
 
 # Shared Project Workspace (M1)
@@ -21,6 +21,6 @@ A developer can index a collection once, select it from several repositories and
 
 **Changed 2026-12-23.** Both migrate commands were [removed](../../decisions/remove-migrate-commands.md). The "Existing data" row and the migration part of the acceptance describe what was delivered then. Today a collection is created in the global store and listed by name; a v1 collection is built again.
 
-The feature design settles how CLI, MCP and LSP supply the workspace, how requests behave without an `indexed.toml` selection, and how to present migration and rollback.
+The feature design settles how CLI, MCP and LSP supply the workspace, how requests behave without an `indexed.toml` selection, and how to present migration and rollback. Since 2026-12-27 a request without a selection searches the whole global store ([init-setup](../../features/init-setup/product.md) R1).
 
 - **Delivered on `main` since v0.0.11.** One global store with a stable-id registry, a committed `indexed.toml` selection resolved by CLI, LSP and MCP, and `indexed storage migrate` with `--dry-run`, `--rollback`, resume and `--verify structural|hash` (#363, #372, #373).

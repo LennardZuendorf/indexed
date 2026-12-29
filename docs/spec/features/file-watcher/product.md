@@ -3,7 +3,7 @@ type: feature-product
 feature: file-watcher
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-11-16
+updated: 2026-12-24
 ---
 
 # Feature: File Watcher — Product
@@ -72,8 +72,7 @@ watch_poll_interval_seconds = 2.0
   are exactly the un-watched server's.
 - **Remote collections** (Jira/Confluence/Outline/GitHub) are never watched:
   they have no local change signal.
-- The server and a manual `index update` are still single-writer by contract;
-  two writers on one collection is the same documented limitation as the CLI.
+- The server and a manual `index update` share a per-collection lock; the second one waits.
 
 ## Failure behaviour (documented, not incidental)
 
@@ -88,8 +87,8 @@ watch_poll_interval_seconds = 2.0
   consecutive failures end the command with exit code 1 instead of a crash loop.
 - **The collection is not a `localFiles` source** (Jira/Confluence/Outline/
   GitHub): refused at startup with exit code 2 — there is no local tree to poll.
-- **Two writers at once** (watcher + a manual `index update`): the store has no
-  lock; the watcher is single-writer by contract. Documented in [tech.md](tech.md).
+- **Two writers at once** (watcher + a manual `index update`): a per-collection file lock
+  makes the second one wait. Documented in [tech.md](tech.md).
 
 ## Non-goals
 

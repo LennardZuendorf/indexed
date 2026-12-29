@@ -1,23 +1,28 @@
-"""Rank search passages and render the human result grid."""
+"""Rank search passages and render the human result view."""
 
-import shlex
 from itertools import groupby, islice
-from pathlib import Path, PureWindowsPath
+from pathlib import PureWindowsPath
 from typing import Any, Dict, List, NotRequired, TypedDict
 
-from rich.cells import cell_len
-from rich.text import Text
-
-from ...utils.console import can_encode, console, render_user_text
-from ...utils.components.theme import graphics_style, locator_heading
+from ...utils.console import console, render_user_text
 from ...utils.components import print_error, print_warning
-from indexed.protocols.reference import reference_for_chunk
+from .search_view import (
+    Glyphs,
+    HitView,
+    expand_command,
+    glyphs,
+    hit_reference,
+    print_heading,
+    print_hits,
+    print_next,
+    relative_location,
+    rerun_command,
+)
 from indexed.core.result_identity import (
     ResultIdentity,
     display_path,
     is_identity_text,
     is_local_location,
-    preview,
     result_identity,
     strip_control,
 )
@@ -29,6 +34,9 @@ from indexed.utils.git_meta import (
 )
 from indexed.utils.provenance import build_locator, chunk_parts, strip_context_prefix
 from indexed.utils.relevance import HIGHER_IS_BETTER, V1_SCORE_KIND, unified_relevance
+
+
+_MARKDOWN = (".md", ".markdown", ".mdx")
 
 
 class ChunkInfo(TypedDict):
@@ -46,6 +54,8 @@ class ChunkInfo(TypedDict):
     # The document's best-matched-chunk heading, so every chunk of one document
     # carries one label; previews stay chunk-specific (#109).
     heading: NotRequired[str]
+    # The checkout version searched; a reference without it reads as stale.
+    generation: NotRequired[str | None]
     # Document-level git provenance (v2 files collections + --git-provenance
     # only); absent means the field is not part of the output at all.
     git: NotRequired[Dict[str, Any]]
@@ -105,15 +115,6 @@ def _location(identity: ResultIdentity) -> str | None:
     if path or url:
         return path or url
     return None
-
-
-def _display_location(location: str, *, verbose: bool) -> str:
-    path = Path(location)
-    if not verbose and path.is_absolute() and ".." not in path.parts:
-        cwd = Path.cwd()
-        if path.is_relative_to(cwd):
-            return str(path.relative_to(cwd))
-    return location
 
 
 def _git_label(git: Dict[str, Any]) -> str:
@@ -363,6 +364,7 @@ def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]
                         text=doc.get("text") or "",
                         source_url=source.get("sourceUrl") or "",
                         heading=heading,
+                        generation=source.get("generation"),
                         git=doc.get("git") or {},
                         score=doc.get("score", chunk.get("score"))
                         if documents
@@ -461,160 +463,98 @@ def _raw_score(score: Any, kind: str) -> str:
     return strip_control(f"{value} ({kind})" if kind else value)
 
 
-def _hit_details(
-    hit: ChunkInfo, *, first: bool, show_content: bool, verbose: bool, kind: str
-) -> list[Text]:
+def _hit_view(
+    hit: ChunkInfo,
+    *,
+    show_content: bool,
+    verbose: bool,
+    kind: str,
+    root: str | None,
+    look: Glyphs,
+) -> HitView:
+    """Project one ranked hit onto the rows the view draws."""
     raw, meta = chunk_parts(hit["chunk"])
     identity = _identity(hit)
-    location = _location(identity)
-    locator = build_locator(meta, hit.get("url", ""))
-    headings = locator.get("headings", [])
-    parts = []
-    if locator.get("kind") == "line_span":
-        dash = "–" if can_encode(console, "–") else "-"
-        parts.append(f"L{locator.get('start_line')}{dash}{locator.get('end_line')}")
-    elif locator.get("kind") == "page":
-        parts.append(f"page {locator.get('page')}")
-    elif locator.get("kind") == "headings":
-        separator = " › " if can_encode(console, "›") else " > "
-        parts.append(separator.join(headings))
+    # Stripped like the passage, so a repeated heading row still compares equal.
+    headings = [
+        cleaned
+        for heading in meta.get("headings") or []
+        if isinstance(heading, str) and (cleaned := strip_control(heading).strip())
+    ]
+    name = identity.label or hit["doc_id"] or "Unknown"
+    if identity.path and (not identity.url or is_local_location(identity.url)):
+        name = PureWindowsPath(identity.path).name or name
+    title = f" {look.path} ".join(headings) or name
+
+    place = [hit["collection"]]
     comment = meta.get("commentUrl")
+    address = meta.get("file_path") or _location(identity)
     if isinstance(comment, str) and comment:
-        parts.insert(0, comment)
-    else:
-        address = meta.get("file_path") or location
-        if isinstance(address, str) and address:
-            parts.append(_display_location(address, verbose=verbose))
-    rows = [Text(strip_control(part), style="dim") for part in parts]
+        place.append(comment)
+    elif isinstance(address, str) and address:
+        place.append(address if verbose else relative_location(address, root))
+    locator = build_locator(meta, hit.get("url", ""))
+    if locator.get("kind") == "line_span":
+        place.append(
+            f"L{locator.get('start_line')}{look.dash}{locator.get('end_line')}"
+        )
+    elif locator.get("kind") == "page":
+        place.append(f"page {locator.get('page')}")
+
+    passage = None
     if show_content:
         passage = strip_control(
             strip_context_prefix(raw, meta), keep_newlines=True
         ).strip()
         first_line, _, remainder = passage.partition("\n")
-        if headings and first_line in (
+        if headings and first_line.lstrip("# ") in (
             headings[-1],
             " > ".join(headings),
             " › ".join(headings),
         ):
             passage = remainder.lstrip("\n")
         if _is_content_free(hit):
-            passage = "Matched by document name — no passage of this document contained the query."
-        elif not first:
-            passage = preview(passage) or ""
-        elif len(passage) > 1500:
-            passage = passage[:1500] + "..."
-        if passage or not raw.strip():
-            rows.append(Text(passage or "(no matched text)"))
+            passage = (
+                f"Matched by document name {look.dash} "
+                "no passage of this document contained the query."
+            )
+        elif not raw.strip():
+            passage = "(no matched text)"
+
     score = hit.get("score")
-    if verbose and show_content and score is not None:
-        rows.append(Text(f"Score {_raw_score(score, kind)}", style="dim"))
+    details: list[str] = []
+    if verbose and score is not None:
+        details.append(f"Score {_raw_score(score, kind)}")
     if verbose:
-        rows.append(Text(strip_control(f"Document {hit['doc_id']}"), style="dim"))
+        details.append(f"Document {hit['doc_id']}")
         if match_id := hit["chunk"].get("id"):
-            rows.append(Text(strip_control(f"Match ID {match_id}"), style="dim"))
-    if git := hit.get("git"):
-        rows.append(Text(strip_control(f"Last commit {_git_label(git)}"), style="dim"))
-    blame = hit["chunk"].get("git")
-    if isinstance(blame, dict):
-        commit = "uncommitted" if blame.get("uncommitted") else _git_label(blame)
-        span = (
-            f" (lines {blame['startLine']}-{blame['endLine']})"
-            if blame.get("startLine") and blame.get("endLine")
-            else ""
-        )
-        rows.append(Text(strip_control(f"Lines commit {commit}{span}"), style="dim"))
-    return rows
-
-
-def _render_grid(
-    hits: list[ChunkInfo], results: dict, *, show_content: bool, verbose: bool
-) -> None:
-    """Render the ranked rows: one comparable number, plus the raw score on demand.
-
-    The default view prints exactly one number per hit — the unified relevance
-    the floor and the meter already use. The raw engine score is a second
-    number on a *different* scale and is only honest when it carries that
-    scale's name, so it waits for ``--verbose`` (#429): on a ``v1`` collection
-    a hit reads ``rel 0.0735`` beside ``Score 1.8529``, where the second number
-    is a squared-L2 *distance* on a higher-is-worse scale. Users picked the
-    wrong row by reading it.
-    """
-    unicode = can_encode(console, "⌜⌟⣿⣀")
-    filled, empty = ("⣿", "⣀") if unicode else ("#", "-")
-    rank_width = len(str(len(hits)))
-    inset = rank_width + 5
-    score_cells: list[tuple[Text, str, int | None]] = []
-    for hit in hits:
-        kind = _score_kind(results[hit["collection"]], label_v1=verbose)
-        score = hit.get("score")
-        raw = Text()
-        if verbose and not show_content and score is not None:
-            raw = render_user_text(
-                f"Score {_raw_score(score, kind)}", style="dim", target=console
+            details.append(f"Match ID {match_id}")
+    if show_content or verbose:
+        if git := hit.get("git"):
+            details.append(f"Last commit {_git_label(git)}")
+        blame = hit["chunk"].get("git")
+        if isinstance(blame, dict):
+            commit = "uncommitted" if blame.get("uncommitted") else _git_label(blame)
+            span = (
+                f" (lines {blame['startLine']}-{blame['endLine']})"
+                if blame.get("startLine") and blame.get("endLine")
+                else ""
             )
-        if isinstance(score, (int, float)):
-            relevance = _relevance(score, kind)
-            label = f"rel {relevance:.4f}"
-            score_cells.append((raw, label, round(8 * max(0, min(1, relevance)))))
-        else:
-            score_cells.append((raw, "rel n/a", None))
-    raw_width = max(raw.cell_len for raw, _, _ in score_cells)
-    raw_column = raw_width + 2 if raw_width else 0
-    label_width = max(cell_len(label) for _, label, _ in score_cells)
-    width = console.width
-    line_width = max(1, width - inset)
-    score_width = raw_column + label_width + 10
-    wide = line_width - score_width - 2 >= 26
-    if score_width > line_width:
-        raw_column = 0
-    name_width = line_width - score_width - 2 if wide else line_width
-    for rank, (hit, (raw, label, fill)) in enumerate(zip(hits, score_cells), 1):
-        first = rank == 1
-        if first and show_content:
-            console.print(Text("⌜" if unicode else "+", style="dim"))
-        identity = _identity(hit)
-        name = identity.label or hit["doc_id"] or "Unknown"
-        if identity.path and (not identity.url or is_local_location(identity.url)):
-            name = PureWindowsPath(identity.path).name or name
-        title = render_user_text(
-            strip_control(f"{hit['collection']} / {name}"), style="bold", target=console
-        )
-        score_cell = Text()
-        if raw_column:
-            score_cell.append_text(raw)
-            score_cell.append(" " * (raw_column - raw.cell_len))
-        score_cell.append(label.ljust(label_width) + "  ", style="dim")
-        if fill is not None:
-            score_cell.append(filled * fill, style=graphics_style(console))
-            score_cell.append(empty * (8 - fill), style="dim")
-        for index, part in enumerate(title.wrap(console, name_width, overflow="fold")):
-            prefix = f"   {rank:>{rank_width}}  " if index == 0 else " " * inset
-            line = Text(prefix) + part
-            if wide and index == 0:
-                line.append(" " * (name_width - part.cell_len + 2))
-                line.append_text(score_cell)
-            console.print(line)
-        if not wide:
-            score_rows = [score_cell, raw] if raw and not raw_column else [score_cell]
-            for row in score_rows:
-                for part in row.wrap(console, line_width, overflow="fold"):
-                    console.print(Text(" " * inset) + part)
-        if not show_content and not verbose:
-            continue
-        for detail in _hit_details(
-            hit,
-            first=first,
-            show_content=show_content,
-            verbose=verbose,
-            kind=_score_kind(results[hit["collection"]], label_v1=verbose),
-        ):
-            detail = render_user_text(
-                detail.plain, style=str(detail.style), target=console
-            )
-            for part in detail.wrap(console, line_width, overflow="fold"):
-                console.print(Text(" " * inset) + part)
-        if first and show_content:
-            console.print(Text("⌟" if unicode else "+", style="dim"), justify="right")
+            details.append(f"Lines commit {commit}{span}")
+
+    return HitView(
+        title=strip_control(title),
+        meta=[strip_control(part) for part in place],
+        relevance=_relevance(score, kind) if isinstance(score, (int, float)) else None,
+        passage=passage,
+        prose=not isinstance(meta.get("start_line"), int)
+        and any(
+            str(source).split("#")[0].lower().endswith(_MARKDOWN)
+            for source in (address, identity.url, identity.path, hit["doc_id"])
+            if source
+        ),
+        details=[strip_control(detail) for detail in details],
+    )
 
 
 def format_search_results(
@@ -627,12 +567,17 @@ def format_search_results(
     local_store: bool = False,
     abstained: bool = False,
     capped: bool | None = None,
-) -> None:
+    elapsed: float | None = None,
+    source_roots: Dict[str, str] | None = None,
+    rerun: List[str] | None = None,
+    offer_browse: bool = False,
+) -> List[ChunkInfo]:
     """Render the ranked passages, or a list of documents when content is hidden.
 
     ``capped`` is the caller's verdict on the *fetch* the payload came from
     (``quota_filled``): ``True``/``False`` state it, ``None`` derives it from the
-    payload for callers that never saw the fetch.
+    payload for callers that never saw the fetch. Returns the hits shown;
+    ``offer_browse`` adds the hint to browse them.
     """
     _advisories(results)
     hits = _ranked_hits(results, documents=not show_content)
@@ -641,7 +586,7 @@ def format_search_results(
             print_warning(
                 f'No results found for "{query}". Try broadening your search terms or checking collection contents.'
             )
-        return
+        return []
     if show_content:
         selected = hits[:limit]
     else:
@@ -651,36 +596,52 @@ def format_search_results(
             for hit in islice(group, max(limit, 0))
         ]
     count = len(hits)
-    scope = len({hit["collection"] for hit in hits})
+    names = [name for name, data in results.items() if "error" not in data]
     noun = "hit" if show_content else "document"
-    heading = f"{count} {noun}{'s' if count != 1 else ''} across {scope} collection{'s' if scope != 1 else ''}"
+    total = f"{count} {noun}{'s' if count != 1 else ''}"
     if len(selected) != count:
-        heading = f"{len(selected)} of {heading}"
+        total = f"{len(selected)} of {total}"
     if capped is None:
-        detail = _quota_detail(results, limit)
+        note = _quota_detail(results, limit)
     else:
-        detail = cap_note(limit) if capped else ""
-    console.print(locator_heading(heading, detail, target=console))
+        note = cap_note(limit) if capped else ""
+    facts = [
+        ", ".join(names) if len(names) <= 3 else f"{len(names)} collections",
+        total,
+        *([note] if note else []),
+        *([f"{elapsed:.1f}s"] if elapsed is not None else []),
+    ]
+    print_heading(console, query, facts)
     if not selected:
-        return
-    _render_grid(selected, results, show_content=show_content, verbose=verbose)
-    if not show_content:
-        return
-    first = selected[0]
-    raw, _ = chunk_parts(first["chunk"])
-    token = reference_for_chunk(
-        first["collection"], first["doc_id"], first["chunk"].get("chunkNumber"), raw
+        return []
+    look = glyphs(console)
+    print_hits(
+        console,
+        [
+            _hit_view(
+                hit,
+                show_content=show_content,
+                verbose=verbose,
+                kind=_score_kind(results[hit["collection"]], label_v1=verbose),
+                root=(source_roots or {}).get(hit["collection"]),
+                look=look,
+            )
+            for hit in selected
+        ],
+        query,
+        verbose=verbose,
     )
-    if token:
-        command = [
-            "indexed",
-            *(["--local"] if local_store else []),
-            "index",
-            "expand",
-            token,
-        ]
-        console.print(Text("Expand hit 1", style="dim"))
-        console.print(Text(shlex.join(command)), soft_wrap=True)
+    command = None
+    if show_content and (token := hit_reference(selected[0])):
+        command = expand_command(token, local_store=local_store)
+    cut = bool(note) or len(selected) != count
+    more = limit * 2 if cut and limit > 0 else None
+    if more and not command:
+        flags = rerun if rerun is not None else [] if show_content else ["--compact"]
+        command = rerun_command(query, flags, more, local_store=local_store)
+        more = None
+    print_next(console, command, more, browse=offer_browse)
+    return selected
 
 
 def format_search_results_compact(

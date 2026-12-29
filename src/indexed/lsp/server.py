@@ -31,6 +31,8 @@ from .resolver import (
     source_line,
     word_at,
 )
+from .history import TrailFor, hover_format, with_history
+from .open_graph import GraphOpener, command_arguments, is_reply
 from .results import build_hover, build_symbols, uri_to_path
 
 SERVER_NAME = "indexed"
@@ -160,8 +162,10 @@ class LanguageServer:
         backend: KnowledgeBackend,
         *,
         server_version: Optional[str] = None,
+        trail_for: Optional[TrailFor] = None,
     ) -> None:
         self.backend = backend
+        self.trail_for = trail_for
         self.server_version = server_version or _server_version()
         self.initialized = False
         self.hover_content_format = "markdown"
@@ -173,6 +177,9 @@ class LanguageServer:
         self.published: Set[str] = set()
         #: Server→client notifications queued by `handle`, drained by `serve`.
         self.pending_notifications: List[Dict[str, Any]] = []
+        self.graph = GraphOpener(
+            trail_for, lambda frame: self.pending_notifications.append(frame)
+        )
 
     # -- lifecycle -----------------------------------------------------------
 
@@ -212,6 +219,9 @@ class LanguageServer:
         request_id = message.get("id")
         method = message.get("method")
         if not isinstance(method, str):
+            if is_reply(message):
+                self.graph.reply(message)
+                return None, False
             if has_id:
                 return (
                     protocol.error_response(
@@ -240,22 +250,11 @@ class LanguageServer:
                     False,
                 )
             params = message.get("params")
-            if isinstance(params, dict):
-                capabilities = params.get("capabilities", {})
-                document = (
-                    capabilities.get("textDocument", {})
-                    if isinstance(capabilities, dict)
-                    else {}
-                )
-                hover = document.get("hover", {}) if isinstance(document, dict) else {}
-                formats = (
-                    hover.get("contentFormat", []) if isinstance(hover, dict) else []
-                )
-                if isinstance(formats, list):
-                    self.hover_content_format = next(
-                        (f for f in formats if f in ("markdown", "plaintext")),
-                        "markdown",
-                    )
+            capabilities = (
+                params.get("capabilities") if isinstance(params, dict) else None
+            )
+            self.hover_content_format = hover_format(capabilities)
+            self.graph.declare(capabilities)
             self.initialized = True
             self.client_publishes_diagnostics = _client_publishes_diagnostics(
                 message.get("params")
@@ -299,12 +298,16 @@ class LanguageServer:
         if method in IGNORED_METHODS and not has_id:
             return None, False
 
-        handler = {
+        handlers = {
             "workspace/symbol": self._workspace_symbol,
             "textDocument/hover": self._hover,
             "textDocument/definition": self._definition,
             "textDocument/references": self._references,
-        }.get(method)
+        }
+        if self.graph.enabled:
+            handlers["textDocument/codeAction"] = self.graph.actions
+            handlers["workspace/executeCommand"] = self._execute_command
+        handler = handlers.get(method)
         if handler is None:
             if not has_id:
                 return None, False
@@ -353,6 +356,7 @@ class LanguageServer:
                 "hoverProvider": True,
                 "referencesProvider": True,
                 "workspaceSymbolProvider": True,
+                **self.graph.capabilities(),
             },
             "serverInfo": {"name": SERVER_NAME, "version": self.server_version},
         }
@@ -438,7 +442,23 @@ class LanguageServer:
 
     def _hover(self, params: Any) -> Any:
         uri, position = _text_document_position(params, "textDocument/hover")
+        # History also shows where the text search has no card to add it to.
+        return with_history(
+            self._index_hover(uri, position),
+            self.trail_for,
+            uri,
+            position,
+            self.hover_content_format,
+        )
 
+    def _execute_command(self, params: Any) -> None:
+        try:
+            uri, line = command_arguments(params)
+        except ValueError as exc:
+            raise _InvalidParams(str(exc)) from exc
+        self.graph.open(uri, line)
+
+    def _index_hover(self, uri: str, position: Dict[str, Any]) -> Any:
         query = hover_query(uri, position)
         if not query:
             return None
@@ -485,9 +505,10 @@ class LanguageServer:
         return resolve_references(self.backend, uri, position)
 
 
-def serve(backend: KnowledgeBackend) -> int:
+def serve(backend: KnowledgeBackend, *, trail_for: Optional[TrailFor] = None) -> int:
     """Run one stdio session on the process's real stdin/stdout."""
-    return LanguageServer(backend).serve(sys.stdin.buffer, sys.stdout.buffer)
+    server = LanguageServer(backend, trail_for=trail_for)
+    return server.serve(sys.stdin.buffer, sys.stdout.buffer)
 
 
 __all__ = [

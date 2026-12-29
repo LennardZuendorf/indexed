@@ -10,7 +10,7 @@ Heavy imports stay inside functions, so ``indexed init --help`` stays fast.
 from __future__ import annotations
 
 import json
-import sys
+import re
 import traceback
 from collections.abc import Collection, Mapping
 from contextlib import nullcontext
@@ -22,6 +22,7 @@ import typer
 from loguru import logger
 
 from indexed.cli import init_remote
+from indexed.cli.utils import masking, prompts
 from indexed.cli.utils.components.theme import locator_heading
 from indexed.cli.utils.console import console, render_user_text
 from indexed.cli.utils.progress_bar import build_progress_title, create_phased_progress
@@ -40,6 +41,7 @@ _READERS = {
     "confluence": ("confluence", "confluenceCloud"),
     "outline": ("outline",),
     "notion": ("notion",),
+    "slack": ("slack",),
 }
 
 #: Notion selection: declaration key -> manifest reader key.
@@ -124,17 +126,18 @@ def build_sources(
         if _wanted(report, source, rebuild_changed=rebuild_changed):
             builds.append((source, report))
         else:
-            _line(f"{report.name}: {_summary(report)}")
+            _show(report)
 
     if builds:
         console.print()
         console.print("Sources to build:")
         for source, _ in builds:
-            _line(f"  {source.name}  {source.type}  {_declared_location(source)}")
+            location = masking.clean(_declared_location(source))
+            _line(f"  {source.name}  {source.type}  {location}")
     gate = init_remote.TrustGate(trust_hosts, interactive=_interactive())
     for source, report in builds:
         _build(ctx, source, base, report, gate)
-        _line(f"{report.name}: {_summary(report)}")
+        _show(report)
     return outcome
 
 
@@ -150,7 +153,7 @@ def _wanted(
         report.result = "kept"
         if rebuild_changed or (
             _interactive()
-            and typer.confirm(
+            and prompts.confirm(
                 f"'{source.name}' changed ({report.detail}). Rebuild it?",
                 default=False,
             )
@@ -170,11 +173,17 @@ def _wanted(
 
 
 def _interactive() -> bool:
-    return sys.stdin.isatty() and sys.stdout.isatty() and not is_simple_output()
+    return prompts.can_prompt()
 
 
 def _line(text: str) -> None:
     console.print(render_user_text(text, target=console), soft_wrap=True)
+
+
+def _show(report: SourceReport) -> None:
+    # Masked once, for the terminal and for both machine payloads.
+    report.detail = masking.clean_external(report.detail)
+    _line(f"{report.name}: {_summary(report)}")
 
 
 def _summary(report: SourceReport) -> str:
@@ -250,6 +259,48 @@ def _notion_location(selection: dict[str, Any]) -> str:
     return "; ".join(parts)
 
 
+# --- slack selection -----------------------------------------------------------
+
+
+def _channel_key(value: str) -> str:
+    """A name or ID as compared: names are lower case, IDs are not."""
+    channel = value.strip().lstrip("#").strip()
+    return channel if re.fullmatch(r"[CG][A-Z0-9]+", channel) else channel.lower()
+
+
+def _same_channels(declared: list[str], reader: dict[str, Any]) -> bool:
+    built = list(zip(reader.get("channelIds") or (), reader.get("channels") or ()))
+    found = set()
+    for wanted in map(_channel_key, declared):
+        match = [id for id, name in built if wanted in (id, name)]
+        if not match:
+            return False
+        found.update(match)
+    return found == {id for id, _ in built}
+
+
+def _changed_slack_options(
+    source: SourceDeclaration, reader: dict[str, Any]
+) -> list[str]:
+    from indexed.connectors.slack.schema import SlackConfig
+
+    stored = {
+        "max_age_days": "maxAgeDays",
+        "max_threads": "maxThreads",
+        "include_files": "includeFiles",
+    }
+    changed = []
+    for key, built in stored.items():
+        default = SlackConfig.model_fields[key].default
+        if reader.get(built, default) != source.options.get(key, default):
+            changed.append(key)
+    return changed
+
+
+def _slack_location(channels: list[str]) -> str:
+    return f"channels {', '.join(sorted(map(_channel_key, channels)))}"
+
+
 # --- comparing with the store --------------------------------------------------
 
 
@@ -322,6 +373,9 @@ def _compare(
         return same and repos == {repo.lower() for repo in options["repos"]}, []
     if source.type == "notion":
         return _built_notion(reader) == _declared_notion(source), []
+    if source.type == "slack":
+        same = _same_channels(options["channels"], reader)
+        return same, _changed_slack_options(source, reader) if same else []
     stored_url = str(reader.get("baseUrl", ""))
     if _site(source, stored_url) != _site(source, init_remote.source_url(source)):
         return False, []
@@ -395,12 +449,16 @@ def _declared_location(source: SourceDeclaration, base: Path | None = None) -> s
         return f"{init_remote.github_host(source)} {', '.join(options['repos'])}"
     if source.type == "notion":
         return _notion_location(_declared_notion(source))
+    if source.type == "slack":
+        return _slack_location(options["channels"])
     return init_remote.source_url(source)
 
 
 def _built_location(reader: dict[str, Any]) -> str:
     if reader.get("type") == "notion":
         return _notion_location(_built_notion(reader))
+    if reader.get("type") == "slack":
+        return _slack_location(reader.get("channels") or [])
     if reader.get("repos"):
         return f"{reader.get('host')} {', '.join(reader['repos'])}"
     location = reader.get("basePath") or reader.get("baseUrl")
@@ -460,7 +518,7 @@ def _build_remote(
         documents = init_remote.build(
             ctx, source, rebuild=rebuild, gate=gate, interactive=_interactive()
         )
-    except typer.Abort:
+    except typer.Exit:  # a cancelled prompt stops the run
         raise
     except init_remote.BuildRefused as exc:
         report.result, report.detail = "failed", str(exc)
@@ -546,6 +604,8 @@ def _create_collection(
     # Managed like `index create` would, once the repository has a commit to bind to.
     if not force and checkout_enabled(ctx, config, False) and head_commit(str(root)):
         build = partial(create_checkout, create=create)
+    elif force:
+        build = partial(create, rebuild_of=ctx.collections_path / config.name)
     build(
         [config],
         use_cache=False,

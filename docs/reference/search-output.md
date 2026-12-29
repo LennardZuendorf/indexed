@@ -22,17 +22,14 @@ MCP results have no process exit code, so read `schema` directly.
 
 ## Example payload
 
-Captured from a real run, not authored by hand: two files (`cache.py` and
-`caching.md`) indexed into a `files` collection, then
+Captured from a real run: two files (`cache.py` and `caching.md`) indexed into a
+`files` collection, then searched. Paths are shortened to `/home/me`, and each
+`ref` token is cut off with `...`.
+`sources[].refreshed_at` was added later; its value is illustrative.
 
 ```bash
 indexed index search "how is the cache keyed and invalidated" -c docs-demo --json
 ```
-
-(`document_label` and `label_source` were added by issue #109; their values are
-what the builder derives from the same captured hits. Each document's filename
-hit is shown last, not in raw score order: a name match never stands in front of
-a passage of the same document.)
 
 ```json
 {
@@ -40,7 +37,7 @@ a passage of the same document.)
   "query": "how is the cache keyed and invalidated",
   "counts": {
     "documents": 2,
-    "hits": 8
+    "hits": 5
   },
   "collections": [
     "docs-demo"
@@ -51,22 +48,70 @@ a passage of the same document.)
       "collection": "docs-demo",
       "source_type": "localFiles",
       "status": "ok",
-      "hits": 8
+      "refreshed_at": "2026-12-01T10:00:00+00:00",
+      "hits": 5
     }
   ],
   "documents": [
     {
       "collection": "docs-demo",
       "source_type": "localFiles",
-      "id": "caching.md",
-      "path": "/var/lib/srv/hermes/profiles/prism/cache/scratch/docs-demo/caching.md",
-      "document_label": "Invalidation",
-      "label_source": "heading",
-      "score_kind": "l2_squared",
+      "id": "cache.py",
+      "path": "/home/me/docs-demo/cache.py",
+      "document_label": "cache.py",
+      "label_source": "path",
+      "score_kind": "hybrid",
       "hits": [
         {
-          "relevance": 0.5228,
-          "score": 0.9544,
+          "relevance": 0.5107,
+          "score": 0.5107,
+          "locator": {
+            "kind": "line_span",
+            "start_line": 4,
+            "end_line": 6
+          },
+          "text": "def cache_key(collection, document_id):\n    \"\"\"Stable cache key for one document of a collection.\"\"\"\n    return f\"{collection}:{document_id}\"",
+          "chunk": 2,
+          "ref": "iref1.eyJjIjoiZG9jcy1kZW..."
+        },
+        {
+          "relevance": 0.4899,
+          "score": 0.4899,
+          "locator": {
+            "kind": "line_span",
+            "start_line": 9,
+            "end_line": 11
+          },
+          "text": "def cache_get(store, collection, document_id):\n    key = cache_key(collection, document_id)\n    return store.get(key)",
+          "chunk": 3,
+          "ref": "iref1.eyJjIjoiZG9jcy1kZW..."
+        },
+        {
+          "relevance": 0.4787,
+          "score": 0.4787,
+          "locator": {
+            "kind": "line_span",
+            "start_line": 14,
+            "end_line": 16
+          },
+          "text": "def cache_put(store, collection, document_id, value):\n    store[cache_key(collection, document_id)] = value\n    return value",
+          "chunk": 4,
+          "ref": "iref1.eyJjIjoiZG9jcy1kZW..."
+        }
+      ]
+    },
+    {
+      "collection": "docs-demo",
+      "source_type": "localFiles",
+      "id": "caching.md",
+      "path": "/home/me/docs-demo/caching.md",
+      "document_label": "Invalidation",
+      "label_source": "heading",
+      "score_kind": "hybrid",
+      "hits": [
+        {
+          "relevance": 0.5042,
+          "score": 0.5042,
           "locator": {
             "kind": "headings",
             "headings": [
@@ -74,96 +119,39 @@ a passage of the same document.)
               "Invalidation"
             ]
           },
-          "text": "Caching notes > Invalidation\nEntries are dropped when the document's content hash changes. There is no time-based expiry."
+          "text": "Caching notes > Invalidation\nEntries are dropped when the document's content hash changes. There is no time-based expiry.",
+          "chunk": 2,
+          "ref": "iref1.eyJjIjoiZG9jcy1kZW..."
         },
         {
-          "relevance": 0.4585,
-          "score": 1.083,
+          "relevance": 0.4584,
+          "score": 0.4584,
           "locator": {
             "kind": "headings",
             "headings": [
               "Caching notes"
             ]
           },
-          "text": "Caching notes\nThe cache is keyed by collection and document id, so a document never reads another collection's entry."
-        },
-        {
-          "relevance": 0.4143,
-          "score": 1.1713,
-          "locator": {
-            "kind": "document"
-          },
-          "text": "caching.md"
-        }
-      ]
-    },
-    {
-      "collection": "docs-demo",
-      "source_type": "localFiles",
-      "id": "cache.py",
-      "path": "/var/lib/srv/hermes/profiles/prism/cache/scratch/docs-demo/cache.py",
-      "document_label": "cache.py",
-      "label_source": "path",
-      "score_kind": "l2_squared",
-      "hits": [
-        {
-          "relevance": 0.4125,
-          "score": 1.1751,
-          "locator": {
-            "kind": "line_span",
-            "start_line": 4,
-            "end_line": 6
-          },
-          "text": "def cache_key(collection, document_id):\n    \"\"\"Stable cache key for one document of a collection.\"\"\"\n    return f\"{collection}:{document_id}\""
-        },
-        {
-          "relevance": 0.4001,
-          "score": 1.1998,
-          "locator": {
-            "kind": "line_span",
-            "start_line": 14,
-            "end_line": 16
-          },
-          "text": "def cache_put(store, collection, document_id, value):\n    store[cache_key(collection, document_id)] = value\n    return value"
-        },
-        {
-          "relevance": 0.3968,
-          "score": 1.2065,
-          "locator": {
-            "kind": "line_span",
-            "start_line": 9,
-            "end_line": 11
-          },
-          "text": "def cache_get(store, collection, document_id):\n    key = cache_key(collection, document_id)\n    return store.get(key)"
-        },
-        {
-          "relevance": 0.3502,
-          "score": 1.2997,
-          "locator": {
-            "kind": "line_span",
-            "start_line": 1,
-            "end_line": 3
-          },
-          "text": "\"\"\"Cache helpers for the demo collection.\"\"\""
-        },
-        {
-          "relevance": 0.462,
-          "score": 1.0761,
-          "locator": {
-            "kind": "document"
-          },
-          "text": "cache.py"
+          "text": "Caching notes\nThe cache is keyed by collection and document id, so a document never reads another collection's entry.",
+          "chunk": 1,
+          "ref": "iref1.eyJjIjoiZG9jcy1kZW..."
         }
       ]
     }
-  ]
+  ],
+  "abstained": false,
+  "min_relevance": 0.45,
+  "suppressed_hits": 3,
+  "suppressed_documents": 0,
+  "top_suppressed_relevance": 0.4424
 }
 ```
 
 Read that payload once and the rest of this page is a field list: document facts
 (`collection`, `source_type`, `id`, `path`/`url`, `document_label`/`label_source`,
 `score_kind`) stated once per document, hits carrying `relevance`, `score`,
-`locator`, `text`, and the three opt-in extras — document `git`, hit `git` and
+`locator`, `text`, `chunk` and `ref`, the [relevance floor](#abstention--nothing-cleared-the-floor)
+keys, and the three opt-in extras — document `git`, hit `git` and
 `freshness[]` — documented below.
 The example above is a plain files search: git provenance, line blame, the git
 re-rank and freshness are all off by default, so none of them appears in it.
@@ -179,9 +167,9 @@ re-rank and freshness are all off by default, so none of them appears in it.
 | `refs` | object, optional | `{admitted, omitted}` — how many hits kept their `ref` handle and how many lost it to the payload's size ceiling. Present **only when at least one handle was dropped**; an answer that keeps every handle omits the key for byte-identical output. `omitted > 0` means `expand` cannot open those hits at this `--limit` — lower the limit or narrow the scope to get handles back. |
 | `collections` | string[] | Collections that were **searched and answered**. Empty means nothing was searched or nothing answered, which is not the same as "searched and nothing matched". A source whose `sources.status` is not `ok` (`empty`, `missing`, `unusable`, `failed`) is **not** listed here — it answered nothing, and `sources` says why. A collection whose *requested option* was skipped is still listed here, because it was searched and its documents are in the payload; it then also appears in `collection_errors`. |
 | `collection_errors` | object[] | Always present, `[]` when every request was carried out as asked. Each entry is `{"collection": "<name>", "error": "<message>"}` and means **something was not done as asked** — which is not the same as "this collection failed". Read `collections` to tell the two states apart: a collection that **failed** is absent from `collections` and contributes no documents; a collection whose requested Git option was **skipped** is in `collections` with its documents present, just unfiltered/unranked (see [Requests that were not carried out](#requests-that-were-not-carried-out)). Entries are per request-not-applied, so one collection can have more than one. CLI collections with readable status but no indexers also appear here when other collections are searched. The CLI resolves `collections` through status, so a collection with an unreadable manifest is omitted from both arrays. MCP `search` enumerates every collection directory, so a collection it cannot search is reported here; `search_collection` checks status first and returns a top-level error for a present but unusable named collection (see Failures). |
-| `sources` | object[] | One entry per collection the request meant to search — the `indexed.toml` selection's scope, or the single name given to `--collection` — in that order. It is always present and always a superset of `collections`. Each entry is `{collection, source_type?, status, documents?, hits?, error?}` — `hits` only on `ok`, `error` on every non-`ok` entry, naming the source and the remedy and mirrored into `collection_errors`. `status` is `ok`, `empty`, `missing`, `unusable` or `failed`, and the verdict does not depend on a workspace selection: an undeclared collection whose opened index holds no vectors is `empty` too. This is how "three sources were meant to answer, one did not" becomes visible; before it, a dead source was indistinguishable from a corpus that never had it. See [`sources[]`](#sources-did-every-source-answer). |
+| `sources` | object[] | One entry per collection the request meant to search — the `indexed.toml` selection's scope, or the names given to `--collection` — in that order. It is always present and always a superset of `collections`. Each entry is `{collection, source_type?, status, documents?, refreshed_at?, hits?, error?}` — `hits` only on `ok`, `error` on every non-`ok` entry, naming the source and the remedy and mirrored into `collection_errors`. `status` is `ok`, `empty`, `missing`, `unusable` or `failed`, and the verdict does not depend on a workspace selection: an undeclared collection whose opened index holds no vectors is `empty` too. This is how "three sources were meant to answer, one did not" becomes visible; before it, a dead source was indistinguishable from a corpus that never had it. See [`sources[]`](#sources--did-every-source-answer). |
 | `documents` | object[] | Matched documents, best first. A document's position reflects its **best** hit; full-precision ties keep discovery order. Ranking happens before output scores are rounded. |
-| `min_relevance` | number, optional | The relevance floor this search applied, in unified relevance (`relevance`, 0–1). Present **only when a floor was configured**; omitted when it is disabled (`0`), which restores the pre-#397 shape. Default `0.45` from `[core.v2.search] min_relevance` — measured on a real corpus, not on the synthetic M2 golden set (see [Abstention](#abstention--nothing-cleared-the-floor)). `--min-relevance` (CLI) and the `min_relevance` kwarg (MCP, see [MCP parameters](#mcp-parameters)) override it for one call; `0` disables it. The value is always the **effective** floor — the one applied — so a consumer cannot tell which surface set it, and does not need to. |
+| `min_relevance` | number, optional | The relevance floor this search applied, in unified relevance (`relevance`, 0–1). Present **only when a floor was configured**; omitted when it is disabled (`0`). Default `0.45` from `[core.v2.search] min_relevance` — measured on a real corpus, not on the synthetic M2 golden set (see [Abstention](#abstention--nothing-cleared-the-floor)). `--min-relevance` (CLI) and the `min_relevance` kwarg (MCP, see [MCP parameters](#mcp-parameters)) override it for one call; `0` disables it. The value is always the **effective** floor — the one applied — so a consumer cannot tell which surface set it, and does not need to. |
 | `abstained` | bool, optional | Present exactly with `min_relevance`. `true` means candidates were retrieved but none cleared the floor — a healthy "nothing here answers this". `false` with `documents: []` means nothing matched at all, and a source that failed is still a `failed` source in `collection_errors`. |
 | `suppressed_hits` | int, optional | Present exactly with `min_relevance`. How many hits this search's candidates lost to the floor. `0` means the floor removed nothing. Read together with `abstained`: it is the difference between a refusal that hid nothing and one that hid an answer. |
 | `suppressed_documents` | int, optional | Present exactly with `min_relevance`. How many documents lost **every** hit and therefore vanished from `documents`. `suppressed_hits` can be larger; this is the count of whole documents lost. |
@@ -191,10 +179,24 @@ re-rank and freshness are all off by default, so none of them appears in it.
 ### `sources[]` — did every source answer?
 
 One entry per collection the **request meant to search**: the names in the
-workspace `indexed.toml` selection, or the one name passed to `--collection`.
+workspace `indexed.toml` selection, or the names passed to `--collection` (`-c`).
 The list is always present, follows declaration order, and is a superset of
 `collections` (a collection the engine answered but the caller never declared is
 appended as `ok`).
+
+`-c` repeats (`-c a -c b`) and searches exactly those names, once each, in the
+given order. A name not in the store fails the whole search. Each name outside an
+`indexed.toml` selection raises its own `outside_selection` warning. With two or
+more names, a collection that cannot carry `--changed-since` is reported for that
+collection instead of failing the search, and the payload has no `scope`.
+
+`refreshed_at` is how old the answer is: the collection manifest's
+`updatedTime`, unchanged (ISO 8601). It is omitted — never `null` — when the
+manifest states no parseable time, and on `missing` and `unusable` sources. A
+collection with one index per checkout states the time of this checkout's index,
+and omits the key when that index could not be searched.
+`expand` states the same value as
+[`document.refreshed_at`](expand-output.md#top-level).
 
 | `status` | Meaning | `error` |
 |---|---|---|
@@ -208,12 +210,29 @@ A non-`ok` source is never in `collections`, never states `hits` (it answered
 nothing, so there is no count to report), always contributes a matching
 `collection_errors` entry with the same wording, and does not stop the other
 sources from answering. The same verdict applies whether or not the source was
-declared by a workspace selection: `--collection` names one source and declares
-none, and an emptied index there is still `empty`. A search whose workspace
-selection names a vanished
+declared by a workspace selection: an undeclared `--collection` name with an
+emptied index is still `empty`. A search whose workspace selection names a vanished
 collection therefore exits 0 with the remaining evidence and the dead source
-named here; naming an unsearchable collection explicitly with `--collection`
-still fails.
+named here. An unsearchable collection named with `--collection` still fails the
+search when no named collection can be searched; next to a searchable one it is
+reported here.
+
+### `scope` — no `indexed.toml` applied
+
+Present only when no `indexed.toml` places the request, so the whole global store
+is in scope. A search naming one collection carries it too:
+
+```json
+"scope": {
+  "kind": "global_store",
+  "note": "No indexed.toml applies: the whole global store is in scope."
+}
+```
+
+The MCP tools `search` and `search_collection` and `indexed index search --json`
+carry it. A search under an `indexed.toml`, in local mode or through a legacy
+pointer has no `scope` key. With an empty global store the MCP result is empty
+and still carries it.
 
 ## Abstention — nothing cleared the floor
 
@@ -236,7 +255,7 @@ higher. The full distributions and the cost of every candidate floor are in
 facts from it matter to a consumer:
 
 - On that corpus every answerable query landed at `0.47–0.59` and nine of ten
-  unanswerable ones at `≤ 0.42`; the shipped `0.60` therefore abstained on **ten
+  unanswerable ones at `≤ 0.42`; a floor of `0.60` therefore abstained on **ten
   of ten** real answers while still admitting the one unanswerable query that
   scored `0.64`. `0.45` is the midpoint of the measured gap.
 - The distributions overlap, so the floor is a **policy knob, not a
@@ -328,8 +347,8 @@ $ indexed index search "the out-of-process system test times out when watching i
   floor:     0.6, abstained: true, suppressed_hits: 56, top_suppressed_relevance: 0.5885
 ```
 
-At the old default the second call is what a caller got: an unqualified "no
-results" over an issue, a test and a wiki page that all answer the question.
+With a floor of `0.6` the second call returns no
+results over an issue, a test and a wiki page that all answer the question.
 
 `min_relevance` is compared against each hit's `relevance` (unified relevance,
 0–1 — see [What `score_kind` changes about `relevance`](#what-score_kind-changes-about-relevance)),
@@ -345,7 +364,7 @@ returned again.
 The human CLI view obeys the same floor and states the same cost — it prints one
 line naming the floor and the hits the floor removed instead of listing the
 rejected hits (`No result cleared the relevance floor (0.45); 90 hits from 30
-documents were below it (best 0.40). …`), so `index search` and
+documents were below it (best 0.4026). …`), so `index search` and
 `index search --json` never disagree.
 
 **The M2 benchmark's floor is a different number and stays where it was.**
@@ -360,7 +379,7 @@ for why one constant cannot serve both corpora.
 | Key | Type | Meaning |
 |---|---|---|
 | `collection` | string | Which collection the document came from. |
-| `source_type` | string, optional | The collection's reader type: `localFiles`, `jira`/`jiraCloud`, `confluence`/`confluenceCloud`, `outline` or `github`. A collection is fed by one reader, so this is stated once. Omitted when the collection's manifest does not record it. |
+| `source_type` | string, optional | The collection's reader type: `localFiles`, `jira`/`jiraCloud`, `confluence`/`confluenceCloud`, `outline`, `notion`, `github` or `slack`. A collection is fed by one reader, so this is stated once. Omitted when the collection's manifest does not record it. |
 | `id` | string | The document's identity inside its collection (a file name, a page id). |
 | `path` | string, optional | Absolute source path. Present when the hit locators supply exactly one distinct path; that path is hoisted here and removed from the locators. With multiple distinct paths, document `path` is omitted and each located hit retains its own `locator.path`. |
 | `url` | string, optional | Where a human or agent opens the whole document. A **relative** document url — including a root-relative reference such as `/browse/ABC-1` — is resolved against the collection reader's base URL when that reader records a valid http(s) one (`baseUrl`, else `graphqlUrl`, else `host` — the same reader projection `index inspect` shows); otherwise it is emitted exactly as the source stated it, so a consumer can tell it is relative instead of receiving a fabricated absolute link. A malformed base is treated as no base, never as a parse failure. Omitted when unknown, and dropped when it only restates `path` as `file://<path>`. |
@@ -453,7 +472,7 @@ onto it deliberately:
 
 | `score_kind` | `relevance` | Note |
 |---|---|---|
-| `l2_squared` | `1 - score/2` | Historical v1 payloads: squared-L2 distance over unit vectors, so the formula recovers cosine. Can go negative above distance 2. |
+| `l2_squared` | `1 - score/2` | Saved v1-engine payloads (v1 collections can no longer be searched): squared-L2 distance over unit vectors, so the formula recovers cosine. Can go negative above distance 2. |
 | `cosine` | `score` unchanged | v2 with `[core.v2.ranking] mode=dense`: already a bounded similarity. |
 | `hybrid` | `score` unchanged | v2 default: the fused relevance — cosine plus a bounded lexical re-order term, plus evidence that the document carries what you named (a quoted token, a version, an identifier such as `OPS-152`, or its own id), plus a small signed term for how many of your rare words the text uses. A query that is only an identifier starts matching documents at 0.45 and lowers every hit by 0.15 when nothing in scope carries it. Stays on the cosine scale and comparable with the other kinds, but can fall below the cosine, even below 0, and may exceed 1.0. |
 | `rerank` | `1 / (1 + e^-score)` | v2 cross-encoder: the raw score is an unbounded logit, squashed into (0, 1). |
@@ -584,7 +603,8 @@ status resources (`resource://collections/status` and
 ## MCP parameters
 
 Both search tools — `search` and `search_collection` — accept the same six
-optional kwargs. Each one only *adds* to the payload or narrows the result set;
+optional kwargs, plus the [`workspace`](../mcp-server.md#repository-scope-mcp-roots-env-or-flag)
+scope selector that every tool takes. Each of the six only *adds* to the payload or narrows the result set;
 none changes its shape.
 
 | kwarg | Type | Effect | Omitted means |
@@ -625,31 +645,30 @@ in scope reports that it must be built again and contributes no documents.
 Scope note: the two tools search and report. Neither call watches files — a search answers
 from whatever the server had already indexed, and cannot itself refresh a collection. The
 server those tools run in **can** keep its collections fresh between calls, but only if it
-was configured to: that is opt-in, off by default, and limited to `localFiles` collections —
-see [Keeping an MCP server fresh](../../README.md#keeping-an-mcp-server-fresh). What the
+was configured to. Both ways are opt-in and off by default: a watcher for `localFiles` collections
+([Keeping an MCP server fresh](../mcp-server.md#keeping-an-mcp-server-fresh)) and a timed refresh of
+remote ones, except Slack ([Refreshing remote sources](../mcp-server.md#refreshing-remote-sources)). What the
 payload carries is unchanged either way: no answer-faithfulness or answer-quality score —
 `relevance`, `score`, provenance and freshness are the whole of it.
 
 ## The human CLI view (same identity, same rules)
 
-`indexed search` without `--json` names a hit exactly as the payload does — the
-label and the url are projected by the same shared module
-(`indexed.core.result_identity`), so the two surfaces cannot drift:
+`indexed index search` without `--json` prints one ranked grid, built from the same
+identity projection as the payload (`indexed.core.result_identity`):
 
-- **Top Result Meta** rows: `Collection`, `Title` (= `document_label`),
-  `URL` or `Path` (= `url`/`path`; a relative url that could not be resolved is
-  shown as-is with a `(relative)` marker), `Score`, optional `Relevance`,
-  `Chunk`, and the opt-in git rows. `Document` (the raw `id`) and `Match ID` are
-  **opt-in only** — printed when the command runs verbose, never as the default
-  identity.
-- **Other Search Query Matches** lines: `collection / label / Chunk n / score`,
-  followed by one indented preview line — the matched chunk's text collapsed to
-  a single line of at most 120 characters, `...`-marked when cut, and
-  `(no matched text)` when the chunk carried none. The preview never wraps
-  (a narrow terminal crops it).
-- **The list-only views follow the same rule.** `--compact` and `--no-content`
-  print `label` (falling back to `id`) instead of the raw document id, taking the
-  heading from the document's best matched chunk when it carried one.
+- **Each passage** is titled by its heading path (else the file name or
+  `document_label`), followed by the relevance, then the collection, the path
+  relative to the collection's source (or the url), and a line or page range
+  when known. A relative url that could not be resolved is marked `(relative)`.
+  An excerpt of at most three lines around the first query word follows. Git
+  rows appear when requested. `--verbose` shows four-decimal relevance, absolute
+  paths, the raw `Score`, the `Document` id and `Match ID`.
+- **The list-only views** (`--compact`, `--no-content`) print one row per
+  document, titled and placed the same way, without excerpts.
+- **The view ends with the next step**: in the passage view the `expand` command
+  for hit 1, plus `-i to browse` and `-l N for more` when they apply. A list-only
+  view prints a next step only when results were cut: the same search with a
+  wider limit.
 - **`--limit` counts different things in the two shapes.** The list-only views
   keep up to `--limit` **documents per collection**, so a three-collection search
   with `--limit 3` can list nine rows and every source keeps its quota; `--json`
@@ -672,13 +691,15 @@ label and the url are projected by the same shared module
 
   ```console
   $ indexed index search "relevance meter" --limit 3 --compact
-  ⌜▪⌟ 9 documents across 3 collections  top 3 per collection, more may match
+  ⌜▪⌟ "relevance meter" · a, b, c · 9 documents · top 3 per collection, more may match · 0.2s
   ```
 
 Labels and previews are document content: ANSI escapes and control characters
-are stripped before display, and any value rendered through Rich markup is
-escaped. Card values go through a literal `Text` sink, which is why they are
-not `escape()`d a second time.
+are stripped before display, and values are printed as literal text, never
+parsed as markup.
+
+Under `indexed --output json` this payload is the envelope's `data`, with a few
+added keys; see [CLI machine output](cli-output.md). `--json` is unchanged.
 
 ## Failures
 
@@ -743,7 +764,7 @@ A hit may independently carry `git` for its own recorded line span, adding
 1-based inclusive `startLine`/`endLine`, or `uncommitted: true` with no commit
 keys at all — [Hit `git` block](#hit-git-block). A requested freshness advisory
 adds `freshness[]`, one verdict per collection, with the three verdict words and
-nine reason codes above ([`freshness[]`](#freshness)). A git re-rank reports
+ten reason codes above ([`freshness[]`](#freshness)). A git re-rank reports
 `score_kind: "git-rerank"` only when it actually scored candidates, and its
 `relevance` is the blended cosine returned as-is (so it may exceed 1.0). When
 none of this is requested, the payload is exactly the core shape documented

@@ -91,6 +91,14 @@ def _ranked(
         ("GitHub OPS-152", ("GitHub", "OPS-152"), False),
         ("`PostgreSQL`", (), True),
         ("issue `#356`", (), True),
+        # A module-private constant is snake_case with one underscore in it: the
+        # shape no ordinary word takes, and exactly what people paste (#477).
+        ("_RESPACEABLE", ("_RESPACEABLE",), True),
+        ("what does _RESPACEABLE match", ("_RESPACEABLE",), False),
+        # A CLI flag is an identity too: nobody asks about "--changed-since" in prose.
+        ("--changed-since", ("--changed-since",), True),
+        ("what does --changed-since do", ("--changed-since",), True),
+        ("--changed-since OPS-152", ("--changed-since", "OPS-152"), True),
     ],
 )
 def test_a_question_is_parsed_into_what_can_be_checked(
@@ -183,6 +191,38 @@ def test_a_mixed_case_word_still_earns_its_identifier_share() -> None:
     }
 
     assert _ranked("formatEta", documents)[0][0] == "code"
+
+
+def test_a_private_constant_ranks_the_document_that_carries_it() -> None:
+    """#477: a leading underscore is snake_case, not a word the embedder knows.
+
+    Measured on this repository: ``_RESPACEABLE`` occurs only in
+    ``core/v2/evidence.py``, the embedder put that chunk far below the floor, and
+    the search abstained while ten documents that never contain the name filled
+    the list.
+    """
+    documents = {
+        "evidence": (0.10, '_RESPACEABLE = re.compile(r"[a-z0-9]+")'),
+        "other": (0.40, "Respaceable text is joined with separators"),
+    }
+
+    ranked = _ranked("_RESPACEABLE", documents)
+
+    assert ranked[0][0] == "evidence"
+    assert ranked[0][1] >= BARE_IDENTIFIER_COSINE
+
+
+def test_a_cli_flag_ranks_the_document_that_carries_it() -> None:
+    """#477: ``--flag`` is an identity shape, like ``#356`` and ``OPS-152``."""
+    documents = {
+        "cli": (0.12, "search --changed-since keeps only files a ref touched"),
+        "other": (0.44, "changed since a ref keeps only changed files"),
+    }
+
+    ranked = _ranked("--changed-since", documents)
+
+    assert ranked[0][0] == "cli"
+    assert ranked[0][1] >= BARE_IDENTIFIER_COSINE
 
 
 @pytest.mark.parametrize(

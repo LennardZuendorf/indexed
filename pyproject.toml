@@ -7,7 +7,7 @@ name = "indexed-sh"
 # Version comes from the git tag (hatch-vcs) — never hand-edited, never
 # backmerged. A release tag vX.Y.Z IS the version; see .github/workflows.
 dynamic = ["version"]
-description = "Local semantic index over code, docs, Jira, Confluence, Outline and GitHub, served to coding agents over MCP."
+description = "Semantic index over code, docs, Jira, Confluence, Outline, GitHub, Notion and Slack, local by default, served to coding agents over MCP."
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [
@@ -15,7 +15,7 @@ authors = [
 ]
 keywords = ["semantic-search", "mcp", "rag", "bm25", "ai", "cli"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Framework :: FastAPI",
@@ -83,8 +83,30 @@ dependencies = [
     "tree-sitter-cpp>=0.23.4",
     "llama-index-core>=0.14.25,<0.15",
     "llama-index-embeddings-huggingface>=0.8.0,<0.15",
+    "markdown-it-py>=4.0.0",
     "notion-client>=3.1,<4",
+    "questionary>=2.1",
 ]
+
+# Opt-in backends. Nothing here is imported unless config selects it.
+[project.optional-dependencies]
+openai = ["llama-index-embeddings-openai-like>=0.5.0,<0.6"]
+qdrant = [
+    "llama-index-vector-stores-qdrant>=0.11.0,<0.12",
+    # Older clients unpickle stored points, so a repository store could run code.
+    "qdrant-client>=1.21",
+]
+pgvector = ["llama-index-vector-stores-postgres>=0.10.0,<0.11"]
+milvus = ["llama-index-vector-stores-milvus>=1.3.0,<2"]
+weaviate = ["llama-index-vector-stores-weaviate>=1.8.1,<2"]
+bedrock = ["llama-index-embeddings-bedrock>=0.10.0,<0.11"]
+ollama = ["llama-index-embeddings-ollama>=0.11.0,<0.12"]
+cohere = ["llama-index-embeddings-cohere>=0.10.0,<0.11"]
+# The integration declares voyageai only below Python 3.13.
+voyage = ["llama-index-embeddings-voyageai>=0.8.0,<0.9", "voyageai>=0.3.6"]
+gemini = ["llama-index-embeddings-google-genai>=0.7.0,<0.8"]
+azure = ["llama-index-embeddings-azure-openai>=0.7.0,<0.8"]
+mistral = ["llama-index-embeddings-mistralai>=0.7.0,<0.8"]
 
 [project.urls]
 Homepage = "https://indexed.sh"
@@ -170,6 +192,9 @@ dev = [
     "ruff>=0.16.2",
     "ty==1.5.0",
     "types-requests>=2.33.0.20260712",
+    # The opt-in backends, so the suite exercises their real integrations.
+    "indexed-sh[openai,qdrant,pgvector,milvus,weaviate]",
+    "indexed-sh[bedrock,ollama,cohere,voyage,gemini,azure,mistral]",
     "go-task-bin>=3.45",
 ]
 

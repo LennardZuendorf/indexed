@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 import typer
@@ -22,8 +21,18 @@ def _no_credentials(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             monkeypatch.delenv(name)
 
 
-def _end(*args: Any, **kwargs: Any) -> str:
-    raise EOFError
+class _Ended:
+    def unsafe_ask(self) -> str:
+        raise EOFError
+
+
+@pytest.fixture(autouse=True)
+def _end_of_input(monkeypatch: pytest.MonkeyPatch):
+    import questionary
+
+    monkeypatch.setattr(credentials.prompts, "can_prompt", lambda: True)
+    for kind in ("text", "password", "confirm"):
+        monkeypatch.setattr(questionary, kind, lambda *a, **k: _Ended())
 
 
 @pytest.mark.parametrize(
@@ -35,6 +44,7 @@ def _end(*args: Any, **kwargs: Any) -> str:
         ("confluence", "CONF_TOKEN"),
         ("outline", "OUTLINE_API_TOKEN"),
         ("notion", "NOTION_TOKEN"),
+        ("slack", "SLACK_TOKEN"),
     ],
 )
 def test_end_of_input_names_the_variable(
@@ -43,8 +53,6 @@ def test_end_of_input_names_the_variable(
     source_type: str,
     named: str,
 ):
-    monkeypatch.setattr(credentials.console, "input", _end)
-    monkeypatch.setattr(credentials.Prompt, "ask", _end)
     errors: list[str] = []
     monkeypatch.setattr(credentials, "print_error", errors.append)
 
@@ -64,8 +72,6 @@ def test_end_of_input_names_the_variable(
 def test_end_of_input_at_a_field_prompt_names_the_variable(
     monkeypatch: pytest.MonkeyPatch, field: str, named: str
 ):
-    monkeypatch.setattr(credentials.console, "input", _end)
-    monkeypatch.setattr(credentials.Prompt, "ask", _end)
     errors: list[str] = []
     monkeypatch.setattr(credentials, "print_error", errors.append)
 
