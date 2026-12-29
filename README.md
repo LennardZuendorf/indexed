@@ -370,35 +370,40 @@ flowchart TB
 
 ## Dogfooding
 
-This repository runs on its own index. `indexed.toml` declares the three collections
-that make up the project's working memory:
+This repository runs on its own index. `indexed.toml` names the three collections that make up
+the project's working memory:
 
 ```toml
+version = 1
+
 [collections]
 use = ["wiki", "issues", "code"]
 ```
 
 | collection | source | what it holds |
 | --- | --- | --- |
-| `code` | this checkout | source, tests, docs — the thing you are editing |
-| `wiki` | the local notes vault | design notes, decisions, the reasoning trail |
-| `issues` | GitHub issues and PRs | what was asked for and what was agreed |
+| `code` | `files`, this checkout | source, tests, docs — the thing you are editing |
+| `wiki` | `files`, a local notes vault | design notes, decisions, the reasoning trail |
+| `issues` | `github`, this repository | issues, open and closed, with their comments |
 
-All three live in the global store (`~/.indexed/data/collections`), so a second clone
-reads the same index instead of rebuilding it.
+The three live in the shared store on your machine (`~/.indexed/data/`), not inside the
+checkout, so what travels between clones is the scope above rather than the index.
+`indexed index update` refreshes the collections the store holds and names every one it cannot
+serve yet; `indexed index create <source> --collection <name>` builds one — `files` for `code`
+and `wiki`, `github` for `issues`.
 
 ```bash
-indexed init                 # prepare the model, build declared sources
-indexed index update         # refresh all three
+indexed init                 # model, data directory and configuration
+indexed index update         # refresh the three
 indexed index search "how does the relevance floor work"
 indexed install --help       # connect an agent to this scope
 ```
 
-A search from anywhere in this checkout spans all three, so an answer can mix a
-function with the issue that asked for it and the note that explains why. If a
-collection uses the retired v1 engine, the CLI says so and tells you to move the
-directory out and rebuild it — `indexed index create files -c <name> -p <path>`.
-
+A search from anywhere in this checkout spans all three, so an answer can mix a function with
+the issue that asked for it and the note that explains why. If a collection still uses the
+retired v1 engine, the CLI says so and prints the rebuild command with a `<source>`
+placeholder; the type depends on how the collection was built — `files` for `code` and `wiki`,
+`github` for `issues`.
 
 ## Contributing
 
