@@ -14,6 +14,7 @@ Nothing here depends on the interactive-prompt seams patched by the create tests
 from __future__ import annotations
 
 import importlib
+import os
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Callable, Dict, List, Optional, Type, TYPE_CHECKING
@@ -59,6 +60,7 @@ def _display_files_source_summary(present: Dict[str, Any]) -> None:
     from ...utils.components.info_row import create_info_row
     from ...utils.format import format_path_tilde
     from ...utils.files_source_display import build_excluded_row_text
+    from ...utils.files_scope import single_file_scope
     from indexed.connectors.files.schema import DEFAULT_EXCLUDED_DIRS
 
     path = str(present.get("path", ""))
@@ -71,6 +73,9 @@ def _display_files_source_summary(present: Dict[str, Any]) -> None:
     include_patterns: list[str] = _patterns if isinstance(_patterns, list) else ["*"]
 
     console.print(create_info_row("Path", format_path_tilde(path)))
+    scoped = single_file_scope(path, include_patterns)
+    if scoped:
+        console.print(create_info_row("Scope", os.path.basename(scoped)))
     console.print(
         create_info_row(
             "Excluded",

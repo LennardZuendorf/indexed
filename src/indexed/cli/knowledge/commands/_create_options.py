@@ -87,7 +87,7 @@ PathOpt = Annotated[
     typer.Option(
         "--path",
         "-p",
-        help="Path to the root directory or file(s) (from config or prompt if not provided).",
+        help="Path to the directory to index, or a single file (from config or prompt if not provided).",
     ),
 ]
 IncludeOpt = Annotated[

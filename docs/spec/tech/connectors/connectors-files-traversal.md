@@ -1,10 +1,36 @@
 ---
 type: tech
-updated: 2026-12-02
-applies: "src/indexed/connectors/**"
+updated: 2026-12-30
+applies: ["src/indexed/connectors/**", src/indexed/cli/utils/files_scope.py]
 ---
 
 # Files Traversal — Storage Root Is Never Source Content
+
+## A single file is a scope, not a base path
+
+`--path` accepts a directory **or one file**. The traversal guard in
+`_iter_file_paths` refuses a non-directory base on purpose — a source that *became* a
+file must not be read as "every document deleted" — so the narrowing happens at the CLI
+boundary instead (`cli/utils/files_scope.py`, applied in `_create`), never in the walker:
+the file's folder becomes the path and an escaped exact match on its name becomes the
+single `includePatterns` entry. The guard stays as written, and a connector built with a
+file path still refuses to enumerate.
+
+Those two values are exactly what the create flow overlays onto `sources.files` and what
+the manifest's `reader` block stores, so `index update` replays the same one-file scope
+instead of widening to the folder — measured: create from `docs/note.md` with a sibling
+`docs/other.md` present gives `1 documents`, a search whose answer is only in `other.md`
+returns nothing from it, and `index update` reports `1 -> 1 (no change)` after a third
+file appears. Passing `--include` beside a single-file `--path` is refused
+(`ConfigurationError`, exit 2): two ways to narrow one scope is a contradiction, not a
+union, and the message names the folder as the alternative. The create summary reads the
+scope back and prints it, so the folder in the `Path` row is not mistaken for the whole
+selection:
+
+```
+Path      docs
+Scope     note.md
+```
 
 ## Exclusion patterns: a path, or a directory prefix
 

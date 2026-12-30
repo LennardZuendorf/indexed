@@ -1,7 +1,7 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-27
+updated: 2026-12-30
 ---
 
 # Lessons Learned
@@ -3842,3 +3842,23 @@ cannot supply a baseline, reconcile against the stored fingerprints the way the
 content-hash strategy does, and only treat a run with no stored hashes at all as a
 first run.
 **Tags:** git, connectors, change-tracking, testing
+
+
+### Add a capability where the source is built, not where the safety guard sits (2026-12-30)
+
+`index create files --path <file>` failed with a bare path although the help offered
+files: the guard that refuses a non-directory base exists because a source *replaced* by
+a file must not read as "every document deleted". Weakening it would have re-opened that
+bug, and the guard's own test constructs the connector directly, so the file has to be
+accepted *above* it — at the CLI boundary that turns the flag into `sources.files`
+(folder as the path, exact-match include pattern), never in the reader or the schema. The
+same rule applies to what gets persisted: resolve to the shape the manifest already
+replays (`basePath` + `includePatterns`), so `index update` keeps the scope rather than
+re-deriving it. Two traps met on the way: a create-time `SourceConfig.reader_opts` is
+**not** what the connector reads (a files connector is built from `ConfigService`, so an
+include pattern set only there is silently dropped — measured: it indexed the whole
+folder), and a `ValueError` raised on that path reaches the user as a traceback, so it has
+to be a `ConfigurationError`. Ask which mechanism the existing safety property protects,
+and which layer the running code actually reads its settings from, before choosing where
+a new input shape is accepted.
+**Tags:** connectors, design, testing

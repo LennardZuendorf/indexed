@@ -244,6 +244,10 @@ def _create(
 ) -> None:
     """Resolve source type + URL from the spec, then run the shared create flow."""
     spec = SOURCE_SPECS[spec_key]
+    if spec_key == "files":
+        from ...utils.files_scope import scope_files_overrides
+
+        cli_overrides = scope_files_overrides(cli_overrides)
 
     # URL prompts need storage context here. Files can group it with setup once
     # the shared flow has resolved the required fields.
