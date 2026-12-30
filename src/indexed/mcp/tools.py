@@ -15,7 +15,9 @@ from indexed.core.engine import (
     status as svc_status,
 )
 from indexed.core.errors import EmptyQueryError, InvalidReferenceError
+from indexed.core.facade_config import evidence_options
 from indexed.protocols.reference import decode_reference
+from indexed.protocols.results import EvidenceMode
 
 from indexed.config.errors import IndexedError
 
@@ -98,6 +100,10 @@ def _run_search(
     git_rerank: Optional[bool] = None,
     include_freshness: Optional[bool] = None,
     global_fallback: bool = False,
+    evidence_mode: EvidenceMode | None = None,
+    max_response_bytes: int | None = None,
+    prerank: bool | None = None,
+    rerank: bool | None = None,
 ) -> Dict[str, Any]:
     """Execute a search and return formatted results or a graceful error envelope."""
     # Only the requested git keys are splatted: all default to None (off), and
@@ -124,6 +130,19 @@ def _run_search(
         # Opt-in: the envelope then carries one freshness verdict per
         # collection, worded exactly as `index inspect` words it.
         git_kwargs["include_freshness"] = True
+    mode, budget = evidence_options(search_cfg, evidence_mode, max_response_bytes)
+    if evidence_mode is not None or mode == "targeted":
+        git_kwargs["evidence_mode"] = mode
+    if prerank is not None:
+        git_kwargs["prerank"] = prerank
+    floor = _effective_floor(min_relevance, search_cfg)
+    use_prerank = (
+        prerank if prerank is not None else getattr(search_cfg, "prerank", False)
+    )
+    if use_prerank or mode == "targeted":
+        git_kwargs["min_relevance"] = floor
+    if rerank is not None:
+        git_kwargs["rerank"] = rerank
     try:
         raw_results = svc_search(
             query,
@@ -139,7 +158,6 @@ def _run_search(
             workspace=workspace,
             **git_kwargs,
         )
-        floor = _effective_floor(min_relevance, search_cfg)
         floor_outcome = apply_relevance_floor(raw_results, floor)
         return build_search_payload(
             floor_outcome.results,
@@ -151,6 +169,8 @@ def _run_search(
             suppressed_documents=floor_outcome.rejected_documents,
             top_suppressed_relevance=floor_outcome.top_rejected_relevance,
             global_fallback=global_fallback,
+            evidence_mode=mode,
+            max_response_bytes=budget,
         )
     except IndexedError as e:
         return mcp_error_envelope(e)
@@ -227,6 +247,10 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
         include_freshness: Optional[bool] = None,
         ctx: Optional[Context] = None,
         workspace: _Workspace = None,
+        evidence_mode: EvidenceMode | None = None,
+        max_response_bytes: Annotated[int | None, Field(ge=1)] = None,
+        prerank: bool | None = None,
+        rerank: bool | None = None,
     ) -> Dict[str, Any]:
         """Search the collections this client's repository selects.
 
@@ -267,6 +291,10 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             include_freshness (Optional[bool]): Add a per-collection ``freshness``
                 verdict (fresh/stale/unknown) to the envelope — how far behind the
                 source working tree each index is.
+            evidence_mode: Select lead results or targeted supporting passages.
+            max_response_bytes: Bound the canonical compact UTF-8 response body.
+            prerank: Promote in-scope exact paths, issue keys, and definitions.
+            rerank: Score a bounded document shortlist with the local cross-encoder.
             ctx (Optional[Context]): FastMCP Context — carries this client's MCP
                 roots, which decide the request's scope.
 
@@ -335,12 +363,17 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             # every payload a configured floor produces — not just searched ones.
             # It is the *effective* floor: a per-call value must not be reported
             # as the configured one on the branch that never searched.
+            mode, budget = evidence_options(
+                search_cfg, evidence_mode, max_response_bytes
+            )
             return build_search_payload(
                 {},
                 query,
                 sources=declarations,
                 min_relevance=_effective_floor(min_relevance, search_cfg) or None,
                 global_fallback=whole_store,
+                evidence_mode=mode,
+                max_response_bytes=budget,
             )
 
         return await asyncio.to_thread(
@@ -358,6 +391,10 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             git_line_blame=git_line_blame,
             git_rerank=git_rerank,
             include_freshness=include_freshness,
+            evidence_mode=evidence_mode,
+            max_response_bytes=max_response_bytes,
+            prerank=prerank,
+            rerank=rerank,
         )
 
     @mcp.tool
@@ -372,6 +409,10 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
         include_freshness: Optional[bool] = None,
         ctx: Optional[Context] = None,
         workspace: _Workspace = None,
+        evidence_mode: EvidenceMode | None = None,
+        max_response_bytes: Annotated[int | None, Field(ge=1)] = None,
+        prerank: bool | None = None,
+        rerank: bool | None = None,
     ) -> Dict[str, Any]:
         """Search within a specific document collection using semantic similarity.
 
@@ -405,6 +446,10 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
                 (defaults to core.v2.search.git_rerank)
             include_freshness: Add a per-collection freshness verdict (fresh/stale/
                 unknown) to the envelope, in the same words `index inspect` uses
+            evidence_mode: Select lead results or targeted supporting passages.
+            max_response_bytes: Bound the canonical compact UTF-8 response body.
+            prerank: Promote in-scope exact paths, issue keys, and definitions.
+            rerank: Score a bounded document shortlist with the local cross-encoder.
             ctx: FastMCP Context — carries this client's MCP roots (request scope)
 
         Returns:
@@ -457,6 +502,10 @@ def register_tools(mcp: Any, get_search_config: Callable[[], Any]) -> None:
             git_line_blame=git_line_blame,
             git_rerank=git_rerank,
             include_freshness=include_freshness,
+            evidence_mode=evidence_mode,
+            max_response_bytes=max_response_bytes,
+            prerank=prerank,
+            rerank=rerank,
         )
 
     @mcp.tool

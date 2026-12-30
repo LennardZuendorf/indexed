@@ -49,3 +49,8 @@ tasks:
     desc: What a PR runs for your changes except `bench`; `task check -- --all` runs everything
     cmds:
       - python3 scripts/changes.py check {{.CLI_ARGS}}
+
+  release:check:
+    desc: Verify a local candidate and pinned baseline with provisioned offline inputs
+    cmds:
+      - uv run --offline --no-sync python scripts/release_check.py {{.CLI_ARGS}}

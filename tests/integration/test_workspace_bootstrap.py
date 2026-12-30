@@ -66,6 +66,7 @@ def _workspace(tmp_path: Path, use: list[str]) -> Path:
     workspace = tmp_path / "repo"
     workspace.mkdir(parents=True)
     (workspace / ".git").mkdir()
+    (workspace / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     entries = "\n".join(f'  "{entry}",' for entry in use)
     (workspace / "indexed.toml").write_text(
         f"version = 1\n\n[collections]\nuse = [\n{entries}\n]\n", encoding="utf-8"
@@ -205,6 +206,7 @@ def test_malformed_definition_still_fails_a_store_command(
     workspace = tmp_path / "repo"
     workspace.mkdir(parents=True)
     (workspace / ".git").mkdir()
+    (workspace / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     (workspace / "indexed.toml").write_text("version = 3\n", encoding="utf-8")
 
     result = _invoke(monkeypatch, workspace, ["index", "inspect"])

@@ -488,6 +488,7 @@ def test_the_repository_root_owns_a_fallback_request(
     scratch, repo = tmp_path / "scratch", tmp_path / "repo"
     scratch.mkdir()
     (repo / ".git").mkdir(parents=True)
+    (repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
 
     scope = asyncio.run(scope_module.resolve_request_scope(_ctx(scratch, repo)))
 

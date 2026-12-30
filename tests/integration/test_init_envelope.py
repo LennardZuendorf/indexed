@@ -35,6 +35,7 @@ def _isolated(isolated_home: Path, stub_v2_embedding, monkeypatch: pytest.Monkey
 
 def _repo(path: Path, definition: str = "") -> Path:
     (path / ".git").mkdir(parents=True)
+    (path / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     (path / "guide.md").write_text("# penguin migration survey\n", encoding="utf-8")
     if definition:
         (path / "indexed.toml").write_text(
@@ -45,6 +46,7 @@ def _repo(path: Path, definition: str = "") -> Path:
 
 def _commit(repo: Path) -> Path:
     """A real commit, so ``init`` builds a checkout-managed collection."""
+    (repo / ".git" / "HEAD").unlink()
     (repo / ".git").rmdir()
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
     for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "seed"]):

@@ -31,6 +31,10 @@ from indexed.protocols.history import HistoryLink
 #: Schema id emitted in every payload; consumers branch on this.
 SEARCH_SCHEMA = "indexed.search/1"
 
+EvidenceMode = Literal["lead", "targeted"]
+DEFAULT_EVIDENCE_BYTES = 50_000
+PassageReason = Literal["query_terms", "same_section", "neighbor"]
+
 #: Schema id of the bounded-context payload emitted by ``expand``.
 EXPAND_SCHEMA = "indexed.expand/1"
 
@@ -95,6 +99,50 @@ class Hit(TypedDict):
     git: NotRequired[Dict[str, Any]]
 
 
+class SupportingPassage(TypedDict):
+    """A complete indexed chunk from the same document as the lead match."""
+
+    text: str
+    locator: Locator
+    ref: str
+    chunk: int
+    reason: PassageReason
+    url: NotRequired[str]
+
+
+class EvidenceBudget(TypedDict):
+    mode: EvidenceMode
+    max_response_bytes: int
+    status: Literal["complete", "truncated", "metadata_exceeds_budget"]
+    admitted_hits: int
+    omitted_hits: int
+    admitted_passages: int
+    omitted_passages: int
+
+
+class RankingStage(TypedDict):
+    applied: bool
+    candidates: NotRequired[int]
+    documents: NotRequired[List[str]]
+    reason: NotRequired[
+        Literal[
+            "disabled",
+            "no_exact_match",
+            "no_candidates",
+            "outside_shortlist",
+            "unavailable",
+            "unusable_scores",
+        ]
+    ]
+
+
+class RankingStatus(TypedDict):
+    collection: str
+    prerank: RankingStage
+    rerank: RankingStage
+    delivered: int
+
+
 class DocumentResult(TypedDict):
     """One matched document and the chunks of it that matched."""
 
@@ -133,6 +181,7 @@ class DocumentResult(TypedDict):
     means for this document."""
 
     hits: List[Hit]
+    supporting_passages: NotRequired[List[SupportingPassage]]
 
 
 class Counts(TypedDict):
@@ -289,6 +338,8 @@ class SearchPayload(TypedDict):
     never declared are appended, so this is a superset of ``collections``."""
 
     documents: List[DocumentResult]
+    evidence: NotRequired[EvidenceBudget]
+    ranking: NotRequired[List[RankingStatus]]
 
     scope: NotRequired[ScopeNote]
     """Present only when no ``indexed.toml`` applied and the whole global store
@@ -301,6 +352,7 @@ __all__ = [
     "CollectionError",
     "Counts",
     "DocumentResult",
+    "EvidenceMode",
     "ExpandChunk",
     "ExpandPayload",
     "Hit",

@@ -18,6 +18,7 @@ from indexed.utils.provenance import chunk_parts
 from ...utils.components.theme import graphics_style, locator_heading
 from ...utils.console import can_encode, render_user_text
 from .search_terms import excerpt_lines, query_terms, term_spans
+from indexed.protocols.results import SupportingPassage
 
 _MAX_WIDTH = 100
 _NARROW = 72
@@ -36,6 +37,7 @@ class HitView:
     # Only Markdown prose may have its hard wraps joined.
     prose: bool = False
     details: list[str] = field(default_factory=list)
+    supporting_passages: list[SupportingPassage] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -207,13 +209,24 @@ def print_hits(
             f" {look.dot} ".join(hit.meta), style=look.style("dim"), target=target
         )
         _print_wrapped(target, meta, indent, width)
+        gutter = Text(f"{look.gutter} ", style=look.style("dim"))
         if hit.passage is not None:
-            gutter = Text(f"{look.gutter} ", style=look.style("dim"))
             for row in _excerpt(target, hit, terms, width - indent - 2, look):
                 target.print(Text(" " * indent) + gutter + row)
         for detail in hit.details:
             row = render_user_text(detail, style=look.style("dim"), target=target)
             _print_wrapped(target, row, indent, width)
+        for passage in hit.supporting_passages:
+            locator = passage["locator"]
+            label = f"Supporting passage {passage['chunk']}"
+            if locator["kind"] == "line_span":
+                label += f" · L{locator['start_line']}{look.dash}{locator['end_line']}"
+            _print_wrapped(
+                target, render_user_text(label, target=target), indent, width
+            )
+            support = HitView("", [], None, passage=passage["text"], prose=hit.prose)
+            for row in _excerpt(target, support, terms, width - indent - 2, look):
+                target.print(Text(" " * indent) + gutter + row)
 
 
 def rerun_flags(options: dict[str, object]) -> list[str]:

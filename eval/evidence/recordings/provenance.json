@@ -1,0 +1,38 @@
+{
+  "recording": "github.json",
+  "sha256": "1785270b36bad2275eb94a885f8f840e0f136ae208bf6b113a0569ad0bd14a5f",
+  "parts": {
+    "issues/41.md": [
+      {
+        "url": "https://github.com/fixtures/quarry/issues/41",
+        "start_line": 5,
+        "end_line": 5
+      },
+      {
+        "id": 4101,
+        "url": "https://github.com/fixtures/quarry/issues/41#issuecomment-4101",
+        "start_line": 7,
+        "end_line": 9
+      },
+      {
+        "id": 4102,
+        "url": "https://github.com/fixtures/quarry/issues/41#issuecomment-4102",
+        "start_line": 11,
+        "end_line": 13
+      }
+    ],
+    "issues/44.md": [
+      {
+        "url": "https://github.com/fixtures/quarry/issues/44",
+        "start_line": 5,
+        "end_line": 5
+      },
+      {
+        "id": 4401,
+        "url": "https://github.com/fixtures/quarry/issues/44#issuecomment-4401",
+        "start_line": 7,
+        "end_line": 9
+      }
+    ]
+  }
+}

@@ -137,6 +137,8 @@ def test_ineligible_requests_stay_local(tmp_path: Path, store, monkeypatch):
     )
     for opts in (
         {"rerank": True},
+        {"prerank": True},
+        {"evidence_mode": "targeted"},
         {"git_provenance": True},
         {"changed_since": "HEAD"},
         {"git_line_blame": True},

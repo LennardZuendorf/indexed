@@ -158,15 +158,16 @@ def find_definition(
 def find_git_root(workspace: Path) -> Optional[Path]:
     """The enclosing Git worktree root, or ``None``.
 
-    ``.git`` is a directory in a normal checkout and a *file* inside a linked
-    worktree; both count.
+    A normal checkout has a ``.git/HEAD`` file. A linked worktree has a
+    ``.git`` file pointing at its metadata.
     """
     current = Path(workspace).expanduser()
     if current.is_file():
         current = current.parent
     current = current.resolve()
     while True:
-        if (current / ".git").exists():
+        marker = current / ".git"
+        if marker.is_file() or (marker / "HEAD").is_file():
             return current
         parent = current.parent
         if parent == current:

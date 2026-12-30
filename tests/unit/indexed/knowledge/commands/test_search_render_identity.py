@@ -10,6 +10,7 @@ terminal raw.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 import pytest
@@ -745,6 +746,13 @@ def test_boolean_chunk_number_cannot_produce_a_reference(record_console):
     assert "indexed index expand" not in record_console.export_text()
 
 
+def _assert_displayed_path(console: Console, path: Path) -> str:
+    # Temporary directory prefixes can exceed the renderer's width cap.
+    rendered = "".join(console.export_text().split())
+    assert "".join(f"notes - {path}".split()) in rendered
+    return rendered
+
+
 def test_local_path_is_short_in_workspace_and_full_in_verbose(
     record_console, tmp_path, monkeypatch
 ):
@@ -752,12 +760,11 @@ def test_local_path_is_short_in_workspace_and_full_in_verbose(
     path = tmp_path / "docs" / "retry.md"
     data = _results(url=path.as_uri(), path=str(path), headings=None)
     search_render.format_search_results("query", data)
-    text = record_console.export_text()
-    assert "docs/retry.md" in text
-    assert str(tmp_path) not in text
+    rendered = _assert_displayed_path(record_console, Path("docs/retry.md"))
+    assert "".join(str(tmp_path).split()) not in rendered
 
     search_render.format_search_results("query", data, verbose=True)
-    assert str(path) in record_console.export_text()
+    _assert_displayed_path(record_console, path)
 
 
 def test_file_outside_workspace_keeps_absolute_locator(
@@ -769,7 +776,7 @@ def test_file_outside_workspace_keeps_absolute_locator(
     path = tmp_path / "docs-other" / "retry.md"
     data = _results(url=path.as_uri(), path=str(path))
     search_render.format_search_results("query", data)
-    assert str(path) in record_console.export_text()
+    _assert_displayed_path(record_console, path)
 
 
 @pytest.mark.parametrize("prefix", ["Retry policy > Backoff", "Backoff"])

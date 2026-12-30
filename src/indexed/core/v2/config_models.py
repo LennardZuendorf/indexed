@@ -23,6 +23,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from indexed.config.trust import LOCAL_PROVIDERS
+from indexed.protocols.results import EvidenceMode
 
 DEFAULT_LOCAL_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
@@ -221,6 +222,16 @@ class CoreV2SearchConfig(BaseModel):
     include_matched_chunks: bool = Field(
         default=True,
         description="Include matched chunk content (required for LLM usage)",
+    )
+    evidence_mode: EvidenceMode = Field(
+        default="lead", description="Attach targeted supporting passages when requested"
+    )
+    max_response_bytes: int | None = Field(
+        default=None, ge=1, description="Maximum compact UTF-8 bytes in the search body"
+    )
+    prerank: bool = Field(
+        default=False,
+        description="Promote exact scoped paths, tracker keys and definitions",
     )
     min_relevance: float = Field(
         default=0.45,

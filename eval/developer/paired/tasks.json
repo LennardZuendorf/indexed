@@ -1,0 +1,17 @@
+{
+  "lookup": {
+    "kind": "lookup",
+    "prompt": "What precedence does Quarry use for a request's explicit workspace, a usable client root, and the configured fallback? Cite the published spec and the source definition by relative path and line.",
+    "claim": "Explicit workspace, then the first root with a project definition, then the configured fallback. Both the spec and source support this order."
+  },
+  "diagnosis": {
+    "kind": "diagnosis",
+    "prompt": "Why did issue 41 happen, what policy resolves it, and how should a regression test distinguish the client roots from the installer's fallback? Cite the issue and the spec by relative path and line.",
+    "claim": "The installer wrote a default that outranked usable client roots. A single server regression test must distinguish two client roots and a different configured fallback. The spec orders a usable root ahead of the fallback."
+  },
+  "patch": {
+    "kind": "patch",
+    "prompt": "Add keyword-only allow_fallback=True to resolve_workspace. If false and there is no explicit workspace or usable root, return None. Preserve existing behavior for callers who omit it and for explicit workspaces and usable roots. Make the smallest patch in the repo.",
+    "claim": "The patch preserves documented historical precedence and supports opt-out via the keyword-only flag."
+  }
+}
