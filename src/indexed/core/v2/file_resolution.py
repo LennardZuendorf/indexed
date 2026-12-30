@@ -47,13 +47,14 @@ class FileInventory:
                     parent = parent.parent
                 roots.add(parent)
             for root in roots:
-                count = len(root.parts)
-                if module.parts[:count] == root.parts:
-                    parts = module.parts[count:]
-                    if not parts or not all(part.isidentifier() for part in parts):
-                        continue
-                    name = ".".join(parts)
-                    self.modules.setdefault(name, set()).add(key)
+                try:
+                    parts = module.relative_to(root).parts
+                except ValueError:
+                    continue
+                if not parts or not all(part.isidentifier() for part in parts):
+                    continue
+                name = ".".join(parts)
+                self.modules.setdefault(name, set()).add(key)
 
 
 def _imports(path: Path, name: str, inventory: FileInventory) -> set[NodeKey]:

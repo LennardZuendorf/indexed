@@ -612,3 +612,17 @@ def test_repeated_facts_preserve_encoded_ids_and_locality(tmp_path):
     assert edge["source"] == owners[0]["links"]["node"]["id"]
     assert [p["locator"] for p in edge["proofs"]] == ["#L2", "#L3"]
     assert store.out(owners[1]["links"]["node"]["id"], {"links"}) == []
+
+
+def test_windows_source_root_respects_path_case(monkeypatch):
+    from pathlib import PureWindowsPath
+
+    from indexed.core.v2 import file_resolution
+    from indexed.protocols.links import NodeKey
+
+    monkeypatch.setattr(file_resolution, "Path", PureWindowsPath)
+    key = NodeKey("file", "local", "C:/repo/Lib/module.py")
+    inventory = file_resolution.FileInventory(
+        PureWindowsPath("C:/repo"), {"Lib/module.py": key}, ("lib",)
+    )
+    assert inventory.modules["module"] == {key}
