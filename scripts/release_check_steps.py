@@ -555,12 +555,14 @@ class Check:
                 self.env,
                 OPENCODE_DISABLE_MODELS_FETCH="1",
                 OPENCODE_DISABLE_FREE_MODELS="1",
+                INDEXED_E2E_OPENCODE_TIMEOUT_MS="60000",
             )
             version = execute(
                 "opencode", "--version", cwd=self.external, env=env
             ).strip()
             normalized = version.removeprefix("opencode ").removeprefix("v")
             self.receipt["opencode_version"] = normalized
+            self.receipt["opencode_fixture_timeout_ms"] = 60000
             if normalized != "2.3.2":
                 raise Blocked(f"OpenCode host requires 2.3.2, found {version}")
         execute(

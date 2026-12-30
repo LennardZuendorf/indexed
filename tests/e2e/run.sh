@@ -62,7 +62,8 @@ if [[ -z "$python" ]]; then
   python="$work/venv/bin/python"
 fi
 
-export WHEEL="$wheel" INDEXED="$(dirname "$python")/indexed" PYTHON="$python"
+INDEXED="${python%/*}/indexed"
+export WHEEL="$wheel" INDEXED PYTHON="$python"
 export HOME="$work/home" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
 export XDG_CACHE_HOME="$work/cache" XDG_STATE_HOME="$work/state"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
