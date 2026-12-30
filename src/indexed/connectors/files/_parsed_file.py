@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -51,4 +52,5 @@ def parsed_file_record(parsed: ParsedDocument, base_path: str) -> dict:
         "fileFullPath": abs_path,
         "modifiedTime": str(modified_time),
         "content": content,
+        "declarations": [asdict(d) for d in parsed.declarations],
     }

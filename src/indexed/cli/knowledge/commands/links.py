@@ -13,7 +13,7 @@ import typer
 
 from indexed.config.errors import IndexedError
 
-from ... import output
+from ... import graph, output
 from ...utils.components.theme import get_dim_style, get_heading_style
 from ...utils.console import console
 from .trail import _fail, _gaps, _label, _line, _proof
@@ -55,16 +55,29 @@ def _render(payload: dict[str, Any]) -> None:
 @app.command()
 def links(
     ctx: typer.Context,
-    node: str = typer.Argument(
-        ..., help="A node id, GitHub URL, owner/repo#12 or ticket key"
+    node: str | None = typer.Argument(
+        None, help="A node id, GitHub URL, owner/repo#12 or ticket key"
     ),
     depth: int = typer.Option(1, "--depth", help="Hops to follow, 1 to 3"),
-    relation: list[str] | None = typer.Option(
-        None,
-        "--relation",
-        help="Only this relation; repeatable: closes, merged_as, "
-        "contains_commit, changes_path, mentions",
+    collection: str | None = typer.Option(
+        None, help="Collection for --file, instead of NODE."
     ),
+    file: str | None = typer.Option(
+        None, help="Collection-relative file path for --collection."
+    ),
+    direction: str = typer.Option("both", help="Follow in, out or both directions."),
+    limit: int | None = typer.Option(
+        None, help="Maximum nodes including the seed, 1 to 100 (default 100)."
+    ),
+    relation: graph.Relation = None,
+    collection_name: graph.CollectionName = None,
+    source_type: graph.SourceType = None,
+    kind: graph.Kind = None,
+    group: graph.Group = None,
+    include: graph.Include = None,
+    exclude: graph.Exclude = None,
+    path_regex: graph.PathRegex = None,
+    hide_unused: graph.HideUnused = False,
     json_output: bool = typer.Option(
         False, "--json", help="Print the indexed.links/1 payload"
     ),
@@ -73,24 +86,30 @@ def links(
     ),
 ) -> None:
     """Show what links to and from a pull request, issue, commit, file or URL."""
-    from indexed.cli.composition import link_scope_names, resolve_collections_context
-    from indexed.core import engine
 
     try:
-        resolved = resolve_collections_context(
-            mode_override=(ctx.obj or {}).get("mode_override"), strict_selection=False
-        )
-        output.set_store(resolved)
-        payload = engine.query_links(
-            node,
-            link_scope_names(resolved),
-            str(resolved.collections_path),
-            resolved.workspace,
+        payload = graph.query(
+            ctx,
+            node=node,
+            collection=collection,
+            file=file,
             depth=depth,
-            relations=relation,
+            direction=direction,
+            relations=relation or None,
+            filters=graph.GraphFilters(
+                collections=collection_name or None,
+                source_types=source_type or None,
+                kinds=kind or None,
+                groups=group or None,
+                include=include or None,
+                exclude=exclude or None,
+                path_regex=path_regex,
+                hide_unused=hide_unused,
+            ),
+            limit=limit,
         )
         if html is not None:
-            html.write_text(engine.render_html(payload), encoding="utf-8")
+            graph.write_html(html, payload)
     except (IndexedError, ValueError, OSError) as exc:
         _fail(exc, json_output)
 

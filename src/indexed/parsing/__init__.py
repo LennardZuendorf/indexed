@@ -10,7 +10,10 @@ import os
 import tempfile
 from pathlib import Path
 
+from indexed.protocols.links import FileDeclaration
+
 from .code_chunker import CodeChunker
+from .file_declarations import PROSE, extract
 from .docling_parser import BadInputError, DoclingParser
 from .plaintext_parser import PlaintextParser
 from .router import FileRouter, ParsingStrategy
@@ -60,12 +63,18 @@ class ParsingModule:
         strategy = self._router.route(path)
 
         if strategy == ParsingStrategy.CODE_AST:
+            declarations: list[FileDeclaration] = []
+            chunks = self._code.chunk_file(
+                path, declarations=declarations, chunk=self._code_chunking
+            )
             if not self._code_chunking:
-                return self._plaintext.parse(path)
-            chunks = self._code.chunk_file(path)
+                parsed = self._plaintext.parse(path)
+                parsed.declarations = tuple(declarations)
+                return parsed
             return ParsedDocument(
                 file_path=str(path),
                 chunks=chunks,
+                declarations=tuple(declarations),
                 metadata={
                     "format": path.suffix.lower(),
                     "size": path.stat().st_size if path.exists() else 0,
@@ -73,12 +82,14 @@ class ParsingModule:
             )
 
         if strategy == ParsingStrategy.DOCLING:
-            return self._docling.parse(path, strict=strict)
-
-        if strategy == ParsingStrategy.PLAINTEXT:
-            return self._plaintext.parse(path)
-
-        raise ValueError(f"Unsupported parsing strategy: {strategy}")
+            parsed = self._docling.parse(path, strict=strict)
+        elif strategy == ParsingStrategy.PLAINTEXT:
+            parsed = self._plaintext.parse(path)
+        else:
+            raise ValueError(f"Unsupported parsing strategy: {strategy}")
+        if path.suffix.lower() in PROSE and path.is_file():
+            parsed.declarations = extract(path, path.read_bytes())
+        return parsed
 
     def parse_bytes(
         self, data: bytes, filename: str, *, strict: bool = False

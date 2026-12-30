@@ -155,3 +155,67 @@ def test_indented_markdown_stays_code(tmp_path) -> None:
     )
 
     assert document["links"]["refs"] == []
+
+
+def test_local_evidence(tmp_path):
+    from indexed.connectors.files.files_document_reader import FilesDocumentReader
+
+    (tmp_path / "docs.md").write_text(
+        "See [code](./src/a.py?view#name) and src/a.py.\n"
+        "See src/a.py again!\n"
+        "[remote](https://other.example/path/to/a.py)\n"
+        "```\n[code](src/b.py)\n```\n"
+        "<a href='other.md'>other</a>\n"
+    )
+    (tmp_path / "main.py").write_text("import local\n")
+    reader = FilesDocumentReader(str(tmp_path), code_chunking=False)
+    docs = {
+        d["id"]: d["links"]
+        for record in reader.read_all_documents()
+        for d in FilesDocumentConverter().convert(record)
+    }
+    links = docs["docs.md"]
+    assert [(d["relation"], d["target"]) for d in links["declarations"]] == [
+        ("links", "./src/a.py?view#name"),
+        ("references", "src/a.py"),
+        ("references", "src/a.py"),
+        ("links", "other.md"),
+    ]
+    assert (
+        links["declarations"][2]["proof"]["locator"]
+        == (tmp_path / "docs.md").as_uri() + "#L2"
+    )
+    assert links["refs"][0]["target"] == "url||https://other.example/path/to/a.py"
+    assert docs["main.py"]["declarations"][0]["target"] == "local"
+
+
+def test_legacy_html_local_evidence(tmp_path):
+    links = _convert_file(
+        tmp_path / "test.html",
+        b'<a href="a.md">read</a>\n<pre>src/not.py</pre>\n<p>docs/a.md</p>',
+    )["links"]
+    assert [d["target"] for d in links["declarations"]] == ["a.md", "docs/a.md"]
+
+
+def test_reader_to_store_retains_each_proof(tmp_path):
+    from indexed.connectors.files.files_document_reader import FilesDocumentReader
+
+    root = tmp_path / "source"
+    root.mkdir()
+    (root / "app.py").write_text("import local\nimport local\n# /local.py\n")
+    (root / "local.py").write_text("value = 1\n")
+    reader = FilesDocumentReader(str(root))
+    documents = [
+        d
+        for raw in reader.read_all_documents()
+        for d in FilesDocumentConverter().convert(raw)
+    ]
+    storage = tmp_path / "storage"
+    write_links(storage, None, documents, [], created=True)
+    store = LinksStore.open(storage)
+    assert store is not None
+    edges = store.into(f"file|local|{root / 'local.py'}")
+    assert {e["relation"]: len(e["proofs"]) for e in edges} == {
+        "imports": 2,
+        "references": 1,
+    }

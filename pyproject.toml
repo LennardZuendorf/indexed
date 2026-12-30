@@ -84,6 +84,7 @@ dependencies = [
     "llama-index-core>=0.14.25,<0.15",
     "llama-index-embeddings-huggingface>=0.8.0,<0.15",
     "markdown-it-py>=4.0.0",
+    "regex>=2026.12.19",
     "notion-client>=3.1,<4",
     "questionary>=2.1",
 ]

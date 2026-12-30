@@ -6,7 +6,16 @@ from typing import Any, Literal, get_args
 from urllib.parse import quote, unquote
 
 Kind = Literal["item", "commit", "file", "ticket", "slack_message", "url"]
-Relation = Literal["closes", "merged_as", "contains_commit", "changes_path", "mentions"]
+Relation = Literal[
+    "closes",
+    "merged_as",
+    "contains_commit",
+    "changes_path",
+    "mentions",
+    "imports",
+    "links",
+    "references",
+]
 ProofKind = Literal["api", "git", "text"]
 
 
@@ -42,6 +51,15 @@ class Proof:
     locator: str
     quote: str
     truncated: bool
+
+
+@dataclass(frozen=True)
+class FileDeclaration:
+    """A local target as written, before resolution against the file inventory."""
+
+    relation: Relation
+    target: str
+    proof: Proof
 
 
 @dataclass(frozen=True)

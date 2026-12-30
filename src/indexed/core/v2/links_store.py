@@ -15,9 +15,18 @@ from typing import Any
 
 from loguru import logger
 
+from indexed.core.v2.file_resolution import (
+    FILE_RELATIONS,
+    check_file_facts,
+    declared_roots,
+    resolve_files,
+)
+from indexed.protocols.links import reference_to_dict
+
 _GRAPH_FILE = "property_graph_store.json"
 _META_FILE = "links_meta.json"
 _SCHEMA = 1
+_FILE_EXTRACTOR = 1
 #: Parsed graphs kept by long-lived servers; one entry per storage directory.
 _CACHE_SIZE = 16
 
@@ -39,8 +48,13 @@ class LinksStore:
         self._nodes = nodes
         self._proofs = proofs
         self._complete = complete
+        self._files: _Nodes = {}
         self._aliases: dict[str, set[str]] = {}
         for node_id, properties in nodes.items():
+            if node_id.startswith("file|local|") and (
+                properties.get("pending") or properties.get("checkout_path")
+            ):
+                self._files[node_id] = properties
             for alias in properties.get("aliases", []):
                 self._aliases.setdefault(alias, set()).add(node_id)
         self._out: dict[str, list[_Triple]] = {}
@@ -77,6 +91,18 @@ class LinksStore:
     @property
     def complete(self) -> bool:
         return self._complete
+
+    def document_ids(self) -> tuple[str, ...]:
+        """Indexed documents, including those with no recorded links."""
+        return tuple(sorted(self._nodes))
+
+    def file_facts(self) -> Iterable[tuple[str, dict[str, Any]]]:
+        """Only files with unresolved evidence or a managed checkout alias."""
+        return self._files.items()
+
+    def source_ids(self) -> tuple[str, ...]:
+        """Sources of recorded edges, including non-document endpoints."""
+        return tuple(self._out)
 
     def node(self, node_id: str) -> dict[str, Any] | None:
         """The indexed node known by this id or alias; ``None`` if absent or unclear."""
@@ -155,7 +181,10 @@ def _read_graph(storage: Path) -> tuple[_Nodes, _Proofs, bool] | None:
             raise ValueError(f"unknown links schema {meta['schema']!r}")
         complete = meta["complete"] is True
         complete = complete and meta["extractor"] == EXTRACTOR_VERSION
-        return (*_load(storage / _GRAPH_FILE), complete)
+        nodes, proofs = _load(storage / _GRAPH_FILE)
+        if any(i.startswith("file|local|") for i in nodes):
+            complete = complete and meta.get("file_extractor") == _FILE_EXTRACTOR
+        return nodes, proofs, complete
     except Exception as error:  # any damage means "no links", never a crash
         logger.warning(f"Unreadable link graph in {storage}: {error!r}")
         return None
@@ -180,6 +209,8 @@ def write_links(
     deletions: list[str],
     *,
     created: bool,
+    reader: dict[str, Any] | None = None,
+    directory: Path | None = None,
 ) -> None:
     """Write ``previous``'s graph, updated by ``documents``, into ``storage``.
 
@@ -205,6 +236,8 @@ def write_links(
     if old is not None:
         nodes = {i: p for i, p in old[0].items() if p["doc"] not in dropped}
         for triple, kept in old[1].items():
+            if triple[1] in FILE_RELATIONS:
+                continue
             for proof in kept:
                 if proof["doc"] not in dropped:
                     add(triple, proof)
@@ -220,26 +253,64 @@ def write_links(
             "aliases": sorted(set(links["keys"])),
             "truncated": links["truncated"],
         }
+        if node["id"].startswith("file|local|"):
+            nodes[node["id"]]["declarations"] = links.get("declarations", [])
         for ref in links["refs"]:
             add(
                 (ref["source"], ref["relation"], ref["target"]),
                 {**ref["proof"], "doc": doc_id},
             )
 
+    references, roots = resolve_files(nodes, directory or storage.parent, reader or {})
+    for reference in references:
+        ref = reference_to_dict(reference)
+        add(
+            (ref["source"], ref["relation"], ref["target"]),
+            {**ref["proof"], "doc": nodes[ref["source"]]["doc"]},
+        )
+
     _save(storage, nodes, {t: [p[k] for k in sorted(p)] for t, p in proofs.items()})
     meta = {"schema": _SCHEMA, "extractor": EXTRACTOR_VERSION, "complete": complete}
+    if any(i.startswith("file|local|") for i in nodes):
+        meta["file_extractor"] = _FILE_EXTRACTOR
+        meta["source_roots"] = roots
     (storage / _META_FILE).write_text(json.dumps(meta), encoding="utf-8")
 
 
-def links_changed(storage: Path, documents: list[dict]) -> bool:
+def roots_changed(storage: Path, reader: dict[str, Any]) -> bool:
+    """An excluded pyproject can change import resolution on an otherwise empty update."""
+    if reader.get("type") != "localFiles" or not reader.get("basePath"):
+        return False
+    try:
+        meta = json.loads((storage / _META_FILE).read_bytes())
+        return "source_roots" in meta and meta["source_roots"] != list(
+            declared_roots(Path(reader["basePath"]).resolve())
+        )
+    except OSError, TypeError, ValueError:
+        return False
+
+
+def links_changed(
+    storage: Path, documents: list[dict], *, reader: dict[str, Any] | None = None
+) -> bool:
     """Whether :func:`write_links` with ``documents`` would change ``storage``."""
     import tempfile
 
+    if reader and roots_changed(storage, reader):
+        return True
     stored = (storage / _META_FILE).is_file()
     if not stored and all(d.get("links") is None for d in documents):
         return False
     with tempfile.TemporaryDirectory() as scratch:
-        write_links(Path(scratch), storage, documents, [], created=False)
+        write_links(
+            Path(scratch),
+            storage,
+            documents,
+            [],
+            created=False,
+            reader=reader,
+            directory=storage.parent,
+        )
         return not stored or _read_graph(Path(scratch)) != _read_graph(storage)
 
 
@@ -291,7 +362,9 @@ def _load(path: Path) -> tuple[_Nodes, _Proofs]:
 
 def _check_shape(nodes: _Nodes, proofs: _Proofs) -> None:
     """Reject what LlamaIndex loads but a walk or a rewrite would choke on."""
-    for properties in nodes.values():
+    for node_id, properties in nodes.items():
+        if node_id.startswith("file|local|"):
+            check_file_facts(properties)
         aliases = properties.get("aliases")
         if not (
             isinstance(properties["doc"], str)
@@ -308,4 +381,4 @@ def _check_shape(nodes: _Nodes, proofs: _Proofs) -> None:
             raise ValueError("malformed link proofs")
 
 
-__all__ = ["Edge", "LinksStore", "links_changed", "write_links"]
+__all__ = ["Edge", "LinksStore", "links_changed", "roots_changed", "write_links"]

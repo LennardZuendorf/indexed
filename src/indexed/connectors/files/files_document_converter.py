@@ -7,6 +7,7 @@ dict and maps each content part as-is (no more RecursiveCharacterTextSplitter).
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -51,13 +52,23 @@ class FilesDocumentConverter:
                 indented_code=markdown,
             ):
                 refs.setdefault(ref.target, ref)
-        return link_record(
+        record = link_record(
             source,
             title=document["fileRelativePath"],
             url=url,
             updated_at=document["modifiedTime"] or None,
             refs=refs.values(),
         )
+        if "declarations" in document:
+            record["declarations"] = document["declarations"]
+        else:
+            from indexed.parsing.file_declarations import extract
+
+            path = Path(document["fileFullPath"])
+            record["declarations"] = [
+                asdict(d) for d in extract(path, "\n".join(texts).encode())
+            ]
+        return record
 
     @staticmethod
     def _link_texts(document: dict) -> tuple[list[str], bool]:

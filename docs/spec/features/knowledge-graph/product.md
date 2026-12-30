@@ -3,7 +3,7 @@ type: feature-product
 feature: knowledge-graph
 sibling: tech.md
 parent: ../../product.md
-updated: 2026-12-24
+updated: 2026-12-30
 ---
 
 # Feature: Knowledge Graph — Product
@@ -94,6 +94,16 @@ updated store MUST equal a fresh build, except for documents a source cannot rep
 From any node, CLI and MCP SHALL return its neighbourhood with a depth, relation and size
 limit, every edge with its proof, and say when a limit cut the result.
 
+A caller SHALL be able to start from a file, walk incoming or outgoing
+edges and constrain the walk to matching nodes. An overview SHALL support
+the same selection across authorized collections.
+
+#### Scenario: find a module’s importers
+
+- **Given** two Python files importing a module and one excluded folder
+- **When** an agent requests incoming imports with that folder excluded
+- **Then** only matching importers appear with a source locator and quote.
+
 #### Scenario: from an issue
 
 - **Given** an indexed issue that two PRs mention
@@ -103,6 +113,9 @@ limit, every edge with its proof, and say when a limit cut the result.
 ### Requirement: See the graph (R8)
 The same result SHALL be exportable as one HTML file that opens without a network and shows
 the proof of a clicked edge.
+
+`indexed graph open` SHALL open a filtered overview of the active collections.
+Users can hide nodes with no visible connections and download the visible graph as JSON.
 
 #### Scenario: offline view
 

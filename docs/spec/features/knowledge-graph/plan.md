@@ -3,7 +3,7 @@ type: feature-plan
 feature: knowledge-graph
 sibling: tech.md
 parent: ../../plan.md
-updated: 2026-12-24
+updated: 2026-12-30
 ---
 
 # Feature: Knowledge Graph — Plan
@@ -228,3 +228,11 @@ Opus passed the plan on 2026-12-24 (db20de4). These bind the unit that they name
 - **8:** commits show as `unresolved` in `links`. Apply the ticket wildcard to the start node.
 - **9:** an unmerged PR's `closes` reads "would close".
 - **11:** its tests need units 3 and 4.
+
+## File navigation follow-up
+
+1. Capture import, local link and explicit path declarations with line evidence (R2, R5).
+2. Regenerate file edges on update and join verified sibling checkouts (R3, R4, R6).
+3. Apply path and membership predicates before walk budgets (R7).
+4. Test overview and seed parity over CLI and the default MCP transport (R7).
+5. Verify the bundled mobile viewer and JSON export against the same selection (R8).

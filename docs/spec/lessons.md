@@ -8,6 +8,12 @@ updated: 2026-12-30
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Reuse the recorded links for new graph views (2026-12-30)
+
+A separate workspace scan gave the browser different links and collection types
+from the agent tools. Start each view from the same link scope so alias resolution,
+proofs and missing collections agree across the CLI, MCP and browser.
+
 ## Tests that pin a protocol mode test only that mode (2026-12-27)
 
 **Pattern:** every MCP scope test used `mode="legacy"`. A client in its default mode has no

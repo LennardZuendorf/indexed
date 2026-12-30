@@ -48,6 +48,8 @@ _COVERED = frozenset(
         "index create notion",
         "index create github",
         "index create slack",
+        "graph open",
+        "graph export",
         "index links",
         "index trail",
         "index search",

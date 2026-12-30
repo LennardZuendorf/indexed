@@ -51,3 +51,65 @@ indexed index links owner/name#12 --depth 2 --html graph.html
 
 A `mentions` link only says that a text writes that reference. It can mean a number of
 another repository, so read the quote.
+
+## Find importers before editing a file
+
+For a files collection named `app` rooted at the repository, start with a small
+overview, then follow incoming Python imports. For the last step, enable
+`developer.history` before indexing and use a checkout index as above.
+
+```bash
+indexed graph export --json --kind file --limit 20
+indexed index links --collection app --file src/orders.py --direction in --relation imports --json
+indexed index trail app src/orders.py:42 --json
+```
+
+The same sequence over MCP uses a key from the overview's `nodes` map.
+
+```text
+links(overview=true, filters={kinds:["file"]}, limit=20)
+links(node="<returned id>", direction="in", relations=["imports"])
+trail(collection="app", target="src/orders.py:42")
+```
+
+For `links`, use a node ID or a collection plus a collection-relative file.
+For `trail`, use a repository-relative path with a one-based line number.
+An incoming edge points from the importer to the imported file. Use `out`
+to find dependencies or `both` (the default) for both directions. Each walk
+covers one to three hops and includes the starting node in its 100-node cap.
+
+`imports` records static Python imports, `links` local Markdown and HTML
+destinations, and `references` explicit path references in text or comments.
+Read the proofs for source locations. Inspect `gaps` and `truncated` before
+concluding a file has no importers. Rebuild older files collections for full
+coverage.
+
+## Browse the active collections
+
+Run `indexed graph open` to refresh and open `.indexed/graph.html`. Use
+`indexed graph open --no-open --html graph.html` to write a standalone page.
+It reads the recorded links from the same collections as `indexed index links`.
+Run an index update first if the underlying files changed.
+
+To export and open the same subset, give both commands the same filters.
+
+```bash
+indexed graph export --json --include src --exclude src/generated --path-regex '\.py$' --source-type files --relation imports --hide-unused --limit 80
+indexed graph open --include src --exclude src/generated --path-regex '\.py$' --source-type files --relation imports --hide-unused --limit 80
+```
+
+`graph export`, `graph open` and `index links` accept repeated `--collection-name`,
+`--source-type`, `--kind`, `--group`, `--relation`, `--include` and `--exclude`.
+A node must match every active filter, with any of the values for that filter.
+Path prefixes match whole segments relative to the collection. Exclusion wins.
+Use one `--path-regex` of up to 256 characters with literals, anchors, character
+classes and simple quantifiers. Groups and backreferences are unsupported.
+Filtered neighbors cannot lead to further nodes. The starting node stays visible.
+CLI overviews default to 3,000 nodes, the maximum. Use a smaller positive
+`--limit` to reduce the snapshot.
+
+Choose groups and filter by path, collection type, node kind or relation.
+**Hide unused nodes** hides nodes with no incoming or outgoing connections in
+the filtered view. Click a connection to read the evidence. **JSON** exports
+the visible graph. The HTML contains the full snapshot, including source
+quotes and paths, even when filters hide them. Share it accordingly.

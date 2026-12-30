@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any
 
 from indexed.core.link_scope import (
     LinkScope,
@@ -16,12 +16,23 @@ from indexed.core.link_scope import (
     open_link_stores,
     parse_node_input,
 )
-from indexed.protocols.links import Relation, parse_node_id
+from indexed.protocols.links import parse_node_id
+from indexed.protocols.graph import GraphFilters
+from indexed.core.graph_filters import GraphView, wanted_relations
 
 MAX_DEPTH = 3
-_RELATIONS = frozenset(get_args(Relation))
+
 #: Which edges get the node limit first: a PR's files must not crowd out its issue.
-_PRIORITY = ("closes", "merged_as", "mentions", "contains_commit", "changes_path")
+_PRIORITY = (
+    "closes",
+    "merged_as",
+    "mentions",
+    "contains_commit",
+    "changes_path",
+    "imports",
+    "links",
+    "references",
+)
 #: The PR list that, when cut, can hide a link into a node of this kind.
 _HIDDEN_BY = {
     "commit": "commits",
@@ -31,19 +42,48 @@ _HIDDEN_BY = {
 
 
 def query_links(
-    node: str,
+    node: str | None,
     names: Sequence[str],
     collections_path: str,
     workspace: Path | None,
     *,
-    depth: int = 1,
+    depth: int | None = None,
     relations: Sequence[str] | None = None,
+    direction: str | None = None,
+    filters: GraphFilters | None = None,
+    limit: int | None = None,
+    collection: str | None = None,
+    file: str | None = None,
+    overview: bool = False,
 ) -> dict[str, Any]:
-    """``indexed.links/1`` for user input; the caller has resolved the scope."""
-    node_id = parse_node_input(node)
+    """Resolve one seed or explicitly request a bounded collection overview."""
+    budget = 100 if limit is None else limit
+    if overview:
+        if any(
+            value is not None for value in (node, collection, file, depth, direction)
+        ):
+            raise ValueError("Overview cannot take a seed, depth or direction")
+    elif not (
+        (node is not None and collection is None and file is None)
+        or (node is None and collection and file)
+    ):
+        raise ValueError("Supply either a node or both collection and file")
     with open_link_stores(names, collections_path, workspace) as scope:
+        if overview:
+            return scope.overview(limit=budget, relations=relations, filters=filters)
+        node_id = (
+            parse_node_input(node)
+            if node is not None
+            else scope.file_seed(collection or "", file or "")
+        )
         return neighbourhood(
-            node_id, scope=scope, depth=depth, relations=set(relations or ()) or None
+            node_id,
+            scope=scope,
+            depth=1 if depth is None else depth,
+            relations=set(relations or ()),
+            limit=budget,
+            direction="both" if direction is None else direction,
+            filters=filters,
         )
 
 
@@ -54,18 +94,18 @@ def neighbourhood(
     depth: int = 1,
     relations: set[str] | None = None,
     limit: int = 100,
+    direction: str = "both",
+    filters: GraphFilters | None = None,
 ) -> dict[str, Any]:
-    """Return ``indexed.links/1``: at most ``limit`` nodes within ``depth`` hops."""
+    """Return indexed.links/1 with an authorized center, even if it is isolated."""
     if not 1 <= depth <= MAX_DEPTH:
         raise ValueError(f"depth must be 1 to {MAX_DEPTH}, got {depth}")
-    if limit < 1:
-        raise ValueError(f"limit must be at least 1, got {limit}")
-    if unknown := (relations or set()) - _RELATIONS:
-        raise ValueError(
-            f"Unknown relation {', '.join(sorted(unknown))}; "
-            f"use {', '.join(sorted(_RELATIONS))}."
-        )
-    wanted = set(relations or _RELATIONS)
+    if not 1 <= limit <= 100:
+        raise ValueError("Walk limit must be 1 to 100")
+    if direction not in ("both", "in", "out"):
+        raise ValueError("Direction must be in, out or both")
+    wanted = wanted_relations(relations)
+    view = GraphView(scope, filters)
     start, candidates = _start(scope, node_id)
     known: dict[str, Resolved] = {}
 
@@ -78,10 +118,14 @@ def neighbourhood(
 
     def incident(found: Resolved):
         for incoming in (False, True):
+            if direction != "both" and incoming != (direction == "in"):
+                continue
             for edge in scope.edges(found.keys, wanted, incoming=incoming):
                 source, target = canonical(edge["source"]), canonical(edge["target"])
                 triple = source.id, edge["relation"], target.id
-                yield triple, source if incoming else target, edge["proofs"]
+                other = source if incoming else target
+                if other.id == start.id or view.accepts(other):
+                    yield triple, other, edge["proofs"]
 
     seen = {start.id: start}
     edges: dict[tuple[str, str, str], list[dict]] = {}
@@ -105,13 +149,15 @@ def neighbourhood(
     deeper = any(t not in edges for found in frontier for t, _, _ in incident(found))
 
     gaps = scope.problem_gaps() + _node_gaps(scope, start, candidates, seen)
+    if direction != "in":
+        gaps.extend(scope.file_gaps(seen, wanted))
     if full:
         detail = f"stopped at {limit} nodes; narrow with --relation (MCP `relations`)"
         gaps.append(gap(start.id, "truncated", detail))
     return {
         "schema": "indexed.links/1",
         "center": start.id,
-        "nodes": {key: scope.entry(found) for key, found in seen.items()},
+        "nodes": {key: view.entry(found) for key, found in seen.items()},
         "truncated": full or deeper,
         "edges": [
             {"from": source, "relation": relation, "to": target, "proofs": proofs}

@@ -6,9 +6,10 @@ Contracts: docs/spec/features/knowledge-graph/design.md.
 from __future__ import annotations
 
 import json
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Iterable, Sequence
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,8 @@ from indexed.config.checkout_generations import (
     lease_checkout,
 )
 from indexed.config.errors import ConfigurationError
+from indexed.core.graph_filters import GraphView, relative_path, wanted_relations
+from indexed.protocols.graph import GraphFilters
 from indexed.core.collection_guard import reading, validate_collection_name
 from indexed.core.errors import CoreV2Error
 from indexed.core.link_remedies import is_local_store, rebuild_advice, update_advice
@@ -67,6 +70,62 @@ class LinkScope:
     local: bool = False  # whether commands need ``--local``
     _resolved: dict[str, Resolved] = field(default_factory=dict)
 
+    _missing: dict[str, set[tuple[str, str]]] = field(default_factory=dict, init=False)
+
+    @cached_property
+    def _overlay(self) -> LinksStore:
+        """Index pending facts once, after all requested generations are leased."""
+        identities = {
+            name: (ctx.repository_id, ctx.worktree_id, ctx.root, ctx.head)
+            for name, (_, ctx) in self.code.items()
+        }
+        candidates: dict[tuple, list[str]] = {}
+        pending = []
+        for name, store in self.stores.items():
+            for source, row in store.file_facts():
+                identity = identities.get(name)
+                path = row.get("checkout_path")
+                if (
+                    identity
+                    and path
+                    and self.code[name][1].root / path == Path(parse_node_id(source).id)
+                ):
+                    candidates.setdefault((identity, path), []).append(source)
+                else:
+                    identity = None
+                for missing in row.get("pending", []):
+                    fact = row["declarations"][missing["index"]]
+                    if identity and missing["key"]:
+                        pending.append((source, identity, missing["key"], fact))
+                    else:
+                        self._missing.setdefault(source, set()).add(
+                            (fact["relation"], missing["status"])
+                        )
+        proofs: dict[tuple[str, str, str], list[dict]] = {}
+        for source, identity, key, fact in pending:
+            matches = candidates.get((identity, key), [])
+            relation = fact["relation"]
+            if len(matches) == 1:
+                proofs.setdefault((source, relation, matches[0]), []).append(
+                    fact["proof"]
+                )
+            else:
+                status = "ambiguous" if matches else "unresolved"
+                self._missing.setdefault(source, set()).add((relation, status))
+        return LinksStore({}, proofs, complete=True)
+
+    def file_gaps(
+        self, keys: Iterable[str], relations: set[str]
+    ) -> list[dict[str, Any]]:
+        """Report unresolved declarations without disclosing candidate paths."""
+        _ = self._overlay
+        return [
+            gap(key, f"{status}_target", f"{relation} target is {status}")
+            for key in sorted(set(keys))
+            for relation, status in sorted(self._missing.get(key, set()))
+            if relation in relations
+        ]
+
     def resolve(self, node_id: str) -> Resolved:
         """Resolve ``node_id`` once; the stores do not change within a scope."""
         if node_id not in self._resolved:
@@ -100,7 +159,7 @@ class LinkScope:
     ) -> list[Edge]:
         """Edges leaving (or entering) any of ``keys``, merged over all stores."""
         merged: dict[tuple[str, str, str], dict[tuple, dict]] = {}
-        for store in self.stores.values():
+        for store in (*self.stores.values(), self._overlay):
             query = store.into if incoming else store.out
             for key in sorted(keys):
                 for edge in query(key, relations):
@@ -136,6 +195,80 @@ class LinkScope:
             "state": node.get("state") or "unknown",
             "updated_at": node.get("updated_at"),
             "status": found.status,
+        }
+
+    def file_seed(self, collection: str, file: str) -> str:
+        """Resolve a file in one authorized collection without reading the filesystem."""
+        path = relative_path(file)
+        store = self.stores.get(collection)
+        if store is not None:
+            matches = []
+            for key in store.document_ids():
+                if key.startswith("file|") and (row := store.node(key)):
+                    name = row.get("path") or row.get("title") or ""
+                    if name.replace("\\", "/") == path:
+                        matches.append(key)
+            if len(matches) == 1:
+                return matches[0]
+            if matches:
+                raise ValueError("Ambiguous file in collection")
+        raise ValueError("File not indexed in the selected collection")
+
+    def overview(
+        self,
+        limit: int = 3000,
+        *,
+        filters: GraphFilters | None = None,
+        relations: Sequence[str] | set[str] | None = None,
+    ) -> dict[str, Any]:
+        """Resolve the current scope for a bounded, offline collection overview."""
+        if not 1 <= limit <= 3000:
+            raise ValueError("Overview limit must be 1 to 3000")
+        view = GraphView(self, filters)
+        nodes: dict[str, dict[str, Any]] = {}
+        edges: dict[tuple[str, str, str], list[dict]] = {}
+        truncated = False
+        wanted = wanted_relations(relations)
+        # Allocate complete pairs first. This also prevents isolates after truncation.
+        sources = {key for store in self.stores.values() for key in store.source_ids()}
+        sources.update(self._overlay.source_ids())
+        for key in sorted(sources):
+            for edge in self.edges(frozenset({key}), wanted):
+                source = self.resolve(edge["source"])
+                target = self.resolve(edge["target"])
+                if not view.accepts(source) or not view.accepts(target):
+                    continue
+                triple = source.id, edge["relation"], target.id
+                if len(nodes) + len({source.id, target.id} - nodes.keys()) > limit or (
+                    triple not in edges and len(edges) >= limit * 4
+                ):
+                    truncated = True
+                    continue
+                nodes[source.id] = view.entry(source)
+                nodes[target.id] = view.entry(target)
+                proofs = edges.setdefault(triple, [])
+                proofs.extend(p for p in edge["proofs"] if p not in proofs)
+        if not view.filters.hide_unused:
+            documents = {
+                key for store in self.stores.values() for key in store.document_ids()
+            }
+            for key in sorted(documents - nodes.keys()):
+                found = self.resolve(key)
+                if view.accepts(found):
+                    if len(nodes) >= limit:
+                        truncated = True
+                        break
+                    nodes[found.id] = view.entry(found)
+        return {
+            "schema": "indexed.overview/1",
+            "nodes": nodes,
+            "center": None,
+            "edges": [
+                {"from": s, "relation": r, "to": t, "proofs": p}
+                for (s, r, t), p in edges.items()
+            ],
+            "gaps": self.problem_gaps() + self.file_gaps(nodes, wanted),
+            "truncated": truncated,
         }
 
     def problem_gaps(self) -> list[dict[str, Any]]:

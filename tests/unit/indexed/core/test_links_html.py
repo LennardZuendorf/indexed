@@ -161,3 +161,42 @@ def test_bundled_library_and_its_licence_are_the_recorded_ones():
     assert "Permission is hereby granted" in (assets / "cytoscape.LICENSE").read_text(
         encoding="utf-8"
     )
+
+
+def test_overview_exposes_collection_and_type_filters_without_interpolating_names():
+    data = links_payload(HOSTILE * 120)
+    data.update(schema="indexed.overview/1", center=None, truncated=True)
+    item = next(iter(data["nodes"].values()))
+    item["memberships"] = [
+        {"collection": HOSTILE, "type": "github", "path": "", "group": "item"},
+        {"collection": "team", "type": "jiraCloud", "path": "", "group": "item"},
+    ]
+    page = engine.render_html(data)
+    shell = markup(page)
+    assert "<img" not in shell
+    assert page.count("</script>") == 3
+    assert 'id="names"' in shell and 'id="types"' in shell
+    assert 'id="groupBy"' in shell
+    snapshot = embedded(page)
+    assert snapshot["nodes"] == data["nodes"]
+    assert snapshot["truncated"]
+    assert snapshot["edges"][0]["proofs"] == data["edges"][0]["proofs"]
+
+
+def test_gap_summary_preserves_every_source_gap_in_export():
+    payload = links_payload()
+    payload.update(schema="indexed.overview/1", center=None)
+    for i in range(300):
+        key = f"file|local|/src/m{i}.py"
+        payload["nodes"][key] = node(key)
+        payload["gaps"].append(
+            {
+                "at": key,
+                "code": "unresolved_target",
+                "detail": "imports target is unresolved",
+                "collection": None,
+            }
+        )
+    page = engine.render_html(payload)
+    assert embedded(page)["gaps"] == payload["gaps"]
+    assert 'id="nodeGaps"' in markup(page)

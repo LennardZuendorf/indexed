@@ -33,7 +33,12 @@ indexed index search "authentication flow" -i            # browse the hits
 # A filter a collection cannot honour warns per collection, never silently
 
 # Follow recorded links (see knowledge-graph.md)
-indexed index trail my-code src/app.py:42     # commit, pull request, issue
+# For trail, enable developer.history before indexing a checkout
+indexed graph export --json --kind file --limit 20
+indexed graph open --include src --exclude src/generated --hide-unused
+indexed index links --collection app --file src/orders.py --direction in --relation imports --json
+indexed index links "<returned id>" --direction out --depth 2
+indexed index trail app src/orders.py:42 --json  # repository-relative, one-based
 indexed index links owner/name#12             # what links to and from it
 
 # Manage collections
