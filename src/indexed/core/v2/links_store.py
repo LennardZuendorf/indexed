@@ -10,6 +10,7 @@ import json
 import threading
 from collections import OrderedDict
 from collections.abc import Iterable
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,7 @@ from indexed.core.v2.file_resolution import (
 _GRAPH_FILE = "property_graph_store.json"
 _META_FILE = "links_meta.json"
 _SCHEMA = 1
-_FILE_EXTRACTOR = 1
+_FILE_EXTRACTOR = 2
 #: Parsed graphs kept by long-lived servers; one entry per storage directory.
 _CACHE_SIZE = 16
 
@@ -61,6 +62,13 @@ class LinksStore:
         for triple in sorted(proofs):
             self._out.setdefault(triple[0], []).append(triple)
             self._into.setdefault(triple[2], []).append(triple)
+
+        # A bare key may name several trackers. Index spellings once, including
+        # unindexed endpoints for walks, without making those endpoints owners.
+        self._tickets: dict[str, set[str]] = {}
+        for name in chain(nodes, self._aliases, self._out, self._into):
+            if name.startswith("ticket|"):
+                self._tickets.setdefault(name.rsplit("|", 1)[-1], set()).add(name)
 
     @classmethod
     def open(cls, storage: Path) -> LinksStore | None:
@@ -115,9 +123,9 @@ class LinksStore:
         if node_id.startswith("ticket||"):
             # A ticket without a tracker host matches its key on any tracker.
             key = node_id.removeprefix("ticket||")
-            names = _tickets((*self._nodes, *self._aliases), key)
+            names = self._tickets.get(key, set())
         else:
-            names = [node_id]
+            names = {node_id}
         found: set[str] = set()
         for name in names:
             if name in self._nodes:
@@ -128,8 +136,7 @@ class LinksStore:
 
     def spellings(self, key: str) -> set[str]:
         """Every ``ticket|host|key`` named here, indexed or only referenced."""
-        ends = (end for source, _, target in self._proofs for end in (source, target))
-        return _tickets((*self._nodes, *self._aliases, *ends), key)
+        return set(self._tickets.get(key, ()))
 
     def cut(self, name: str) -> set[str]:
         """Indexed node ids whose ``name`` list the source cut short."""
@@ -187,10 +194,6 @@ def _read_graph(storage: Path) -> tuple[_Nodes, _Proofs, bool] | None:
     except Exception as error:  # any damage means "no links", never a crash
         logger.warning(f"Unreadable link graph in {storage}: {error!r}")
         return None
-
-
-def _tickets(names: Iterable[str], key: str) -> set[str]:
-    return {n for n in names if n.startswith("ticket|") and n.endswith(f"|{key}")}
 
 
 def _identity(storage: Path) -> _Identity | None:

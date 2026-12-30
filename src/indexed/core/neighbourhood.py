@@ -107,6 +107,8 @@ def neighbourhood(
     wanted = wanted_relations(relations)
     view = GraphView(scope, filters)
     start, candidates = _start(scope, node_id)
+    view.seed = start.id
+    view.entry(start)
     known: dict[str, Resolved] = {}
 
     def canonical(end: str) -> Resolved:
@@ -120,7 +122,7 @@ def neighbourhood(
         for incoming in (False, True):
             if direction != "both" and incoming != (direction == "in"):
                 continue
-            for edge in scope.edges(found.keys, wanted, incoming=incoming):
+            for edge in scope.edges(found.keys, wanted, incoming=incoming, view=view):
                 source, target = canonical(edge["source"]), canonical(edge["target"])
                 triple = source.id, edge["relation"], target.id
                 other = source if incoming else target
@@ -148,9 +150,10 @@ def neighbourhood(
         frontier = reached
     deeper = any(t not in edges for found in frontier for t, _, _ in incident(found))
 
-    gaps = scope.problem_gaps() + _node_gaps(scope, start, candidates, seen)
+    gaps = scope.problem_gaps(view) + _node_gaps(scope, start, candidates, seen, view)
+    gaps.extend(scope.cut_gaps(seen, view))
     if direction != "in":
-        gaps.extend(scope.file_gaps(seen, wanted))
+        gaps.extend(scope.file_gaps(seen, wanted, view))
     if full:
         detail = f"stopped at {limit} nodes; narrow with --relation (MCP `relations`)"
         gaps.append(gap(start.id, "truncated", detail))
@@ -188,6 +191,7 @@ def _node_gaps(
     start: Resolved,
     candidates: list[str],
     seen: dict[str, Resolved],
+    view: GraphView,
 ) -> list[dict[str, Any]]:
     gaps = []
     if start.status == "unresolved":
@@ -201,10 +205,8 @@ def _node_gaps(
             if found is start and candidates:
                 detail = f"{detail}: {', '.join(candidates)}"
             gaps.append(gap(found.id, "ambiguous_target", detail))
-        if found.node and (cut := found.node["truncated"]):
-            gaps.append(gap(found.id, "truncated", f"cut lists: {', '.join(cut)}"))
     name = _HIDDEN_BY.get(parse_node_id(start.id).kind)
-    if name and (cut := scope.cut(name)):
+    if name and (cut := scope.cut(name, view)):
         detail = f"cut {name} lists: {', '.join(cut)}"
         gaps.append(gap(start.id, "truncated", detail))
     return gaps

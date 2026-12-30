@@ -200,3 +200,32 @@ def test_gap_summary_preserves_every_source_gap_in_export():
     page = engine.render_html(payload)
     assert embedded(page)["gaps"] == payload["gaps"]
     assert 'id="nodeGaps"' in markup(page)
+
+
+def test_filtered_snapshot_only_embeds_selected_membership():
+    from indexed.core.link_scope import LinkScope
+    from indexed.protocols.graph import GraphFilters
+    from tests.unit.indexed.core.test_graph_filters import A, B, store
+
+    scope = LinkScope(
+        {
+            "wide": store({A: "src/a.py", B: "src/b.py"}, [(A, B)]),
+            "narrow": store({A: "a.py", B: "b.py"}),
+        },
+        {},
+        {},
+    )
+    for filters in (
+        GraphFilters(collections=["narrow"]),
+        GraphFilters(groups=["Root"]),
+        GraphFilters(include=["a.py", "b.py"]),
+        GraphFilters(path_regex="^[ab]"),
+    ):
+        data = embedded(engine.render_html(scope.overview(filters=filters)))
+        assert data["edges"] == []
+        assert data["nodes"][A]["title"] == "a.py"
+        assert data["nodes"][A]["collections"] == {"narrow": ""}
+        assert [row["path"] for row in data["nodes"][A]["memberships"]] == ["a.py"]
+        assert "wide" not in str(data)
+    filters = GraphFilters(collections=["narrow"], exclude=["src"])
+    assert scope.overview(filters=filters)["nodes"] == {}

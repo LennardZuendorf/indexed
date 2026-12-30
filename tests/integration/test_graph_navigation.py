@@ -180,3 +180,33 @@ def test_mcp_rejects_unknown_graph_filters(isolated_home, tmp_path, monkeypatch)
                 assert field in str(result.content)
 
     asyncio.run(check())
+
+
+def test_overlapping_collections(isolated_home, tmp_path, monkeypatch):
+    from tests.unit.indexed.core.trail_fixtures import World, issue, pull
+
+    world = World(tmp_path, monkeypatch)
+    world.store = isolated_home / ".indexed/data/collections"
+    world.store.mkdir(parents=True)
+    world.collection("public", [issue(1), issue(2), pull(3, capped=("files",))])
+    world.collection("other", [issue(1, body="other-only note #2"), issue(2)])
+    monkeypatch.delenv("INDEXED_WORKSPACE", raising=False)
+    monkeypatch.chdir(world.repo)
+    assert "other-only note" in _cli("graph", "export", "--json")
+    options = ["--collection-name", "public"]
+    data = json.loads(_cli("graph", "export", "--json", *options))
+    assert not data["edges"] and not data["truncated"]
+    assert any(
+        g["code"] == "truncated" and "files" in g["detail"] for g in data["gaps"]
+    )
+    _cli("graph", "open", "--no-open", "--html", "public.html", *options)
+    page = (world.repo / "public.html").read_text()
+    assert "other-only note" not in page
+    assert all(set(n["collections"]) == {"public"} for n in data["nodes"].values())
+
+    async def check():
+        async with Client(mcp) as client:
+            args = {"overview": True, "filters": {"collections": ["public"]}}
+            assert (await client.call_tool("links", args)).data == data
+
+    asyncio.run(check())

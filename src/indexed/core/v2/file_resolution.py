@@ -62,7 +62,9 @@ def _imports(path: Path, name: str, inventory: FileInventory) -> set[NodeKey]:
     depth = len(name) - len(module)
     if not depth:
         return inventory.modules.get(module, set())
-    if depth >= len(path.parts):
+    if depth > len(path.parts) or (
+        depth == len(path.parts) and "__init__.py" not in inventory.files
+    ):
         return set()
     base = path.parents[depth - 1].joinpath(*module.split("."))
     candidates = [base / "__init__.py"]

@@ -409,7 +409,7 @@ def test_static_imports_without_chunks(tmp_path: Path):
     assert [(d.relation, d.target) for d in on.declarations] == [
         ("imports", "package.a"),
         ("imports", "package.b"),
-        ("imports", ".sibling"),
+        ("imports", "."),
         ("imports", "..parent"),
         ("imports", "package.a"),
         ("references", "docs/readme.md"),
@@ -428,10 +428,13 @@ def test_comment_inside_import_preserves_extensionless_paths(tmp_path: Path):
         "    other,  # https://example.com/a/b?doc=docs/not-local.md\n"
         ")\n"
         "# 1/2 is a fraction. Also see //example.org/docs/ignore.\n"
+        "# See docs/guide.md?view#section and docs/help.md#notes\n"
     )
     parsed = ParsingModule().parse(path)
     assert [(d.relation, d.target) for d in parsed.declarations] == [
         ("imports", "app"),
         ("references", "docs/guide"),
         ("references", "docs/path.md"),
+        ("references", "docs/guide.md"),
+        ("references", "docs/help.md"),
     ]

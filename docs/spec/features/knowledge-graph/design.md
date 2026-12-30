@@ -69,7 +69,7 @@ Reference rules the converter must keep:
 Indexed nodes carry `doc`, `title`, `state`, `url`, `updated_at`, `aliases`, `truncated`
 (the document's `links.truncated`, returned by `.node()`; it does not change `complete`);
 targets that are not indexed carry nothing. Each proof also carries `doc`. `storage/links_meta.json`:
-`{"schema": 1, "extractor": 1, "file_extractor": 1, "complete": true}`.
+`{"schema": 1, "extractor": 1, "file_extractor": 2, "complete": true}`.
 
 ## Store API (`core/v2/links_store.py`)
 
@@ -216,7 +216,14 @@ Each indexed node exposes its scoped `memberships` with collection, reader
 type, relative path and group. Apply positive membership conditions to one
 row, exclusions across all rows, and relation and kind filters before
 traversal or truncation. Preserve the seed. Local viewer filters only
-narrow the embedded selection. File paths and proof quotes can be private.
+narrow the embedded selection. Retain only matching memberships, metadata
+and proof contributors. Where copies overlap, proofs may list their owning
+`collections` so offline filtering can remove evidence with its last owner.
+Report capped source lists as per-collection `truncated` gaps independently
+of the snapshot budget. Collection warnings carry the reader `type` when known
+so offline filters can omit unrelated rebuild instructions. Keep warnings for
+unreadable collections of unknown type unless excluded by name. File paths
+and proof quotes can be private.
 
 File nodes retain declarations with text proofs and one-based source
 locators. File collections missing the current file extractor version stay

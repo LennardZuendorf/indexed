@@ -305,3 +305,22 @@ def test_mcp_links_uses_request_scope(world: World, monkeypatch):
     assert "Not a node" in asyncio.run(tool.fn("nonsense"))["error"]
     monkeypatch.setattr(mcp_links.engine, "query_links", lambda *a, **k: 1 / 0)
     assert asyncio.run(tool.fn("o/r#1"))["error"] == "Links unavailable"
+
+
+@pytest.mark.parametrize(("seed", "direction"), [(1, "out"), (2, "in")])
+def test_walk_only_uses_matching_contributions(world: World, seed, direction):
+    from indexed.protocols.graph import GraphFilters
+
+    world.collection("hidden", [issue(1, body="hidden #2"), issue(2)])
+    world.collection("selected", [issue(1), issue(2)])
+    result = query(
+        world,
+        item(seed),
+        "hidden",
+        "selected",
+        filters=GraphFilters(collections=["selected"]),
+        direction=direction,
+    )
+    assert result["edges"] == [] and not result["truncated"]
+    assert list(result["nodes"]) == [item(seed)]
+    assert "hidden" not in str(result)

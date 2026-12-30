@@ -70,7 +70,9 @@ class LinkScope:
     local: bool = False  # whether commands need ``--local``
     _resolved: dict[str, Resolved] = field(default_factory=dict)
 
-    _missing: dict[str, set[tuple[str, str]]] = field(default_factory=dict, init=False)
+    _missing: dict[str, set[tuple[str, str, str]]] = field(
+        default_factory=dict, init=False
+    )
 
     @cached_property
     def _overlay(self) -> LinksStore:
@@ -96,34 +98,38 @@ class LinkScope:
                 for missing in row.get("pending", []):
                     fact = row["declarations"][missing["index"]]
                     if identity and missing["key"]:
-                        pending.append((source, identity, missing["key"], fact))
+                        pending.append((name, source, identity, missing["key"], fact))
                     else:
                         self._missing.setdefault(source, set()).add(
-                            (fact["relation"], missing["status"])
+                            (name, fact["relation"], missing["status"])
                         )
         proofs: dict[tuple[str, str, str], list[dict]] = {}
-        for source, identity, key, fact in pending:
+        for name, source, identity, key, fact in pending:
             matches = candidates.get((identity, key), [])
             relation = fact["relation"]
             if len(matches) == 1:
                 proofs.setdefault((source, relation, matches[0]), []).append(
-                    fact["proof"]
+                    {**fact["proof"], "collection": name}
                 )
             else:
                 status = "ambiguous" if matches else "unresolved"
-                self._missing.setdefault(source, set()).add((relation, status))
+                self._missing.setdefault(source, set()).add((name, relation, status))
         return LinksStore({}, proofs, complete=True)
 
     def file_gaps(
-        self, keys: Iterable[str], relations: set[str]
+        self, keys: Iterable[str], relations: set[str], view: GraphView | None = None
     ) -> list[dict[str, Any]]:
         """Report unresolved declarations without disclosing candidate paths."""
         _ = self._overlay
         return [
-            gap(key, f"{status}_target", f"{relation} target is {status}")
+            gap(key, f"{status}_target", f"{relation} target is {status}", name)
             for key in sorted(set(keys))
-            for relation, status in sorted(self._missing.get(key, set()))
+            for name, relation, status in sorted(self._missing.get(key, set()))
             if relation in relations
+            and (
+                view is None
+                or name in view.entry(self.resolve(key)).get("collections", {})
+            )
         ]
 
     def resolve(self, node_id: str) -> Resolved:
@@ -156,18 +162,31 @@ class LinkScope:
         relations: set[str],
         *,
         incoming: bool = False,
+        view: GraphView | None = None,
     ) -> list[Edge]:
         """Edges leaving (or entering) any of ``keys``, merged over all stores."""
         merged: dict[tuple[str, str, str], dict[tuple, dict]] = {}
-        for store in (*self.stores.values(), self._overlay):
+        for name, store in (*self.stores.items(), (None, self._overlay)):
             query = store.into if incoming else store.out
             for key in sorted(keys):
                 for edge in query(key, relations):
                     triple = edge["source"], edge["relation"], edge["target"]
-                    proofs = merged.setdefault(triple, {})
+                    owners = None
+                    if view is not None:
+                        source = self.resolve(edge["source"])
+                        owners = view.entry(source).get("collections", {})
                     for proof in edge["proofs"]:
-                        row = {name: proof.get(name) for name in _PROOF_FIELDS}
-                        proofs[tuple(row.values())] = row
+                        owner = name if name is not None else proof["collection"]
+                        if owners is not None and owner not in owners:
+                            continue
+                        row = {field: proof.get(field) for field in _PROOF_FIELDS}
+                        proofs = merged.setdefault(triple, {})
+                        kept = proofs.setdefault(tuple(row.values()), row)
+                        if owners and len(owners) > 1:
+                            # Only overlapping sources need provenance for offline filtering.
+                            names = kept.setdefault("collections", [])
+                            if owner not in names:
+                                names.append(owner)
         return [
             {
                 "source": source,
@@ -178,14 +197,23 @@ class LinkScope:
             for (source, relation, target), proofs in sorted(merged.items())
         ]
 
-    def cut(self, name: str) -> list[str]:
+    def cut(self, name: str, view: GraphView | None = None) -> list[str]:
         """Node ids in scope whose ``name`` list was cut short."""
-        return sorted({i for store in self.stores.values() for i in store.cut(name)})
+        return sorted(
+            {
+                i
+                for key, store in self.stores.items()
+                if view is None or view.selects(key)
+                for i in store.cut(name)
+            }
+        )
 
-    def entry(self, found: Resolved) -> dict[str, Any]:
+    def entry(
+        self, found: Resolved, *, document: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """The payload ``nodes`` entry for a resolved, unclear or unindexed id."""
         key = parse_node_id(found.id)
-        node = found.node or {}
+        node = (found.node or {}) if document is None else document
         return {
             "id": found.id,
             "kind": key.kind,
@@ -233,7 +261,7 @@ class LinkScope:
         sources = {key for store in self.stores.values() for key in store.source_ids()}
         sources.update(self._overlay.source_ids())
         for key in sorted(sources):
-            for edge in self.edges(frozenset({key}), wanted):
+            for edge in self.edges(frozenset({key}), wanted, view=view):
                 source = self.resolve(edge["source"])
                 target = self.resolve(edge["target"])
                 if not view.accepts(source) or not view.accepts(target):
@@ -267,14 +295,26 @@ class LinkScope:
                 {"from": s, "relation": r, "to": t, "proofs": p}
                 for (s, r, t), p in edges.items()
             ],
-            "gaps": self.problem_gaps() + self.file_gaps(nodes, wanted),
+            "gaps": self.problem_gaps(view)
+            + self.cut_gaps(nodes, view)
+            + self.file_gaps(nodes, wanted, view),
             "truncated": truncated,
         }
 
-    def problem_gaps(self) -> list[dict[str, Any]]:
+    def cut_gaps(self, keys: Iterable[str], view: GraphView) -> list[dict[str, Any]]:
+        """A capped source is incomplete even when the query fits its budget."""
+        return [
+            gap(key, "truncated", f"cut lists: {', '.join(cut)}", name)
+            for key in keys
+            for name, cut in view.cuts.get(key, {}).items()
+        ]
+
+    def problem_gaps(self, view: GraphView | None = None) -> list[dict[str, Any]]:
         """One gap per collection that could not be read in full."""
         gaps = []
         for name, code in self.problems.items():
+            if view is not None and not view.selects(name, unknown_type=True):
+                continue
             if code == "index_behind_checkout":
                 detail = update_advice(name, local=self.local)
             elif code == "unavailable":
@@ -289,7 +329,10 @@ class LinkScope:
                     local=self.local,
                 )
                 detail = f"links of {name} are {state}; {advice}"
-            gaps.append(gap(None, code, detail, name))
+            problem = gap(None, code, detail, name)
+            if source := self.readers.get(name, {}).get("type"):
+                problem["type"] = source
+            gaps.append(problem)
         return gaps
 
     def _claimants(self, node_id: str) -> set[str]:
@@ -313,11 +356,12 @@ def open_link_stores(
                         or not (logical / "manifest.json").is_file()
                     ):
                         raise ConfigurationError(f"No collection {name}")
-                    reader = _reader(logical)
+                    scope.readers[name] = _reader(logical)
                 directory, context = stack.enter_context(
                     lease_checkout(workspace, logical)
                 )
             except CheckoutRepositoryError:
+                scope.readers.pop(name, None)
                 continue  # another repository's code is healthy, just not ours
             except UNREADABLE as error:
                 logger.warning(f"Links of collection {name!r} unreadable: {error!r}")
@@ -326,7 +370,6 @@ def open_link_stores(
                     "index_behind_checkout" if stale else "unavailable"
                 )
                 continue
-            scope.readers[name] = reader
             if context is not None:
                 scope.code[name] = directory, context
             with reading(directory):
@@ -346,7 +389,11 @@ def _reader(logical: Path) -> dict[str, Any]:
     if not isinstance(manifest, dict):
         raise ValueError(f"manifest of {logical.name} is not an object")
     reader = manifest.get("reader")
-    return reader if isinstance(reader, dict) else {}
+    return (
+        reader
+        if isinstance(reader, dict) and isinstance(reader.get("type", ""), str)
+        else {}
+    )
 
 
 def parse_node_input(text: str) -> str:

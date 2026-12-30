@@ -48,7 +48,15 @@ const graph = {
 };
 const nodeGaps = new Map();
 function visibleGap(gap) {
-  return !gap.at || visible.has(gap.at);
+  if (!gap.at) {
+    if (!gap.collection) return true;
+    if (current.names?.size && !current.names.has(gap.collection)) return false;
+    if (gap.type && current.types?.size && !current.types.has(sourceType(gap))) return false;
+    return $("#groupBy").value !== "collection" || groupBoxes.get(gap.collection)?.checked !== false;
+  }
+  if (!visible.has(gap.at)) return false;
+  const node = displayed.get(gap.at);
+  return !gap.collection || !node.collections || Object.hasOwn(node.collections, gap.collection);
 }
 function showGaps() {
   nodeGaps.clear();
@@ -367,6 +375,7 @@ checks("#types", sources);
 checks("#kinds", new Set(graph.nodes.map((n) => n.kind)));
 const buttons = [...modal.querySelectorAll("input[type=checkbox]")];
 const defaults = { include: [], exclude: [], regex: "", checked: buttons.map((b) => b.checked) };
+const displayed = new Map();
 let current = defaults,
   eligible = new Map(graph.nodes.map((n) => [n.id, n.memberships]));
 let visible = new Set(byId.keys()),
@@ -428,8 +437,15 @@ $("#cancel").onclick = () => modal.close();
 $("#clear").onclick = () => edit(defaults);
 function regexPaths(pattern, paths) {
   if (!pattern) return Promise.resolve(paths);
-  if ([...pattern].length > 256 || /[(){}]|\\[a-zA-Z0-9]|[?*+]{2}/.test(pattern))
-    throw Error("Unsupported path regex. Use up to 256 characters without groups or nested repeats.");
+  // Mirror graph_filters._compile. Only atoms can take a quantifier.
+  const atom = String.raw`[^(){}\\\[\]|^$?*+]|\\[\\\[\].^$|?*+/]`;
+  const charClass = String.raw`\[(?!\^\])(?:[^\\\[\]]|\\[\\\[\].^$|?*+/-])+\]`;
+  const grammar = new RegExp(`^(?:[|^$]|(?:${atom}|${charClass})[?*+]?)*$`, "u");
+  if ([...pattern].length > 256 || !grammar.test(pattern))
+    throw Error(
+      "Unsupported path regex (max 256 characters, use literals, nonempty " +
+        "classes, anchors, alternation and single quantifiers)",
+    );
   // Keep expensive patterns off the UI thread, even for standalone HTML.
   const workerSource =
     "onmessage=({data:[pattern,paths]})=>{try{const re=new RegExp(pattern,'u');postMessage(paths.filter(path=>path && re.test(path)))}catch(e){postMessage(e.message)}}";
@@ -486,7 +502,7 @@ $("#apply").onclick = async () => {
     }
     if (!modal.open) return;
     if (!accepted.size) throw Error("No matching nodes. Adjust your filters.");
-    current = next;
+    current = { ...next, names, types };
     eligible = accepted;
     modal.close();
     const count =
@@ -505,7 +521,29 @@ $("#apply").onclick = async () => {
 };
 let filter = "";
 function matches(e) {
-  return visible.has(e.source) && visible.has(e.target) && (!filter || e.relation === filter);
+  return (
+    visible.has(e.source) && visible.has(e.target) &&
+    (!filter || e.relation === filter) && (!e.proofs.length || e.visibleProofs.length)
+  );
+}
+// Derive every selection from the embedded snapshot so reset cannot widen it.
+function projectNode(node, rows) {
+  if (!node.memberships || rows.length === node.memberships.length) return node;
+  const newest = rows.map((row) => ({ ...node, ...row.overrides }))
+    .reduce((a, b) => ((b.updated_at || "") > (a.updated_at || "") ? b : a));
+  return {
+    ...newest, memberships: rows,
+    collections: Object.fromEntries(rows.map((row) => [row.collection, row.type])),
+  };
+}
+function projectProofs(edge) {
+  const source = displayed.get(edge.source);
+  if (!source) return [];
+  return edge.proofs.flatMap((proof) => {
+    if (!proof.collections) return [proof];
+    const collections = proof.collections.filter((name) => Object.hasOwn(source.collections, name));
+    return collections.length ? [{ ...proof, collections }] : [];
+  });
 }
 for (const button of document.querySelectorAll("[data-rel]"))
   button.onclick = () => {
@@ -551,10 +589,11 @@ function choose(n, center = true, edge = null) {
     cy.zoom(1.5);
     cy.center(node);
   }
-  $("strong").textContent = n.title || n.id;
+  const selected = displayed.get(n.id);
+  $("strong").textContent = selected.title || n.id;
   $("strong").style.color = n.color;
-  $("#path").textContent = [n.id, n.state, n.status, ...Object.keys(n.collections || {})].join(" · ");
-  source($("#path"), n.url);
+  $("#path").textContent = [n.id, selected.state, n.status, ...Object.keys(selected.collections || {})].join(" · ");
+  source($("#path"), selected.url);
   const gaps = nodeGaps.get(n.id);
   $("#nodeGaps").hidden = !gaps;
   $("#nodeGaps").textContent = gaps ? [...gaps].join(" · ") : "";
@@ -565,12 +604,12 @@ function choose(n, center = true, edge = null) {
     const from = e.source === n.id,
       next = byId.get(from ? e.target : e.source);
     const b = document.createElement("button");
-    b.textContent = (from ? "→ " : "← ") + e.label + " · " + (next.title || next.id);
+    b.textContent = (from ? "→ " : "← ") + e.label + " · " + (displayed.get(next.id).title || next.id);
     b.style.color = next.color;
     b.onclick = () => choose(next);
     const row = document.createElement("div");
     row.append(b);
-    for (const proof of e.proofs) {
+    for (const proof of e.visibleProofs) {
       const p = document.createElement("p");
       p.textContent = [proof.kind, proof.field, proof.locator].join(" · ");
       source(p, proof.locator);
@@ -603,10 +642,15 @@ $("#close").onclick = () => choose(null);
 function refreshGroups() {
   const counts = new Map();
   const placement = new Map();
+  displayed.clear();
   for (const [id, rows] of eligible) {
+    const active = rows.filter((row) => groupBoxes.get(groupKey(row)).checked);
+    if (active.length) {
+      placement.set(id, groupKey(active[0]));
+      displayed.set(id, projectNode(payload.nodes[id], active));
+    }
     for (const key of new Set(rows.map(groupKey))) {
       counts.set(key, (counts.get(key) || 0) + 1);
-      if (groupBoxes.get(key).checked && !placement.has(id)) placement.set(id, key);
     }
   }
   const enabled = [];
@@ -623,6 +667,12 @@ function refreshGroups() {
         ? enabled[0]
         : enabled.length + " groups";
   visible = new Set(placement.keys());
+  for (const edge of graph.edges) {
+    edge.visibleProofs = projectProofs(edge);
+    if (edge.relation === "closes") {
+      edge.label = displayed.get(edge.source)?.state === "merged" ? "closes" : "would close";
+    }
+  }
   if ($("#hideUnused").checked) {
     visible = new Set(graph.edges.filter(matches).flatMap((e) => [e.source, e.target]));
   }
@@ -630,6 +680,10 @@ function refreshGroups() {
     for (const n of graph.nodes) {
       const node = cy.$id(n.cyid).toggleClass("filtered", !visible.has(n.id));
       const key = placement.get(n.id);
+      if (key && n.memberships.length > 1) {
+        const label = (displayed.get(n.id).title || n.id).split("/").filter(Boolean).pop() || n.id;
+        node.data("label", label.slice(0, 40));
+      }
       if (key && n.cluster !== key) {
         const { x, y, color } = n.positions.get(key);
         n.color = color;
@@ -637,7 +691,10 @@ function refreshGroups() {
         node.data("color", color).position({ x, y });
       }
     }
-    for (const e of graph.edges) cy.$id(e.cyid).toggleClass("filtered", !matches(e));
+    for (const e of graph.edges) {
+      const edge = cy.$id(e.cyid).toggleClass("filtered", !matches(e));
+      if (e.relation === "closes") edge.data("label", e.label);
+    }
   });
   showGaps();
   $("#restore").hidden = visible.size > 0;
@@ -676,15 +733,16 @@ input.oninput = () => {
   results.replaceChildren();
   if (!input.value) return;
   for (const n of graph.nodes
-    .filter(
-      (n) =>
-        visible.has(n.id) &&
-        (n.id + " " + n.path + " " + (n.title || "")).toLowerCase().includes(input.value.toLowerCase()),
-    )
+    .filter((n) => {
+      if (!visible.has(n.id)) return false;
+      const node = displayed.get(n.id);
+      return [n.id, node.url, node.title, ...(node.memberships || []).map((r) => r.path)]
+        .join(" ").toLowerCase().includes(input.value.toLowerCase());
+    })
     .slice(0, 30)) {
     const b = document.createElement("button");
     b.type = "button";
-    b.textContent = n.title || n.id;
+    b.textContent = displayed.get(n.id).title || n.id;
     b.style.color = n.color;
     b.onclick = () => {
       input.blur();
@@ -700,9 +758,12 @@ $("form").onsubmit = (e) => {
 };
 $("#download").onclick = () => {
   const snapshot = JSON.parse(raw);
-  snapshot.nodes = Object.fromEntries(Object.entries(snapshot.nodes).filter(([id]) => visible.has(id)));
+  snapshot.nodes = Object.fromEntries([...visible].map((id) => [id, displayed.get(id)]));
   snapshot.gaps = (snapshot.gaps || []).filter(visibleGap);
-  snapshot.edges = snapshot.edges.filter((_, i) => matches(graph.edges[i]));
+  snapshot.edges = snapshot.edges.flatMap((edge, i) => {
+    const shown = graph.edges[i];
+    return matches(shown) ? [{ ...edge, proofs: shown.visibleProofs, label: shown.label }] : [];
+  });
   if (snapshot.hops) snapshot.hops = snapshot.hops.filter((_, i) => matches(graph.edges[i]));
   if (!visible.has(snapshot.center)) snapshot.center = null;
   const a = document.createElement("a");

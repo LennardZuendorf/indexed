@@ -58,14 +58,26 @@ def _within(path: str, prefixes: list[str]) -> bool:
 
 
 def _compile(pattern: str):
-    # Limit syntax to the subset shared with the offline worker. No group
-    # extensions, counted repetitions, flags, backreferences or nested repeats.
+    # Mirror regexPaths in viewer.js. Only atoms can take a quantifier.
+    # Classes must be nonempty after an optional ^ and may also escape '-'.
     import regex
 
-    if len(pattern) > 256 or re.search(r"[(){}]|\\[a-zA-Z0-9]|[?*+]{2}", pattern):
+    atom = r"[^(){}\\\[\]|^$?*+]|\\[\\\[\].^$|?*+/]"
+    char_class = r"\[(?!\^\])(?:[^\\\[\]]|\\[\\\[\].^$|?*+/-])+\]"
+    grammar = rf"(?:[|^$]|(?:{atom}|{char_class})[?*+]?)*"
+    if len(pattern) > 256 or not re.fullmatch(grammar, pattern):
         raise ValueError(
-            "Unsupported path regex (max 256 characters, no groups or nested repeats)"
+            "Unsupported path regex (max 256 characters, use literals, nonempty "
+            "classes, anchors, alternation and single quantifiers)"
         )
+    # Match the viewer's Unicode RegExp line boundaries, even in Unix filenames.
+    # Consume escaped characters and entire classes before rewriting operators.
+    operators = {".": r"[^\n\r\u2028\u2029]", "$": r"\Z"}
+    pattern = re.sub(
+        rf"{char_class}|\\.|[.$]",
+        lambda m: operators.get(m[0], m[0]),
+        pattern,
+    )
     try:
         return regex.compile(pattern)
     except regex.error as exc:
@@ -88,33 +100,92 @@ class GraphView:
         self._accepted: dict[str, bool] = {}
         self._entries: dict[str, dict[str, Any]] = {}
 
+        self.seed: str | None = None
+        self.cuts: dict[str, dict[str, list[str]]] = {}
+
+    def selects(self, name: str, *, unknown_type: bool = False) -> bool:
+        reader = self.scope.readers.get(name, {}).get("type", "")
+        names = self.filters.collections
+        return (not names or name in names) and (
+            not self.types
+            or (unknown_type and not reader)
+            or _source(reader) in self.types
+        )
+
     def entry(self, found: Resolved) -> dict[str, Any]:
         if found.id not in self._entries:
-            node = self.scope.entry(found)
-            rows = []
-            if found.node:
-                for name, store in self.scope.stores.items():
-                    doc = store.node(found.id)
-                    if doc is None or doc["id"] != found.id:
-                        continue
-                    path = ""
-                    if node["kind"] == "file":
-                        path = (doc.get("path") or doc.get("title") or "").replace(
-                            "\\", "/"
-                        )
-                    rows.append(
-                        {
-                            "collection": name,
-                            "type": self.scope.readers.get(name, {}).get("type", ""),
-                            "path": path,
-                            "group": _group(node["kind"], path),
-                        }
-                    )
-            if rows:
-                node["memberships"] = rows
-                node["collections"] = {row["collection"]: row["type"] for row in rows}
-            self._entries[found.id] = node
+            self._entries[found.id] = self._select(found)
         return self._entries[found.id]
+
+    def _select(self, found: Resolved) -> dict[str, Any]:
+        node = self.scope.entry(found)
+        kind = node["kind"]
+        f = self.filters
+        docs = {}
+        rows = []
+        excluded = False
+        if found.node:
+            for name, store in self.scope.stores.items():
+                doc = store.node(found.id)
+                if doc is None or doc["id"] != found.id:
+                    continue
+                path = ""
+                if kind == "file":
+                    path = (doc.get("path") or doc.get("title") or "").replace(
+                        "\\", "/"
+                    )
+                # Exclusions apply even to memberships the positive filters discard.
+                if _within(path, self.exclude):
+                    excluded = True
+                if not self.selects(name):
+                    continue
+                docs[name] = doc
+                rows.append(
+                    {
+                        "collection": name,
+                        "type": self.scope.readers.get(name, {}).get("type", ""),
+                        "path": path,
+                        "group": _group(kind, path),
+                    }
+                )
+        matched = [r for r in rows if self._matches(r["group"], r["path"])]
+        accepts = (
+            bool(matched)
+            if found.node
+            else (not f.collections and not self.types and self._matches(kind, ""))
+        )
+        self._accepted[found.id] = (
+            accepts and not excluded and (not f.kinds or kind in f.kinds)
+        )
+        # The walk seed is allowed outside path and kind predicates.
+        if not matched and found.id == self.seed:
+            matched = rows
+        if matched:
+            selected = {r["collection"]: docs[r["collection"]] for r in matched}
+            newest = max(selected.values(), key=lambda d: d.get("updated_at") or "")
+            node = self.scope.entry(found, document=newest)
+            node["memberships"] = matched
+            node["collections"] = {r["collection"]: r["type"] for r in matched}
+            for row in matched:
+                name = row["collection"]
+                doc = selected[name]
+                if cut := doc["truncated"]:
+                    self.cuts.setdefault(found.id, {})[name] = cut
+                # A local viewer may narrow this snapshot to an older copy.
+                if doc is not newest:
+                    other = self.scope.entry(found, document=doc)
+                    if changes := {k: v for k, v in other.items() if node[k] != v}:
+                        row["overrides"] = changes
+        elif found.node:
+            node = self.scope.entry(found, document={})
+        return node
+
+    def _matches(self, group: str, path: str) -> bool:
+        return (
+            (not self.filters.groups or group in self.filters.groups)
+            and (not self.include or _within(path, self.include))
+            and self._search(path)
+        )
 
     def _search(self, path: str) -> bool:
         if self.pattern is None:
@@ -132,24 +203,5 @@ class GraphView:
             self.remaining -= monotonic() - start
 
     def accepts(self, found: Resolved) -> bool:
-        if found.id not in self._accepted:
-            self._accepted[found.id] = self._matches(self.entry(found))
+        self.entry(found)
         return self._accepted[found.id]
-
-    def _matches(self, node: dict[str, Any]) -> bool:
-        f = self.filters
-        if f.kinds and node["kind"] not in f.kinds:
-            return False
-        rows: list[dict[str, Any]] = node.get("memberships") or [
-            {"collection": None, "type": "", "path": "", "group": node["kind"]}
-        ]
-        if any(_within(r["path"], self.exclude) for r in rows):
-            return False
-        return any(
-            (not f.collections or r["collection"] in f.collections)
-            and (not self.types or _source(r["type"]) in self.types)
-            and (not f.groups or r["group"] in f.groups)
-            and (not self.include or _within(r["path"], self.include))
-            and self._search(r["path"])
-            for r in rows
-        )

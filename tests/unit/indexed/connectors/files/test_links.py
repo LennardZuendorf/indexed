@@ -4,6 +4,7 @@ import pytest
 
 from indexed.connectors.files.files_document_converter import FilesDocumentConverter
 from indexed.core.v2.links_store import LinksStore, write_links
+from indexed.protocols.links import parse_node_id
 
 pytestmark = pytest.mark.unit
 
@@ -197,25 +198,94 @@ def test_legacy_html_local_evidence(tmp_path):
     assert [d["target"] for d in links["declarations"]] == ["a.md", "docs/a.md"]
 
 
-def test_reader_to_store_retains_each_proof(tmp_path):
+def _read_store(root, storage):
     from indexed.connectors.files.files_document_reader import FilesDocumentReader
 
-    root = tmp_path / "source"
-    root.mkdir()
-    (root / "app.py").write_text("import local\nimport local\n# /local.py\n")
-    (root / "local.py").write_text("value = 1\n")
     reader = FilesDocumentReader(str(root))
     documents = [
         d
         for raw in reader.read_all_documents()
         for d in FilesDocumentConverter().convert(raw)
     ]
-    storage = tmp_path / "storage"
     write_links(storage, None, documents, [], created=True)
     store = LinksStore.open(storage)
     assert store is not None
+    return store
+
+
+def test_reader_to_store_retains_each_proof(tmp_path):
+    root = tmp_path / "source"
+    root.mkdir()
+    (root / "app.py").write_text("import local\nimport local\n# /local.py\n")
+    (root / "local.py").write_text("value = 1\n")
+    store = _read_store(root, tmp_path / "storage")
     edges = store.into(f"file|local|{root / 'local.py'}")
     assert {e["relation"]: len(e["proofs"]) for e in edges} == {
         "imports": 2,
         "references": 1,
     }
+
+
+@pytest.mark.parametrize("index_package", [True, False])
+def test_relative_imports_distinguish_package_and_module(tmp_path, index_package):
+    root = tmp_path / "source"
+    pkg = root / "pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text("attr = 42\n")
+    (pkg / "attr.py").write_text("other = 1\n")
+    (pkg / "orders.py").write_text("A = 1\n")
+    (root / "attr.py").write_text("other = 2\n")
+    (pkg / "api.py").write_text(
+        "from . import attr\nfrom . import *\nfrom .orders import A\n"
+        "from ..attr import other\n"
+    )
+    store = _read_store(pkg if index_package else root, tmp_path / "storage")
+    edges = store.out(f"file|local|{pkg / 'api.py'}", {"imports"})
+    assert {e["target"]: len(e["proofs"]) for e in edges} == {
+        f"file|local|{pkg / '__init__.py'}": 2,
+        f"file|local|{pkg / 'orders.py'}": 1,
+    }
+
+
+def test_prose_paths_never_resolve_only_a_prefix(tmp_path):
+    root = tmp_path / "source"
+    src = root / "src"
+    src.mkdir(parents=True)
+    for name in ("my", "my file.py", "lib", "lib+test.py", "Adam", "foo"):
+        (src / name).write_text("value = 1\n")
+    text = (
+        "See 'src/my%20file.py' and (src/lib+test.py). "
+        "Ignore src/my$unrelated.py, src/Adam's.md, src/foo].py, "
+        "src/lib).md and src/my//stuff.md\n"
+    )
+    (root / "docs.md").write_text(text)
+    (root / "app.py").write_text("# " + text)
+    store = _read_store(root, tmp_path / "storage")
+    for path in ("docs.md", "app.py"):
+        edges = store.out(f"file|local|{root / path}", {"references"})
+        assert {parse_node_id(e["target"]).id for e in edges} == {
+            str(src / "my file.py"),
+            str(src / "lib+test.py"),
+        }
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "line"),
+    [
+        ("a.md", "[guide](\n  docs/a.md\n)", 2),
+        ("a.md", "[guide\nlabel](\n docs/a.md)", 3),
+        ("a.md", "[guide][ref]\n\n[ref]: docs/a.md", 3),
+        ("a.md", "[guide][ref]\n\n[ref]:\n  docs/a.md", 4),
+        ("a.md", "[ref]: docs/a.md\n\n[guide][ref]", 1),
+        ("a.md", "See <a\n href='docs/a.md'>guide</a>", 2),
+        ("a.html", "<a\n href='docs/a.md'>guide</a>", 2),
+        ("a.html", '<a title="ignore href=bad"\n href="docs/a.md">Link</a>', 2),
+        ("a.md", "See <a title='ignore href=bad'\n href='docs/a.md'>Link</a>", 2),
+    ],
+)
+def test_link_proof_quotes_destination(tmp_path, name, text, line):
+    path = tmp_path / name
+    (fact,) = _convert_file(path, text.encode())["links"]["declarations"]
+    assert fact["target"] == "docs/a.md"
+    assert fact["proof"]["locator"] == f"{path.as_uri()}#L{line}"
+    assert fact["proof"]["quote"] == text.splitlines()[line - 1].strip()

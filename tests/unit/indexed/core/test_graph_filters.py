@@ -1,8 +1,13 @@
 """The same scoped predicates apply before overview and walk budgets."""
 
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
 import pytest
 
-from indexed.core import engine
+from indexed.core import engine, graph_filters
 from indexed.core.link_scope import LinkScope
 from indexed.core.v2.links_store import LinksStore
 from indexed.protocols.graph import GraphFilters
@@ -115,3 +120,49 @@ def test_isolates_are_stable_across_scope_order():
         snapshot = LinkScope(ordered, {}, {}).overview(limit=1)
         assert list(snapshot["nodes"]) == [A]
         assert snapshot["truncated"]
+
+
+# Both clients must accept and match the same patterns. None means invalid.
+_REGEX_CASES = [
+    ("^a.b$", "a\u2028b", False),
+    ("^a.b$", "a\rb", False),
+    ("^file$", "file\n", False),
+    (r"^cost\$[.$]$", "cost$.", True),
+    (r"^src/[a-z]+\.py$", "src/api.py", True),
+    (r"^src/[^/]+\.py$", "src/lib/api.py", False),
+    (r"foo-bar|baz", "foo-bar", True),
+    (r"foo[\-]bar", "foo-bar", True),
+    (r"\[😀\]", "[😀]", True),
+    (r"foo\-bar", "foo-bar", None),
+    (r"foo\!bar", "foo!bar", None),
+    (r"[^]", "src", None),
+    (r"[]", "src", None),
+    (r"[[:digit:]]", "3", None),
+    (r"src]", "src]", None),
+    (r"[z-a]", "z", None),
+    (r"^*", "a", None),
+    (r"(a+)+", "a", None),
+    ("😀" * 257, "a", None),
+]
+
+
+@pytest.mark.parametrize(("pattern", "path", "expected"), _REGEX_CASES)
+def test_portable_path_regex(pattern, path, expected):
+    if expected is None:
+        with pytest.raises(ValueError, match="regex"):
+            graph_filters._compile(pattern)
+    else:
+        assert bool(graph_filters._compile(pattern).search(path)) is expected
+
+
+def test_offline_path_regex():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is required to exercise the offline worker")
+    viewer = Path(graph_filters.__file__).parent / "assets" / "viewer.js"
+    subprocess.run(
+        [node, Path(__file__).with_name("graph_regex.cjs"), viewer],
+        input=json.dumps(_REGEX_CASES),
+        text=True,
+        check=True,
+    )

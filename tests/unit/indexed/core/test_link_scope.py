@@ -27,8 +27,13 @@ def test_managed_collection_reads_generation(world: World):
 
 
 def test_problems_are_per_collection(world: World):
+    from indexed.protocols.graph import GraphFilters
+
     world.commit("add", {"a.py": "one\n"})
     world.code()
+    (world.store / "code" / "manifest.json").write_text(
+        '{"reader": {"type": "localFiles"}}'
+    )
     world.collection("gh", [issue(1)])
     (world.store / "old").mkdir()
     (world.store / "old" / "manifest.json").write_text("{}")
@@ -42,6 +47,20 @@ def test_problems_are_per_collection(world: World):
             "../bad": "unavailable",
         }
         assert list(scope.stores) == ["gh"] and scope.code == {}
+
+        assert (
+            next(g for g in scope.problem_gaps() if g["collection"] == "code")["type"]
+            == "localFiles"
+        )
+
+        def problems(source_type):
+            filters = GraphFilters(
+                collections=["code", "missing"], source_types=[source_type]
+            )
+            return {g["collection"] for g in scope.overview(filters=filters)["gaps"]}
+
+        assert problems("files") == {"code", "missing"}
+        assert problems("github") == {"missing"}
 
 
 @pytest.mark.parametrize("bindings", ["{}", '{"source": ".", "bindings": 1}', "[]"])
@@ -231,3 +250,50 @@ def test_split_checkout_alias(world: World):
         assert problem["code"] == "ambiguous_target"
         assert "a.py" not in str(problem)
         assert ambiguous.file_gaps([source], {"imports"}) == []
+
+
+def test_overview_keeps_source_cuts_only_on_selected_documents(world: World):
+    from indexed.protocols.graph import GraphFilters
+
+    world.collection("gh", [pull(1, capped=("files",)), pull(2, capped=("commits",))])
+    world.collection("other", [pull(1)])
+    with opened(world, "gh", "other") as scope:
+        page = scope.overview()
+        partial = scope.overview(limit=1)
+        selected = scope.overview(filters=GraphFilters(collections=["other"]))
+
+    assert not page["truncated"]
+    assert [(g["at"], g["code"], g["detail"]) for g in page["gaps"]] == [
+        (item(1), "truncated", "cut lists: files"),
+        (item(2), "truncated", "cut lists: commits"),
+    ]
+    assert partial["truncated"] and partial["gaps"] == page["gaps"][:1]
+    assert selected["gaps"] == []
+
+
+def test_overlapping_collections_filter_evidence_before_budget(world: World):
+    from indexed.protocols.graph import GraphFilters
+
+    world.collection("private", [issue(1, body="private #2"), issue(2), issue(3)])
+    world.collection("public", [issue(1, body="public #3"), issue(2), issue(3)])
+    filters = GraphFilters(collections=["public"], hide_unused=True)
+    with opened(world, "private", "public") as scope:
+        page = scope.overview(limit=2, filters=filters)
+        shared = scope.overview()
+    assert not page["truncated"]
+    assert set(page["nodes"]) == {item(1), item(3)}
+    assert "private" not in str(page)
+    assert page["edges"][0]["proofs"][0]["quote"] == "public #3"
+    assert [edge["proofs"][0]["collections"] for edge in shared["edges"]] == [
+        ["private"],
+        ["public"],
+    ]
+
+
+def test_overlapping_alias_stays_ambiguous_even_when_filtering(world: World):
+    from indexed.protocols.graph import GraphFilters
+
+    world.collection("a", [ticket("a.net", "ABC-1"), issue(1, body="ABC-1")])
+    world.collection("b", [ticket("b.net", "ABC-1")])
+    with opened(world, "a", "b") as scope:
+        assert scope.overview(filters=GraphFilters(collections=["a"]))["edges"] == []

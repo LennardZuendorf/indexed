@@ -123,8 +123,15 @@ covers one to three hops and includes the starting node in its 100-node cap.
 
 `imports` records static Python imports, `links` local Markdown and HTML
 destinations, and `references` explicit path references in text or comments.
-Read the proofs for source locations. Inspect `gaps` and `truncated` before
-concluding a file has no importers. Rebuild older files collections for full
+For `from . import name`, the graph records the package when its initializer
+is indexed. Python can bind `name` to an attribute, so this statement alone
+doesn't establish a dependency on `name.py`. Use the source proof to check
+the import. For multiline links the proof points to the destination.
+
+Check both `gaps` and `truncated` before concluding a file has no importers.
+A collection can have incomplete data even when the overview fits its budget.
+For example, a GitHub file list cut short during indexing appears as a
+`truncated` gap on the pull request. Rebuild older files collections for full
 coverage.
 
 ## Browse the active collections
@@ -146,10 +153,16 @@ indexed graph open --include src --exclude src/generated --path-regex '\.py$' --
 A node must match every active filter, with any of the values for that filter.
 Path prefixes match whole segments relative to the collection. Exclusion wins.
 Use one `--path-regex` of up to 256 characters with literals, anchors, character
-classes and simple quantifiers. Groups and backreferences are unsupported.
+classes and simple quantifiers. Write a literal hyphen as `-` outside a
+character class. Groups and backreferences are unsupported.
 Filtered neighbors cannot lead to further nodes. The starting node stays visible.
 CLI overviews default to 3,000 nodes, the maximum. Use a smaller positive
 `--limit` to reduce the snapshot.
+
+When collections overlap, a collection filter also limits which recorded
+quotes contribute to the graph. For example, `indexed graph open --collection-name code`
+omits quotes contributed only by `wiki`, even if both index the same file.
+Resetting browser filters restores only what the command included.
 
 **JSON** downloads the visible graph. The HTML contains the full snapshot,
 including source quotes and paths, even when browser filters hide them.

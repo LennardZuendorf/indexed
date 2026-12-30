@@ -21,13 +21,18 @@ PROSE = MARKDOWN | HTML | {".txt", ".rst"}
 
 # Explicit path segments only. Exclude URL tails and ordinary ratios like 1/2.
 _NETWORK_URL = re.compile(r"//\S+")
-_PATH = re.compile(r"(?<![\w./:\\-])(?:/|[\w.-]+/)(?:[\w.-]+/)*[\w.-]+(?![\w/])")
+_PATH = re.compile(
+    r"""(?<![^\s('"\[{`])((?:/|[\w.%+@-]+/)(?:[\w.%+@-]+/)*[\w.%+@-]++)"""
+    r"""(?:[?#][^\s)'"\]}`]*+)?"""
+    r"""(?=[)'"\]}`]*[.,;:!?]*(?:\s|$))"""
+)
 
 
 def _paths(text: str, line: int) -> Iterator[tuple[Relation, str, int]]:
     for offset, row in enumerate(text.splitlines()):
-        for match in _PATH.finditer(_NETWORK_URL.sub(" ", row)):
-            path = match[0].rstrip(".")
+        # Keep the slashes so a malformed path never becomes a shorter one.
+        for match in _PATH.finditer(_NETWORK_URL.sub("//", row)):
+            path = match[1].rstrip(".")
             if not path.endswith("/") and not path.replace("/", "").isdigit():
                 yield "references", path, line + offset
 
@@ -70,15 +75,15 @@ def _code(
             and not node.has_error
         ):
             module = node.child_by_field_name("module_name")
-            prefix = "".join(value(module).split()) if module else ""
-            if prefix.strip("."):
-                yield "imports", prefix, node.start_point.row
+            if module:
+                # Even in "from . import x", x can be an attribute of the package.
+                yield "imports", "".join(value(module).split()), module.start_point.row
                 continue
             for name in node.children_by_field_name("name"):
                 name = name.child_by_field_name("name") or name
                 yield (
                     "imports",
-                    prefix + "".join(value(name).split()),
+                    "".join(value(name).split()),
                     name.start_point.row,
                 )
 

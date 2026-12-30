@@ -164,3 +164,43 @@ def test_graph_warm_overview(benchmark, baseline):
     assert not result["truncated"] and not result["gaps"]
     assert (len(result["nodes"]), len(result["edges"])) == (129, 256)
     assert {edge["relation"] for edge in result["edges"]} == {"imports"}
+
+
+def test_graph_ticket_overview(benchmark):
+    """Bare mentions need cross-tracker resolution even with a small result cap."""
+    nodes, proofs = {}, {}
+    for i in range(1, 2001):
+        key = f"PAY-{i:04}"
+        source = f"ticket|tracker.example|{key}"
+        url = f"https://tracker.example/browse/{key}"
+        nodes[source] = {
+            "doc": url,
+            "url": url,
+            "title": key,
+            "state": "open",
+            "aliases": [f"ticket||{key}", f"url||{url}"],
+            "truncated": [],
+        }
+        if i > 1:
+            target = f"ticket||PAY-{i - 1:04}"
+            proofs[source, "mentions", target] = [
+                {
+                    "kind": "text",
+                    "field": "body",
+                    "locator": url,
+                    "quote": f"See PAY-{i - 1:04}",
+                    "truncated": False,
+                }
+            ]
+    store = LinksStore(nodes, proofs, complete=True)
+
+    def overview():
+        scope = LinkScope(
+            {"tracker": store}, {}, {}, readers={"tracker": {"type": "jira"}}
+        )
+        return scope.overview(limit=10)
+
+    result = benchmark(overview)
+    assert result["truncated"] and len(result["nodes"]) == 10
+    assert len(result["edges"]) == 9
+    assert all(key.startswith("ticket|tracker.example|") for key in result["nodes"])

@@ -445,13 +445,16 @@ def test_incremental_equals_rebuild(tmp_path: Path, monkeypatch) -> None:
     assert opened(storage) is before
 
 
-def test_legacy_coverage(tmp_path: Path) -> None:
+@pytest.mark.parametrize("version", [None, 1])
+def test_legacy_coverage(tmp_path: Path, version: int | None) -> None:
     source = file_doc("a.py")
     storage = create(tmp_path, [source])
     assert opened(storage).complete
     meta = storage / "links_meta.json"
     old = json.loads(meta.read_bytes())
     old.pop("file_extractor", None)
+    if version is not None:
+        old["file_extractor"] = version
     meta.write_text(json.dumps(old))
     assert not opened(storage).complete
     assert not opened(update(tmp_path, [file_doc("b.py")])).complete
@@ -626,3 +629,24 @@ def test_windows_source_root_respects_path_case(monkeypatch):
         PureWindowsPath("C:/repo"), {"Lib/module.py": key}, ("lib",)
     )
     assert inventory.modules["module"] == {key}
+
+
+def test_ticket_lookup_does_not_rescan_documents():
+    class CountedNodes(dict):
+        iterations = 0
+
+        def __iter__(self):
+            self.iterations += 1
+            return super().__iter__()
+
+    a, b = "ticket|a|PAY-1", "ticket|b|PAY-1"
+    bare = "ticket||PAY-1"
+    external = "ticket|other|PAY-1"
+    nodes = CountedNodes({a: {}, b: {"aliases": [bare]}, "ticket|a|PAY-10": {}})
+    store = LinksStore(nodes, {(a, "mentions", external): []}, complete=True)
+    before = nodes.iterations
+    for _ in range(3):
+        assert store.claimants(bare) == {a, b}
+        assert store.spellings("PAY-1") == {a, b, bare, external}
+        assert store.claimants("ticket||PAY-2") == set()
+    assert nodes.iterations == before

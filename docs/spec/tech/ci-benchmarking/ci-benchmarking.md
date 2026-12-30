@@ -11,6 +11,7 @@ one job, each in its own worktree and locked environment, both on Python 3.14. I
 compares fastest rounds for `test_parse_markdown_docs`, `test_parse_large_markdown`,
 `test_e2e_v2_search` and `test_graph_` cases. The latter build, update, open and
 query a fixed Python and Markdown graph. Cold opens exclude CLI startup.
+A separate 2,000-ticket chain measures a ten-node overview with bare Jira keys.
 
 | Run | Base | Head | Writes |
 | --- | --- | --- | --- |

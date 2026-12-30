@@ -8,6 +8,12 @@ updated: 2026-12-30
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Keep evidence tied to its source during filtering (2026-12-30)
+
+When two collections contain the same document, filtering only the endpoints
+can leave a quote from the excluded copy. Test with two snapshots that disagree
+and verify the evidence in the exported file as well as the visible nodes.
+
 ## Reuse the recorded links for new graph views (2026-12-30)
 
 A separate workspace scan gave the browser different links and collection types

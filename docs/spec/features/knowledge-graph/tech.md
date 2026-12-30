@@ -255,6 +255,12 @@ and needs `developer.history` and a managed checkout collection. The history com
   it only logs a warning and marks the pull request `truncated`; indexing does not fail.
 - `include_pull_requests` is off by default; without it hop 2 is always a gap.
 
+## Ticket resolution
+
+Index ticket spellings by key when opening the store. A bare key can resolve
+to documents on multiple trackers. Include referenced endpoints for walks
+but count only documents and aliases as claimants.
+
 ## File declarations
 
 The parser records static Python imports, links in Markdown and HTML, and
@@ -262,7 +268,10 @@ explicit file paths in comments and prose. The file converter carries these
 declarations independently of embedded chunks. Each staged graph rebuilds
 file edges from the complete inventory so unchanged sources can gain or
 lose targets. Keep each distinct line proof. A change to declarations alone
-must trigger an update.
+must trigger an update. A relative import can reach an indexed package at
+the collection root. Record package-only imports against the initializer
+without inferring a submodule from an imported attribute. Resolve complete
+path tokens and locate multiline proofs at the destination.
 
 A pending local destination may resolve through the leased checkout of a
 sibling collection with the same repository, worktree, root and head.
