@@ -64,6 +64,7 @@ test -s "$OPENCODE_CONFIG_DIR/plugins/indexed-nudge.js"
 
 "$PYTHON" - "$home" <<'PY'
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -93,6 +94,12 @@ assert data["mcp"]["foreignServer"]["command"] == ["/bin/echo", "keep-me"], (
 assert data["myForeignKey"] == {"nested": [1, 2, 3]}, "foreign top-level key lost"
 assert "ollama-cloud" in data["provider"], "foreign provider block lost"
 print("opencode installer smoke ok:", entry["command"][0])
+
+if timeout := os.getenv("INDEXED_E2E_OPENCODE_TIMEOUT_MS"):
+    entry["timeout"] = int(timeout)
+    assert entry["timeout"] > 0, timeout
+    (home / "config.installed.json").write_bytes(raw)
+    config.write_text(json.dumps(data), encoding="utf-8")
 PY
 
 # Separate XDG roots still share the default port with a running OpenCode.
@@ -148,6 +155,9 @@ case "$plugins" in
     ;;
 esac
 
+if [ -f "$home/config.installed.json" ]; then
+  cp "$home/config.installed.json" "$OPENCODE_CONFIG_DIR/opencode.json"
+fi
 "$INDEXED" install opencode --remove
 cmp "$OPENCODE_CONFIG_DIR/opencode.json" "$home/config.before.json"
 "$PYTHON" - "$home" <<'PY'

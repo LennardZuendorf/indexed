@@ -23,9 +23,11 @@ every chunk of the matched document (not only the matched ones), each in v1's
 from __future__ import annotations
 
 import contextlib
+import math
 import sys
 import time
 from dataclasses import dataclass, field
+from threading import Lock
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -49,7 +51,17 @@ from indexed.core.v2._common import (
     resolve_rerank_config,
     resolve_search_config,
 )
+from indexed.core.v2.search_policy import (
+    exact_candidates,
+    rerank_shortlist,
+    select_passages,
+    source_id,
+)
+from indexed.protocols.results import EvidenceMode, RankingStage
 from indexed.utils import git_meta
+from indexed.utils.relevance import unified_relevance
+
+_RERANK_OUTPUT_LOCK = Lock()
 
 if TYPE_CHECKING:
     from llama_index.core.schema import NodeWithScore
@@ -225,6 +237,9 @@ def search(
     include_matched_chunks: bool = False,
     collections_path: Optional[str] = None,
     rerank: Optional[bool] = None,
+    prerank: Optional[bool] = None,
+    min_relevance: float | None = None,
+    evidence_mode: EvidenceMode | None = None,
     ranking: Optional[str] = None,
     changed_since: Optional[str] = None,
     git_provenance: Optional[bool] = None,
@@ -251,8 +266,9 @@ def search(
     (cosine only) or ``hybrid`` (dense + BM25 fused) — overriding
     ``[core.v2.ranking] mode`` without touching the stored config.
     """
+    settings = resolve_search_config()
     if max_docs is None:
-        max_docs = resolve_search_config().max_docs
+        max_docs = settings.max_docs
     if max_chunks is None:
         max_chunks = max_docs * 3
 
@@ -286,6 +302,13 @@ def search(
         git_rerank=git_rerank,
         generation_bases=generation_bases or {},
         detached=detached,
+        prerank=settings.prerank if prerank is None else prerank,
+        min_relevance=settings.min_relevance
+        if min_relevance is None
+        else min_relevance,
+        evidence_mode=settings.evidence_mode
+        if evidence_mode is None
+        else evidence_mode,
     )
 
     mode = resolve_ranking_config().mode
@@ -303,17 +326,7 @@ def search_resolved(
     base: Path, names: List[str], query: str, mode: str, options: _SearchOptions
 ) -> Dict[str, Any]:
     """Run an explicit scope with all policy resolved by the caller."""
-    if mode == "hybrid":
-        return _search_hybrid(base, names, query, options=options)
-
-    results: Dict[str, Any] = {}
-    for name in names:
-        try:
-            results[name] = _search_one(base, name, query, options=options)
-        except Exception as exc:  # per-collection failure never aborts the rest
-            logger.error(f"Error searching v2 collection {name}: {exc}")
-            results[name] = {"error": str(exc)}
-    return results
+    return _search_pool(base, names, query, mode, options)
 
 
 class _QueryVectors:
@@ -364,11 +377,18 @@ def _apply_rerank(
     """
     from llama_index.core.postprocessor import SentenceTransformerRerank
 
-    with contextlib.redirect_stdout(sys.stderr):
+    with _RERANK_OUTPUT_LOCK, contextlib.redirect_stdout(sys.stderr):
         reranker = SentenceTransformerRerank(
-            model=rerank_cfg.model, top_n=rerank_cfg.top_n
+            model=rerank_cfg.model, top_n=rerank_cfg.top_n, trust_remote_code=False
         )
-        return reranker.postprocess_nodes(nodes_with_scores, query_str=query)
+        reranked = reranker.postprocess_nodes(nodes_with_scores, query_str=query)
+        # The postprocessor assigns every score before it truncates its return.
+        if any(
+            node.score is None or not math.isfinite(node.score)
+            for node in nodes_with_scores
+        ):
+            return []
+        return reranked
 
 
 def _recency_score(
@@ -516,6 +536,9 @@ class _SearchOptions:
     git_rerank: Optional[GitRerankOptions]
     generation_bases: Mapping[str, Path] = field(default_factory=dict)
     detached: frozenset[str] = frozenset()
+    prerank: bool = False
+    min_relevance: float = 0.0
+    evidence_mode: EvidenceMode = "lead"
 
 
 def _prepare(
@@ -634,6 +657,12 @@ def _prepare(
     )
 
 
+def _base_score_kind(prepared: _Prepared, override: str | None) -> str:
+    if prepared.git_rerank_status and prepared.git_rerank_status.get("scored"):
+        return GIT_RERANK_SCORE_KIND
+    return override or prepared.manifest.engine.score_kind
+
+
 def _finish(
     prepared: _Prepared,
     nodes: List["NodeWithScore"],
@@ -644,7 +673,11 @@ def _finish(
     include_matched_chunks: bool,
     include_full_text: bool,
     include_all_chunks: bool,
-    rerank_cfg: "CoreV2RerankConfig",
+    neural_applied: bool = False,
+    promoted: frozenset[str] = frozenset(),
+    ranking_stages: Optional[Dict[str, RankingStage]] = None,
+    evidence_mode: EvidenceMode = "lead",
+    min_relevance: float = 0.0,
     git_provenance: bool = False,
     git_line_blame: bool = False,
     score_kind_override: Optional[str] = None,
@@ -653,15 +686,18 @@ def _finish(
     """Rerank (opt-in), group and describe ONE collection's ranked candidates."""
     from indexed.core.v2.manifest import RERANK_SCORE_KIND
 
-    if rerank_cfg.enabled:
-        nodes = _apply_rerank(nodes, query, rerank_cfg)
-
+    # Neural, git and hybrid ranking can replace the manifest's score scale.
+    score_kind = (
+        RERANK_SCORE_KIND
+        if neural_applied
+        else _base_score_kind(prepared, score_kind_override)
+    )
     # Full-text/all-chunks reconstruction needs every chunk of a matched doc,
     # not just the retrieved ones — grouped from the docstore by source_id
     # (only built when requested, so the common path pays nothing).
     docs_by_source = (
         _docs_by_source(prepared.collection.docs)
-        if (include_full_text or include_all_chunks)
+        if (include_full_text or include_all_chunks or evidence_mode == "targeted")
         else None
     )
 
@@ -676,21 +712,27 @@ def _finish(
         git_context=prepared.git_ctx if git_provenance else None,
         line_git_context=prepared.git_ctx if git_line_blame else None,
     )
-    # Reranking REPLACES each NodeWithScore.score with a cross-encoder
-    # relevance, so the manifest's cosine score_kind no longer describes it
-    # (PR #158 review #8) — report the distinct rerank kind instead. The git
-    # re-rank likewise replaces cosine with a blended score (#144), but only
-    # when it actually scored something. Hybrid fusion replaces it with the
-    # fused relevance (#205), for the same reason.
+    for document in results:
+        if document["id"] in promoted and not neural_applied:
+            document["exactMatch"] = True
+        if evidence_mode != "targeted" or docs_by_source is None:
+            continue
+        # Keep raw matches for the shared floor's suppression accounting.
+        anchors = [
+            chunk
+            for chunk in document["matchedChunks"]
+            if min_relevance <= 0
+            or unified_relevance(chunk["score"], score_kind) >= min_relevance
+        ]
+        if anchors and (
+            passages := select_passages(
+                query,
+                {**document, "matchedChunks": anchors},
+                docs_by_source.get(document["id"], []),
+            )
+        ):
+            document["supportingPassages"] = passages
     rerank_status = prepared.git_rerank_status
-    if rerank_cfg.enabled:
-        score_kind = RERANK_SCORE_KIND
-    elif rerank_status is not None and rerank_status.get("scored"):
-        score_kind = GIT_RERANK_SCORE_KIND
-    elif score_kind_override is not None:
-        score_kind = score_kind_override
-    else:
-        score_kind = prepared.manifest.engine.score_kind
     manifest = prepared.manifest
     out: Dict[str, Any] = {
         "collectionName": prepared.name,
@@ -718,43 +760,9 @@ def _finish(
         # Present only when a ranking mode was asked for by name: a caller can
         # then tell a fused order from a silently cosine-ordered one.
         out["ranking"] = ranking_status
+    if ranking_stages is not None:
+        out["rankingStages"] = ranking_stages
     return out
-
-
-def _search_one(
-    base: Path,
-    name: str,
-    query: str,
-    *,
-    options: _SearchOptions,
-) -> Dict[str, Any]:
-    """The dense path: prepare, then finish, with no ranking mode named."""
-    prepared = _prepare(
-        options.generation_bases.get(name, base),
-        name,
-        query,
-        max_chunks=options.max_chunks,
-        score_threshold=options.score_threshold,
-        query_vectors=options.query_vectors,
-        changed_since=options.changed_since,
-        git_provenance=options.git_provenance,
-        git_line_blame=options.git_line_blame,
-        git_rerank=options.git_rerank,
-        detached=name in options.detached,
-    )
-    return _finish(
-        prepared,
-        prepared.nodes,
-        query,
-        max_docs=options.max_docs,
-        max_chunks=options.max_chunks,
-        include_matched_chunks=options.include_matched_chunks,
-        include_full_text=options.include_full_text,
-        include_all_chunks=options.include_all_chunks,
-        rerank_cfg=options.rerank_cfg,
-        git_provenance=bool(options.git_provenance),
-        git_line_blame=bool(options.git_line_blame),
-    )
 
 
 def _fusion_depth(scope_size: int) -> int:
@@ -773,10 +781,7 @@ def _fusion_depth(scope_size: int) -> int:
     output caps still truncate the fused list afterwards (the per-collection
     ``max_chunks`` slice); they decide what is shown, never what a hit scores.
 
-    That independence is the fused score's. With ``[core.v2.rerank]`` enabled the
-    cross-encoder only sees those same ``max_chunks`` survivors per collection,
-    so a larger ``--limit`` still widens the reranker's input; sizing that
-    window independently of the output cap is a separate rerank-policy decision.
+    Exact pre-ranking and neural reranking see the pool before output limits.
     """
     return max(scope_size, 1)
 
@@ -785,7 +790,7 @@ def _fuse_candidates(
     prepared: Sequence[_Prepared],
     query: str,
     *,
-    max_chunks: int,
+    max_chunks: int | None,
     allow_lexical_only: bool,
 ) -> Dict[str, List["NodeWithScore"]]:
     """Fuse the dense and BM25 lists of the WHOLE scope into one order (#205).
@@ -864,7 +869,7 @@ def _fuse_candidates(
         )
         scored[collection].append((relevance, node))
 
-    cap = max(max_chunks, 1)
+    cap = max(max_chunks, 1) if max_chunks is not None else None
     return {
         name: [
             NodeWithScore(node=node, score=relevance)
@@ -876,18 +881,19 @@ def _fuse_candidates(
     }
 
 
-def _search_hybrid(
+def _search_pool(
     base: Path,
     names: Sequence[str],
     query: str,
-    *,
+    mode: str,
     options: _SearchOptions,
 ) -> Dict[str, Any]:
-    """Search every collection, fuse one cross-source order, then describe each."""
+    """Prepare a shared pool before applying independent ranking stages."""
     from indexed.core.v2.manifest import HYBRID_SCORE_KIND
 
     prepared: List[_Prepared] = []
     results: Dict[str, Any] = {}
+    stages_requested = options.prerank or options.rerank_cfg.enabled
     for name in names:
         try:
             prepared.append(
@@ -895,7 +901,7 @@ def _search_hybrid(
                     options.generation_bases.get(name, base),
                     name,
                     query,
-                    max_chunks=options.max_chunks,
+                    max_chunks=0 if stages_requested else options.max_chunks,
                     score_threshold=options.score_threshold,
                     query_vectors=options.query_vectors,
                     changed_since=options.changed_since,
@@ -920,13 +926,12 @@ def _search_hybrid(
         )
         for entry in prepared
     }
-    fused = (
-        {}
-        if len(models) > 1
-        else _fuse_candidates(
+    hybrid_applied = mode == "hybrid" and len(models) <= 1
+    pools = (
+        _fuse_candidates(
             prepared,
             query,
-            max_chunks=options.max_chunks,
+            max_chunks=None if stages_requested else options.max_chunks,
             # A lexical-only candidate is admitted only when nothing narrowed the
             # dense set: BM25 never saw the git filter or the cosine threshold, so
             # it must not smuggle back a file the caller excluded.
@@ -935,28 +940,85 @@ def _search_hybrid(
                 and not (options.score_threshold or 0.0) > 0.0
             ),
         )
+        if hybrid_applied
+        else {entry.name: entry.nodes for entry in prepared}
     )
-    for entry in prepared:
-        applied = len(models) <= 1
-        results[entry.name] = _finish(
-            entry,
-            fused[entry.name] if applied else entry.nodes,
-            query,
-            max_docs=options.max_docs,
-            max_chunks=options.max_chunks,
-            include_matched_chunks=options.include_matched_chunks,
-            include_full_text=options.include_full_text,
-            include_all_chunks=options.include_all_chunks,
-            rerank_cfg=options.rerank_cfg,
-            git_provenance=bool(options.git_provenance),
-            git_line_blame=bool(options.git_line_blame),
-            score_kind_override=HYBRID_SCORE_KIND if applied else None,
-            ranking_status={
-                "mode": "hybrid",
-                "applied": applied,
-                **({} if applied else {"reason": "mixed-embedding-models"}),
-            },
+    score_kind_override = HYBRID_SCORE_KIND if hybrid_applied else None
+    promoted: dict[str, dict[str, NodeWithScore]] = {
+        entry.name: {} for entry in prepared
+    }
+    if options.prerank:
+        for entry in prepared:
+            pool = pools[entry.name]
+            if options.min_relevance > 0:
+                score_kind = _base_score_kind(entry, score_kind_override)
+                pool = [
+                    node
+                    for node in pool
+                    if unified_relevance(float(node.score or 0.0), score_kind)
+                    >= options.min_relevance
+                ]
+            promoted[entry.name] = exact_candidates(
+                query, pool, entry.manifest.reader.type
+            )
+    neural: Dict[str, List["NodeWithScore"]] = {}
+    neural_status: Dict[str, RankingStage] = {}
+    if options.rerank_cfg.enabled:
+        neural, neural_status = rerank_shortlist(
+            query, pools, promoted, options.rerank_cfg, _apply_rerank
         )
+    for entry in prepared:
+        name = entry.name
+        exact = promoted[name]
+        nodes = pools[name]
+        prerank_status: RankingStage = {"applied": False, "reason": "disabled"}
+        if options.prerank:
+            prerank_status = {"applied": False, "reason": "no_exact_match"}
+            if exact:
+                witnesses = {id(node) for node in exact.values()}
+                nodes = sorted(nodes, key=lambda node: id(node) not in witnesses)
+                prerank_status = {"applied": True, "documents": list(exact)}
+            prerank_status["candidates"] = len({source_id(node.node) for node in nodes})
+        if hybrid_applied:
+            nodes = nodes[: max(1, options.max_chunks)]
+        if name in neural:
+            nodes = neural[name]
+        try:
+            results[name] = _finish(
+                entry,
+                nodes,
+                query,
+                max_docs=options.max_docs,
+                max_chunks=options.max_chunks,
+                include_matched_chunks=options.include_matched_chunks,
+                include_full_text=options.include_full_text,
+                include_all_chunks=options.include_all_chunks,
+                neural_applied=name in neural,
+                promoted=frozenset(exact),
+                ranking_stages={
+                    "prerank": prerank_status,
+                    "rerank": neural_status.get(
+                        name, {"applied": False, "reason": "disabled"}
+                    ),
+                }
+                if stages_requested
+                else None,
+                evidence_mode=options.evidence_mode,
+                min_relevance=options.min_relevance,
+                git_provenance=bool(options.git_provenance),
+                git_line_blame=bool(options.git_line_blame),
+                score_kind_override=score_kind_override,
+                ranking_status={
+                    "mode": "hybrid",
+                    "applied": hybrid_applied,
+                    **({} if hybrid_applied else {"reason": "mixed-embedding-models"}),
+                }
+                if mode == "hybrid"
+                else None,
+            )
+        except Exception as exc:
+            logger.error(f"Error searching v2 collection {name}: {exc}")
+            results[name] = {"error": str(exc)}
     return results
 
 

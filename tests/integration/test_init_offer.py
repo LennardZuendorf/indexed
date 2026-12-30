@@ -33,6 +33,7 @@ def _isolated(isolated_home: Path, stub_v2_embedding):
 
 def _repo(path: Path) -> Path:
     (path / ".git").mkdir(parents=True)
+    (path / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     (path / "guide.md").write_text("# penguin migration survey\n", encoding="utf-8")
     return path
 
@@ -182,6 +183,7 @@ def test_a_repository_at_home_is_not_offered_a_definition(
 ):
     home = Path.home()
     (home / ".git").mkdir()
+    (home / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     (home / "projects").mkdir()
     asked = _terminal(monkeypatch)
 

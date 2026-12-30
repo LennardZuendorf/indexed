@@ -1,0 +1,104 @@
+{
+  "schema": "indexed.dogfood-tasks/1",
+  "k": 5,
+  "cases": [
+    {
+      "id": "issue-init-idempotence",
+      "task": "issue lookup",
+      "query": "What does LennardZuendorf/indexed#476 require a second indexed init to rebuild?",
+      "evidence": [
+        {"source": "issues", "id": "LennardZuendorf/indexed#476", "contains": ["rebuilds nothing"]}
+      ]
+    },
+    {
+      "id": "issue-scope-policy",
+      "task": "issue lookup",
+      "query": "In LennardZuendorf/indexed#345, what determines which collections a long-lived MCP server searches?",
+      "evidence": [
+        {"source": "issues", "id": "LennardZuendorf/indexed#345", "contains": ["each request", "worktree root"]}
+      ]
+    },
+    {
+      "id": "definition-scope-resolver",
+      "task": "definition lookup",
+      "query": "Where is resolve_request_scope defined?",
+      "evidence": [
+        {"source": "repo", "id": "src/indexed/mcp/scope.py", "contains": ["async def resolve_request_scope"]}
+      ]
+    },
+    {
+      "id": "definition-rank-fusion",
+      "task": "definition lookup",
+      "query": "Where is reciprocal_rank_fusion defined?",
+      "evidence": [
+        {"source": "repo", "id": "src/indexed/core/v2/lexical.py", "contains": ["def reciprocal_rank_fusion"]}
+      ]
+    },
+    {
+      "id": "path-abstention-contract",
+      "task": "documentation lookup",
+      "query": "In docs/reference/search-output.md, how does a caller recognize a healthy abstention?",
+      "evidence": [
+        {"source": "repo", "id": "docs/reference/search-output.md", "contains": ["abstained: true", "documents: []"]}
+      ]
+    },
+    {
+      "id": "path-scope-precedence",
+      "task": "documentation lookup",
+      "query": "In docs/spec/features/mcp-request-scope/tech.md, are client roots consulted before INDEXED_WORKSPACE?",
+      "evidence": [
+        {"source": "spec", "id": "features/mcp-request-scope/tech.md", "contains": ["roots/list", "INDEXED_WORKSPACE"]}
+      ]
+    },
+    {
+      "id": "cross-source-scope",
+      "task": "cross-source investigation",
+      "query": "How does a long-lived MCP server choose a different collection scope for each request? Find the implementation, the precedence rule, and the issue that explains the workspace decision.",
+      "evidence": [
+        {"source": "repo", "id": "src/indexed/mcp/scope.py", "contains": ["resolve_request_scope"]},
+        {"source": "spec", "id": "features/mcp-request-scope/tech.md", "contains": ["roots/list", "INDEXED_WORKSPACE"]},
+        {"source": "issues", "id": "LennardZuendorf/indexed#345", "contains": ["worktree root", "collections"]}
+      ]
+    },
+    {
+      "id": "cross-source-hybrid-ranking",
+      "task": "cross-source investigation",
+      "query": "Why does Indexed combine keyword search and embeddings for project search, and how does reciprocal rank fusion work? Find the implementation, design, and tracking issue.",
+      "evidence": [
+        {"source": "repo", "id": "src/indexed/core/v2/lexical.py", "contains": ["def reciprocal_rank_fusion"]},
+        {"source": "spec", "id": "tech/core/core-search-ranking.md", "contains": ["BM25", "cosine"]},
+        {"source": "issues", "id": "LennardZuendorf/indexed#205", "contains": ["BM25", "vector fusion"]}
+      ]
+    },
+    {
+      "id": "cross-source-stale-reference",
+      "task": "cross-source investigation",
+      "query": "What protects an agent from expanding a search reference after its content changes? Find the expansion requirement and its tracking issue.",
+      "evidence": [
+        {"source": "spec", "id": "features/expand-context/product.md", "contains": ["chunk", "stale"]},
+        {"source": "issues", "id": "LennardZuendorf/indexed#219", "contains": ["stable result reference", "stale references"]}
+      ]
+    },
+    {
+      "id": "cross-source-abstention",
+      "task": "cross-source investigation",
+      "query": "Why did Indexed add a relevance floor, and how does the JSON payload distinguish a refusal from failed search?",
+      "evidence": [
+        {"source": "repo", "id": "docs/reference/search-output.md", "contains": ["abstained: true", "documents: []"]},
+        {"source": "issues", "id": "LennardZuendorf/indexed#397", "contains": ["unanswerable", "relevance floor"]}
+      ]
+    },
+    {
+      "id": "absent-provider",
+      "task": "insufficient evidence",
+      "query": "Which Heliotrope adapter endpoint enables acoustic fingerprint indexing in Indexed?",
+      "evidence": []
+    },
+    {
+      "id": "absent-ios-workflow",
+      "task": "insufficient evidence",
+      "query": "Which iOS Settings screen lets a user change Indexed's on-device embedding provider?",
+      "evidence": []
+    }
+  ]
+}

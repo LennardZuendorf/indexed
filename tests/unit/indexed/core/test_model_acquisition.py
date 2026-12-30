@@ -225,6 +225,7 @@ class TestFetchOnnxExport:
             return str(snap)
 
         monkeypatch.setattr("huggingface_hub.snapshot_download", fake_download)
+        monkeypatch.setattr(ma, "offline_declared", lambda: False)
         monkeypatch.setattr(ma, "_hub_reachable", lambda: True)
 
         outcome = ma.fetch_onnx_export(snap, model_name="m", repo_id="org/m")
@@ -255,6 +256,7 @@ class TestFetchOnnxExport:
 
         snap = self._snapshot(tmp_path)
         (snap / "onnx").rmdir()
+        monkeypatch.setattr(ma, "offline_declared", lambda: False)
         monkeypatch.setattr(ma, "_hub_reachable", lambda: True)
         monkeypatch.setattr("huggingface_hub.snapshot_download", lambda **kw: str(snap))
 

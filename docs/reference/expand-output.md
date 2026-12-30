@@ -20,6 +20,11 @@ same dict. There is no second query and no second shape.
 
 ## The reference you store
 
+Search hits and targeted `supporting_passages` use the same reference format.
+A supporting passage reopens its own stored chunk and carries the same checkout
+generation as the lead. If a refresh has published a replacement in the
+meantime, it follows the [stale reference contract](#stale-references-are-an-explicit-outcome).
+
 `indexed.ref/1` is an opaque, URL-safe token carried on every search hit:
 
 ```text

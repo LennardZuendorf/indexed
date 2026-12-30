@@ -166,6 +166,7 @@ def test_signature_is_none_when_the_source_path_is_missing(tmp_path: Path):
 def test_iter_watched_files_skips_vcs_and_excluded_dirs(tmp_path: Path):
     (tmp_path / "a.txt").write_text("a")
     (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     (tmp_path / ".git" / "config").write_text("x")
     (tmp_path / "__pycache__").mkdir()
     (tmp_path / "__pycache__" / "m.pyc").write_text("x")

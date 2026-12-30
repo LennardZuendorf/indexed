@@ -14,6 +14,37 @@ A separate workspace scan gave the browser different links and collection types
 from the agent tools. Start each view from the same link scope so alias resolution,
 proofs and missing collections agree across the CLI, MCP and browser.
 
+## Keep test fixtures independent of the offline release profile (2026-12-30)
+
+The release profile sets Hugging Face offline flags and gives tests a private
+temporary tree. Simulated download tests must select the fetch branch while
+stubbing both the Hub probe and the downloader. Tests of locator identity
+should account for the renderer folding long temporary paths across lines.
+
+**Tags:** testing, release, offline, rendering
+
+## An empty `.git` directory is not a worktree boundary (2026-12-30)
+
+**Pattern:** The Cloud runner exposes an empty `.git` directory at a mount boundary.
+Recognizing the directory alone let a plain workspace declaration resolve a source
+above its own root. Real worktrees and ordinary clones have different metadata.
+
+**Rule:** Check for the normal checkout's `HEAD` file or the linked-worktree marker
+before applying the wider source boundary. Give workspace fixtures valid markers.
+
+**Tags:** configuration, worktrees, scope, testing
+
+## Verify the source interval before counting delivered evidence (2026-12-30)
+
+**Pattern:** A matching passage can recur in an archived document or multiple issue
+comments. A heading locator and a ref identify a chunk, but do not by themselves prove
+its line range or issue part. A snippet match alone can credit the wrong source.
+
+**Rule:** Pin the full source bytes and verify the delivered interval and issue-part
+identity independently. Keep absent or ambiguous verification visible in the report.
+
+**Tags:** retrieval, eval, provenance, github
+
 ## Tests that pin a protocol mode test only that mode (2026-12-27)
 
 **Pattern:** every MCP scope test used `mode="legacy"`. A client in its default mode has no

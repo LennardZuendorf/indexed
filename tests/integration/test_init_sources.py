@@ -67,6 +67,7 @@ def _write(path: Path, text: str = "penguin migration survey") -> None:
 def _repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
+    (repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     _write(repo / "README.md")
     _write(repo / "docs" / "guide.md")
     return _define(repo, _files(CODE, "."), _files(DOCS, "docs"))
@@ -240,6 +241,7 @@ def test_a_name_taken_by_another_source_is_never_overwritten(
     before = _manifest(CODE)
     second = tmp_path / "two" / "repo"
     (second / ".git").mkdir(parents=True)
+    (second / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     _write(second / "README.md")
     _define(second, _files(CODE, "."), _files("other-code", "."))
 

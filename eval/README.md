@@ -1,8 +1,8 @@
 # eval
 
-The retrieval evaluation harness: it measures document retrieval on a small pinned
-local corpus, for anyone changing ranking, parsing or connectors. It does not
-evaluate generated answers or prove general benchmark quality.
+The retrieval evaluation harness measures document retrieval and delivered
+evidence on pinned local corpora. The paired developer trial separately
+measures answers and patches on a fixed task set.
 
 ## Run
 
@@ -72,6 +72,122 @@ the repository's human gates.
 | `eval/connectors/` | All nine connector types over a mocked wire: 108 authored documents, 180 judged cases, `report.json` as the committed measurement. |
 
 The held-out mixed corpus in [`m2/`](m2/README.md) has its own README.
+
+## Evidence coverage and live dogfooding
+
+Use the [Quarry fixture](evidence/README.md) to check delivered supporting
+passages with frozen inputs and no credentials. It adds a span and claim scorer
+alongside the existing document-level retrieval gates. The initial fixture is
+for deterministic scoring. Packaged baseline comparisons and timing gates need
+separate evidence before a release can be certified.
+
+The [live dogfood harness](dogfood/tasks.json) measures issue, symbol and spec
+lookup, cross-source diagnosis and insufficient evidence in the real project.
+Copy [its workspace definition](dogfood/indexed.toml) to `indexed.toml` at the
+root of a dedicated Indexed checkout. Run `indexed init` in that checkout to
+build the declared repo, spec and GitHub collections, and `indexed index update`
+to refresh them. The GitHub connector can use `gh` credentials. The file source
+excludes the spec tree and eval files. Match `--store` to the collection store
+when using a private store.
+
+With the installed Indexed tool environment and models available, run this from
+the project root. Add `--skip-rerank` if the cross-encoder is unavailable.
+
+```bash
+indexed_eval_python="$(uv tool dir)/indexed-sh/bin/python"
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 \
+  uv run --no-project --python "$indexed_eval_python" python eval/dogfood/measure.py \
+  --workspace /path/to/dogfood-checkout --passes 3 --out /tmp/indexed-dogfood.json
+```
+
+The live harness compares lexical scan, Indexed hybrid, in-pool exact
+promotion, and narrow and wide local cross-encoder ranking. It records
+per-task results, evidence, returned bytes, warm latency and pair counts.
+Keep the definition, task and corpus hashes fixed for ranking comparisons.
+Use the [developer trials](developer/) for answer quality and patch outcomes.
+
+Use `--product-ranking` with the candidate wheel to run its installed MCP
+hybrid, pre-ranking, reranking and combined modes under the same evidence
+budget. The hybrid result includes a separate exact-admission probe over
+stored passages absent from the returned documents. This reports potential
+evidence availability for exact locators without changing the product results.
+
+For pre-cap candidate IDs, scores, model inputs and a wider shortlist control,
+run the same installed search implementation with instrumentation. This probe
+uses the local MCP search handler directly and records instrumented timings.
+Use the release timing lane to compare transport latency.
+
+```bash
+uv run --offline --no-project --python "$candidate_python" python eval/dogfood/product_diagnostics.py \
+  --workspace /path/to/dogfood-checkout --wheel /path/to/candidate.whl --out /tmp/indexed-dogfood-trace.json
+```
+
+Use `--store` to point the probe at a private copy of the three named collections.
+Use `--case` for a targeted probe or `--skip-rerank` for embedding-only inspection.
+
+### Local release check
+
+Run the release check from a checkout with the project tools provisioned. Use
+an output directory that does not exist and pass `--exit-code` so Task forwards
+the runner's verdict.
+
+```bash
+uv run task --exit-code release:check -- --baseline v0.5.0 --jobs 4 --out /tmp/indexed-release-check
+```
+
+The runner writes `manifest.json`, `summary.json`, `summary.md` and per-lane
+logs. It returns 0 for a complete pass, 1 for a verified failure, and 2 when
+required verification is incomplete. Missing local models or host binaries
+are visible as blocked lanes. Install the same pinned OpenCode version used
+by CI before the offline run. Provision build and locked dependency caches,
+the model snapshots, and the lint tools before disconnecting. Use the same
+machine and resolved baseline for release comparisons. `--audit-online`
+adds the current advisory check. A complete blinded agent study can be
+required with `--paired-report`. Its two wheel digests must match the run.
+
+The release gate checks for per-case evidence regressions in the common
+default mode and separately runs the 0.04 retrieval comparison. The opt-in
+passage and ranking arms provide separate comparison receipts. The timing lane
+freezes per-operation p95 limits from baseline-only calibration before the
+candidate samples. Each margin uses the greatest of 20% of baseline p95,
+twice the baseline sample spread and 50 milliseconds. Baseline drift beyond
+the frozen limit marks the comparison incomplete.
+
+### Paired developer outcomes
+
+[The paired Quarry fixture](developer/paired/) includes a lookup, a cross-source
+diagnosis and a patch. Use independently installed baseline and candidate
+wheels. The runner seeds identical Git workspaces from the frozen evidence
+corpus, leaves each model turn its own workspace and Indexed profile, verifies
+that the scoring rubric is unreadable inside the sandbox, and sends the same
+prompt and tool budget in each arm. The ordinary arm gets the same files, Git
+and issue capture without Indexed MCP. The default schedule counterbalances
+ordinary versus released and released versus candidate across three repeats.
+The model provider session must be available to execute this profile.
+
+```bash
+uv run python scripts/developer_eval_compare.py run \
+  --out /tmp/indexed-paired --codex "$(command -v codex)" \
+  --model gpt-6.2-sol --reasoning medium --hf-home ~/.cache/huggingface \
+  --baseline-wheel /path/to/baseline.whl --baseline-indexed /path/to/baseline/bin/indexed \
+  --candidate-wheel /path/to/candidate.whl --candidate-indexed /path/to/candidate/bin/indexed
+```
+
+Share `blind.json` and the task rubric with a reviewer. Keep `private/` out of
+that review. Supply a JSON object keyed by opaque turn ID, with boolean
+`correct` and `citation_supported` for lookup and diagnosis, and an empty
+object for each patch. Patch acceptance is measured against the hidden test
+in a restricted sandbox after the model turn ends. Then score the pairs.
+
+```bash
+uv run python scripts/developer_eval_compare.py score \
+  --run /tmp/indexed-paired --labels /path/to/blind-labels.json --out /tmp/indexed-paired-score.json
+```
+
+The report keeps correctness, citation support, patch acceptance, elapsed time,
+tool calls, provider token usage and actual Indexed calls distinct. A failed
+provider session leaves a partial receipt and an incomplete status. Use `--case
+lookup --repeats 1` for a diagnostic smoke.
 
 ## Notes
 

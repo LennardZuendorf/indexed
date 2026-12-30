@@ -2,7 +2,7 @@
 
 Successful machine searches share one shape: `indexed index search --json`
 and the MCP tools `search` / `search_collection` use the same payload builder.
-The MCP tools take six optional search kwargs — see [MCP parameters](#mcp-parameters).
+Both tools take the same optional controls. See [MCP parameters](#mcp-parameters).
 For CLI calls, check the exit code before parsing stdout: a non-zero exit may
 contain a non-JSON Rich error panel. On exit 0, parse JSON and read `schema`;
 MCP results have no process exit code, so read `schema` directly.
@@ -465,6 +465,59 @@ number. `ref` is the storable handle for that chunk: hand it to
 context. The reference format, the caps and the stale-refusal contract are
 documented once in [Expand a hit into context](expand-output.md).
 
+### Supporting passages and byte budgets
+
+Use `--evidence-mode targeted` or MCP `evidence_mode="targeted"` to include whole
+supporting chunks from the same authorized indexed document as the lead. Each
+`documents[].supporting_passages` entry carries `text`, `locator`, `ref`, `chunk`,
+and `reason` (`query_terms`, `same_section`, or `neighbor`). Issue-comment
+passages also carry `url` when the comment has its own address. The locator
+has the same semantics as a hit locator, and `expand` accepts its ref.
+The relevance floor selects the matches that can anchor supporting passages.
+A below-floor chunk can appear as supporting context for a surviving match.
+
+`--max-response-bytes` or MCP `max_response_bytes` bounds the compact JSON
+body encoded as UTF-8. Both surfaces count punctuation, escaping, refs and
+metadata. With targeted evidence the default cap is 50,000 bytes. An explicit
+cap also works with `lead` evidence mode. The settings live under
+`core.v2.search.evidence_mode` and `core.v2.search.max_response_bytes`.
+
+The packer gives each document a chance to keep its lead, then adds supporting
+passages by document in rounds, then remaining matches. It omits whole entries
+and keeps the supporting passages with an admitted lead. Read `evidence.status`
+for `complete`, `truncated`, or `metadata_exceeds_budget`. The last outcome
+returns the fixed source and request metadata with empty results when the
+metadata alone exceeds the cap. The same object reports `admitted_hits`,
+`omitted_hits`, `admitted_passages`, and `omitted_passages`. Source errors and
+relevance-floor outcomes retain their existing fields. The human passage view
+labels supporting excerpts separately.
+
+### Ranking controls
+
+`--prerank/--no-prerank` and MCP `prerank` override
+`core.v2.search.prerank`. Pre-ranking promotes existing candidates that match
+an explicit indexed file path, a qualified GitHub issue such as `owner/repo#42`,
+a Jira key, or a code definition. It preserves their base scores and relevance
+floor on exact witnesses before result limits so a weak exact match cannot
+displace an otherwise reportable result. A bare GitHub issue number does not
+identify a repository.
+
+`--rerank/--no-rerank` and MCP `rerank` override
+`core.v2.rerank.enabled`. The local cross-encoder scores one representative
+chunk each for at most eight distinct documents across the scope. It keeps
+up to the configured `core.v2.rerank.top_n` for each scored collection and
+reports `score_kind: "rerank"` on the scored results. Equal neural scores
+follow shortlist order. Using both controls gives exact matches priority in
+the shortlist, and the cross-encoder then orders the scored results.
+
+The `ranking` entries report `prerank` and `rerank` separately, plus the number
+of documents delivered from each collection. Stages state whether they
+applied, their candidate counts when available, and the promoted or scored
+document IDs. Sources outside the shortlist keep their base results. If the
+cross-encoder is unavailable or returns unusable scores, the response uses
+the usable base or pre-ranked results and records `unavailable` or
+`unusable_scores` in the neural stage. The source verdict describes retrieval.
+
 ### What `score_kind` changes about `relevance`
 
 `relevance` is the one number you can sort across collections, so each kind maps
@@ -602,10 +655,8 @@ status resources (`resource://collections/status` and
 
 ## MCP parameters
 
-Both search tools — `search` and `search_collection` — accept the same six
-optional kwargs, plus the [`workspace`](../mcp-server.md#repository-scope-mcp-roots-env-or-flag)
-scope selector that every tool takes. Each of the six only *adds* to the payload or narrows the result set;
-none changes its shape.
+Both search tools accept these options and the
+[`workspace`](../mcp-server.md#repository-scope-mcp-roots-env-or-flag) scope selector.
 
 | kwarg | Type | Effect | Omitted means |
 |---|---|---|---|
@@ -615,6 +666,10 @@ none changes its shape.
 | `git_line_blame` | `bool` | Adds the hit [`git` block](#hit-git-block). | The configured default, `[core.v2.search] git_line_blame`. |
 | `git_rerank` | `bool` | Re-ranks by git recency, churn and author signals; documents then report `score_kind: "git-rerank"`. | The configured default, `[core.v2.search] git_rerank`. |
 | `include_freshness` | `bool` | Adds the [`freshness[]`](#freshness) array. | No `freshness` array — this kwarg has no configured default. |
+| `evidence_mode` | `"lead"` or `"targeted"` | Selects matching chunks or matching chunks with supporting passages. | The configured mode, shipped as `lead`. |
+| `max_response_bytes` | positive integer | Caps canonical compact UTF-8 bytes for the response body. | The configured cap, or 50,000 bytes for targeted evidence. |
+| `prerank` | `bool` | Promotes scoped exact matches from the retrieved pool. | `core.v2.search.prerank`, shipped disabled. |
+| `rerank` | `bool` | Applies the local cross-encoder to a bounded shortlist. | `core.v2.rerank.enabled`, shipped disabled. |
 
 **Omitting a kwarg means "use the configured default", not `false`.** The three
 git flags are `Optional[bool]` and start as `None`, so the tool can tell "the

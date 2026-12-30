@@ -68,10 +68,11 @@ def _patch_fake(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
 # --------------------------------------------------------------------------
 
 
-def _hub_reachable(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The Hub answers the bounded probe (the network itself is never dialled)."""
+def _fake_reachable_hub(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Simulate a reachable Hub for tests that also replace the downloader."""
     import indexed.core.model_acquisition as ma
 
+    monkeypatch.setattr(ma, "offline_declared", lambda: False)
     monkeypatch.setattr(ma, "_hub_reachable", lambda: True)
 
 
@@ -129,7 +130,7 @@ def test_build_heals_a_weights_only_cache_into_the_onnx_backend(
     monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
     snap = _cached_snapshot_without_onnx(tmp_path)
     captured = _patch_fake(monkeypatch)  # must never be constructed
-    _hub_reachable(monkeypatch)
+    _fake_reachable_hub(monkeypatch)
 
     calls: list[dict[str, object]] = []
 
@@ -181,7 +182,7 @@ def test_a_first_download_lands_the_export_for_the_next_search(
 
     monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
     snap = _hub_snapshot(tmp_path, "rev-downloaded")
-    _hub_reachable(monkeypatch)
+    _fake_reachable_hub(monkeypatch)
 
     def download(**kwargs: object) -> _FakeEmbed:
         (snap / "model.safetensors").write_bytes(b"\x00" * 8)  # weights, no export

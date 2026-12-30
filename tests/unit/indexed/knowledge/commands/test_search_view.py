@@ -57,6 +57,7 @@ def _console(monkeypatch, **kwargs) -> Console:
 def _terminal(monkeypatch, width=80, **kwargs) -> Console:
     for name in ("NO_COLOR", "FORCE_COLOR"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("TERM", "xterm-256color")
     kwargs.setdefault("color_system", "standard")
     return _console(monkeypatch, width=width, force_terminal=True, **kwargs)
 

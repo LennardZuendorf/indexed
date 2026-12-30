@@ -33,7 +33,15 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
 from indexed.core.result_identity import is_identity_text, result_identity
 from indexed.protocols.reference import reference_for_chunk
-from indexed.protocols.results import SEARCH_SCHEMA, Hit, SourceState, SourceStatus
+from indexed.protocols.results import (
+    DEFAULT_EVIDENCE_BYTES,
+    SEARCH_SCHEMA,
+    EvidenceBudget,
+    EvidenceMode,
+    Hit,
+    SourceState,
+    SourceStatus,
+)
 from indexed.utils.git_meta import (
     filter_skip_message,
     line_blame_skip_message,
@@ -206,6 +214,8 @@ def build_search_payload(
     suppressed_documents: int = 0,
     top_suppressed_relevance: Optional[float] = None,
     global_fallback: bool = False,
+    evidence_mode: EvidenceMode = "lead",
+    max_response_bytes: int | None = None,
 ) -> Dict[str, Any]:
     """Turn the core search result into the documented payload.
 
@@ -242,6 +252,8 @@ def build_search_payload(
     collection_errors: List[Dict[str, Any]] = []
     searched: List[str] = []
     freshness: List[Dict[str, Any]] = []
+    ranking: List[Dict[str, Any]] = []
+    exact_documents: set[Tuple[str, str]] = set()
     # Declarations decide a source's verdict when the engine cannot (missing,
     # unusable, empty), so their error replaces the engine's lookalike one.
     declared: Dict[str, Mapping[str, Any]] = {
@@ -313,6 +325,8 @@ def build_search_payload(
             freshness.append({"collection": collection_name, **verdict})
 
         searched.append(collection_name)
+        if isinstance(stages := collection_data.get("rankingStages"), dict):
+            ranking.append({"collection": collection_name, **stages, "delivered": 0})
         raw_score_kind = collection_data.get("scoreKind")
         # A collection is fed by exactly one reader, so its source type is a
         # document-level fact. Absent when the manifest does not say (a v1
@@ -327,6 +341,8 @@ def build_search_payload(
             doc_id = str(doc.get("id", ""))
             doc_url = doc.get("url") or ""
             key = (collection_name, doc_id)
+            if doc.get("exactMatch"):
+                exact_documents.add(key)
             if key not in documents:
                 # Key order is the documented one (docs/spec/tech/app/app-search-result-contract.md):
                 # document facts first, hits last.
@@ -352,6 +368,10 @@ def build_search_payload(
                 doc_text = doc.get("text")
                 entry["_identity_text"] = doc_text if isinstance(doc_text, str) else ""
                 documents[key] = entry  # type: ignore[assignment]
+                if evidence_mode == "targeted":
+                    entry["_supporting_passages"] = _supporting_passages(
+                        collection_name, collection_data.get("generation"), doc
+                    )
 
             for chunk_data in doc.get("matchedChunks", []) or []:
                 text, metadata = chunk_parts(chunk_data)
@@ -405,7 +425,7 @@ def build_search_payload(
                 )
 
     # Best first. Ties keep discovery order: sort is stable.
-    ranked.sort(key=lambda item: item[0], reverse=True)
+    ranked.sort(key=lambda item: (item[1] in exact_documents, item[0]), reverse=True)
     ordered: List[Dict[str, Any]] = []
     admitted: set[Tuple[str, str]] = set()
     for _, key, hit in ranked:
@@ -471,8 +491,173 @@ def build_search_payload(
         payload["freshness"] = answered_freshness
     if global_fallback:
         payload["scope"] = dict(GLOBAL_STORE_SCOPE)
-    _admit_references(payload, pending_refs)
+    if ranking:
+        payload["ranking"] = ranking
+        by_collection = {row["collection"]: row for row in ranking}
+        for doc in documents_out:
+            if (row := by_collection.get(doc["collection"])) is not None:
+                row["delivered"] += 1
+    if max_response_bytes is not None or evidence_mode == "targeted":
+        for hit, token in pending_refs:
+            hit["ref"] = token
+        _pack_evidence(
+            payload,
+            evidence_mode,
+            max_response_bytes
+            if max_response_bytes is not None
+            else DEFAULT_EVIDENCE_BYTES,
+        )
+    else:
+        _admit_references(payload, pending_refs)
     return payload
+
+
+def _supporting_passages(
+    collection: str, generation: str | None, document: dict[str, Any]
+) -> list[dict[str, Any]]:
+    passages = []
+    doc_url = document.get("url") or ""
+    for candidate in document.get("supportingPassages", ()):
+        text, metadata = chunk_parts(candidate)
+        number = candidate.get("chunkNumber")
+        ref = reference_for_chunk(
+            collection, document["id"], number, text, generation=generation
+        )
+        if ref is None:
+            continue
+        passage = {
+            "text": strip_context_prefix(text, metadata),
+            "locator": build_locator(metadata, doc_url),
+            "ref": ref,
+            "chunk": number,
+            "reason": candidate["reason"],
+        }
+        comment_url = metadata.get("commentUrl")
+        if isinstance(comment_url, str) and comment_url and comment_url != doc_url:
+            passage["url"] = comment_url
+        passages.append(passage)
+    return passages
+
+
+def compact_search_json(payload: Any) -> str:
+    """Canonical representation for measuring the negotiated response budget."""
+    return json.dumps(
+        payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+    )
+
+
+def _pack_evidence(payload: dict[str, Any], mode: EvidenceMode, cap: int) -> None:
+    """Pack one lead per document, then support and other matches in rounds."""
+    candidates = payload["documents"]
+    documents: list[dict[str, Any]] = []
+    hits_remaining = payload["counts"]["hits"]
+    passages_remaining = sum(
+        len(doc.get("supporting_passages", ())) for doc in candidates
+    )
+    budget: EvidenceBudget = {
+        "mode": mode,
+        "max_response_bytes": cap,
+        "status": "truncated" if hits_remaining or passages_remaining else "complete",
+        "admitted_hits": 0,
+        "omitted_hits": hits_remaining,
+        "admitted_passages": 0,
+        "omitted_passages": passages_remaining,
+    }
+    payload["evidence"] = budget
+    # Keep the payload's documents array empty while measuring metadata changes.
+    payload["documents"] = []
+    counts = payload["counts"]
+    counts.update(hits=0, documents=0)
+    sources = {row["collection"]: row for row in payload["sources"] if "hits" in row}
+    ranking = {row["collection"]: row for row in payload.get("ranking", ())}
+    for row in sources.values():
+        row["hits"] = 0
+    for row in ranking.values():
+        row["delivered"] = 0
+
+    def byte_size(value: Any) -> int:
+        return len(compact_search_json(value).encode("utf-8"))
+
+    def update_status() -> None:
+        budget["status"] = (
+            "truncated"
+            if budget["omitted_hits"] or budget["omitted_passages"]
+            else "complete"
+        )
+
+    def fits(document_bytes: int) -> bool:
+        update_status()
+        return byte_size(payload) + document_bytes <= cap
+
+    if not fits(0):
+        budget["status"] = "metadata_exceeds_budget"
+        return
+
+    def count_hit(name: str, delta: int) -> None:
+        counts["hits"] += delta
+        if name in sources:
+            sources[name]["hits"] += delta
+        budget["admitted_hits"] += delta
+        budget["omitted_hits"] -= delta
+
+    def count_doc(name: str, delta: int) -> None:
+        counts["documents"] += delta
+        if name in ranking:
+            ranking[name]["delivered"] += delta
+
+    admitted = []
+    document_bytes = 0
+    for candidate in candidates:
+        name = candidate["collection"]
+        row = {**candidate, "hits": candidate["hits"][:1]}
+        row.pop("supporting_passages", None)
+        cost = byte_size(row) + int(bool(documents))
+        count_hit(name, 1)
+        count_doc(name, 1)
+        if fits(document_bytes + cost):
+            documents.append(row)
+            admitted.append((candidate, row))
+            document_bytes += cost
+        else:
+            count_hit(name, -1)
+            count_doc(name, -1)
+
+    for field in ("supporting_passages", "hits"):
+        is_hit = field == "hits"
+        for index in range(
+            int(is_hit),
+            max((len(doc.get(field, ())) for doc, _ in admitted), default=0),
+        ):
+            for candidate, row in admitted:
+                entries = candidate.get(field, ())
+                if index >= len(entries):
+                    continue
+                name = row["collection"]
+                value = entries[index]
+                # Existing nonempty arrays pay a comma and one value. A first
+                # supporting passage also pays for its new object member.
+                cost = 1 + (
+                    byte_size(value)
+                    if field in row
+                    else byte_size({field: [value]}) - 2
+                )
+                if is_hit:
+                    count_hit(name, 1)
+                else:
+                    budget["admitted_passages"] += 1
+                    budget["omitted_passages"] -= 1
+                if fits(document_bytes + cost):
+                    row.setdefault(field, []).append(value)
+                    document_bytes += cost
+                    continue
+                if is_hit:
+                    count_hit(name, -1)
+                else:
+                    budget["admitted_passages"] -= 1
+                    budget["omitted_passages"] += 1
+
+    update_status()
+    payload["documents"] = documents
 
 
 #: The documented ceiling for one search payload (``docs/reference/search-output.md``).
@@ -725,6 +910,8 @@ def _finalize_document(doc: Dict[str, Any]) -> Dict[str, Any]:
         out["git"] = doc["git"]
     out["score_kind"] = doc["score_kind"]
     out["hits"] = hits
+    if passages := doc.get("_supporting_passages"):
+        out["supporting_passages"] = passages
     return out
 
 

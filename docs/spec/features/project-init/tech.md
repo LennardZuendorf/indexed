@@ -3,7 +3,7 @@ type: feature-tech
 feature: project-init
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-27
+updated: 2026-12-30
 ---
 
 # Feature: Project Init — Tech
@@ -41,7 +41,8 @@ issue [#476](https://github.com/LennardZuendorf/indexed/issues/476)
 - A declared name is a valid collection name and does not look like a stable id. The form
   `text:text@text` is refused as in `use`.
 - `path` is relative to the directory holding `indexed.toml`, written with `/`. It must
-  resolve inside the Git root (without Git, that directory), symlinks included. Absolute
+  resolve inside the Git root (without Git, that directory), symlinks included. An empty
+  `.git` directory does not establish a Git root. Absolute
   paths, `~` and backslashes are refused. It need not exist.
 - `url` is `http(s)://host[:port][/path]`. `@`, `?` and `#` are refused. The host is a DNS
   name, an IPv4 address or an IPv6 address in brackets; the port is 1 to 65535.

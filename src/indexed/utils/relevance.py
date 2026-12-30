@@ -44,6 +44,9 @@ def unified_relevance(raw_score: float, score_kind: str) -> float:
       exactly.
     """
     if score_kind == "rerank":
+        if raw_score < 0:
+            exp_score = math.exp(raw_score)
+            return exp_score / (1.0 + exp_score)
         return 1.0 / (1.0 + math.exp(-raw_score))
     if score_kind in HIGHER_IS_BETTER:  # "cosine", "git-rerank"
         return raw_score

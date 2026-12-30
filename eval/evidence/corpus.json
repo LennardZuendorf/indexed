@@ -1,0 +1,63 @@
+{
+  "schema": "indexed.eval.evidence-corpus.v1",
+  "corpus_id": "quarry-request-evidence-v1",
+  "tree_sha256": "587761752d9b65d9bc69cb0e4af665762550c8f8cd0a0ae9282170d3e830ebda",
+  "files": [
+    {
+      "path": "issues/41.md",
+      "collection": "quarry-issues",
+      "document_id": "fixtures/quarry#41",
+      "sha256": "5a3247b0dd69dbf8e6de389b813aade9a840186b78eac80b3ae5082e5211c044",
+      "bytes": 506
+    },
+    {
+      "path": "issues/44.md",
+      "collection": "quarry-issues",
+      "document_id": "fixtures/quarry#44",
+      "sha256": "4f073f5239be83e84af8e6309efdfdb9637656e06204070a957a7ace58b255bf",
+      "bytes": 373
+    },
+    {
+      "path": "repo/scope.py",
+      "collection": "quarry-repo",
+      "document_id": "scope.py",
+      "sha256": "24daeaa832e398f779d13fb6cde3148c01e6e91b45a9b1507675996a740e9d9f",
+      "bytes": 305
+    },
+    {
+      "path": "repo/snapshots.py",
+      "collection": "quarry-repo",
+      "document_id": "snapshots.py",
+      "sha256": "d134c253898cbed705376dbecc6342eab90478c6f8ede89aa3919bc69f3ea042",
+      "bytes": 482
+    },
+    {
+      "path": "spec/duplicate-passages.md",
+      "collection": "quarry-spec",
+      "document_id": "duplicate-passages.md",
+      "sha256": "464cedb3c82a0c150a1de6820f82a5625ff220ab49cde22f2fc2baec6617888f",
+      "bytes": 126
+    },
+    {
+      "path": "spec/evidence-lifecycle.md",
+      "collection": "quarry-spec",
+      "document_id": "evidence-lifecycle.md",
+      "sha256": "b7c713b8fcee10e45f213caf26cd2e231e8c2cf6f15b034c001f5aba4f5e426d",
+      "bytes": 728
+    },
+    {
+      "path": "spec/request-scope-v1.md",
+      "collection": "quarry-spec",
+      "document_id": "request-scope-v1.md",
+      "sha256": "011fb0eeeb8deb1815da58e33b1a1dabbcfd58a310faad7fb1edfec28aebe8ee",
+      "bytes": 195
+    },
+    {
+      "path": "spec/request-scope.md",
+      "collection": "quarry-spec",
+      "document_id": "request-scope.md",
+      "sha256": "1ed106e7654bdb8b52fa8560b198e4665cbd9c27a2267b4e31747da4b1439699",
+      "bytes": 373
+    }
+  ]
+}

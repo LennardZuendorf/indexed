@@ -26,6 +26,7 @@ from indexed.core.result_identity import (
     result_identity,
     strip_control,
 )
+from indexed.protocols.results import SupportingPassage
 from indexed.utils.git_meta import (
     filter_skip_message,
     line_blame_skip_message,
@@ -59,6 +60,7 @@ class ChunkInfo(TypedDict):
     # Document-level git provenance (v2 files collections + --git-provenance
     # only); absent means the field is not part of the output at all.
     git: NotRequired[Dict[str, Any]]
+    exact_match: NotRequired[bool]
 
 
 def _source_path(raw_path: Any, url: Any) -> str:
@@ -265,6 +267,15 @@ def _advisories(results: Dict[str, Any]) -> None:
             _print_git_option_skips(skips, message)
             console.print()
 
+    for collection, data in results.items():
+        reason = data.get("rankingStages", {}).get("rerank", {}).get("reason")
+        if reason == "unavailable":
+            print_warning(f"The cross-encoder is unavailable for {collection}.")
+        elif reason == "unusable_scores":
+            print_warning(
+                f"The cross-encoder returned unusable scores for {collection}."
+            )
+
     freshness_verdicts = _freshness_verdicts(results)
     if freshness_verdicts:
         _print_freshness_advisories(freshness_verdicts)
@@ -330,12 +341,23 @@ def _documents_by_relevance(
     ordered: list[ChunkInfo] = []
     for collection, rows in by_collection.items():
         kind = _score_kind(results[collection])
-        rows.sort(key=lambda hit: _relevance(hit.get("score"), kind), reverse=True)
+        rows.sort(
+            key=lambda hit: (
+                hit.get("exact_match", False),
+                _relevance(hit.get("score"), kind),
+            ),
+            reverse=True,
+        )
         ordered.extend(rows)
     return ordered
 
 
-def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]:
+def _ranked_hits(
+    results: Dict[str, Any],
+    *,
+    documents: bool,
+    admitted: dict[tuple[str, str], set[int | None]] | None = None,
+) -> list[ChunkInfo]:
     hits: list[ChunkInfo] = []
     for name, source in results.items():
         if "error" in source:
@@ -344,6 +366,13 @@ def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]
         for doc in source.get("results", []):
             chunks = doc.get("matchedChunks") or doc.get("matched_chunks") or []
             doc_id = doc.get("id") or ""
+            if admitted is not None:
+                allowed = admitted.get((name, doc_id), set())
+                chunks = [
+                    chunk for chunk in chunks if chunk.get("chunkNumber") in allowed
+                ]
+                if not chunks:
+                    continue
             path = _source_path(doc.get("path"), doc.get("url"))
             best = _row_chunk(
                 chunks,
@@ -366,6 +395,7 @@ def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]
                         heading=heading,
                         generation=source.get("generation"),
                         git=doc.get("git") or {},
+                        exact_match=bool(doc.get("exactMatch")),
                         score=doc.get("score", chunk.get("score"))
                         if documents
                         else chunk.get("score"),
@@ -374,8 +404,9 @@ def _ranked_hits(results: Dict[str, Any], *, documents: bool) -> list[ChunkInfo]
     if documents:
         return _documents_by_relevance(hits, results)
     hits.sort(
-        key=lambda hit: _relevance(
-            hit.get("score"), _score_kind(results[hit["collection"]])
+        key=lambda hit: (
+            hit.get("exact_match", False),
+            _relevance(hit.get("score"), _score_kind(results[hit["collection"]])),
         ),
         reverse=True,
     )
@@ -571,6 +602,7 @@ def format_search_results(
     source_roots: Dict[str, str] | None = None,
     rerun: List[str] | None = None,
     offer_browse: bool = False,
+    evidence_payload: Dict[str, Any] | None = None,
 ) -> List[ChunkInfo]:
     """Render the ranked passages, or a list of documents when content is hidden.
 
@@ -580,9 +612,34 @@ def format_search_results(
     ``offer_browse`` adds the hint to browse them.
     """
     _advisories(results)
-    hits = _ranked_hits(results, documents=not show_content)
+    supporting: dict[tuple[str, str], list[SupportingPassage]] = {}
+    admitted = None
+    if evidence_payload is not None:
+        admitted = {
+            (doc["collection"], doc["id"]): {hit.get("chunk") for hit in doc["hits"]}
+            for doc in evidence_payload["documents"]
+        }
+        supporting = {
+            (doc["collection"], doc["id"]): doc["supporting_passages"]
+            for doc in evidence_payload["documents"]
+            if doc.get("supporting_passages")
+        }
+        budget = evidence_payload["evidence"]
+        if budget["status"] == "metadata_exceeds_budget":
+            print_warning("The response byte limit cannot fit the search metadata.")
+            return []
+        if budget["status"] == "truncated":
+            print_warning(
+                f"The response byte limit omitted {budget['omitted_hits']} matches "
+                f"and {budget['omitted_passages']} supporting passages."
+            )
+    hits = _ranked_hits(results, documents=not show_content, admitted=admitted)
     if not hits:
-        if not abstained and not any("error" in data for data in results.values()):
+        if (
+            not abstained
+            and not (evidence_payload and evidence_payload["evidence"]["omitted_hits"])
+            and not any("error" in data for data in results.values())
+        ):
             print_warning(
                 f'No results found for "{query}". Try broadening your search terms or checking collection contents.'
             )
@@ -615,19 +672,24 @@ def format_search_results(
     if not selected:
         return []
     look = glyphs(console)
+    views = []
+    for hit in selected:
+        view = _hit_view(
+            hit,
+            show_content=show_content,
+            verbose=verbose,
+            kind=_score_kind(results[hit["collection"]], label_v1=verbose),
+            root=(source_roots or {}).get(hit["collection"]),
+            look=look,
+        )
+        if show_content:
+            view.supporting_passages = supporting.pop(
+                (hit["collection"], hit["doc_id"]), []
+            )
+        views.append(view)
     print_hits(
         console,
-        [
-            _hit_view(
-                hit,
-                show_content=show_content,
-                verbose=verbose,
-                kind=_score_kind(results[hit["collection"]], label_v1=verbose),
-                root=(source_roots or {}).get(hit["collection"]),
-                look=look,
-            )
-            for hit in selected
-        ],
+        views,
         query,
         verbose=verbose,
     )

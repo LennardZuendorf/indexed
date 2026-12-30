@@ -452,6 +452,7 @@ def files_at(value: str) -> str:
 def repo(tmp_path: Path) -> Path:
     root = tmp_path / "repo"
     (root / ".git").mkdir(parents=True)
+    (root / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     (root / "docs").mkdir()
     (tmp_path / "outside").mkdir()
     return root
