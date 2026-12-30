@@ -46,6 +46,7 @@ def _repo(path: Path, definition: str = "") -> Path:
 
 def _commit(repo: Path) -> Path:
     """A real commit, so ``init`` builds a checkout-managed collection."""
+    (repo / ".git" / "HEAD").unlink()
     (repo / ".git").rmdir()
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
     for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "seed"]):

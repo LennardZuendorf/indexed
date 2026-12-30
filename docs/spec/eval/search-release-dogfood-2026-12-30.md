@@ -62,5 +62,18 @@ The neural model improved abstention on both unsupported queries and reduced
 positive claim coverage by five claims. The eight- and 24-pair shortlists
 delivered the same six claims. The exact probe found five scoped witnesses,
 all already in the fused pool. Exact pre-ranking matched hybrid coverage.
-The two ranking stages remain opt-in. This trace measures delivered search evidence.
-The paired developer trial measures the effect on answers and patches.
+The two ranking stages remain opt-in. This trace measures delivered search
+evidence. The paired developer trial measures the effect on answers and patches.
+
+## Packaged evidence checks
+
+On the frozen evidence fixture, v0.5.0 and the candidate matched on both
+surfaces in common default mode. Document recall was 0.7273, span recall was
+0.6250, and claim recall was 0.5833. Both completed five of the eight
+answerable cases and matched the two expected negative outcomes.
+
+On the request-scope task, the repaired candidate delivered the second
+required issue comment in targeted mode with a 16 KiB cap. The installed CLI,
+MCP `search`, and MCP `search_collection` each reopened its citation. Case
+span recall rose from 0.25 to 0.50 and claim recall from 0.00 to 0.50. The
+separate spec claim remained outstanding, so task completion was unchanged.
