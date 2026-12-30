@@ -13,6 +13,29 @@ from indexed.eval.evidence_capture import (
 from indexed.protocols.reference import decode_reference, reference_for_chunk
 
 
+def test_wire_tokenizer_removes_embedding_truncation_and_padding(
+    tmp_path: Path,
+) -> None:
+    from tokenizers import Tokenizer
+    from tokenizers.models import WordLevel
+    from tokenizers.pre_tokenizers import Whitespace
+
+    from indexed.eval.evidence_capture import load_wire_tokenizer
+
+    tokenizer = Tokenizer(
+        WordLevel({"[UNK]": 0, "[PAD]": 1, "word": 2}, unk_token="[UNK]")
+    )
+    tokenizer.pre_tokenizer = Whitespace()
+    tokenizer.enable_truncation(max_length=4)
+    tokenizer.enable_padding(length=4, pad_id=1)
+    snapshot = tmp_path / "tokenizer.json"
+    tokenizer.save(str(snapshot))
+
+    wire = load_wire_tokenizer(snapshot)
+    assert len(wire.encode("word " * 11, add_special_tokens=False).ids) == 11
+    assert len(wire.encode("word", add_special_tokens=False).ids) == 1
+
+
 def source(
     text: str, *, path: Path | None = None, parts: tuple[SourcePart, ...] = ()
 ) -> AttestedSource:

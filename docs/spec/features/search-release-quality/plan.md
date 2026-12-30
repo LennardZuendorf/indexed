@@ -40,19 +40,19 @@ Use `779d2097378126677fc99388415aa348d8c59862` and compare against `33e3209766f8
 - [x] Add `tests/unit/test_release_check.py` for failure/blocked precedence, an omitted required lane, dependency blocking, disjoint run roots, bounds, and interruption with durable reports. Run it before implementing the runner.
 - [x] Add `scripts/release_check.py` with explicit lane prerequisites, bounds and persisted status, wired as `release:check` in `Taskfile.yml`. Exercise its narrow smoke and show unimplemented mandatory lanes as blocked.
 - [x] Add `tests/e2e/search_evidence.py` as the first installed smoke. Use one spec source and explicit workspace scoping. Exercise CLI JSON search, MCP `search` and `search_collection`, and reopen the same citation through CLI and MCP for both wheels.
-- [ ] Extend the smoke to a packaged request-scope task in `tests/e2e/` with reusable prebuilt-wheel support in `tests/e2e/run.sh`. From outside both source trees, run installed CLI JSON and MCP search and expansion against the same three sources. Verify citation text and source state, refresh one checkout, exercise the stale ref and prove a second workspace cannot use it. Run the common search mode on each wheel and score both captures with unit 1. Retain the receipts, record unsupported baseline options, and keep candidate-only measurements separately labeled.
+- [x] Extend the smoke to a packaged request-scope task in `tests/e2e/` with reusable prebuilt-wheel support in `tests/e2e/run.sh`. From outside both source trees, run installed CLI JSON and MCP search and expansion against the same three sources. Verify citation text and source state, refresh one checkout, exercise the stale ref and prove a second workspace cannot use it. Run the common search mode on each wheel and score both captures with unit 1. Retain the receipts, record unsupported baseline options, and keep candidate-only measurements separately labeled.
 
 ### search-release-quality/3 — Share a bounded supporting-passage response
 
 - [x] Add tests to the retrieval, shared golden payload, worker and scope/expand suites for off-pool spans, per-document fairness, exact serialized budget, and lease publication races. Pin legacy default golden bytes and use multibyte and escaped text on both paths.
 - [x] Reuse loaded snapshots in `core/v2/retrieval.py` and generation leases in `core/engine.py`. Project selected chunks through `mcp/formatting.py` and add typed opt-in `evidence_mode=targeted` with `max_response_bytes` via ConfigService. Expose both options through CLI and MCP and route unsupported worker requests to the direct path. Update the search/expand references and test CLI rendering and CLI/MCP JSON parity.
-- [ ] Run same-pool passage replay with fixed lead, neighbor and targeted arms. Test a negative, a source failure, exact references and refresh. Record wire bytes, tokens, evidence and latency.
+- [x] Run same-pool passage replay with fixed lead, neighbor and targeted arms. Test a negative, a source failure, exact references and refresh. Record wire bytes, tokens, evidence and latency.
 
 ### search-release-quality/4 — Add independent ranking controls
 
 - [x] Add retrieval tests for the four combinations, settings precedence, stable ties, explicit source-qualified matches, missing model, unusable scores and candidate limits independent of output limits.
 - [x] Reuse hybrid candidates and the local cross-encoder. Introduce measured pre-ranking for in-pool scoped exact candidates and a separate injection trial. Add bounded reranking over a maximum of eight distinct document candidates initially. Keep legacy rerank compatibility, preserve the floor and report requested-stage failures and applied settings.
-- [ ] Compare the four combinations on the offline and live dogfood cases. Keep an unmodified hybrid arm and a diagnostic wider shortlist. Retain stages, exact admission, cross-encoder pairs, relevance and delivered span coverage.
+- [x] Compare the four combinations on the offline and live dogfood cases. Keep an unmodified hybrid arm and a diagnostic wider shortlist. Retain stages, exact admission, cross-encoder pairs, relevance and delivered span coverage.
 
 ### search-release-quality/5 — Run the complete release and paired task profiles
 

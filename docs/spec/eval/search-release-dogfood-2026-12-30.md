@@ -70,7 +70,22 @@ evidence. The paired developer trial measures the effect on answers and patches.
 On the frozen evidence fixture, v0.5.0 and the candidate matched on both
 surfaces in common default mode. Document recall was 0.7273, span recall was
 0.6250, and claim recall was 0.5833. Both completed five of the eight
-answerable cases and matched the two expected negative outcomes.
+answerable cases and matched the two expected negative outcomes. The separate
+23-case retrieval gate passed with hit rate at five of 1.000 and mean reciprocal
+rank of 0.8991 for both wheels.
+
+The candidate replay gave all passage modes the same 16 KiB limit and ordered
+lead anchors. The native targeted response produced the same coverage as the
+targeted replay.
+
+| Passage mode | Span recall | Claim recall | Complete positive tasks | Median response tokens |
+|---|---:|---:|---:|---:|
+| Lead | 62.50% | 58.33% | 5/8 | 657.5 |
+| One neighbor | 70.83% | 66.67% | 6/8 | 759.5 |
+| Targeted | 75.00% | 75.00% | 6/8 | 863 |
+
+Token counts use the pinned MiniLM vocabulary on each complete serialized
+response with padding and truncation disabled.
 
 On the request-scope task, the repaired candidate delivered the second
 required issue comment in targeted mode with a 16 KiB cap. The installed CLI,

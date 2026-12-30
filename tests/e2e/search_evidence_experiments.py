@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from time import perf_counter
 from typing import Any
 
+from indexed.eval.evidence_capture import load_wire_tokenizer
 from indexed.protocols.reference import decode_reference, reference_for_chunk
 
 from search_evidence_workflow import (
@@ -183,9 +184,7 @@ async def candidate_experiments(
     common: list[dict[str, Any]],
     tokenizer_path: str,
 ) -> dict[str, Any]:
-    from tokenizers import Tokenizer
-
-    tokenizer = Tokenizer.from_file(tokenizer_path)
+    tokenizer = load_wire_tokenizer(tokenizer_path)
     known = {
         (doc["collection"], doc["id"], hit["chunk"]): hit
         for row in common

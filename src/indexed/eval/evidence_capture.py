@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from indexed.eval.evidence import (
     Document,
@@ -20,8 +20,21 @@ from indexed.eval.evidence import (
 )
 from indexed.protocols.reference import decode_reference
 
+if TYPE_CHECKING:
+    from tokenizers import Tokenizer
+
 CAPTURE_SCHEMA = "indexed.eval.packaged-evidence/1"
 REPORT_SCHEMA = "indexed.eval.packaged-evidence-comparison/1"
+
+
+def load_wire_tokenizer(path: str | Path) -> Tokenizer:
+    """Use the pinned vocabulary to count the entire serialized response."""
+    from tokenizers import Tokenizer
+
+    tokenizer = Tokenizer.from_file(str(path))
+    tokenizer.no_truncation()
+    tokenizer.no_padding()
+    return tokenizer
 
 
 @dataclass(frozen=True)
