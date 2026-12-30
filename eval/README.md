@@ -112,6 +112,19 @@ budget. The hybrid result includes a separate exact-admission probe over
 stored passages absent from the returned documents. This reports potential
 evidence availability for exact locators without changing the product results.
 
+For pre-cap candidate IDs, scores, model inputs and a wider shortlist control,
+run the same installed search implementation with instrumentation. This probe
+uses the local MCP search handler directly and records instrumented timings.
+Use the release timing lane to compare transport latency.
+
+```bash
+uv run --offline --no-project --python "$candidate_python" python eval/dogfood/product_diagnostics.py \
+  --workspace /path/to/dogfood-checkout --wheel /path/to/candidate.whl --out /tmp/indexed-dogfood-trace.json
+```
+
+Use `--store` to point the probe at a private copy of the three named collections.
+Use `--case` for a targeted probe or `--skip-rerank` for embedding-only inspection.
+
 ### Local release check
 
 Run the release check from a checkout with the project tools provisioned. Use
