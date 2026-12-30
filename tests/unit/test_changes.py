@@ -28,6 +28,10 @@ _spec.loader.exec_module(ci)
         (["src/indexed/cli/install.py"], "lint test e2e"),
         (["src/indexed/eval/runner.py"], "lint test e2e eval"),
         (["src/indexed/connectors/files/connector.py"], "lint test e2e eval"),
+        (
+            ["src/indexed/connectors/files/files_document_converter.py"],
+            "lint test e2e eval bench",
+        ),
         (["src/indexed/config/cli.py"], "lint test e2e"),
         (["src/indexed/config/commands/get.py"], "lint test e2e"),
         # Speed-relevant: the engine and what `index search` runs.

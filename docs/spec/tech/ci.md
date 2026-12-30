@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-26
+updated: 2026-12-30
 applies: [".github/workflows/**", Taskfile.yml, scripts/changes.py]
 ---
 
@@ -20,7 +20,7 @@ Each name is a job and, unless marked inline, a Task command.
 | `lint` | `task lint` | ruff, ty, import graph, actionlint with a pinned shellcheck (it silently uses whichever is on PATH, so local and CI results differed) |
 | `audit` | `task audit` | OSV, for dependency changes |
 | `test` | `task test` | unit (parallel) + integration (serial), coverage ≥85% over both |
-| `e2e` | `task e2e` | the wheel installed in a venv, installer and OpenCode host smokes |
+| `e2e` | `task e2e` | installed wheel, graph lifecycle, installer and OpenCode host smokes |
 | `eval` | inline | [retrieval gate](retrieval-eval-gate/README.md), PR and manual only |
 | `bench` | inline | [speed against the PR base](ci-benchmarking/ci-benchmarking.md), PR and manual only |
 | `ci` | `scripts/changes.py gate` | the one check to require |
@@ -44,7 +44,7 @@ untracked files.
 - Skills, installers, hooks and the plugin manifest ship, so they count as code.
 - `eval` runs for `core`, `eval`, `connectors`, `parsing` and its own harness.
 - `bench` runs for `core`, `parsing`, `tests/benchmarks/` and what else the timed
-  search executes; connectors only run in its setup. `task check` leaves it to CI
+  search and graph operations execute. `task check` leaves it to CI
   and says so. Saved results under `.benchmarks/baselines/` run nothing.
 - Build config, lockfiles, the CI workflow and the script run all. Shared test
   helpers run every code part.
