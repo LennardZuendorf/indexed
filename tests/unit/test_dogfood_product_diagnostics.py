@@ -135,4 +135,8 @@ def test_exact_opportunity_distinguishes_floor_and_pool_membership(diagnostics):
     assert low["fused_exact_chunk_clearing_floor"] is None
     assert out["fused_exact_chunk"] is None
     assert result["outside_fused_pool"] == [{"collection": name, "document": "out.py"}]
+    assert result["unscored_injection"] == {
+        "witnesses": [{"source": "repo", "document": "out.py", "chunk": 1}],
+        "witnessed_claims": [claim],
+    }
     assert result["additional_claims_available_in_stored_exact_documents"] == [claim]

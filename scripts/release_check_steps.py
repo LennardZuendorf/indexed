@@ -549,9 +549,15 @@ class Check:
 
     def host(self, host: str) -> None:
         candidate = self.lane_receipt("package_candidate")
+        env = self.env
         if host == "opencode":
+            env = dict(
+                self.env,
+                OPENCODE_DISABLE_MODELS_FETCH="1",
+                OPENCODE_DISABLE_FREE_MODELS="1",
+            )
             version = execute(
-                "opencode", "--version", cwd=self.external, env=self.env
+                "opencode", "--version", cwd=self.external, env=env
             ).strip()
             normalized = version.removeprefix("opencode ").removeprefix("v")
             self.receipt["opencode_version"] = normalized
@@ -567,7 +573,7 @@ class Check:
             host,
             "--require-hosts",
             cwd=self.external,
-            env=self.env,
+            env=env,
             incomplete_codes=(2,),
         )
         self.receipt.update(host=host, wheel_sha256=candidate["sha256"])
