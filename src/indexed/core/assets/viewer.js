@@ -46,20 +46,27 @@ const graph = {
   }),
   edges: payload.edges.map((e, i) => ({ ...e, cyid: "e" + i, source: e.from, target: e.to })),
 };
-const gapCounts = new Map(),
-  nodeGaps = new Map();
-for (const gap of payload.gaps || []) {
-  const note = gap.code === "unavailable" ? "Collection unavailable · " + gap.collection : gap.detail;
-  gapCounts.set(note, (gapCounts.get(note) || 0) + 1);
-  if (!gap.at) continue;
-  if (!nodeGaps.has(gap.at)) nodeGaps.set(gap.at, new Set());
-  nodeGaps.get(gap.at).add(note);
+const nodeGaps = new Map();
+function visibleGap(gap) {
+  return !gap.at || visible.has(gap.at);
 }
-const notes = Array.from(gapCounts, ([note, count]) => (count === 1 ? note : note + " × " + count));
-if (payload.truncated) notes.push("More links exist than are drawn.");
-if (payload.omitted) notes.push(payload.omitted + " more commits not shown.");
-$("#notes").hidden = !notes.length;
-$("#notes").textContent = notes.join(" · ");
+function showGaps() {
+  nodeGaps.clear();
+  const gapCounts = new Map();
+  for (const gap of payload.gaps || []) {
+    if (!visibleGap(gap)) continue;
+    const note = gap.code === "unavailable" ? "Collection unavailable · " + gap.collection : gap.detail;
+    gapCounts.set(note, (gapCounts.get(note) || 0) + 1);
+    if (!gap.at) continue;
+    if (!nodeGaps.has(gap.at)) nodeGaps.set(gap.at, new Set());
+    nodeGaps.get(gap.at).add(note);
+  }
+  const notes = Array.from(gapCounts, ([note, count]) => (count === 1 ? note : note + " × " + count));
+  if (payload.truncated) notes.push("More links exist than are drawn.");
+  if (payload.omitted) notes.push(payload.omitted + " more commits not shown.");
+  $("#notes").hidden = !notes.length;
+  $("#notes").textContent = notes.join(" · ");
+}
 for (const key of new Set(graph.edges.map((e) => e.relation))) {
   const b = document.createElement("button");
   b.dataset.rel = key;
@@ -224,7 +231,7 @@ const cy = cytoscape({
   container: $("#map"),
   elements: { nodes, edges },
   layout: { name: "preset", padding: 30 },
-  minZoom: 0.015,
+  minZoom: 0.001,
   maxZoom: 5,
   autoungrabify: true,
   boxSelectionEnabled: false,
@@ -425,7 +432,7 @@ function regexPaths(pattern, paths) {
     throw Error("Unsupported path regex. Use up to 256 characters without groups or nested repeats.");
   // Keep expensive patterns off the UI thread, even for standalone HTML.
   const workerSource =
-    "onmessage=({data:[pattern,paths]})=>{try{const re=new RegExp(pattern);postMessage(paths.filter(path=>path && re.test(path)))}catch(e){postMessage(e.message)}}";
+    "onmessage=({data:[pattern,paths]})=>{try{const re=new RegExp(pattern,'u');postMessage(paths.filter(path=>path && re.test(path)))}catch(e){postMessage(e.message)}}";
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
     const worker = new Worker(url);
@@ -632,6 +639,7 @@ function refreshGroups() {
     }
     for (const e of graph.edges) cy.$id(e.cyid).toggleClass("filtered", !matches(e));
   });
+  showGaps();
   $("#restore").hidden = visible.size > 0;
   for (const b of document.querySelectorAll("[data-rel]"))
     b.setAttribute("aria-pressed", String(b.dataset.rel === filter));
@@ -693,6 +701,7 @@ $("form").onsubmit = (e) => {
 $("#download").onclick = () => {
   const snapshot = JSON.parse(raw);
   snapshot.nodes = Object.fromEntries(Object.entries(snapshot.nodes).filter(([id]) => visible.has(id)));
+  snapshot.gaps = (snapshot.gaps || []).filter(visibleGap);
   snapshot.edges = snapshot.edges.filter((_, i) => matches(graph.edges[i]));
   if (snapshot.hops) snapshot.hops = snapshot.hops.filter((_, i) => matches(graph.edges[i]));
   if (!visible.has(snapshot.center)) snapshot.center = null;
