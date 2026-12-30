@@ -21,7 +21,6 @@ from indexed.core.v2.file_resolution import (
     declared_roots,
     resolve_files,
 )
-from indexed.protocols.links import reference_to_dict
 
 _GRAPH_FILE = "property_graph_store.json"
 _META_FILE = "links_meta.json"
@@ -262,12 +261,8 @@ def write_links(
             )
 
     references, roots = resolve_files(nodes, directory or storage.parent, reader or {})
-    for reference in references:
-        ref = reference_to_dict(reference)
-        add(
-            (ref["source"], ref["relation"], ref["target"]),
-            {**ref["proof"], "doc": nodes[ref["source"]]["doc"]},
-        )
+    for source, relation, target, proof in references:
+        add((source, relation, target), {**proof, "doc": nodes[source]["doc"]})
 
     _save(storage, nodes, {t: [p[k] for k in sorted(p)] for t, p in proofs.items()})
     meta = {"schema": _SCHEMA, "extractor": EXTRACTOR_VERSION, "complete": complete}

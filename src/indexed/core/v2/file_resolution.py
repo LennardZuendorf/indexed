@@ -30,6 +30,7 @@ class FileInventory:
     roots: tuple[str, ...] = ()
     checkout: Path | None = None
     modules: dict[str, set[NodeKey]] = field(init=False, default_factory=dict)
+    paths: dict[NodeKey, tuple[Path, Path]] = field(init=False, default_factory=dict)
 
     def __post_init__(self) -> None:
         # A package chain establishes its own dotted name, never a basename alias.
@@ -46,8 +47,9 @@ class FileInventory:
                     parent = parent.parent
                 roots.add(parent)
             for root in roots:
-                if module.is_relative_to(root):
-                    parts = module.relative_to(root).parts
+                count = len(root.parts)
+                if module.parts[:count] == root.parts:
+                    parts = module.parts[count:]
                     if not parts or not all(part.isidentifier() for part in parts):
                         continue
                     name = ".".join(parts)
@@ -108,13 +110,18 @@ def resolve_local(
     source: NodeKey, fact: FileDeclaration, inventory: FileInventory
 ) -> FileResolution:
     """Only explicit file paths can be deferred to another verified collection."""
-    path = Path(source.id)
-    if not path.is_relative_to(inventory.root) or ".." in path.parts:
-        return FileResolution("rejected")
+    paths = inventory.paths.get(source)
+    if paths is None:
+        path = Path(source.id)
+        if not path.is_relative_to(inventory.root) or ".." in path.parts:
+            return FileResolution("rejected")
+        paths = path, path.relative_to(inventory.root)
+        inventory.paths[source] = paths
+    path, relative = paths
     if fact.relation == "imports":
         if not all(p.isidentifier() for p in fact.target.lstrip(".").split(".") if p):
             return FileResolution("rejected")
-        matches = _imports(path.relative_to(inventory.root), fact.target, inventory)
+        matches = _imports(relative, fact.target, inventory)
         if len(matches) != 1:
             return FileResolution("ambiguous" if matches else "unresolved")
         target = next(iter(matches))
@@ -125,11 +132,10 @@ def resolve_local(
             return FileResolution("rejected")
         if dest is None:
             return FileResolution("rejected")
-        target = (
-            inventory.files.get(dest.relative_to(inventory.root).as_posix())
-            if dest.is_relative_to(inventory.root)
-            else None
-        )
+        try:
+            target = inventory.files.get(dest.relative_to(inventory.root).as_posix())
+        except ValueError:
+            target = None  # Sibling of a managed collection.
         if target is None:
             checkout = inventory.checkout
             return FileResolution(
@@ -183,7 +189,7 @@ def declared_roots(root: Path) -> tuple[str, ...]:
 
 def resolve_files(
     nodes: dict[str, dict[str, Any]], directory: Path, reader: dict[str, Any]
-) -> tuple[list[Reference], tuple[str, ...]]:
+) -> tuple[list[tuple[str, str, str, dict]], tuple[str, ...]]:
     """Rebuild all derived facts, including those owned by unchanged files."""
     owners = {i: p for i, p in nodes.items() if i.startswith("file|local|")}
     if not owners:
@@ -198,27 +204,33 @@ def resolve_files(
     root = Path(base).resolve()
     checkout = _checkout_root(directory, root)
     files = {}
+    owner_ids = {}
+    paths = {}
     for owner, row in owners.items():
         key = parse_node_id(owner)
         path = Path(key.id)
         for k in ("path", "pending", "checkout_path"):
             row.pop(k, None)
-        if not path.is_relative_to(root) or ".." in path.parts:
+        if ".." in path.parts:
             continue
         try:
+            relative = path.relative_to(root)
             if path.resolve(strict=False) != path:
                 continue
         except ValueError, OSError:
             continue
-        relative = path.relative_to(root).as_posix()
-        row["path"] = relative
+        row["path"] = relative.as_posix()
+        owner_ids[key] = owner
+        paths[key] = path, relative
         if checkout:
             row["checkout_path"] = path.relative_to(checkout).as_posix()
-        files[relative] = key
+        files[row["path"]] = key
     inventory = FileInventory(root, files, declared_roots(root), checkout)
+    inventory.paths = paths
     refs = []
     for key in files.values():
-        row = owners[key.node_id]
+        source = owner_ids[key]
+        row = owners[source]
         for index, declaration in enumerate(row.get("declarations", [])):
             fact = FileDeclaration(
                 declaration["relation"],
@@ -227,7 +239,14 @@ def resolve_files(
             )
             result = resolve_local(key, fact, inventory)
             if result.reference:
-                refs.append(result.reference)
+                refs.append(
+                    (
+                        source,
+                        fact.relation,
+                        owner_ids[result.reference.target],
+                        declaration["proof"],
+                    )
+                )
             elif result.status != "rejected":
                 row.setdefault("pending", []).append(
                     {

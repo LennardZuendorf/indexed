@@ -592,3 +592,23 @@ def test_declared_root_changes_without_embedded_changes(tmp_path):
     project.symlink_to(tmp_path / "outside")
     update(tmp_path, [])
     assert not opened(storage).out(source, {"imports"})
+
+
+def test_repeated_facts_preserve_encoded_ids_and_locality(tmp_path):
+    name = 'src/a |"%.py'
+    owners = [
+        file_doc(
+            f"{folder}/main.py",
+            ("imports", "pkg"),
+            ("links", "./a%20%7C%22%25.py"),
+            ("links", "./a%20%7C%22%25.py"),
+        )
+        for folder in ("src", "other")
+    ]
+    target = file_doc(name)
+    write_links(tmp_path, None, [*owners, target, file_doc("pkg.py")], [], created=True)
+    store = opened(tmp_path)
+    (edge,) = store.into(target["links"]["node"]["id"])
+    assert edge["source"] == owners[0]["links"]["node"]["id"]
+    assert [p["locator"] for p in edge["proofs"]] == ["#L2", "#L3"]
+    assert store.out(owners[1]["links"]["node"]["id"], {"links"}) == []
