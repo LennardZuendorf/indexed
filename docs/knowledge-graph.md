@@ -1,4 +1,47 @@
-# Knowledge graph: why is this line here?
+# Knowledge graph
+
+## Explore the graph in your browser
+
+If you already [indexed your repository](../README.md#quick-start), run this
+from its root. File links and Python imports work without Git history.
+
+```bash
+indexed graph open
+```
+
+The command opens a self-contained snapshot of your active collections in
+your browser. If you have no `indexed.toml`, the snapshot can include all
+collections in your store. Use `--collection-name` to limit it to one.
+
+![The Indexed repository graph with files grouped by folder and unused nodes hidden](img/knowledge-graph.png)
+
+To reproduce the view above with your own files, run
+`indexed graph open --kind file --hide-unused`. Then try tracing a dependency.
+
+1. Select **Imports** to focus on Python dependencies. Search for a module
+   by filename in **Find a node** and select a result.
+2. Blue connections come from files that import the selected module. Orange
+   connections lead to its dependencies. Select a connection to read the
+   source line. Drag to pan or pinch to zoom on a phone.
+3. Switch to **Links** to find Markdown or HTML pages that point to the file,
+   or **References** for paths written in prose or comments. Choose **All**
+   to restore the other connections in the snapshot.
+4. Open **All groups** to toggle folders or change **Group by** to
+   **Collection**. Colors follow the grouping. In **Filters**, collection
+   names distinguish individual indexes such as `code` and `wiki`. Collection
+   types distinguish sources such as Files and GitHub. Two Files collections
+   can have different names and still share a type.
+
+**Hide unused nodes** hides nodes with no connections left in the current
+view. An unresolved target means Indexed found a reference but could not
+match it to a node. If the graph reaches its node limit, narrow the
+[command-line filters](#browse-the-active-collections) and open it again.
+
+To include recent edits, run `indexed index update` and then `indexed graph open`.
+For a script or agent, use `indexed graph export --json` or
+[follow a specific file](#find-importers-before-editing-a-file).
+
+## Why is this line here?
 
 Indexed can walk from a line of code to the commit that last changed it, the pull request
 that delivered that commit and the issue the pull request closes. Only recorded links are
@@ -108,8 +151,6 @@ Filtered neighbors cannot lead to further nodes. The starting node stays visible
 CLI overviews default to 3,000 nodes, the maximum. Use a smaller positive
 `--limit` to reduce the snapshot.
 
-Choose groups and filter by path, collection type, node kind or relation.
-**Hide unused nodes** hides nodes with no incoming or outgoing connections in
-the filtered view. Click a connection to read the evidence. **JSON** exports
-the visible graph. The HTML contains the full snapshot, including source
-quotes and paths, even when filters hide them. Share it accordingly.
+**JSON** downloads the visible graph. The HTML contains the full snapshot,
+including source quotes and paths, even when browser filters hide them.
+Before sharing HTML, limit the snapshot with the CLI filters above.

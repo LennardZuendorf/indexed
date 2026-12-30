@@ -182,6 +182,20 @@ Details: [search results](https://github.com/LennardZuendorf/indexed/blob/main/d
 [expanding a result](https://github.com/LennardZuendorf/indexed/blob/main/docs/reference/expand-output.md) and
 [all commands](https://github.com/LennardZuendorf/indexed/blob/main/docs/cli.md).
 
+### Explore the knowledge graph
+
+Before changing a module, see which files import it and which guides link to it.
+Open the graph from the same collections you search, then select a connection
+to see where it was recorded.
+
+```bash
+indexed graph open
+```
+
+![Indexed repository files grouped by folder, with connections for Python imports, documentation links and path references](docs/img/knowledge-graph.png)
+
+[Learn how to filter the graph and follow connections](https://github.com/LennardZuendorf/indexed/blob/main/docs/knowledge-graph.md#explore-the-graph-in-your-browser).
+
 ### Use Git in a search
 
 Limit a search to recently changed files, or see who last touched a result. `--freshness`
