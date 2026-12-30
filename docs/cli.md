@@ -9,6 +9,7 @@ indexed init                              # model + data dirs; builds what index
 
 # Create collections (Jira/Confluence auto-detect Cloud vs Server from --url)
 indexed index create files --collection my-project --path ./src
+indexed index create files --collection notes --path ./NOTES.md   # one file: its folder is the base
 indexed index create jira --collection jira-issues --url https://your-domain.atlassian.net
 indexed index create confluence --collection wiki --url https://your-domain.atlassian.net/wiki
 indexed index create outline --collection docs
