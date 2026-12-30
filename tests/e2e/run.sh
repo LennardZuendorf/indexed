@@ -20,6 +20,7 @@ uv pip install --quiet --python "$work/venv/bin/python" -r "$work/requirements.t
 uv pip install --quiet --python "$work/venv/bin/python" --no-deps "$wheel"
 export WHEEL="$wheel" INDEXED="$work/venv/bin/indexed" PYTHON="$work/venv/bin/python"
 
+"$PYTHON" -I tests/e2e/smoke_graph.py
 tests/e2e/smoke_claude_code.sh
 tests/e2e/smoke_codex.sh
 # The OpenCode smoke drives the real host. CI installs it; a local run without
