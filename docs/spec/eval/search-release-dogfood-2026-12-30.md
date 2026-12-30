@@ -28,3 +28,14 @@ use isolated timing for a release decision.
 Use the [live dogfooding runbook](../../../eval/README.md#evidence-coverage-and-live-dogfooding)
 to replay the ranking arms. The task file SHA-256 was
 `2f2ff4a08c06446addb8d38e63d9c19f08056af4e820cd4402918c5eb8be997d`.
+
+## Candidate-pool trace
+
+A separate instrumented pass on the same three queries verified identical
+ordered pre-cap document and chunk identities across the four product arms
+and a 24-pair diagnostic arm. The fused pool held 13,668 chunks for the
+symbol query, 16,907 for the issue query, and 16,902 for the unsupported
+query. Each bounded neural mode scored eight pairs per query and the wider
+arm scored 24 per query. All five modes covered both lookup requirements.
+Only the neural modes abstained on the unsupported query. The exact-admission
+probe found no scoped exact witness outside the fused pool in these cases.
