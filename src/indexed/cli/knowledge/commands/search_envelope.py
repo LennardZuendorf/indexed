@@ -86,15 +86,23 @@ def emit_search(
 ) -> None:
     """Print the payload, or hand the envelope its extended copy."""
     if not output.active():
-        output.emit(payload)
+        if "evidence" in payload:
+            import typer
+
+            from indexed.mcp.formatting import compact_search_json
+
+            typer.echo(compact_search_json(payload))
+        else:
+            output.emit(payload)
         return
 
-    hits = [hit for document in payload["documents"] for hit in document["hits"]]
-    terms = query_terms(payload["query"])
-    # Stable, so equal relevance keeps the payload's order.
-    for rank, hit in enumerate(sorted(hits, key=lambda h: -h["relevance"]), 1):
-        hit["rank"] = rank
-        hit["matched_terms"] = matched_terms(hit["text"], terms)
+    if "evidence" not in payload:
+        hits = [hit for document in payload["documents"] for hit in document["hits"]]
+        terms = query_terms(payload["query"])
+        # Stable, so equal relevance keeps the payload's order.
+        for rank, hit in enumerate(sorted(hits, key=lambda h: -h["relevance"]), 1):
+            hit["rank"] = rank
+            hit["matched_terms"] = matched_terms(hit["text"], terms)
 
     unanswered = set()
     for source in payload["sources"]:
@@ -104,6 +112,10 @@ def emit_search(
     for entry in payload["collection_errors"]:
         if entry["collection"] not in unanswered:
             output.warn("search_option_skipped", entry["error"])
+
+    if "evidence" in payload:
+        output.set_data(payload)
+        return
 
     names = [source["collection"] for source in payload["sources"]]
     output.set_data(

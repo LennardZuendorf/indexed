@@ -29,6 +29,7 @@ from ...utils.components.theme import (
 from ...utils.components import print_error, print_info
 from ...errors import exit_code_for, format_cli_error
 from indexed.core.errors import CoreError, EmptyQueryError
+from indexed.core.facade_config import evidence_options
 from indexed.config.errors import ConfigurationError
 from indexed.config.storage import get_collections_path, get_global_root
 from indexed.utils.publish_lock import reading
@@ -191,6 +192,25 @@ def search(
             "overrides core.v2.rerank for this search)."
         ),
     ),
+    prerank: Optional[bool] = typer.Option(
+        None,
+        "--prerank/--no-prerank",
+        help="Promote exact scoped paths, tracker keys and definitions (core.v2.search.prerank).",
+        rich_help_panel="Evidence and ranking",
+    ),
+    evidence_mode: Optional[str] = typer.Option(
+        None,
+        "--evidence-mode",
+        help="Return lead matches or targeted supporting passages (lead, targeted).",
+        rich_help_panel="Evidence and ranking",
+    ),
+    max_response_bytes: Optional[int] = typer.Option(
+        None,
+        "--max-response-bytes",
+        min=1,
+        help="Bound the compact UTF-8 search body in bytes.",
+        rich_help_panel="Evidence and ranking",
+    ),
     changed_since: Optional[str] = typer.Option(
         None,
         "--changed-since",
@@ -306,6 +326,8 @@ def search(
 
     if min_relevance is not None and not 0.0 <= min_relevance <= 1.0:
         raise typer.BadParameter("--min-relevance must be between 0 and 1")
+    if evidence_mode is not None and evidence_mode not in ("lead", "targeted"):
+        raise typer.BadParameter("--evidence-mode must be lead or targeted")
 
     svc_search = this_module.svc_search
     source_config_class = this_module.SourceConfig
@@ -366,7 +388,9 @@ def search(
     # --rerank/--no-rerank overrides [core.v2.rerank] enabled for this one
     # search (v2 only); omitted (None, the default) means "use the
     # configured default" — same None-means-config-default idiom as --limit.
-    rerank_kwargs = {"rerank": rerank} if rerank is not None else {}
+    rerank_kwargs: dict[str, Any] = {"rerank": rerank} if rerank is not None else {}
+    if prerank is not None:
+        rerank_kwargs["prerank"] = prerank
 
     # Display storage mode indicator (not in verbose/simple mode, to keep logs clean)
     if not is_verbose_mode() and not simple:
@@ -517,6 +541,13 @@ def search(
     # relevance and the abstention verdict cannot move with the number of results
     # asked for (the reranker's own candidate window is a separate policy).
     search_cfg = _load_search_config()
+    requested_mode = (
+        "targeted" if evidence_mode == "targeted" else "lead" if evidence_mode else None
+    )
+    mode, budget = evidence_options(search_cfg, requested_mode, max_response_bytes)
+    if requested_mode is not None or mode == "targeted":
+        engine_kwargs["evidence_mode"] = mode
+    bounded = mode == "targeted" or budget is not None
     effective_max_docs = limit if limit is not None else search_cfg.max_docs
     effective_max_chunks = limit * 3 if limit is not None else search_cfg.max_chunks
     score_threshold = search_cfg.score_threshold
@@ -526,6 +557,11 @@ def search(
     # engine (#397). 0 disables it, exactly like score_threshold's own "0 = off".
     floor = min_relevance if min_relevance is not None else search_cfg.min_relevance
     effective_floor = float(floor) if floor else None
+    use_prerank = (
+        prerank if prerank is not None else getattr(search_cfg, "prerank", False)
+    )
+    if use_prerank:
+        rerank_kwargs["min_relevance"] = effective_floor or 0.0
     # Opt-in query-time git options (v2 files collections only). An omitted
     # --git-provenance means "configured default", exactly like --limit/--rerank.
     # Only the requested keys are splatted: the CLI search fakes have fixed
@@ -566,7 +602,9 @@ def search(
         # decided it; `or ()` keeps ty from narrowing it to None here.
         declared_scope = list(declarations or ())
         unanswered = output.active() and not named_collection_requested
-        if unanswered or (declared_scope and not named_collection_requested):
+        if unanswered or (
+            (declared_scope or bounded) and not named_collection_requested
+        ):
             if simple:
                 from indexed.mcp.formatting import build_search_payload
 
@@ -580,6 +618,8 @@ def search(
                         # twin branch reports it too (the #397 contract).
                         min_relevance=effective_floor,
                         global_fallback=global_fallback,
+                        evidence_mode=mode,
+                        max_response_bytes=budget,
                     ),
                     collections_path=collections_path,
                     workspace=workspace,
@@ -666,7 +706,7 @@ def search(
 
     # One floor for both renderings: the human list must never show a hit the
     # JSON payload abstained on.
-    from indexed.mcp.formatting import apply_relevance_floor
+    from indexed.mcp.formatting import apply_relevance_floor, build_search_payload
 
     # The floor deletes whole documents whose every hit is below the threshold,
     # so judge the cap before it: a capped fetch that loses one document would
@@ -676,21 +716,24 @@ def search(
     results = floor_outcome.results
 
     # Format and display results
-    if simple:
-        from indexed.mcp.formatting import build_search_payload
-
+    payload = None
+    if simple or bounded:
+        payload = build_search_payload(
+            results,
+            query,
+            sources=declarations,
+            min_relevance=effective_floor,
+            abstained=floor_outcome.abstained,
+            suppressed_hits=floor_outcome.rejected_hits,
+            suppressed_documents=floor_outcome.rejected_documents,
+            top_suppressed_relevance=floor_outcome.top_rejected_relevance,
+            global_fallback=global_fallback,
+            evidence_mode=mode,
+            max_response_bytes=budget,
+        )
+    if simple and payload is not None:
         emit_search(
-            build_search_payload(
-                results,
-                query,
-                sources=declarations,
-                min_relevance=effective_floor,
-                abstained=floor_outcome.abstained,
-                suppressed_hits=floor_outcome.rejected_hits,
-                suppressed_documents=floor_outcome.rejected_documents,
-                top_suppressed_relevance=floor_outcome.top_rejected_relevance,
-                global_fallback=global_fallback,
-            ),
+            payload,
             collections_path=collections_path,
             workspace=workspace,
             limits=limits,
@@ -727,6 +770,9 @@ def search(
                     "--no-content": no_content or None,
                     "--min-relevance": min_relevance,
                     "--rerank": rerank,
+                    "--prerank": prerank,
+                    "--evidence-mode": evidence_mode,
+                    "--max-response-bytes": max_response_bytes,
                     "--changed-since": changed_since,
                     "--git-provenance": git_provenance,
                     "--git-line-blame": git_line_blame,
@@ -735,6 +781,7 @@ def search(
                     "--verbose": verbose or None,
                 }
             ),
+            evidence_payload=payload,
         )
         if global_fallback and not names:
             print_info(GLOBAL_STORE_SCOPE["note"])

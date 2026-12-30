@@ -34,6 +34,7 @@ from indexed.core.errors import (
     UnknownEngineVersionError,
 )
 from indexed.core.expand import build_expand_payload
+from indexed.protocols.results import EvidenceMode
 from indexed.core.runtime import runtime_status, start_runtime, stop_runtime
 from indexed.core.history import (
     build_history,
@@ -812,6 +813,9 @@ def search(
     *,
     engine: Optional[str] = None,
     rerank: Optional[bool] = None,
+    prerank: Optional[bool] = None,
+    min_relevance: float | None = None,
+    evidence_mode: EvidenceMode | None = None,
     ranking: Optional[str] = None,
     changed_since: Optional[str] = None,
     git_provenance: Optional[bool] = None,
@@ -891,6 +895,17 @@ def search(
                     if context.freshness == "foreign"
                 ),
                 rerank=rerank,
+                **({"prerank": prerank} if prerank is not None else {}),
+                **(
+                    {"min_relevance": min_relevance}
+                    if min_relevance is not None
+                    else {}
+                ),
+                **(
+                    {"evidence_mode": evidence_mode}
+                    if evidence_mode is not None
+                    else {}
+                ),
                 ranking=ranking,
                 changed_since=changed_since,
                 git_provenance=git_provenance,

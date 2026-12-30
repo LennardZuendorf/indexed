@@ -1,6 +1,6 @@
 ---
 type: hub
-updated: 2026-12-27
+updated: 2026-12-30
 ---
 
 # Plan
@@ -43,6 +43,7 @@ Freshness, linked evidence and Slack are on `main`, unreleased
 | project-init | [product](features/project-init/product.md), [plan](features/project-init/plan.md) |
 | project-search | [product](features/project-search/product.md), [plan](features/project-search/plan.md) |
 | retrieval-eval | [product](features/retrieval-eval/product.md), [plan](features/retrieval-eval/plan.md) |
+| search-release-quality | [product](features/search-release-quality/product.md), [plan](features/search-release-quality/plan.md) |
 | workspace-selection | [product](features/workspace-selection/product.md), [plan](features/workspace-selection/plan.md) |
 
 ## Decisions

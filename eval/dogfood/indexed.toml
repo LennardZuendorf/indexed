@@ -1,0 +1,17 @@
+# Dogfood the CLI and MCP against the same three collections. Run `indexed init`
+# to build missing collections, then `indexed index update` to refresh them.
+# The GitHub connector reads its credentials from the environment or `gh`.
+version = 2
+
+[sources.indexed-dogfood-repo]
+type = "files"
+path = "."
+exclude = ['(^|/)docs/spec(/|$)', '(^|/)eval(/|$)']
+
+[sources.indexed-dogfood-spec]
+type = "files"
+path = "docs/spec"
+
+[sources.indexed-dogfood-issues]
+type = "github"
+repos = ["LennardZuendorf/indexed"]

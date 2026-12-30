@@ -15,6 +15,7 @@ from indexed.config.store import read_user_settings
 from indexed.core.v2._common import resolve_rerank_config as resolve_rerank_config
 from indexed.core.v2._common import resolve_search_config as resolve_search_config
 from indexed.core.v2.config_models import CoreV2SearchConfig as CoreV2SearchConfig
+from indexed.protocols.results import EvidenceMode
 from indexed.utils.duration import parse_interval
 
 if TYPE_CHECKING:
@@ -31,6 +32,26 @@ _RETIRED_ENGINE = (
     "Engine v1 is retired. Remove the v1 selector or use v2. "
     "Build a v1 collection again with `indexed index create`."
 )
+
+
+def evidence_options(
+    config: CoreV2SearchConfig,
+    mode: EvidenceMode | None,
+    max_bytes: int | None,
+) -> tuple[EvidenceMode, int | None]:
+    """Resolve the same default and override rules on both search surfaces."""
+    configured_mode = getattr(config, "evidence_mode", "lead")
+    configured_budget = getattr(config, "max_response_bytes", None)
+    return (
+        mode
+        if mode is not None
+        else "targeted"
+        if configured_mode == "targeted"
+        else "lead",
+        max_bytes
+        if max_bytes is not None
+        else (configured_budget if isinstance(configured_budget, int) else None),
+    )
 
 
 def normalize_engine_selector(value: Any, *, persisted: bool = False) -> str:

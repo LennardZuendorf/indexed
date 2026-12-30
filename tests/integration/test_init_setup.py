@@ -49,6 +49,7 @@ def _repo(path: Path, *, git: bool = True) -> Path:
     path.mkdir(parents=True)
     if git:
         (path / ".git").mkdir()
+        (path / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     (path / "docs").mkdir()
     (path / "docs" / "guide.md").write_text("# penguins\n", encoding="utf-8")
     return path
@@ -372,6 +373,7 @@ def test_is_not_offered(tmp_path, monkeypatch, where):
         cwd = Path.home().parent
     elif where == "git-home":
         (Path.home() / ".git").mkdir()
+        (Path.home() / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
         cwd = Path.home() / "sub"
         cwd.mkdir()
     elif where == "local-flag":

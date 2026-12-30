@@ -1,0 +1,13 @@
+version = 2
+
+[sources.quarry-repo]
+type = "files"
+path = "repo"
+
+[sources.quarry-spec]
+type = "files"
+path = "spec"
+
+[sources.quarry-issues]
+type = "files"
+path = "issues"

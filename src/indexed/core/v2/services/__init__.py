@@ -21,6 +21,7 @@ from indexed.core.errors import CoreV2Error
 from indexed.core.source_metadata import source_metadata
 from indexed.core.v2._common import collections_base, discover_v2_collections
 from indexed.core.v2.services.expand_service import expand_document
+from indexed.protocols.results import EvidenceMode
 from indexed.utils.publish_lock import publishing, reading
 
 # ── exception boundary ────────────────────────────────────────────────────
@@ -84,6 +85,9 @@ def search(
     collections_path: Optional[str] = None,
     *,
     rerank: Optional[bool] = None,
+    prerank: Optional[bool] = None,
+    min_relevance: float | None = None,
+    evidence_mode: EvidenceMode | None = None,
     ranking: Optional[str] = None,
     changed_since: Optional[str] = None,
     git_provenance: Optional[bool] = None,
@@ -113,6 +117,9 @@ def search(
             include_matched_chunks=include_matched_chunks,
             collections_path=collections_path,
             rerank=rerank,
+            prerank=prerank,
+            min_relevance=min_relevance,
+            evidence_mode=evidence_mode,
             ranking=ranking,
             changed_since=changed_since,
             git_provenance=git_provenance,

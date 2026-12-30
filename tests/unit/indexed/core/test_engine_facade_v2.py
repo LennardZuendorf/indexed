@@ -325,3 +325,101 @@ def test_refresh_history_is_inspected_and_removed_with_the_collection(
 
     facade.clear(["c1"], collections_path=str(cols))
     assert not refresh_state.state_path(cols, "c1").exists()
+
+
+def test_supporting_passages_keep_the_acquired_checkout_during_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    import subprocess
+
+    from indexed.config.checkout_generations import (
+        initialize_checkout,
+        refresh_checkout,
+    )
+    from indexed.core import engine
+    from indexed.core.errors import StaleReferenceError
+    from indexed.core.v2 import retrieval
+    from indexed.mcp.formatting import build_search_payload
+    from indexed.protocols.reference import decode_reference
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    proc = [
+        "git",
+        "-C",
+        str(repo),
+        "-c",
+        "user.name=Tests",
+        "-c",
+        "user.email=t@example.org",
+    ]
+    subprocess.run([*proc, "init", "-q"], check=True)
+    (repo / "a.txt").write_text("track the source")
+    subprocess.run([*proc, "add", "."], check=True)
+    subprocess.run([*proc, "commit", "-qm", "seed"], check=True)
+    base = tmp_path / "collections"
+    _facade_create_v2(
+        base, "code", [_doc("a.txt", ["logical lead", "logical support"])]
+    )
+    logical = base / "code"
+    manifest_file = logical / "manifest.json"
+    manifest = json.loads(manifest_file.read_text())
+    manifest["reader"]["basePath"] = str(repo)
+    manifest_file.write_text(json.dumps(manifest))
+
+    def build(label: str):
+        def generation(ctx, target, previous):
+            _facade_create_v2(
+                target.parent,
+                target.name,
+                [_doc("a.txt", ["needle", f"{label} support"])],
+            )
+            return {}
+
+        return generation
+
+    initialize_checkout(repo, logical, build("original"))
+    select = retrieval.select_passages
+
+    def publish_then_select(query, document, chunks):
+        assert refresh_checkout(repo, logical, build("replacement"))
+        monkeypatch.setattr(retrieval, "select_passages", select)
+        return select(query, document, chunks)
+
+    def search():
+        with _mock_embed():
+            return build_search_payload(
+                engine.search(
+                    "needle",
+                    collections_path=str(base),
+                    workspace=repo,
+                    max_docs=1,
+                    max_chunks=1,
+                    evidence_mode="targeted",
+                    include_matched_chunks=True,
+                ),
+                "needle",
+                evidence_mode="targeted",
+            )["documents"][0]
+
+    monkeypatch.setattr(retrieval, "select_passages", publish_then_select)
+    original = search()
+    support = original["supporting_passages"][0]
+    assert support["text"] == "original support"
+    assert (
+        decode_reference(original["hits"][0]["ref"]).generation
+        == decode_reference(support["ref"]).generation
+    )
+    for ref in (original["hits"][0]["ref"], support["ref"]):
+        with pytest.raises(StaleReferenceError, match="generation"):
+            engine.expand(ref, collections_path=str(base), workspace=repo)
+    replacement = search()["supporting_passages"][0]
+    reopened = engine.expand(
+        replacement["ref"],
+        before=0,
+        after=0,
+        collections_path=str(base),
+        workspace=repo,
+    )
+    assert reopened["chunks"][0]["text"] == replacement["text"] == "replacement support"

@@ -384,12 +384,15 @@ def test_rerank_enabled_reorders_and_respects_top_n(
     class _FakeRerank:
         seen: dict = {}
 
-        def __init__(self, *, model: str, top_n: int) -> None:
+        def __init__(self, *, model: str, top_n: int, trust_remote_code: bool) -> None:
+            assert not trust_remote_code
             _FakeRerank.seen = {"model": model, "top_n": top_n}
             self._top_n = top_n
 
         def postprocess_nodes(self, nodes, *, query_str=None, query_bundle=None):  # noqa: ANN001, ANN002, ANN003, ANN202
-            # Reverse (so order provably changes) and truncate to top_n.
+            # Give later base candidates higher neural scores.
+            for rank, node in enumerate(nodes):
+                node.score = float(rank)
             return list(reversed(nodes))[: self._top_n]
 
     monkeypatch.setattr(pp, "SentenceTransformerRerank", _FakeRerank)
@@ -554,7 +557,8 @@ def test_rerank_never_writes_to_stdout(
     )
 
     class _NoisyRerank:
-        def __init__(self, *, model: str, top_n: int) -> None:
+        def __init__(self, *, model: str, top_n: int, trust_remote_code: bool) -> None:
+            assert not trust_remote_code
             print("a third-party library writes a warning directly to stdout")
             self._top_n = top_n
 
@@ -1431,3 +1435,226 @@ def test_dirty_indexed_snapshot_omits_document_provenance_but_keeps_line_blame(
         )["uncommitted"]
         is True
     )
+
+
+def test_targeted_passages_come_from_loaded_documents_beyond_output_pool(
+    tmp_path: Path,
+) -> None:
+    cols = tmp_path / "cols"
+    _build(
+        cols, "c1", [make_doc("src/main.py", ["alpha", "cap verified", "other detail"])]
+    )
+    with mock_embedding(embed_dim=8):
+        result = retrieval.search(
+            "alpha",
+            configs=[_cfg("c1")],
+            collections_path=str(cols),
+            max_docs=1,
+            max_chunks=1,
+            include_matched_chunks=True,
+            evidence_mode="targeted",
+        )["c1"]["results"][0]
+    assert len(result["matchedChunks"]) == 1
+    assert set(
+        chunk["chunkNumber"] for chunk in result["supportingPassages"]
+    ).isdisjoint(chunk["chunkNumber"] for chunk in result["matchedChunks"])
+    assert any(
+        chunk["content"]["indexedData"] == "cap verified"
+        for chunk in result["supportingPassages"]
+    )
+
+
+@pytest.mark.parametrize("bad_score", [float("nan"), float("inf"), None])
+def test_ranking_options_fall_back_on_unusable_or_unavailable_model(
+    tmp_path: Path, monkeypatch, bad_score
+) -> None:
+    cols = tmp_path / "cols"
+    _build(
+        cols, "c1", [make_doc(f"src/doc_{n}.py", ["alpha", "other"]) for n in range(12)]
+    )
+    seen = []
+
+    def invalid(nodes, query, cfg):
+        seen.append([node.node.metadata["source_id"] for node in nodes])
+        if bad_score is None:
+            raise FileNotFoundError("Cross-encoder model unavailable")
+        return [nodes[0].model_copy(update={"score": bad_score}), *nodes[1:]]
+
+    monkeypatch.setattr(retrieval, "_apply_rerank", invalid)
+    with mock_embedding(embed_dim=8):
+        result = retrieval.search(
+            "src/doc_11.py",
+            configs=[_cfg("c1")],
+            collections_path=str(cols),
+            max_docs=1,
+            max_chunks=1,
+            prerank=True,
+            rerank=True,
+        )["c1"]
+    assert seen and len(seen[0]) == len(set(seen[0])) == 8
+    assert seen[0][0] == "src/doc_11.py"
+    assert result["results"][0]["id"] == "src/doc_11.py"
+    assert result["scoreKind"] == "hybrid"
+    expected_reason = "unavailable" if bad_score is None else "unusable_scores"
+    assert result["rankingStages"]["rerank"]["reason"] == expected_reason
+
+
+def test_exact_candidates_require_a_qualified_issue_or_definition() -> None:
+    from llama_index.core.schema import NodeWithScore, TextNode
+
+    def node(source: str, text: str, **metadata) -> NodeWithScore:
+        return NodeWithScore(
+            node=TextNode(
+                id_=source, text=text, metadata={"source_id": source, **metadata}
+            ),
+            score=0.5,
+        )
+
+    same_number = [node("team/api#42", "other"), node("team/cli#42", "api")]
+    assert not retrieval.exact_candidates("#42", same_number, "github")
+    assert set(retrieval.exact_candidates("team/api#42", same_number, "github")) == {
+        "team/api#42"
+    }
+    assert not retrieval.exact_candidates("team/api#42", same_number[1:], "github")
+    code = [
+        node("src/other.py", "lookup()"),
+        node("src/main.py", "def lookup():", start_line=0),
+    ]
+    assert set(
+        retrieval.exact_candidates("definition of lookup", code, "localFiles")
+    ) == {"src/main.py"}
+    assert set(
+        retrieval.exact_candidates("Where is lookup defined?", code, "localFiles")
+    ) == {"src/main.py"}
+    prose = [
+        node(
+            "request-scope.md",
+            "scope",
+            headings=["Scope"],
+            url="file:///tmp/quarry/spec/request-scope.md",
+        )
+    ]
+    assert set(
+        retrieval.exact_candidates(
+            "Explain `/tmp/quarry/spec/request-scope.md`", prose, "localFiles"
+        )
+    ) == {"request-scope.md"}
+
+
+def test_rerank_preserves_sources_outside_the_global_shortlist(
+    tmp_path: Path, monkeypatch
+) -> None:
+    cols = tmp_path / "cols"
+    _build(cols, "c1", [make_doc(f"src/doc_{n}.py", ["alpha"]) for n in range(10)])
+    _build(cols, "c2", [make_doc("src/other.py", ["other"])])
+    witnessed = []
+
+    def tied(nodes, query, cfg):
+        witnessed.append([node.node.metadata["source_id"] for node in nodes])
+        return [
+            node.model_copy(update={"score": 0.6})
+            for node in reversed(nodes[: cfg.top_n])
+        ]
+
+    monkeypatch.setattr(retrieval, "_apply_rerank", tied)
+    with mock_embedding(embed_dim=8):
+        result = retrieval.search(
+            "alpha",
+            configs=[_cfg("c1"), _cfg("c2")],
+            collections_path=str(cols),
+            max_docs=2,
+            max_chunks=2,
+            rerank=True,
+        )
+    assert len(witnessed[0]) == 8
+    assert [doc["id"] for doc in result["c1"]["results"]] == witnessed[0][:2]
+    assert [doc["id"] for doc in result["c2"]["results"]] == ["src/other.py"]
+    assert result["c2"]["scoreKind"] == "hybrid"
+    assert result["c2"]["rankingStages"]["rerank"]["reason"] == "outside_shortlist"
+
+
+def test_ranking_toggles_override_config_independently(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from indexed.core.v2.config_models import CoreV2SearchConfig
+
+    cols = tmp_path / "cols"
+    _build(
+        cols,
+        "c1",
+        [make_doc("src/main.py", ["alpha"]), make_doc("src/other.py", ["other"])],
+    )
+    search_config = CoreV2SearchConfig(prerank=True)
+    rerank_config = CoreV2RerankConfig(enabled=True, model="test-ce")
+    monkeypatch.setattr(retrieval, "resolve_search_config", lambda: search_config)
+    monkeypatch.setattr(retrieval, "resolve_rerank_config", lambda: rerank_config)
+    monkeypatch.setattr(retrieval, "_apply_rerank", lambda nodes, query, cfg: nodes)
+
+    with mock_embedding(embed_dim=8):
+        for prerank, rerank in (
+            (False, False),
+            (False, None),
+            (None, False),
+            (None, None),
+        ):
+            raw = retrieval.search(
+                "src/main.py",
+                configs=[_cfg("c1")],
+                collections_path=str(cols),
+                prerank=prerank,
+                rerank=rerank,
+            )["c1"]
+            if prerank is False and rerank is False:
+                assert "rankingStages" not in raw
+            else:
+                stages = raw["rankingStages"]
+                assert stages["prerank"]["applied"] is (prerank is None)
+                assert stages["rerank"]["applied"] is (rerank is None)
+            assert raw["scoreKind"] == ("rerank" if rerank is None else "hybrid")
+    assert search_config.prerank and rerank_config.enabled
+
+
+@pytest.mark.parametrize("rerank", [False, True])
+def test_prerank_floor_keeps_a_relevant_result_with_one_slot(
+    tmp_path, monkeypatch, rerank
+):
+    from indexed.mcp.formatting import apply_relevance_floor
+
+    cols = tmp_path / "cols"
+    _build(
+        cols,
+        "c1",
+        [
+            make_doc("ordinary.py", ["strong match"]),
+            make_doc("named.py", ["weak match"]),
+        ],
+    )
+    prepare = retrieval._prepare
+
+    def scored(*args, **kwargs):
+        prepared = prepare(*args, **kwargs)
+        for hit in prepared.nodes:
+            hit.score = 0.9 if hit.node.metadata["source_id"] == "ordinary.py" else 0.2
+        prepared.nodes.sort(key=lambda hit: -hit.score)
+        return prepared
+
+    def unavailable(*args, **kwargs):
+        raise FileNotFoundError("cross-encoder unavailable")
+
+    monkeypatch.setattr(retrieval, "_prepare", scored)
+    monkeypatch.setattr(retrieval, "_apply_rerank", unavailable)
+    with mock_embedding(embed_dim=8):
+        result = retrieval.search(
+            "look up named.py",
+            configs=[_cfg("c1")],
+            collections_path=str(cols),
+            max_docs=1,
+            max_chunks=1,
+            ranking="dense",
+            prerank=True,
+            rerank=rerank,
+            include_matched_chunks=True,
+        )
+    outcome = apply_relevance_floor(result, 0.45)
+    assert not outcome.abstained
+    assert outcome.results["c1"]["results"][0]["id"] == "ordinary.py"

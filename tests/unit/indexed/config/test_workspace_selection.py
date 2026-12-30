@@ -77,6 +77,7 @@ def test_find_definition_walks_up_from_a_subdirectory(tmp_path: Path):
     root = tmp_path / "repo"
     (root / "src" / "pkg").mkdir(parents=True)
     (root / ".git").mkdir()
+    (root / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     write_definition(root, VALID)
 
     assert find_definition(root / "src" / "pkg") == root / SELECTION_FILENAME
@@ -94,6 +95,16 @@ def test_find_definition_absent_is_none(tmp_path: Path):
     (tmp_path / "repo").mkdir()
 
     assert find_definition(tmp_path / "repo") is None
+
+
+def test_find_git_root_ignores_an_empty_git_marker(tmp_path: Path):
+    root = tmp_path / "repo"
+    nested = root / "nested"
+    (root / ".git").mkdir(parents=True)
+    (root / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+    (nested / ".git").mkdir(parents=True)
+
+    assert find_git_root(nested) == root
 
 
 def test_find_git_root_accepts_a_worktree_git_file(tmp_path: Path):
@@ -182,12 +193,14 @@ def test_two_clones_resolve_the_same_selection(
     collection_id = record_id(registry, "indexed-docs")
     original = tmp_path / "clone-a"
     (original / ".git").mkdir(parents=True)
+    (original / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     write_definition(
         original, f'version = 1\n\n[collections]\nuse = ["{collection_id}"]\n'
     )
 
     clone = tmp_path / "clone-b"
     (clone / ".git").mkdir(parents=True)
+    (clone / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     shutil.copy(original / SELECTION_FILENAME, clone / SELECTION_FILENAME)
 
     first = load_selection(

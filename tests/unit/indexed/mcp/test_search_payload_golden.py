@@ -38,7 +38,7 @@ QUERY = "how is relevance unified across engines"
 #: (squared-L2, code + Markdown chunks) and one v2 collection (cosine, Outline
 #: document). Between them they cover every locator kind the shape emits
 #: except ``document``, which has its own unit test in ``test_formatting``.
-RAW_RESULTS = {
+RAW_RESULTS: dict[str, Any] = {
     "indexed-src": {
         "collectionName": "indexed-src",
         "indexerName": "e5-small",
@@ -421,3 +421,184 @@ def test_mcp_search_collection_unknown_is_a_bare_error_body(
         payload = run_async(tool.fn("ghost", QUERY, ctx=scoped("ghost")))
 
     assert payload == {"error": "Collection 'ghost' not found or has no indexers"}
+
+
+def test_targeted_budget_counts_utf8_and_never_orphans_passages() -> None:
+    from copy import deepcopy
+
+    raw = deepcopy(RAW_RESULTS)
+    doc = raw["indexed-src"]["results"][0]
+    support = {
+        "chunkNumber": 4,
+        "content": {
+            "indexedData": 'résumé 文 "quoted"\n\\next',
+            "metadata": {"headings": ["文", "Supporting section"]},
+        },
+        "reason": "query_terms",
+    }
+    doc["supportingPassages"] = [support]
+    generation = "a" * 32
+    raw["indexed-src"]["generation"] = generation
+
+    def run(cap: int) -> dict:
+        return build_search_payload(
+            raw, QUERY, evidence_mode="targeted", max_response_bytes=cap
+        )
+
+    def size(payload: dict) -> int:
+        return len(
+            json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+        )
+
+    full = run(5_000)
+    first = next(doc for doc in full["documents"] if doc["collection"] == "indexed-src")
+    assert first["supporting_passages"][0]["text"] == support["content"]["indexedData"]
+    from indexed.protocols.reference import decode_reference
+
+    assert (
+        decode_reference(first["supporting_passages"][0]["ref"]).generation
+        == generation
+    )
+    over = run(1)
+    assert over["evidence"]["status"] == "metadata_exceeds_budget"
+    assert over["documents"] == []
+    assert [row["status"] for row in over["sources"]] == ["ok", "ok"]
+    for cap in (250, 500, 800, 1_000, 1_500):
+        payload = run(cap)
+        if payload["evidence"]["status"] != "metadata_exceeds_budget":
+            assert size(payload) <= cap
+        assert all(doc["hits"] for doc in payload["documents"])
+        assert payload["counts"]["documents"] == len(payload["documents"])
+
+
+def test_targeted_payload_is_shared_by_cli_and_mcp(
+    monkeypatch, scoped, mcp_status
+) -> None:
+    import asyncio
+    from copy import deepcopy
+
+    raw = deepcopy(RAW_RESULTS)
+    doc = raw["indexed-src"]["results"][0]
+    doc["supportingPassages"] = [
+        {
+            "chunkNumber": 7,
+            "content": {"indexedData": 'résumé 文 "quoted"\n\\next', "metadata": {}},
+            "reason": "neighbor",
+        },
+    ]
+    _patch_search_command(monkeypatch)
+
+    def search_service(query, **kwargs):
+        assert kwargs["evidence_mode"] == "targeted"
+        assert kwargs["prerank"] is True
+        assert kwargs["rerank"] is False
+        return (
+            raw if len(kwargs["configs"]) > 1 else {"indexed-src": raw["indexed-src"]}
+        )
+
+    monkeypatch.setattr(search_cmd, "svc_search", search_service)
+    cli = runner.invoke(
+        search_cmd.app,
+        [
+            QUERY,
+            "--json",
+            "--evidence-mode",
+            "targeted",
+            "--max-response-bytes",
+            "5000",
+            "--prerank",
+            "--no-rerank",
+        ],
+    )
+    assert cli.exit_code == 0, cli.output
+    human = runner.invoke(
+        search_cmd.app,
+        [QUERY, "--evidence-mode", "targeted", "--prerank", "--no-rerank"],
+    )
+    assert human.exit_code == 0, human.output
+    assert "Supporting passage 7" in human.output
+
+    with (
+        patch.object(tools_module, "svc_search", side_effect=search_service),
+        patch.object(
+            tools_module,
+            "svc_status",
+            return_value=[
+                mcp_status("indexed-src", number_of_documents=None),
+                mcp_status("notes-v2", source_type="outline", number_of_documents=None),
+            ],
+        ),
+        patch.object(
+            server_module,
+            "_get_config",
+            return_value=CoreV2SearchConfig(min_relevance=0),
+        ),
+    ):
+        ctx = scoped("indexed-src", "notes-v2")
+        opts = {
+            "evidence_mode": "targeted",
+            "max_response_bytes": 5_000,
+            "prerank": True,
+            "rerank": False,
+            "ctx": ctx,
+        }
+        mcp = run_async(_mcp_search_tool().fn(QUERY, **opts))
+        tool = asyncio.run(server_module.mcp.get_tool("search_collection"))
+        assert tool is not None
+        collection = run_async(tool.fn("indexed-src", QUERY, **opts))
+    assert json.loads(cli.stdout) == mcp
+    assert len(cli.stdout.rstrip("\n").encode()) <= 5_000
+    assert (
+        collection["documents"][0]["supporting_passages"][0]["text"]
+        == doc["supportingPassages"][0]["content"]["indexedData"]
+    )
+
+
+def test_budget_admits_support_in_document_rounds_at_the_exact_byte_limit() -> None:
+    from copy import deepcopy
+
+    def chunk(number: int, text: str):
+        return {"chunkNumber": number, "content": {"indexedData": text}}
+
+    raw = {
+        "demo": {
+            "scoreKind": "cosine",
+            "results": [
+                {
+                    "id": name,
+                    "matchedChunks": [{**chunk(0, "lead content"), "score": 0.8}],
+                    "supportingPassages": [
+                        {**chunk(1, '文 "support one"\\'), "reason": "neighbor"},
+                        {**chunk(2, '文 "support two"\\'), "reason": "neighbor"},
+                    ],
+                }
+                for name in ("first", "other")
+            ],
+        }
+    }
+
+    def run(cap: int):
+        return build_search_payload(
+            raw, "文", evidence_mode="targeted", max_response_bytes=cap
+        )
+
+    def body_size(payload: dict) -> int:
+        return len(
+            json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+        )
+
+    expect = deepcopy(run(5000))
+    for doc in expect["documents"]:
+        doc["supporting_passages"].pop()
+    expect["evidence"].update(
+        status="truncated", admitted_passages=2, omitted_passages=2
+    )
+    expect["evidence"]["max_response_bytes"] = body_size(expect)
+    cap = body_size(expect)
+    expect["evidence"]["max_response_bytes"] = cap
+    payload = run(cap)
+    assert payload == expect
+    assert body_size(payload) == cap
+    tight = run(cap - 1)
+    assert body_size(tight) <= cap - 1
+    assert "supporting_passages" not in tight["documents"][1]

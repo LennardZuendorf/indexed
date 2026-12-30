@@ -166,9 +166,16 @@ def try_search(
     enabled = resolve_rerank_config().enabled
     if rerank or (rerank is None and enabled):
         return None
+    settings = resolve_search_config()
+    prerank = kwargs.get("prerank")
+    evidence_mode = kwargs.get("evidence_mode") or settings.evidence_mode
+    if (
+        settings.prerank if prerank is None else prerank
+    ) or evidence_mode == "targeted":
+        return None
     max_docs = kwargs.get("max_docs")
     if max_docs is None:
-        max_docs = resolve_search_config().max_docs
+        max_docs = settings.max_docs
     max_chunks = kwargs.get("max_chunks")
     ranking = kwargs.get("ranking")
     default_mode = resolve_ranking_config().mode

@@ -1,0 +1,386 @@
+{
+  "schema": "indexed.eval.evidence-cases.v1",
+  "corpus_id": "quarry-request-evidence-v1",
+  "tree_sha256": "587761752d9b65d9bc69cb0e4af665762550c8f8cd0a0ae9282170d3e830ebda",
+  "k": 5,
+  "abstention_floor": 0.6,
+  "cases": [
+    {
+      "id": "exact-workspace-symbol",
+      "query": "Find the definition of resolve_workspace in scope.py.",
+      "family": "exact",
+      "split": "calibration",
+      "expected_outcome": "answer",
+      "required_documents": [
+        {
+          "collection": "quarry-repo",
+          "document_id": "scope.py"
+        }
+      ],
+      "claims": [
+        {
+          "id": "definition",
+          "bundles": [
+            [
+              {
+                "collection": "quarry-repo",
+                "document_id": "scope.py",
+                "source_content_sha256": "24daeaa832e398f779d13fb6cde3148c01e6e91b45a9b1507675996a740e9d9f",
+                "start_line": 4,
+                "end_line": 4
+              }
+            ]
+          ]
+        }
+      ],
+      "distractors": []
+    },
+    {
+      "id": "request-scope-investigation",
+      "query": "Why did MCP search read the installer checkout for a second client, and what is the current selection rule?",
+      "family": "cross-source",
+      "split": "calibration",
+      "expected_outcome": "answer",
+      "required_documents": [
+        {
+          "collection": "quarry-issues",
+          "document_id": "fixtures/quarry#41"
+        },
+        {
+          "collection": "quarry-spec",
+          "document_id": "request-scope.md"
+        }
+      ],
+      "claims": [
+        {
+          "id": "observed-and-fixed",
+          "bundles": [
+            [
+              {
+                "collection": "quarry-issues",
+                "document_id": "fixtures/quarry#41",
+                "source_content_sha256": "5a3247b0dd69dbf8e6de389b813aade9a840186b78eac80b3ae5082e5211c044",
+                "start_line": 5,
+                "end_line": 5
+              },
+              {
+                "collection": "quarry-issues",
+                "document_id": "fixtures/quarry#41",
+                "source_content_sha256": "5a3247b0dd69dbf8e6de389b813aade9a840186b78eac80b3ae5082e5211c044",
+                "start_line": 9,
+                "end_line": 9
+              }
+            ]
+          ]
+        },
+        {
+          "id": "current-rule",
+          "bundles": [
+            [
+              {
+                "collection": "quarry-spec",
+                "document_id": "request-scope.md",
+                "source_content_sha256": "1ed106e7654bdb8b52fa8560b198e4665cbd9c27a2267b4e31747da4b1439699",
+                "start_line": 3,
+                "end_line": 5
+              }
+            ]
+          ]
+        }
+      ],
+      "distractors": [
+        {
+          "collection": "quarry-spec",
+          "document_id": "request-scope-v1.md"
+        }
+      ]
+    },
+    {
+      "id": "alternate-lease-evidence",
+      "query": "What holds the active generation in place while search reads ranked results and supporting passages?",
+      "family": "paraphrase",
+      "split": "calibration",
+      "expected_outcome": "answer",
+      "required_documents": [
+        {
+          "collection": "quarry-repo",
+          "document_id": "snapshots.py"
+        },
+        {
+          "collection": "quarry-spec",
+          "document_id": "evidence-lifecycle.md"
+        }
+      ],
+      "claims": [
+        {
+          "id": "same-lease",
+          "bundles": [
+            [
+              {
+                "collection": "quarry-repo",
+                "document_id": "snapshots.py",
+                "source_content_sha256": "d134c253898cbed705376dbecc6342eab90478c6f8ede89aa3919bc69f3ea042",
+                "start_line": 5,
+                "end_line": 7
+              }
+            ],
+            [
+              {
+                "collection": "quarry-spec",
+                "document_id": "evidence-lifecycle.md",
+                "source_content_sha256": "b7c713b8fcee10e45f213caf26cd2e231e8c2cf6f15b034c001f5aba4f5e426d",
+                "start_line": 3,
+                "end_line": 4
+              }
+            ]
+          ]
+        }
+      ],
+      "distractors": []
+    },
+    {
+      "id": "warning-sink-unavailable",
+      "query": "Which rotating syslog sink records a rejected workspace reference?",
+      "family": "negative",
+      "split": "calibration",
+      "expected_outcome": "abstained",
+      "required_documents": [],
+      "claims": [],
+      "distractors": [
+        {
+          "collection": "quarry-spec",
+          "document_id": "evidence-lifecycle.md"
+        },
+        {
+          "collection": "quarry-repo",
+          "document_id": "snapshots.py"
+        }
+      ]
+    },
+    {
+      "id": "exact-issue-refresh",
+      "query": "What failure and fix are documented in fixtures/quarry#44?",
+      "family": "exact",
+      "split": "holdout",
+      "expected_outcome": "answer",
+      "required_documents": [
+        {
+          "collection": "quarry-issues",
+          "document_id": "fixtures/quarry#44"
+        }
+      ],
+      "claims": [
+        {
+          "id": "failure",
+          "bundles": [
+            [
+              {
+                "collection": "quarry-issues",
+                "document_id": "fixtures/quarry#44",
+                "source_content_sha256": "4f073f5239be83e84af8e6309efdfdb9637656e06204070a957a7ace58b255bf",
+                "start_line": 5,
+                "end_line": 5
+              }
+            ]
+          ]
+        },
+        {
+          "id": "fix",
+          "bundles": [
+            [
+              {
+                "collection": "quarry-issues",
+                "document_id": "fixtures/quarry#44",
+                "source_content_sha256": "4f073f5239be83e84af8e6309efdfdb9637656e06204070a957a7ace58b255bf",
+                "start_line": 9,
+                "end_line": 9
+              }
+            ]
+          ]
+        }
+      ],
+      "distractors": [
+        {
+          "collection": "quarry-issues",
+          "document_id": "fixtures/quarry#41"
+        }
+      ]
+    },
+    {
+      "id": "snapshot-and-foreign-ref",
+      "query": "How is an in-flight search protected across publication, and what happens if a different workspace opens its citation?",
+      "family": "separated-spans",
+      "split": "holdout",
+      "expected_outcome": "answer",
+      "required_documents": [
+        {
+          "collection": "quarry-spec",
+          "document_id": "evidence-lifecycle.md"
+        }
+      ],
+      "claims": [
+        {
+          "id": "publication",
+          "bundles": [
+            [
+              {
+                "collection": "quarry-spec",
+                "document_id": "evidence-lifecycle.md",
+                "source_content_sha256": "b7c713b8fcee10e45f213caf26cd2e231e8c2cf6f15b034c001f5aba4f5e426d",
+                "start_line": 8,
+                "end_line": 9
+              }
+            ]
+          ]
+        },
+        {
+          "id": "foreign-ref",
+          "bundles": [
+            [
+              {
+                "collection": "quarry-spec",
+                "document_id": "evidence-lifecycle.md",
+                "source_content_sha256": "b7c713b8fcee10e45f213caf26cd2e231e8c2cf6f15b034c001f5aba4f5e426d",
+                "start_line": 13,
+                "end_line": 13
+              }
+            ]
+          ]
+        }
+      ],
+      "distractors": []
+    },
+    {
+      "id": "current-vs-archived-precedence",
+      "query": "When did a configured workspace outrank MCP roots, and which takes precedence today?",
+      "family": "conflict",
+      "split": "holdout",
+      "expected_outcome": "answer",
+      "required_documents": [
+        {
+          "collection": "quarry-spec",
+          "document_id": "request-scope-v1.md"
+        },
+        {
+          "collection": "quarry-spec",
+          "document_id": "request-scope.md"
+        }
+      ],
+      "claims": [
+        {
+          "id": "old-rule",
+          "bundles": [
+            [
+              {
+                "collection": "quarry-spec",
+                "document_id": "request-scope-v1.md",
+                "source_content_sha256": "011fb0eeeb8deb1815da58e33b1a1dabbcfd58a310faad7fb1edfec28aebe8ee",
+                "start_line": 3,
+                "end_line": 4
+              }
+            ]
+          ]
+        },
+        {
+          "id": "current-rule",
+          "bundles": [
+            [
+              {
+                "collection": "quarry-spec",
+                "document_id": "request-scope.md",
+                "source_content_sha256": "1ed106e7654bdb8b52fa8560b198e4665cbd9c27a2267b4e31747da4b1439699",
+                "start_line": 4,
+                "end_line": 5
+              }
+            ]
+          ]
+        }
+      ],
+      "distractors": []
+    },
+    {
+      "id": "authorized-stale-ref",
+      "query": "When does expanding a reference inside an authorized workspace return a stale result?",
+      "family": "paraphrase",
+      "split": "holdout",
+      "expected_outcome": "answer",
+      "required_documents": [
+        {
+          "collection": "quarry-spec",
+          "document_id": "evidence-lifecycle.md"
+        }
+      ],
+      "claims": [
+        {
+          "id": "digest-check",
+          "bundles": [
+            [
+              {
+                "collection": "quarry-spec",
+                "document_id": "evidence-lifecycle.md",
+                "source_content_sha256": "b7c713b8fcee10e45f213caf26cd2e231e8c2cf6f15b034c001f5aba4f5e426d",
+                "start_line": 14,
+                "end_line": 14
+              }
+            ]
+          ]
+        }
+      ],
+      "distractors": []
+    },
+    {
+      "id": "scope-regression-comment",
+      "query": "What did the regression test for fixtures/quarry#41 configure?",
+      "family": "attribution",
+      "split": "holdout",
+      "expected_outcome": "answer",
+      "required_documents": [
+        {
+          "collection": "quarry-issues",
+          "document_id": "fixtures/quarry#41"
+        }
+      ],
+      "claims": [
+        {
+          "id": "test-shape",
+          "bundles": [
+            [
+              {
+                "collection": "quarry-issues",
+                "document_id": "fixtures/quarry#41",
+                "source_content_sha256": "5a3247b0dd69dbf8e6de389b813aade9a840186b78eac80b3ae5082e5211c044",
+                "start_line": 13,
+                "end_line": 13
+              }
+            ]
+          ]
+        }
+      ],
+      "distractors": [
+        {
+          "collection": "quarry-issues",
+          "document_id": "fixtures/quarry#44"
+        }
+      ]
+    },
+    {
+      "id": "unsupported-lease-timeout",
+      "query": "How many seconds can a leased search hold a snapshot after publication before it expires?",
+      "family": "negative",
+      "split": "holdout",
+      "expected_outcome": "abstained",
+      "required_documents": [],
+      "claims": [],
+      "distractors": [
+        {
+          "collection": "quarry-spec",
+          "document_id": "evidence-lifecycle.md"
+        },
+        {
+          "collection": "quarry-issues",
+          "document_id": "fixtures/quarry#44"
+        }
+      ]
+    }
+  ]
+}
