@@ -39,3 +39,28 @@ query. Each bounded neural mode scored eight pairs per query and the wider
 arm scored 24 per query. All five modes covered both lookup requirements.
 Only the neural modes abstained on the unsupported query. The exact-admission
 probe found no scoped exact witness outside the fused pool in these cases.
+
+## Installed-wheel comparison
+
+The full twelve-task trace ran against an isolated installation of the
+candidate wheel with SHA-256
+`72879068e056450cd057d44ff99fd245df4da23e5e6bc7f5b0b3292ef2f7ced7`.
+It called the MCP search implementation without the transport. Each case used
+the same ordered fused pool across all arms. Per-case pools held 13,375 to
+16,966 chunks. The model was `cross-encoder/ms-marco-MiniLM-L-6-v2` at
+snapshot `233902d25c440f23af6f7d6e94d2946bac0bee0a`.
+
+| Mode | Required claims delivered | Complete positive tasks | Unsupported queries with hits | Cross-encoder pairs |
+|---|---:|---:|---:|---:|
+| Hybrid | 11/16 | 6/10 | 2/2 | 0 |
+| Exact pre-ranking | 11/16 | 6/10 | 2/2 | 0 |
+| Neural reranking | 6/16 | 4/10 | 0/2 | 96 |
+| Both | 6/16 | 4/10 | 0/2 | 96 |
+| Wider neural shortlist | 6/16 | 4/10 | 0/2 | 288 |
+
+The neural model improved abstention on both unsupported queries and reduced
+positive claim coverage by five claims. The eight- and 24-pair shortlists
+delivered the same six claims. The exact probe found five scoped witnesses,
+all already in the fused pool. Exact pre-ranking matched hybrid coverage.
+The two ranking stages remain opt-in. This trace measures delivered search evidence.
+The paired developer trial measures the effect on answers and patches.

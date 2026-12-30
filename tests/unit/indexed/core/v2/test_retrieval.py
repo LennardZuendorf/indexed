@@ -1464,6 +1464,69 @@ def test_targeted_passages_come_from_loaded_documents_beyond_output_pool(
     )
 
 
+def test_targeted_passages_use_the_matches_that_clear_the_floor(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from llama_index.core.schema import NodeWithScore
+    from indexed.mcp.formatting import apply_relevance_floor
+
+    cols = tmp_path / "cols"
+    _build(
+        cols, "c1", [make_doc("src/main.py", ["alpha", "alpha evidence", "other info"])]
+    )
+
+    def ranked(prepared, query, **options):
+        [entry] = prepared
+        scores = {"alpha": 0.9, "alpha evidence": 0.3, "other info": 0.2}
+        return {
+            entry.name: [
+                NodeWithScore(node=node, score=scores[node.get_content()])
+                for node in entry.collection.docs.values()
+            ]
+        }
+
+    monkeypatch.setattr(retrieval, "_fuse_candidates", ranked)
+    with mock_embedding(embed_dim=8):
+
+        def find(floor, mode, *, rerank=False):
+            return retrieval.search(
+                "alpha",
+                configs=[_cfg("c1")],
+                collections_path=str(cols),
+                max_chunks=3,
+                include_matched_chunks=True,
+                min_relevance=floor,
+                evidence_mode=mode,
+                rerank=rerank,
+            )
+
+        lead = find(0.6, "lead")["c1"]["results"][0]
+        targeted_result = find(0.6, "targeted")
+        targeted = targeted_result["c1"]["results"][0]
+        assert targeted["matchedChunks"] == lead["matchedChunks"]
+        [support] = targeted["supportingPassages"]
+        assert support["content"]["indexedData"] == "alpha evidence"
+        reported = apply_relevance_floor(targeted_result, 0.6)
+        assert reported.rejected_hits == 2
+        assert reported.results["c1"]["results"][0]["supportingPassages"] == [support]
+        assert "supportingPassages" not in find(0.0, "targeted")["c1"]["results"][0]
+        no_anchors = find(0.95, "targeted")
+        assert "supportingPassages" not in no_anchors["c1"]["results"][0]
+        assert apply_relevance_floor(no_anchors, 0.95).abstained
+
+        def reranked(nodes, query, config):
+            [witness] = nodes
+            return [witness.model_copy(update={"score": 0.3})]
+
+        monkeypatch.setattr(retrieval, "_apply_rerank", reranked)
+        above = find(0.55, "targeted", rerank=True)
+        assert above["c1"]["scoreKind"] == "rerank"
+        assert above["c1"]["results"][0]["supportingPassages"] == [support]
+        below = find(0.58, "targeted", rerank=True)
+        assert apply_relevance_floor(below, 0.58).abstained
+        assert "supportingPassages" not in below["c1"]["results"][0]
+
+
 @pytest.mark.parametrize("bad_score", [float("nan"), float("inf"), None])
 def test_ranking_options_fall_back_on_unusable_or_unavailable_model(
     tmp_path: Path, monkeypatch, bad_score

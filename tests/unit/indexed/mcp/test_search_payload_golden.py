@@ -490,7 +490,8 @@ def test_targeted_payload_is_shared_by_cli_and_mcp(
 
     def search_service(query, **kwargs):
         assert kwargs["evidence_mode"] == "targeted"
-        assert kwargs["prerank"] is True
+        assert kwargs["min_relevance"] == 0.25
+        assert kwargs["prerank"] is False
         assert kwargs["rerank"] is False
         return (
             raw if len(kwargs["configs"]) > 1 else {"indexed-src": raw["indexed-src"]}
@@ -506,14 +507,24 @@ def test_targeted_payload_is_shared_by_cli_and_mcp(
             "targeted",
             "--max-response-bytes",
             "5000",
-            "--prerank",
+            "--min-relevance",
+            "0.25",
+            "--no-prerank",
             "--no-rerank",
         ],
     )
     assert cli.exit_code == 0, cli.output
     human = runner.invoke(
         search_cmd.app,
-        [QUERY, "--evidence-mode", "targeted", "--prerank", "--no-rerank"],
+        [
+            QUERY,
+            "--evidence-mode",
+            "targeted",
+            "--min-relevance",
+            "0.25",
+            "--no-prerank",
+            "--no-rerank",
+        ],
     )
     assert human.exit_code == 0, human.output
     assert "Supporting passage 7" in human.output
@@ -538,7 +549,8 @@ def test_targeted_payload_is_shared_by_cli_and_mcp(
         opts = {
             "evidence_mode": "targeted",
             "max_response_bytes": 5_000,
-            "prerank": True,
+            "min_relevance": 0.25,
+            "prerank": False,
             "rerank": False,
             "ctx": ctx,
         }

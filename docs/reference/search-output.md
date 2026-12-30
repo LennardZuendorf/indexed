@@ -473,6 +473,8 @@ supporting chunks from the same authorized indexed document as the lead. Each
 and `reason` (`query_terms`, `same_section`, or `neighbor`). Issue-comment
 passages also carry `url` when the comment has its own address. The locator
 has the same semantics as a hit locator, and `expand` accepts its ref.
+The relevance floor selects the matches that can anchor supporting passages.
+A below-floor chunk can appear as supporting context for a surviving match.
 
 `--max-response-bytes` or MCP `max_response_bytes` bounds the compact JSON
 body encoded as UTF-8. Both surfaces count punctuation, escaping, refs and

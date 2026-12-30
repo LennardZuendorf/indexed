@@ -139,7 +139,7 @@ def _run_search(
     use_prerank = (
         prerank if prerank is not None else getattr(search_cfg, "prerank", False)
     )
-    if use_prerank:
+    if use_prerank or mode == "targeted":
         git_kwargs["min_relevance"] = floor
     if rerank is not None:
         git_kwargs["rerank"] = rerank

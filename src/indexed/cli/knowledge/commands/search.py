@@ -560,7 +560,7 @@ def search(
     use_prerank = (
         prerank if prerank is not None else getattr(search_cfg, "prerank", False)
     )
-    if use_prerank:
+    if use_prerank or mode == "targeted":
         rerank_kwargs["min_relevance"] = effective_floor or 0.0
     # Opt-in query-time git options (v2 files collections only). An omitted
     # --git-provenance means "configured default", exactly like --limit/--rerank.

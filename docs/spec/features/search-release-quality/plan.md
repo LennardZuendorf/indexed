@@ -33,7 +33,7 @@ Use `779d2097378126677fc99388415aa348d8c59862` and compare against `33e3209766f8
 - [x] Add `tests/unit/indexed/eval/test_evidence.py` for alternative and conjunctive bundles, split and clipped intervals, incorrect source revision, duplicate text within a document or in two issue comments, declared negative outcomes and duplicates. Run `uv run pytest tests/unit/indexed/eval/test_evidence.py -q` and observe the missing module failure.
 - [x] Implement `load_evidence_fixture(root: Path, manifest_path: Path, cases_path: Path) -> EvidenceFixture` and `score_evidence(fixture: EvidenceFixture, observations: Sequence[dict[str, Any]]) -> dict[str, Any]` in `src/indexed/eval/evidence.py`. Accept selected cases by using a validated fixture selection. Require one row per selected case, score healthy rows and retain failed/degraded rows separately. Use the fixed SHA-256 line-span identity and verify fixture hashes before reading rows. Report span recall as the mean of each healthy claim’s best distinct-anchor coverage fraction. Keep the chosen bundle counts as diagnostics. Report complete-claim recall separately.
 - [x] Add `eval/evidence/{cases,corpus}.json`, pinned issue recordings and `eval/evidence/corpus/`. Validate manifests and ranges from `tests/eval/test_evidence_fixture.py`. Bring forward the live diagnostic in `eval/dogfood/` and document fixture checks in `eval/README.md`.
-- [ ] Before accepting a scored packaged baseline, capture real v0.5.0 `line_span`, `headings` and `document` cases and verify that ambiguous matches remain unverified.
+- [x] Before accepting a scored packaged baseline, capture real v0.5.0 `line_span`, `headings` and `document` cases and verify that ambiguous matches remain unverified.
 
 ### search-release-quality/2 — Assemble the local release runner
 
@@ -58,7 +58,8 @@ Use `779d2097378126677fc99388415aa348d8c59862` and compare against `33e3209766f8
 
 - [x] Before enabling full status, extend the runner tests for unmatched fixture/model identity, required skips, input pinning and timing exclusivity.
 - [ ] Add the remaining source, package, host lifecycle, packaged workflow and quality lanes with isolated inputs, then run exclusive timing. Verify CLI/MCP workflow behavior through the built candidate wheel and compare with the baseline wheel on identical supported inputs. Include cold and warm runs, index build and refresh, links/trail and LSP acceptance, and the existing retrieval gate.
-- [ ] Add `scripts/developer_eval_compare.py` for paired lookup, diagnosis and patch tasks, keeping the read-only historical developer trial reproducible. Verify identical tools and inputs with ordinary search vs released Indexed and released vs candidate Indexed. Keep blind scores, patches and hidden tests isolated. Record withheld outcomes when the explicit agent profile cannot run.
+- [x] Add `scripts/developer_eval_compare.py` for paired lookup, diagnosis and patch tasks, keeping the read-only historical developer trial reproducible. Verify identical inputs and controls across ordinary search, released Indexed and candidate Indexed. Keep blind scores, patches and hidden tests isolated.
+- [ ] Complete and grade the live paired agent trial. The local Codex model session could not refresh its credentials, so developer-outcome measurements are withheld.
 - [ ] Run `uv run task --exit-code release:check -- --baseline v0.5.0 --jobs 4 --out <new-directory>` and retain the report. Record thresholds and experiment decisions in the eval runbook before any default promotion.
 
 ## Review checkpoints
@@ -69,8 +70,9 @@ Verify package identity before starting the paired agent turns, and replay submi
 patches with hidden tests in a fresh neutral workspace. Require the same query order
 within each timing pair and distinguish test failures from invalid comparisons.
 
-[The live ranking smoke](../../eval/search-release-dogfood-2026-12-30.md)
-records all four opt-in combinations on three frozen Indexed dogfood cases.
+[The dogfood report](../../eval/search-release-dogfood-2026-12-30.md)
+records the live smoke and the installed twelve-case comparison, including the
+wider shortlist diagnostic.
 
 ## Requirements Trace
 

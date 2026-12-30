@@ -677,6 +677,7 @@ def _finish(
     promoted: frozenset[str] = frozenset(),
     ranking_stages: Optional[Dict[str, RankingStage]] = None,
     evidence_mode: EvidenceMode = "lead",
+    min_relevance: float = 0.0,
     git_provenance: bool = False,
     git_line_blame: bool = False,
     score_kind_override: Optional[str] = None,
@@ -685,6 +686,12 @@ def _finish(
     """Rerank (opt-in), group and describe ONE collection's ranked candidates."""
     from indexed.core.v2.manifest import RERANK_SCORE_KIND
 
+    # Neural, git and hybrid ranking can replace the manifest's score scale.
+    score_kind = (
+        RERANK_SCORE_KIND
+        if neural_applied
+        else _base_score_kind(prepared, score_kind_override)
+    )
     # Full-text/all-chunks reconstruction needs every chunk of a matched doc,
     # not just the retrieved ones — grouped from the docstore by source_id
     # (only built when requested, so the common path pays nothing).
@@ -708,23 +715,24 @@ def _finish(
     for document in results:
         if document["id"] in promoted and not neural_applied:
             document["exactMatch"] = True
-        if evidence_mode == "targeted" and docs_by_source is not None:
-            if passages := select_passages(
-                query, document, docs_by_source.get(document["id"], [])
-            ):
-                document["supportingPassages"] = passages
-    # Reranking REPLACES each NodeWithScore.score with a cross-encoder
-    # relevance, so the manifest's cosine score_kind no longer describes it
-    # (PR #158 review #8) — report the distinct rerank kind instead. The git
-    # re-rank likewise replaces cosine with a blended score (#144), but only
-    # when it actually scored something. Hybrid fusion replaces it with the
-    # fused relevance (#205), for the same reason.
+        if evidence_mode != "targeted" or docs_by_source is None:
+            continue
+        # Keep raw matches for the shared floor's suppression accounting.
+        anchors = [
+            chunk
+            for chunk in document["matchedChunks"]
+            if min_relevance <= 0
+            or unified_relevance(chunk["score"], score_kind) >= min_relevance
+        ]
+        if anchors and (
+            passages := select_passages(
+                query,
+                {**document, "matchedChunks": anchors},
+                docs_by_source.get(document["id"], []),
+            )
+        ):
+            document["supportingPassages"] = passages
     rerank_status = prepared.git_rerank_status
-    score_kind = (
-        RERANK_SCORE_KIND
-        if neural_applied
-        else _base_score_kind(prepared, score_kind_override)
-    )
     manifest = prepared.manifest
     out: Dict[str, Any] = {
         "collectionName": prepared.name,
@@ -996,6 +1004,7 @@ def _search_pool(
                 if stages_requested
                 else None,
                 evidence_mode=options.evidence_mode,
+                min_relevance=options.min_relevance,
                 git_provenance=bool(options.git_provenance),
                 git_line_blame=bool(options.git_line_blame),
                 score_kind_override=score_kind_override,
