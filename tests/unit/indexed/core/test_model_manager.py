@@ -1,5 +1,6 @@
 """Tests for model_manager — HuggingFace cache-aware model management."""
 
+from contextlib import contextmanager
 import fnmatch
 import json
 
@@ -453,9 +454,14 @@ def _repo_publishes_no_export():
     return stack
 
 
+@contextmanager
 def _hub_answers():
-    """The bounded Hub probe succeeds; only ``snapshot_download`` is faked."""
-    return patch("indexed.core.model_acquisition._hub_reachable", return_value=True)
+    """Simulate a reachable Hub for tests that also replace the downloader."""
+    with (
+        patch("indexed.core.model_acquisition.offline_declared", return_value=False),
+        patch("indexed.core.model_acquisition._hub_reachable", return_value=True),
+    ):
+        yield
 
 
 def _weighted_snapshot(base: Path, model_name: str = "all-MiniLM-L6-v2") -> Path:

@@ -8,7 +8,14 @@ updated: 2026-12-30
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Keep test fixtures independent of the offline release profile (2026-12-30)
 
+The release profile sets Hugging Face offline flags and gives tests a private
+temporary tree. Simulated download tests must select the fetch branch while
+stubbing both the Hub probe and the downloader. Tests of locator identity
+should account for the renderer folding long temporary paths across lines.
+
+**Tags:** testing, release, offline, rendering
 
 ## An empty `.git` directory is not a worktree boundary (2026-12-30)
 
