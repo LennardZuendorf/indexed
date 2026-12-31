@@ -221,3 +221,25 @@ def test_connector_route_write_checks_effective_workspace_preference(
         assert "~/.indexed/config.toml" in reason
     else:
         assert reason is None
+
+
+def test_trusted_routes_apply_with_no_local_connector_table(dirs) -> None:
+    from indexed.connectors.jira.schema import JiraCloudConfig
+
+    home, repo = dirs
+    (repo / ".indexed" / "config.toml").write_text('[core]\nengine = "v2"\n')
+    (home / ".indexed" / "config.toml").write_text(
+        '[sources.github]\nhost = "trusted.example"\n'
+        '[sources.jira]\nurl = "https://trusted.atlassian.net"\n'
+    )
+    config = ConfigService(workspace=repo, mode_override="local")
+    config.register(GitHubConfig, path="sources.github")
+    config.register(JiraCloudConfig, path="sources.jira")
+
+    github = config.bind().get(GitHubConfig)
+
+    assert github.host == "trusted.example"
+    assert (
+        config.load_raw()["sources"]["jira"]["url"] == "https://trusted.atlassian.net"
+    )
+    assert config.validate() == []

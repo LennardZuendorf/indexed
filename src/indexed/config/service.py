@@ -37,6 +37,14 @@ def _describe(exc: ValidationError) -> str:
     )
 
 
+def _incomplete_route(path: str, payload: Any, exc: ValidationError) -> bool:
+    return (
+        isinstance(payload, dict)
+        and all(f"{path}.{key}" in CONNECTOR_ROUTES for key in payload)
+        and all(error["type"] == "missing" for error in exc.errors())
+    )
+
+
 class ValidationResult(BaseModel):
     """Typed result from validate_requirements()."""
 
@@ -209,6 +217,12 @@ class ConfigService:
                 instances[spec] = spec.model_validate(payload)  # type: ignore[arg-type]
                 path_to_type[path] = spec
             except ValidationError as exc:
+                # A trusted route alone does not configure a connector for use.
+                if (
+                    _incomplete_route(path, payload, exc)
+                    and self._resolve_persist_mode() == "local"
+                ):
+                    continue
                 raise ConfigValidationError(path, _describe(exc)) from exc
 
         return Provider(instances, raw, path_to_type)
@@ -323,6 +337,11 @@ class ConfigService:
             try:
                 spec.model_validate(payload)  # type: ignore[arg-type]
             except ValidationError as exc:
+                if (
+                    _incomplete_route(path, payload, exc)
+                    and self._resolve_persist_mode() == "local"
+                ):
+                    continue
                 if field_errors:
                     for error in exc.errors(include_input=False, include_url=False):
                         key = ".".join((path, *map(str, error["loc"])))

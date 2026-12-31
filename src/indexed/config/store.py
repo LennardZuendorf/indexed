@@ -173,12 +173,8 @@ class TomlStore:
     def read_workspace_layers(self) -> tuple[Dict[str, Any], Dict[str, Any]]:
         """Return local config and the user's connector routes for local sources."""
         data = self._read_toml_file(self.workspace_path)
-        routes = (
-            trusted_connector_routes(
-                data, self._read_toml_file(self.global_path), self.workspace_path
-            )
-            if "sources" in data
-            else {}
+        routes = trusted_connector_routes(
+            data, self._read_toml_file(self.global_path), self.workspace_path
         )
         return data, routes
 

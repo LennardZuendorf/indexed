@@ -114,9 +114,6 @@ def trusted_connector_routes(
     routes: dict[str, Any] = {}
     ignored: list[str] = []
     for key in CONNECTOR_ROUTES:
-        section = key.rpartition(".")[0]
-        if not isinstance(get_by_path(data, section), dict):
-            continue
         local = get_by_path(data, key)
         trusted = get_by_path(global_config, key)
         if local is not None and local != trusted:

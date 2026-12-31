@@ -18,8 +18,8 @@ the trust rule below.
 | 3 | Auto-detect | local `.indexed/config.toml` exists → local |
 | 4 (lowest) | Default | `"global"` |
 
-Once resolved, `TomlStore.read_for_mode(mode)` reads the selected source. For
-connector tables in local config, destinations and TLS verification come from
+Once resolved, `TomlStore.read_for_mode(mode)` reads the selected source. In local
+mode, connector destinations and TLS verification come from
 `~/.indexed/config.toml` or connector defaults. Local config still supplies
 settings such as Jira queries and GitHub repository lists. `INDEXED__*`
 variables and explicit CLI overrides apply on top.
