@@ -8,6 +8,19 @@ updated: 2026-12-31
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Separate import support from search chunking (2026-12-31)
+
+Check every code extension the router accepts, including files with line-based
+chunks. Preserve the chunking strategy when adding import extraction. Test
+comment handling on the last line both with and without a final newline.
+
+## Test graph coverage against the grammar registry (2026-12-31)
+
+One language passing the graph smoke test can hide missing extraction for
+every other supported language. Cover each grammar in the installed wheel and
+compare the benchmark fixture suffixes with the parser registry. Check false
+matches where a package name resembles a local file.
+
 ## Keep connector routing in user-controlled settings (2026-12-31)
 
 The host approval in `indexed init` protects declared sources. Ordinary connector

@@ -2,12 +2,17 @@
 
 ## Explore the graph in your browser
 
-If you already [indexed your repository](../README.md#quick-start), run this
-from its root. File links and Python imports work without Git history.
+[Index your repository](../README.md#quick-start), then run this command
+from its root. If you indexed with an older release, rebuild the files
+collection once to pick up imports in unchanged files.
 
 ```bash
 indexed graph open
 ```
+
+Indexed reads imports, links and path references from file contents.
+Enable [Git history](#why-is-this-line-here) only if you also want to trace
+a line to the commit that changed it.
 
 The command opens a self-contained snapshot of your active collections in
 your browser. If you have no `indexed.toml`, the snapshot can include all
@@ -18,7 +23,7 @@ collections in your store. Use `--collection-name` to limit it to one.
 To reproduce the view above with your own files, run
 `indexed graph open --kind file --hide-unused`. Then try tracing a dependency.
 
-1. Select **Imports** to focus on Python dependencies. Search for a module
+1. Select **Imports** to focus on code dependencies. Search for a module
    by filename in **Find a node** and select a result.
 2. Blue connections come from files that import the selected module. Orange
    connections lead to its dependencies. Select a connection to read the
@@ -40,6 +45,40 @@ match it to a node. If the graph reaches its node limit, narrow the
 To include recent edits, run `indexed index update` and then `indexed graph open`.
 For a script or agent, use `indexed graph export --json` or
 [follow a specific file](#find-importers-before-editing-a-file).
+
+## How Indexed builds the graph
+
+Each collection update produces two ways to explore the same material.
+Search finds passages by keywords and meaning. The graph follows explicit
+connections, such as an import in a source file or a ticket number in a pull request.
+
+```mermaid
+flowchart TD
+    source["Collection connectors<br/>Files, issues and pages"] --> ingest["Index or update a collection"]
+    ingest -->|Text chunks| search[("Keyword and vector indexes")]
+    ingest -->|References and quotes| resolve["Resolve targets against<br/>the collection inventory"]
+    resolve --> store[("LlamaIndex property graph<br/>per collection")]
+    search --> results["Ranked search results"]
+    store --> scope["Join by node ID<br/>and apply filters"]
+    scope --> overview["Overview<br/>Browser, JSON or MCP"]
+    scope --> walk["Follow a node<br/>CLI or MCP links"]
+    classDef highlight fill:#2340ff,stroke:#6176ff,color:#fff
+    class store,scope highlight
+```
+
+For example, when a file imports `retry.py`, Indexed keeps the import line
+as evidence. If the import resolves to one indexed file, the graph connects
+the two files. An ambiguous package can remain a [module node](#which-imports-appear).
+Embedding similarity never creates an import edge.
+
+Indexed saves each collection’s graph in a LlamaIndex `SimplePropertyGraphStore`.
+At query time, `LinkScope` brings together matching node IDs across the active
+collections and keeps track of which collection supplied each quote.
+`indexed graph open` and `indexed graph export --json` take a snapshot of that
+view. An agent can request an overview with `links(overview=true)` or
+[follow a single file](#find-importers-before-editing-a-file) with `links`.
+Neither operation rescans the checkout. After editing files, update the
+collection and reopen the graph to see the new connections.
 
 ## Why is this line here?
 
@@ -98,7 +137,7 @@ another repository, so read the quote.
 ## Find importers before editing a file
 
 For a files collection named `app` rooted at the repository, start with a small
-overview, then follow incoming Python imports. For the last step, enable
+overview, then follow incoming imports. For the last step, enable
 `developer.history` before indexing and use a checkout index as above.
 
 ```bash
@@ -121,8 +160,50 @@ An incoming edge points from the importer to the imported file. Use `out`
 to find dependencies or `both` (the default) for both directions. Each walk
 covers one to three hops and includes the starting node in its 100-node cap.
 
-`imports` records static Python imports, `links` local Markdown and HTML
-destinations, and `references` explicit path references in text or comments.
+## Which imports appear?
+
+| Language | What Indexed follows |
+| --- | --- |
+| Python | Static absolute and relative imports, including package initializers |
+| JavaScript and TypeScript, including JSX and TSX | Imports, re-exports, literal `require()` and `import()` calls, relative files and directory indexes |
+| Vue, Svelte, Astro | JS and TS imports in script blocks and Astro frontmatter |
+| Java, Kotlin, Scala, Groovy | Qualified type paths under conventional source roots, including imports between JVM languages |
+| Go | Relative imports and package paths under the root `go.mod` module |
+| Rust | File modules, `use` paths and explicit external crates |
+| C, C++, CUDA, Objective-C and Objective-C++ | Literal includes and header imports. Objective-C framework imports appear as modules |
+| C#, F#, VB.NET, Swift | Named namespaces or modules, plus literal C# and F# script loads |
+| Dart | Relative imports, exports and parts, plus `dart:` and `package:` names |
+| PHP, Ruby, Lua, Perl | Literal includes, requires, loads and conventional package paths |
+| Shell, Bash, Zsh, PowerShell | Literal source and dot commands, plus PowerShell module names |
+| R, Julia, MATLAB | Package names and explicit file loads such as `source()`, `include()` and `run()` |
+| Fortran | Module names and literal includes |
+| Haskell, Elixir, Erlang | Module imports and aliases under conventional roots, plus Erlang headers |
+| Zig, Solidity, GDScript | Static imports, literal loads and `res://` resources |
+| CSS, Sass, SCSS, Less | Local stylesheet imports, Sass partials, `@use` and `@forward` |
+| Protocol Buffers, GraphQL, SQL | File imports and includes such as `#import`, `SOURCE`, `\ir` and `.read` |
+
+An **Imports** edge points to an indexed file when the target is unique.
+When a name such as `react` or `requests` has no matching file, the graph
+can show a **module** node. Its unresolved status means the graph knows the
+import name only. The package may be external, excluded or missing. A Go
+package with several source files keeps its package name and reports the
+ambiguity. Open the graph without `--kind file` to see module nodes too.
+
+Indexed does not run builds, consult installed dependencies or evaluate
+computed imports. Custom compiler search paths, TypeScript path aliases and
+other build-specific mappings can leave imports unresolved. A namespace
+such as `System.IO` appears as a module because it can span many files.
+SQL support covers file includes only. The graph does not infer table lineage.
+
+To find indexed files that import the C# namespace `System.IO`, run
+
+```bash
+indexed index links 'module|csharp|System.IO' --direction in --relation imports --json
+```
+
+**Links** follow local Markdown and HTML destinations. **References** follow
+explicit paths in text or comments.
+
 For `from . import name`, the graph records the package when its initializer
 is indexed. Python can bind `name` to an attribute, so this statement alone
 doesn't establish a dependency on `name.py`. Use the source proof to check

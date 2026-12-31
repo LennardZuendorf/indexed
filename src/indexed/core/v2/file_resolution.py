@@ -2,9 +2,18 @@
 
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
 from typing import Any, Literal
 from urllib.parse import unquote, urlsplit
 
+from . import native_imports, package_imports, web_imports
+from indexed.protocols.import_languages import (
+    GRAMMAR_ALIASES,
+    TEXT_IMPORTS,
+    SCRIPT,
+    TYPED,
+    EXTRA,
+)
 from indexed.protocols.links import (
     FileDeclaration,
     NodeKey,
@@ -30,9 +39,12 @@ class FileInventory:
     roots: tuple[str, ...] = ()
     checkout: Path | None = None
     modules: dict[str, set[NodeKey]] = field(init=False, default_factory=dict)
+    rust_paths: dict[Path, set[NodeKey]] = field(init=False, default_factory=dict)
+    packages: dict[str, set[NodeKey]] = field(init=False, default_factory=dict)
     paths: dict[NodeKey, tuple[Path, Path]] = field(init=False, default_factory=dict)
 
     def __post_init__(self) -> None:
+        self.packages = package_imports.build_index(self.files, self.roots)
         # A package chain establishes its own dotted name, never a basename alias.
         packages = {Path(p).parent for p in self.files if Path(p).name == "__init__.py"}
         for path, key in self.files.items():
@@ -40,7 +52,10 @@ class FileInventory:
             if file.suffix != ".py":
                 continue
             module = file.parent if file.name == "__init__.py" else file.with_suffix("")
-            roots = {Path("."), *(Path(r) for r in self.roots)}
+            roots = {
+                Path("."),
+                *(Path(r) for r in self.roots if not r.startswith("go:")),
+            }
             if file.parent in packages:
                 parent = file.parent
                 while parent in packages and parent != parent.parent:
@@ -57,7 +72,35 @@ class FileInventory:
                 self.modules.setdefault(name, set()).add(key)
 
 
+def _text_resolver(suffix: str):
+    if suffix in SCRIPT:
+        from . import script_imports
+
+        return script_imports
+    if suffix in TYPED:
+        from . import typed_imports
+
+        return typed_imports
+    if suffix in EXTRA:
+        from . import extra_imports
+
+        return extra_imports
+    from . import common_imports
+
+    return common_imports
+
+
 def _imports(path: Path, name: str, inventory: FileInventory) -> set[NodeKey]:
+    suffix = path.suffix.lower()
+    if suffix in TEXT_IMPORTS:
+        return _text_resolver(suffix).resolve(path, name, inventory)
+    suffix = GRAMMAR_ALIASES.get(suffix, suffix)
+    if suffix in {".ts", ".tsx", ".js", ".jsx"}:
+        return web_imports.resolve(path, name, inventory)
+    if suffix in {".java", ".go"}:
+        return package_imports.resolve(path, name, inventory)
+    if suffix in {".c", ".cpp", ".h", ".rs"}:
+        return native_imports.resolve(path, name, inventory)
     module = name.lstrip(".")
     depth = len(name) - len(module)
     if not depth:
@@ -122,7 +165,9 @@ def resolve_local(
         inventory.paths[source] = paths
     path, relative = paths
     if fact.relation == "imports":
-        if not all(p.isidentifier() for p in fact.target.lstrip(".").split(".") if p):
+        if relative.suffix.lower() == ".py" and not all(
+            p.isidentifier() for p in fact.target.lstrip(".").split(".") if p
+        ):
             return FileResolution("rejected")
         matches = _imports(relative, fact.target, inventory)
         if len(matches) != 1:
@@ -168,7 +213,29 @@ def _checkout_root(directory: Path, root: Path) -> Path | None:
 
 
 def declared_roots(root: Path) -> tuple[str, ...]:
-    """Read only a literal setuptools package directory, never build hooks."""
+    """Read literal source declarations without invoking project tooling."""
+    roots = _python_roots(root)
+    mod = root / "go.mod"
+    try:
+        if mod.is_symlink() or not mod.is_file():
+            return roots
+        with mod.open("rb") as stream:
+            data = stream.read(1024 * 1024 + 1)
+        if len(data) > 1024 * 1024:
+            return roots
+        match = re.search(
+            r'(?m)^[ \t]*module[ \t]+("?)'
+            r"([a-zA-Z0-9._~+/-]+)\1[ \t]*(?://[^\n]*)?\r?$",
+            data.decode(),
+        )
+        if match and not {"", ".", ".."}.intersection(match[2].split("/")):
+            return (*roots, "go:" + match[2])
+    except OSError, UnicodeError:
+        pass
+    return roots
+
+
+def _python_roots(root: Path) -> tuple[str, ...]:
     import tomllib
 
     project = root / "pyproject.toml"
@@ -230,6 +297,7 @@ def resolve_files(
         files[row["path"]] = key
     inventory = FileInventory(root, files, declared_roots(root), checkout)
     inventory.paths = paths
+    native_imports.bind_overrides(inventory, owners)
     refs = []
     for key in files.values():
         source = owner_ids[key]
@@ -251,6 +319,19 @@ def resolve_files(
                     )
                 )
             elif result.status != "rejected":
+                if fact.relation == "imports" and (
+                    result.status == "unresolved" or key.id.endswith(".go")
+                ):
+                    module = _module(key.id, fact.target)
+                    if module:
+                        refs.append(
+                            (
+                                source,
+                                fact.relation,
+                                module.node_id,
+                                declaration["proof"],
+                            )
+                        )
                 row.setdefault("pending", []).append(
                     {
                         "index": index,
@@ -303,3 +384,39 @@ def check_file_facts(row: dict[str, Any]) -> None:
             )
         ):
             raise ValueError("invalid pending declaration")
+
+
+def _module(path: str, name: str) -> NodeKey | None:
+    """An import spelling, never a claim about a package installation or version."""
+    suffix = Path(path).suffix.lower()
+    if suffix in TEXT_IMPORTS:
+        return _text_resolver(suffix).module(Path(path), name)
+    if (
+        not name
+        or name.startswith((".", "/", "#", "\\"))
+        or any(c.isspace() for c in name)
+    ):
+        return None
+    match GRAMMAR_ALIASES.get(suffix, suffix):
+        case ".py":
+            namespace = "python"
+        case ".js" | ".jsx" | ".ts" | ".tsx":
+            if ":" in name and not name.startswith("node:"):
+                return None
+            namespace = "js"
+        case ".java":
+            namespace = "java"
+        case ".go":
+            namespace = "go"
+        case ".c" | ".h" | ".cpp":
+            if not name.startswith("<") or not name.endswith(">"):
+                return None
+            namespace, name = "include", name[1:-1]
+        case ".rs":
+            name = name.removeprefix("::")
+            if name.partition("::")[0] in {"self", "super", "crate"}:
+                return None
+            namespace = "rust"
+        case _:
+            return None
+    return NodeKey("module", namespace, name) if name else None

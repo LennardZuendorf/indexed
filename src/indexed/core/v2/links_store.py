@@ -26,7 +26,7 @@ from indexed.core.v2.file_resolution import (
 _GRAPH_FILE = "property_graph_store.json"
 _META_FILE = "links_meta.json"
 _SCHEMA = 1
-_FILE_EXTRACTOR = 2
+_FILE_EXTRACTOR = 4
 #: Parsed graphs kept by long-lived servers; one entry per storage directory.
 _CACHE_SIZE = 16
 
@@ -106,6 +106,16 @@ class LinksStore:
     def file_facts(self) -> Iterable[tuple[str, dict[str, Any]]]:
         """Only files with unresolved evidence or a managed checkout alias."""
         return self._files.items()
+
+    def module_ids(self) -> Iterable[str]:
+        return (key for key in self._into if key.startswith("module|"))
+
+    def importers(self, module: str) -> Iterable[str]:
+        return (
+            source
+            for source, relation, _ in self._into.get(module, ())
+            if relation == "imports"
+        )
 
     def source_ids(self) -> tuple[str, ...]:
         """Sources of recorded edges, including non-document endpoints."""
@@ -276,7 +286,7 @@ def write_links(
 
 
 def roots_changed(storage: Path, reader: dict[str, Any]) -> bool:
-    """An excluded pyproject can change import resolution on an otherwise empty update."""
+    """An excluded pyproject.toml or go.mod can change import resolution on an otherwise empty update."""
     if reader.get("type") != "localFiles" or not reader.get("basePath"):
         return False
     try:

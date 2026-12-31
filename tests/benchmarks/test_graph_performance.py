@@ -17,7 +17,7 @@ from indexed.connectors.files.files_document_converter import FilesDocumentConve
 from indexed.core.link_scope import LinkScope
 from indexed.core.neighbourhood import neighbourhood
 from indexed.core.v2.links_store import LinksStore, write_links
-from indexed.parsing.code_chunker import _get_language
+from indexed.parsing.code_chunker import LANGUAGE_MAP, _get_language
 from indexed.parsing.file_declarations import extract
 from indexed.protocols.graph import GraphFilters
 from indexed.protocols.links import NodeKey
@@ -45,7 +45,7 @@ def sources(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _write(root: Path, storage: Path, previous: Path | None = None) -> Path:
-    parser = Parser(_get_language("python"))
+    parsers = {}
     converter = FilesDocumentConverter()
     docs = []
     # Every update starts from the same immutable baseline. Replace one module
@@ -53,7 +53,12 @@ def _write(root: Path, storage: Path, previous: Path | None = None) -> Path:
     paths = [root / "app/m000.py"] if previous else sorted(root.glob("*/*"))
     for path in paths:
         data = b"import app.m042\n" if previous else path.read_bytes()
-        tree = parser.parse(data) if path.suffix == ".py" else None
+        tree = None
+        if lang := LANGUAGE_MAP.get(path.suffix):
+            grammar = "tsx" if path.suffix == ".tsx" else lang
+            if grammar not in parsers:
+                parsers[grammar] = Parser(_get_language(lang, grammar))
+            tree = parsers[grammar].parse(data)
         facts = extract(path, data, tree.root_node if tree else None)
         docs.extend(
             converter.convert(
@@ -204,3 +209,59 @@ def test_graph_ticket_overview(benchmark):
     assert result["truncated"] and len(result["nodes"]) == 10
     assert len(result["edges"]) == 9
     assert all(key.startswith("ticket|tracker.example|") for key in result["nodes"])
+
+
+def test_graph_multilingual_build(benchmark, tmp_path):
+    root = tmp_path / "source"
+    root.mkdir()
+    (root / "go.mod").write_text("module example.org/project\n")
+    examples = {
+        "api.py": "import requests",
+        "api.ts": 'import "react";',
+        "api.tsx": 'import "./api.ts";',
+        "api.js": 'require("./api.ts");',
+        "api.jsx": 'export * from "./api.js";',
+        "App.java": "import java.util.List;",
+        "api.go": 'package api\nimport "fmt"',
+        "lib.rs": "use std::io;",
+        "api.c": '#include "api.h"',
+        "api.cpp": '#include "api.h"',
+        "api.h": "#include <stdint.h>",
+    }
+    assert set(LANGUAGE_MAP) == {Path(name).suffix for name in examples}
+    for i in range(10):
+        folder = root / str(i)
+        folder.mkdir()
+        for name, source in examples.items():
+            (folder / name).write_text(source + "\n")
+    storage = benchmark(_write, root, tmp_path / "mixed")
+    graph = _scope(storage).overview(relations={"imports"})
+    assert len(graph["edges"]) == len(examples) * 10
+    assert sum(e["to"].startswith("file|") for e in graph["edges"]) == 50
+
+
+def test_graph_directive_build(benchmark, tmp_path):
+    """Measure extraction and persistence for sources outside the chunker grammars."""
+    root = tmp_path / "source"
+    root.mkdir()
+    examples = {
+        "api.rb": "require 'json'",
+        "api.php": "<?php use Vendor\\Client;",
+        "api.kt": "import demo.Order",
+        "api.cs": "using System.IO;",
+        "api.swift": "import Foundation",
+        "api.vue": '<script setup lang="ts">import "./api.mts";</script>',
+        "api.mts": 'import "react";',
+        "api.scss": '@use "sass:map";',
+        "api.m": "@import Foundation;",
+        "api.zig": 'const std = @import("std");',
+    }
+    for i in range(10):
+        folder = root / str(i)
+        folder.mkdir()
+        for name, source in examples.items():
+            (folder / name).write_text(source + "\n")
+    storage = benchmark(_write, root, tmp_path / "directives")
+    graph = _scope(storage).overview(relations={"imports"})
+    assert len(graph["edges"]) == len(examples) * 10
+    assert sum(e["to"].startswith("file|") for e in graph["edges"]) == 10
