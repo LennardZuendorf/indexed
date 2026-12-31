@@ -399,6 +399,44 @@ flowchart TB
 - [Editor setup](https://github.com/LennardZuendorf/indexed/blob/main/docs/editors.md)
 - [Design and architecture](https://github.com/LennardZuendorf/indexed/blob/main/docs/spec/tech.md)
 
+
+## Dogfooding
+
+This repository runs on its own index. `indexed.toml` names the three collections that make up
+the project's working memory:
+
+```toml
+version = 1
+
+[collections]
+use = ["wiki", "issues", "code"]
+```
+
+| collection | source | what it holds |
+| --- | --- | --- |
+| `code` | `files`, this checkout | source, tests, docs — the thing you are editing |
+| `wiki` | `files`, a local notes vault | design notes, decisions, the reasoning trail |
+| `issues` | `github`, this repository | issues, open and closed, with their comments |
+
+The three live in the shared store on your machine (`~/.indexed/data/`), not inside the
+checkout, so what travels between clones is the scope above rather than the index.
+`indexed index update` refreshes the collections the store holds and names every one it cannot
+serve yet; `indexed index create <source> --collection <name>` builds one — `files` for `code`
+and `wiki`, `github` for `issues`.
+
+```bash
+indexed init                 # model, data directory and configuration
+indexed index update         # refresh the three
+indexed index search "how does the relevance floor work"
+indexed install --help       # connect an agent to this scope
+```
+
+A search from anywhere in this checkout spans all three, so an answer can mix a function with
+the issue that asked for it and the note that explains why. If a collection still uses the
+retired v1 engine, the CLI says so and prints the rebuild command with a `<source>`
+placeholder; the type depends on how the collection was built — `files` for `code` and `wiki`,
+`github` for `issues`.
+
 ## Contributing
 
 Report bugs and request features in the

@@ -21,6 +21,13 @@ every other supported language. Cover each grammar in the installed wheel and
 compare the benchmark fixture suffixes with the parser registry. Check false
 matches where a package name resembles a local file.
 
+## Keep connector routing in user-controlled settings (2026-12-31)
+
+The host approval in `indexed init` protects declared sources. Ordinary connector
+creation also reads `.indexed/config.toml`, so drop workspace routing and TLS keys
+before merging trusted settings. Verify the resolved endpoint and TLS policy at
+connector binding, alongside an ordinary workspace setting that must still apply.
+
 ## Keep evidence tied to its source during filtering (2026-12-30)
 
 When two collections contain the same document, filtering only the endpoints

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import os
 from collections import defaultdict
-from collections.abc import Mapping, Set
+from collections.abc import Collection, Mapping, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -166,6 +166,29 @@ def check_deletions(
     compared = len(known) - (len(plan.candidates) - gone)
     if len(known) >= _GUARDED_DOCUMENTS and gone * 2 > compared:
         refuse(f"{gone} of {compared} documents would be deleted")
+
+
+def check_snapshot_deletions(
+    collection: str, stored: Collection[str], read: Collection[str]
+) -> None:
+    """Raise :class:`UnsafeDeletionError` if a snapshot read is too suspect to act on.
+
+    A snapshot run is the whole source, so a read that went wrong — a window that
+    moved on, a token that lost a scope, a channel list that resolved to nothing —
+    proves "absence" for every stored document at once, and used to empty a
+    collection with no refusal and no confirmation (#525). A snapshot read is also
+    the weaker evidence: nothing in it is confirmed with the source, so it gets
+    the same two thresholds the syncing guard applies to a listing, and no more.
+    """
+    gone = len(set(stored) - set(read))
+    if not gone:
+        return
+    if not read:
+        raise UnsafeDeletionError(collection, "the source returned no documents")
+    if len(stored) >= _GUARDED_DOCUMENTS and gone * 2 > len(stored):
+        raise UnsafeDeletionError(
+            collection, f"{gone} of {len(stored)} documents would be deleted"
+        )
 
 
 def read_changes(

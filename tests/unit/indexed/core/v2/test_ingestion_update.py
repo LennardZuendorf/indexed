@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from indexed.core.errors import UnsafeDeletionError
 from indexed.core.v2 import ingestion, retrieval
 from indexed.protocols import SourceConfig
 
@@ -424,18 +425,45 @@ def test_snapshot_deletes_documents_not_yielded(tmp_path: Path) -> None:
     assert manifest["numberOfChunks"] == 1
 
 
-def test_snapshot_with_no_documents_empties_the_collection(tmp_path: Path) -> None:
+def test_snapshot_with_no_documents_refuses_to_empty_the_collection(
+    tmp_path: Path,
+) -> None:
+    """A read that returns nothing is a suspect read, not proof the source is empty.
+
+    A snapshot read is the whole source, so a run that goes wrong (a narrowed
+    window, a token that lost a scope, a channel list that resolved to nothing)
+    proves "absence" for every stored document at once. #525: that emptied a
+    collection with no refusal and no confirmation.
+    """
     cols = tmp_path / "cols"
     _create(cols, "c1", [make_doc("a", ["one"]), make_doc("b", ["two"])])
     empty = make_update_manifest_factory([], snapshot=True)
 
     with mock_embedding(embed_dim=8):
+        with pytest.raises(
+            UnsafeDeletionError, match="the source returned no documents"
+        ):
+            ingestion.update(
+                [_cfg("c1")], collections_path=str(cols), manifest_factory=empty
+            )
+
+        # Refused means untouched, not half-applied.
+        assert _node_ids(cols, "c1") == {"a::chunk_0", "b::chunk_0"}
+        assert _manifest(cols, "c1")["numberOfDocuments"] == 2
+
+        # The flag is the decision: emptied, and a second run over the emptied
+        # collection must load and stay empty rather than refuse.
         ingestion.update(
-            [_cfg("c1")], collections_path=str(cols), manifest_factory=empty
+            [_cfg("c1")],
+            collections_path=str(cols),
+            manifest_factory=empty,
+            allow_deletions=True,
         )
-        # A second run over the emptied collection must load and stay empty.
         ingestion.update(
-            [_cfg("c1")], collections_path=str(cols), manifest_factory=empty
+            [_cfg("c1")],
+            collections_path=str(cols),
+            manifest_factory=empty,
+            allow_deletions=True,
         )
         results = retrieval.search(
             "one", configs=[_cfg("c1")], collections_path=str(cols)
@@ -446,6 +474,40 @@ def test_snapshot_with_no_documents_empties_the_collection(tmp_path: Path) -> No
     assert manifest["numberOfDocuments"] == 0
     assert manifest["numberOfChunks"] == 0
     assert results["c1"]["results"] == []
+
+
+def test_snapshot_refuses_to_delete_more_than_half_a_guarded_collection(
+    tmp_path: Path,
+) -> None:
+    """The share the syncing guard refuses is the share a snapshot refuses too.
+
+    A snapshot read confirms nothing with the source, so it is the weaker
+    evidence: 11 of 20 documents vanishing at once gets the same refusal a
+    partial-sync listing would. Exactly half still passes — the threshold is the
+    existing ``_GUARDED_DOCUMENTS`` share rule, not a new policy.
+    """
+    cols = tmp_path / "cols"
+    docs = [make_doc(f"d{i:02}", [f"text {i}"]) for i in range(20)]
+    _create(cols, "c1", docs)
+
+    with mock_embedding(embed_dim=8):
+        with pytest.raises(
+            UnsafeDeletionError, match="11 of 20 documents would be deleted"
+        ):
+            ingestion.update(
+                [_cfg("c1")],
+                collections_path=str(cols),
+                manifest_factory=make_update_manifest_factory(docs[:9], snapshot=True),
+            )
+
+        assert len(_node_ids(cols, "c1")) == 20
+        ingestion.update(
+            [_cfg("c1")],
+            collections_path=str(cols),
+            manifest_factory=make_update_manifest_factory(docs[10:], snapshot=True),
+        )
+
+    assert len(_node_ids(cols, "c1")) == 10
 
 
 def test_snapshot_read_failure_removes_nothing(tmp_path: Path) -> None:
