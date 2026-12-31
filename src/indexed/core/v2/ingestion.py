@@ -71,7 +71,7 @@ from indexed.core.v2._common import (
     resolve_embedding_config,
     resolve_storage_config,
 )
-from indexed.core.v2.sync import SyncState, read_changes
+from indexed.core.v2.sync import SyncState, check_snapshot_deletions, read_changes
 
 if TYPE_CHECKING:
     from llama_index.core.schema import TextNode
@@ -413,7 +413,8 @@ def _update_one(
     # Empty-body: no new/changed documents AND no deletions → timestamp-only
     # manifest bump. No index load, no embedding (v1 invariant carried over — an
     # empty update is a no-op, never a crash).
-    # A snapshot run is never short-cut: an empty read means the source is empty.
+    # A snapshot run is never short-cut as a no-op: an empty read over an empty
+    # collection is still a run, and over a populated one it is refused below.
     if (
         not documents
         and not deletions
@@ -449,9 +450,14 @@ def _update_one(
     docstore = index.docstore
 
     # Absence proves deletion only here: a failed read raised before this point.
+    # A snapshot read is also the weakest proof of absence — nothing in it is
+    # confirmed with the source — so the guard decides before anything is removed
+    # (#525: an empty read used to empty the collection silently).
     if run.snapshot:
         read_ids = {doc["id"] for doc in documents}
         stored = docstore.get_all_ref_doc_info() or {}
+        if not allow_deletions:
+            check_snapshot_deletions(cfg.name, stored, read_ids)
         deletions += [doc_id for doc_id in stored if doc_id not in read_ids]
 
     # Deletions first (ConnectorRun.deletions → delete_ref_doc): the document and

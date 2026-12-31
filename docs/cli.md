@@ -234,7 +234,9 @@ that are deleted, archived or no longer match the query, selection or filters th
 was created with (a query like `updated >= -30d` therefore drops issues as they age out).
 
 Slack differs: every listed channel is read again, and whatever that read no longer returns is
-removed, without the confirmation or refusals below. A failed read changes nothing.
+removed — nothing in that read is confirmed with the source, so it gets the two refusals below
+that measure the read itself (the source returning nothing, and more than half of 20 or more
+documents going). A failed read changes nothing.
 
 For the other remote sources, each document is first confirmed with the source, and anything inconclusive is kept. A failed
 listing or an unverified login deletes nothing. The update is refused, and the index kept, when:

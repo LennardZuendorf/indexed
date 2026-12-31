@@ -18,7 +18,7 @@ from indexed.connectors.slack import connector as connector_module
 from indexed.connectors.slack.connector import SlackConnector
 from indexed.connectors.slack.slack_reader import SlackReader
 from indexed.core import engine
-from indexed.core.errors import CoreV2Error
+from indexed.core.errors import CoreV2Error, UnsafeDeletionError
 from indexed.protocols import Manifest, SourceConfig
 from tests.unit.indexed.core.v2._engine_helpers import mock_embedding
 
@@ -71,7 +71,7 @@ class Collection:
         )
         config.clear_overlay()
 
-    def update(self) -> None:
+    def update(self, *, allow_deletions: bool = False) -> None:
         source = SourceConfig(name="chat", type="slack", base_url_or_path="")
         engine.update(
             [source],
@@ -79,6 +79,7 @@ class Collection:
             manifest_factory=make_manifest_factory(
                 resolve_collections_context(workspace=self.path)
             ),
+            allow_deletions=allow_deletions,
         )
 
     def results(self) -> list[dict]:
@@ -153,8 +154,37 @@ def test_deleting_every_message_empties_the_collection(fake, collection):
     collection.create(channels=["general"])
 
     fake.expire(channel, ts)
-    collection.update()
+    collection.update(allow_deletions=True)
 
+    assert collection.manifest()["numberOfDocuments"] == 0
+
+
+def test_an_empty_read_refuses_instead_of_emptying_the_collection(fake, collection):
+    """A snapshot read that returns nothing is a suspect read, not an empty source.
+
+    Slack is the only snapshot connector: whatever the read does not yield is
+    deleted. A window that moved on, or a token that can no longer read the
+    channel, therefore looked exactly like "the source is now empty" and emptied
+    the collection silently (#525). The refusal leaves the index byte-identical.
+    """
+    channel = fake.add_channel("general")
+    root = fake.post(channel, "How do we rotate the key?")
+    fake.post(channel, "Run the rotate job monthly.", thread_ts=root)
+    collection.create(channels=["general"])
+    before = collection.snapshot()
+
+    for ts in list(fake.messages[channel]):
+        fake.expire(channel, ts)
+
+    with pytest.raises(UnsafeDeletionError, match="the source returned no documents"):
+        collection.update()
+
+    assert collection.snapshot() == before
+    assert collection.manifest()["numberOfDocuments"] == 1
+    assert "Run the rotate job monthly." in "".join(collection.texts().values())
+
+    # The flag is the decision, and it is still confirmed with the source.
+    collection.update(allow_deletions=True)
     assert collection.manifest()["numberOfDocuments"] == 0
 
 
@@ -398,7 +428,9 @@ def test_canvas_update_and_the_replayed_file_option(fake, collection):
 
     fake.files.clear()
     fake.channels[channel]["properties"] = {}
-    collection.update()
+    # Emptied to nothing is the shape the snapshot guard refuses: an empty read is
+    # a suspect read unless the person says it is the source (#525).
+    collection.update(allow_deletions=True)
 
     assert collection.results() == []
 

@@ -65,3 +65,11 @@ partial-sync contract to read only new or changed pages and delete confirmed one
 ## Snapshot deletions
 
 `ConnectorRun.snapshot=True`: core deletes stored documents the read did not yield, only after a complete read. `SlackConnector` uses it.
+
+A snapshot read is the whole source and confirms nothing with it, so it is the weakest proof of
+absence — and the only way one bad read empties a collection in a single run. Two of the syncing
+guard's thresholds therefore apply to it: a read that returns nothing while documents are stored,
+and more than half of 20 or more documents going (`check_snapshot_deletions` in
+`core/v2/sync.py`). Both raise `UnsafeDeletionError`, which leaves the index untouched and names
+`indexed index update <name> --allow-deletions`. The container rules are not applied: a snapshot
+run keeps no per-container state to compare against.
