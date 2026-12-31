@@ -26,7 +26,7 @@ from indexed.core.v2.file_resolution import (
 _GRAPH_FILE = "property_graph_store.json"
 _META_FILE = "links_meta.json"
 _SCHEMA = 1
-_FILE_EXTRACTOR = 3
+_FILE_EXTRACTOR = 4
 #: Parsed graphs kept by long-lived servers; one entry per storage directory.
 _CACHE_SIZE = 16
 

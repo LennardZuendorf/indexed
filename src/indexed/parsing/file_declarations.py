@@ -8,6 +8,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from indexed.protocols.import_languages import (
+    GRAMMAR_ALIASES,
+    TEXT_IMPORTS,
+    SCRIPT,
+    TYPED,
+    EXTRA,
+)
 from indexed.protocols.links import FileDeclaration, Proof, Relation
 from indexed.utils.link_prose import html_prose, prose
 from indexed.utils.links import QUOTE_LIMIT
@@ -18,6 +25,8 @@ if TYPE_CHECKING:
 HTML = frozenset({".html", ".htm"})
 MARKDOWN = frozenset({".md", ".markdown", ".mdx"})
 PROSE = MARKDOWN | HTML | {".txt", ".rst"}
+
+TEXT_SOURCES = PROSE | TEXT_IMPORTS | frozenset(GRAMMAR_ALIASES)
 
 # Explicit path segments only. Exclude URL tails and ordinary ratios like 1/2.
 _NETWORK_URL = re.compile(r"//\S+")
@@ -101,20 +110,44 @@ def _code(
                 )
 
 
+def _text_imports(text: str, suffix: str) -> Iterator[tuple[Relation, str, int]]:
+    if suffix in SCRIPT:
+        from .script_imports import imports
+    elif suffix in TYPED:
+        from .typed_imports import imports
+    elif suffix in EXTRA:
+        from .extra_imports import imports
+    else:
+        from .common_imports import imports
+
+    for name, row in imports(text, suffix):
+        if name and 0 <= row:
+            yield "imports", name, row
+
+
 def extract(
     path: Path, source: bytes, root: Node | None = None
 ) -> tuple[FileDeclaration, ...]:
     """Record each distinct target, relation and line before chunk conversion."""
     suffix = path.suffix.lower()
-    if root is None and suffix not in PROSE:
+    if root is None and suffix in GRAMMAR_ALIASES:
+        from tree_sitter import Parser
+        from .code_chunker import _get_language, LANGUAGE_MAP
+
+        suffix = GRAMMAR_ALIASES[suffix]
+        root = Parser(_get_language(LANGUAGE_MAP[suffix])).parse(source).root_node
+    if root is None and suffix not in PROSE and suffix not in TEXT_IMPORTS:
         return ()
     try:
         text = source.decode("utf-8-sig")
     except UnicodeDecodeError:
         return ()
-    facts = (
-        _code(source, root, suffix) if root is not None else _documents(text, suffix)
-    )
+    if root is not None:
+        facts = _code(source, root, suffix)
+    elif suffix in TEXT_IMPORTS:
+        facts = _text_imports(text, suffix)
+    else:
+        facts = _documents(text, suffix)
     lines = text.split("\n")
     uri = path.absolute().as_uri()
     found: dict[FileDeclaration, None] = {}

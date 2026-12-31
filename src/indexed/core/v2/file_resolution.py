@@ -7,6 +7,13 @@ from typing import Any, Literal
 from urllib.parse import unquote, urlsplit
 
 from . import native_imports, package_imports, web_imports
+from indexed.protocols.import_languages import (
+    GRAMMAR_ALIASES,
+    TEXT_IMPORTS,
+    SCRIPT,
+    TYPED,
+    EXTRA,
+)
 from indexed.protocols.links import (
     FileDeclaration,
     NodeKey,
@@ -65,8 +72,29 @@ class FileInventory:
                 self.modules.setdefault(name, set()).add(key)
 
 
+def _text_resolver(suffix: str):
+    if suffix in SCRIPT:
+        from . import script_imports
+
+        return script_imports
+    if suffix in TYPED:
+        from . import typed_imports
+
+        return typed_imports
+    if suffix in EXTRA:
+        from . import extra_imports
+
+        return extra_imports
+    from . import common_imports
+
+    return common_imports
+
+
 def _imports(path: Path, name: str, inventory: FileInventory) -> set[NodeKey]:
     suffix = path.suffix.lower()
+    if suffix in TEXT_IMPORTS:
+        return _text_resolver(suffix).resolve(path, name, inventory)
+    suffix = GRAMMAR_ALIASES.get(suffix, suffix)
     if suffix in {".ts", ".tsx", ".js", ".jsx"}:
         return web_imports.resolve(path, name, inventory)
     if suffix in {".java", ".go"}:
@@ -360,13 +388,16 @@ def check_file_facts(row: dict[str, Any]) -> None:
 
 def _module(path: str, name: str) -> NodeKey | None:
     """An import spelling, never a claim about a package installation or version."""
+    suffix = Path(path).suffix.lower()
+    if suffix in TEXT_IMPORTS:
+        return _text_resolver(suffix).module(Path(path), name)
     if (
         not name
         or name.startswith((".", "/", "#", "\\"))
         or any(c.isspace() for c in name)
     ):
         return None
-    match Path(path).suffix.lower():
+    match GRAMMAR_ALIASES.get(suffix, suffix):
         case ".py":
             namespace = "python"
         case ".js" | ".jsx" | ".ts" | ".tsx":

@@ -185,7 +185,7 @@ Details: [search results](https://github.com/LennardZuendorf/indexed/blob/main/d
 ### Explore the knowledge graph
 
 Before changing a module, see which files import it and which guides link to it.
-Indexed follows imports in Python, JavaScript, TypeScript, Java, Go, Rust, C and C++.
+Indexed follows [static imports](https://github.com/LennardZuendorf/indexed/blob/main/docs/knowledge-graph.md#which-imports-appear) across languages including Python, TypeScript, C#, Java, Go, Ruby and PHP.
 Open the graph from the same collections you search, then select a connection
 to see where it was recorded.
 

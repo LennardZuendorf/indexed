@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .import_paths import relative_target
+
 if TYPE_CHECKING:
     from indexed.protocols.links import NodeKey
 
@@ -12,16 +14,8 @@ if TYPE_CHECKING:
 
 
 def _literal(base: Path, name: str, inventory: FileInventory) -> NodeKey | None:
-    if not name or name.startswith("/") or "\\" in name or ":" in name:
-        return None
-    for part in Path(name).parts:
-        if part == "..":
-            if base == base.parent:
-                return None
-            base = base.parent
-        else:
-            base /= part
-    return inventory.files.get(base.as_posix())
+    target = relative_target(base, name)
+    return inventory.files.get(target.as_posix()) if target else None
 
 
 def _header(path: Path, name: str, inventory: FileInventory) -> set[NodeKey]:

@@ -238,3 +238,30 @@ def test_graph_multilingual_build(benchmark, tmp_path):
     graph = _scope(storage).overview(relations={"imports"})
     assert len(graph["edges"]) == len(examples) * 10
     assert sum(e["to"].startswith("file|") for e in graph["edges"]) == 50
+
+
+def test_graph_directive_build(benchmark, tmp_path):
+    """Measure extraction and persistence for sources outside the chunker grammars."""
+    root = tmp_path / "source"
+    root.mkdir()
+    examples = {
+        "api.rb": "require 'json'",
+        "api.php": "<?php use Vendor\\Client;",
+        "api.kt": "import demo.Order",
+        "api.cs": "using System.IO;",
+        "api.swift": "import Foundation",
+        "api.vue": '<script setup lang="ts">import "./api.mts";</script>',
+        "api.mts": 'import "react";',
+        "api.scss": '@use "sass:map";',
+        "api.m": "@import Foundation;",
+        "api.zig": 'const std = @import("std");',
+    }
+    for i in range(10):
+        folder = root / str(i)
+        folder.mkdir()
+        for name, source in examples.items():
+            (folder / name).write_text(source + "\n")
+    storage = benchmark(_write, root, tmp_path / "directives")
+    graph = _scope(storage).overview(relations={"imports"})
+    assert len(graph["edges"]) == len(examples) * 10
+    assert sum(e["to"].startswith("file|") for e in graph["edges"]) == 10

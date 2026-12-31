@@ -195,6 +195,8 @@ class CodeChunker:
         lang_name = LANGUAGE_MAP.get(ext)
 
         if lang_name is None:
+            if declarations is not None and path.is_file():
+                declarations.extend(extract(path, path.read_bytes()))
             return self._line_fallback(path) if chunk else []
 
         try:

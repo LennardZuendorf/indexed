@@ -28,6 +28,7 @@ def project(isolated_home, tmp_path, monkeypatch):
     src.mkdir(parents=True)
     (src / "orders.py").write_text("total = 1\n")
     (src / "api.py").write_text("import src.orders\n")
+    (root / "App.cs").write_text("using System.IO;\n")
     (root / "app.ts").write_text('import "react";\n')
     (src / "generated.py").write_text("import src.orders\n")
     monkeypatch.chdir(root)
@@ -129,24 +130,27 @@ def test_graph_navigation(project):
                 dict(collection="app", file="src/orders.py", direction="in", **args),
             )
             assert result.data == walk
-            module = "module|js|react"
-            incoming = await client.call_tool(
-                "links", dict(node=module, direction="in", relations=["imports"])
-            )
-            assert incoming.data == json.loads(
-                _cli(
-                    "index",
-                    "links",
-                    module,
-                    "--direction",
-                    "in",
-                    "--relation",
-                    "imports",
-                    "--json",
+            for module, title in (
+                ("module|js|react", "react"),
+                ("module|csharp|System.IO", "System.IO"),
+            ):
+                incoming = await client.call_tool(
+                    "links", dict(node=module, direction="in", relations=["imports"])
                 )
-            )
-            assert incoming.data["edges"][0]["to"] == module
-            assert incoming.data["nodes"][module]["title"] == "react"
+                assert incoming.data == json.loads(
+                    _cli(
+                        "index",
+                        "links",
+                        module,
+                        "--direction",
+                        "in",
+                        "--relation",
+                        "imports",
+                        "--json",
+                    )
+                )
+                assert incoming.data["edges"][0]["to"] == module
+                assert incoming.data["nodes"][module]["title"] == title
             for invalid in (
                 {},
                 {"collection": "app"},

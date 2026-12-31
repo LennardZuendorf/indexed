@@ -445,7 +445,7 @@ def test_incremental_equals_rebuild(tmp_path: Path, monkeypatch) -> None:
     assert opened(storage) is before
 
 
-@pytest.mark.parametrize("version", [None, 1])
+@pytest.mark.parametrize("version", [None, 1, 2, 3])
 def test_legacy_coverage(tmp_path: Path, version: int | None) -> None:
     source = file_doc("a.py")
     storage = create(tmp_path, [source])

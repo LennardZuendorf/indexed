@@ -70,7 +70,7 @@ Reference rules the converter must keep:
 Indexed nodes carry `doc`, `title`, `state`, `url`, `updated_at`, `aliases`, `truncated`
 (the document's `links.truncated`, returned by `.node()`; it does not change `complete`);
 targets that are not indexed carry nothing. Each proof also carries `doc`. `storage/links_meta.json`:
-`{"schema": 1, "extractor": 1, "file_extractor": 3, "complete": true}`.
+`{"schema": 1, "extractor": 1, "file_extractor": 4, "complete": true}`.
 
 ## Store API (`core/v2/links_store.py`)
 

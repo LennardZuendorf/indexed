@@ -132,10 +132,21 @@ covers one to three hops and includes the starting node in its 100-node cap.
 | --- | --- |
 | Python | Static absolute and relative imports, including package initializers |
 | JavaScript and TypeScript, including JSX and TSX | Imports, re-exports, literal `require()` and `import()` calls, relative files and directory indexes |
-| Java | Qualified types and owners of static members under conventional source roots |
+| Vue, Svelte, Astro | JS and TS imports in script blocks and Astro frontmatter |
+| Java, Kotlin, Scala, Groovy | Qualified type paths under conventional source roots, including imports between JVM languages |
 | Go | Relative imports and package paths under the root `go.mod` module |
 | Rust | File modules, `use` paths and explicit external crates |
-| C and C++ | Literal includes in the source directory, collection root or `include/` |
+| C, C++, CUDA, Objective-C and Objective-C++ | Literal includes and header imports. Objective-C framework imports appear as modules |
+| C#, F#, VB.NET, Swift | Named namespaces or modules, plus literal C# and F# script loads |
+| Dart | Relative imports, exports and parts, plus `dart:` and `package:` names |
+| PHP, Ruby, Lua, Perl | Literal includes, requires, loads and conventional package paths |
+| Shell, Bash, Zsh, PowerShell | Literal source and dot commands, plus PowerShell module names |
+| R, Julia, MATLAB | Package names and explicit file loads such as `source()`, `include()` and `run()` |
+| Fortran | Module names and literal includes |
+| Haskell, Elixir, Erlang | Module imports and aliases under conventional roots, plus Erlang headers |
+| Zig, Solidity, GDScript | Static imports, literal loads and `res://` resources |
+| CSS, Sass, SCSS, Less | Local stylesheet imports, Sass partials, `@use` and `@forward` |
+| Protocol Buffers, GraphQL, SQL | File imports and includes such as `#import`, `SOURCE`, `\ir` and `.read` |
 
 An **Imports** edge points to an indexed file when the target is unique.
 When a name such as `react` or `requests` has no matching file, the graph
@@ -146,8 +157,15 @@ ambiguity. Open the graph without `--kind file` to see module nodes too.
 
 Indexed does not run builds, consult installed dependencies or evaluate
 computed imports. Custom compiler search paths, TypeScript path aliases and
-other build-specific mappings can leave imports unresolved. Files parsed
-as plain text have no language-specific imports.
+other build-specific mappings can leave imports unresolved. A namespace
+such as `System.IO` appears as a module because it can span many files.
+SQL support covers file includes only. The graph does not infer table lineage.
+
+To find indexed files that import the C# namespace `System.IO`, run
+
+```bash
+indexed index links 'module|csharp|System.IO' --direction in --relation imports --json
+```
 
 **Links** follow local Markdown and HTML destinations. **References** follow
 explicit paths in text or comments.

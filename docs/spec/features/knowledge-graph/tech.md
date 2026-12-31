@@ -267,9 +267,17 @@ The parser reads import syntax in all installed Tree-sitter grammars.
 Resolve Python package paths, JS and TS relative paths, Java source roots,
 Go package paths under a literal root go.mod, Rust modules and C/C++ includes.
 Record unresolved named imports as module endpoints in the referring collections.
-Use namespaces python, js, java, go, rust and include. Retain the source gap,
+Use the language family as the module namespace. Retain the source gap,
 including ambiguity for multi-file Go packages. A relative path alone never
 creates an external package. Recheck go.mod alongside setuptools source roots.
+
+Use the shared import registry for grammar aliases and text directives.
+Keep search chunks unchanged. Use lexer-confirmed tokens for script and
+namespace imports, and parse embedded JS and TS with the existing grammars.
+Constrain literal paths to the collection inventory. Use one JVM index
+across Java, Kotlin, Scala and Groovy. Only script loads resolve to files
+for C# and F# because namespace imports can span multiple files.
+See [language coverage](../../../knowledge-graph.md#which-imports-appear).
 
 The parser also records links in Markdown and HTML, and
 explicit file paths in comments and prose. The file converter carries these

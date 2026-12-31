@@ -1,23 +1,30 @@
-"""Index Java source trees and Go package directories once per inventory."""
+"""Index JVM source trees and Go package directories once per inventory."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .import_paths import relative_target
+
 if TYPE_CHECKING:
     from indexed.core.v2.file_resolution import FileInventory
     from indexed.protocols.links import NodeKey
 
 
-def _java_name(path: str) -> str:
-    for marker in ("/src/main/java/", "/src/test/java/"):
-        if marker in "/" + path:
-            path = ("/" + path).rsplit(marker, 1)[1]
+_JVM = {".java": "java", ".kt": "kotlin", ".scala": "scala", ".groovy": "groovy"}
+
+
+def _qualified_name(path: str) -> str:
+    stem, _, ext = path.rpartition(".")
+    for source in ("main", "test"):
+        marker = f"/src/{source}/{_JVM['.' + ext]}/"
+        if marker in "/" + stem:
+            stem = ("/" + stem).rsplit(marker, 1)[1]
             break
     else:
-        path = path.removeprefix("src/")
-    return path.removesuffix(".java").replace("/", ".")
+        stem = stem.removeprefix("src/")
+    return stem.replace("/", ".")
 
 
 def build_index(
@@ -26,8 +33,8 @@ def build_index(
     packages: dict[str, set[NodeKey]] = {}
     module = next((r[3:] for r in roots if r.startswith("go:")), "")
     for path, key in files.items():
-        if path.endswith(".java"):
-            packages.setdefault("java:" + _java_name(path), set()).add(key)
+        if path.endswith(tuple(_JVM)):
+            packages.setdefault("jvm:" + _qualified_name(path), set()).add(key)
         elif path.endswith(".go") and not path.endswith("_test.go"):
             directory = path.rpartition("/")[0]
             packages.setdefault("dir:" + directory, set()).add(key)
@@ -40,15 +47,12 @@ def build_index(
 
 def resolve(path: Path, name: str, inventory: FileInventory) -> set[NodeKey]:
     if path.suffix.lower() == ".java":
-        return inventory.packages.get("java:" + name, set())
+        return inventory.packages.get("jvm:" + name, set())
     if not name.startswith(("./", "../")):
         return inventory.packages.get("go:" + name, set())
-    directory = list(path.parent.parts)
-    for part in name.split("/"):
-        if part == "..":
-            if not directory:
-                return set()
-            directory.pop()
-        elif part not in {"", "."}:
-            directory.append(part)
-    return inventory.packages.get("dir:" + "/".join(directory), set())
+    folder = relative_target(path.parent, name)
+    return (
+        inventory.packages.get("dir:" + "/".join(folder.parts), set())
+        if folder
+        else set()
+    )

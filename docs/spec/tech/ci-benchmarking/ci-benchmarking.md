@@ -12,6 +12,7 @@ compares fastest rounds for `test_parse_markdown_docs`, `test_parse_large_markdo
 `test_e2e_v2_search` and `test_graph_` cases. The latter build, update, open and
 query a fixed Python and Markdown graph. Cold opens exclude CLI startup.
 A multilingual build exercises every Tree-sitter suffix with 110 source files.
+A second build covers 100 script, component, namespace and stylesheet files.
 A separate 2,000-ticket chain measures a ten-node overview with bare Jira keys.
 
 | Run | Base | Head | Writes |

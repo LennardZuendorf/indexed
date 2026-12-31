@@ -13,7 +13,7 @@ from pathlib import Path
 from indexed.protocols.links import FileDeclaration
 
 from .code_chunker import CodeChunker
-from .file_declarations import PROSE, extract
+from .file_declarations import TEXT_SOURCES, extract
 from .docling_parser import BadInputError, DoclingParser
 from .plaintext_parser import PlaintextParser
 from .router import FileRouter, ParsingStrategy
@@ -87,7 +87,7 @@ class ParsingModule:
             parsed = self._plaintext.parse(path)
         else:
             raise ValueError(f"Unsupported parsing strategy: {strategy}")
-        if path.suffix.lower() in PROSE and path.is_file():
+        if path.suffix.lower() in TEXT_SOURCES and path.is_file():
             parsed.declarations = extract(path, path.read_bytes())
         return parsed
 
