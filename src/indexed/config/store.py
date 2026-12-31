@@ -17,7 +17,7 @@ from .storage import (
     get_env_path as storage_get_env_path,
     resolve_storage_mode,
 )
-from .trust import load_env_file
+from .trust import load_env_file, trusted_connector_routes
 from .workspace_selection import find_definition
 
 
@@ -136,10 +136,10 @@ class TomlStore:
     def read_for_mode(
         self, mode: StorageMode, *, aliases: Mapping[str, str] | None = None
     ) -> Dict[str, Any]:
-        """Read config for a specific resolved storage mode (no merging).
+        """Read config for a specific resolved storage mode.
 
-        Reads ONE config.toml based on the resolved mode,
-        and loads .env files in priority order:
+        Reads the resolved config.toml, with trusted connector routes from
+        global config.toml in local mode. Loads .env files in priority order:
         1. .indexed/.env from the resolved root (loaded first → gets set)
         2. CWD/.env (loaded second → only fills gaps)
         3. Local mode under a definition: the global .env, for typed secrets
@@ -149,10 +149,11 @@ class TomlStore:
             mode: The resolved storage mode ("global" or "local").
 
         Returns:
-            Configuration dictionary from the single resolved source.
+            Configuration dictionary with its trusted routes and env overrides.
         """
         if mode == "local":
-            data = self._read_toml_file(self.workspace_path)
+            local, routes = self.read_workspace_layers()
+            data = deep_merge(local, routes)
             # The user's own keys for remote backends still apply in local mode.
             load_env_file(self._global_env_path, protected_only=True)
             self._load_dotenv(self._local_env_path)
@@ -168,6 +169,18 @@ class TomlStore:
             self._load_dotenv(self._global_env_path)
 
         return self._apply_env_and_finalize(data, aliases)
+
+    def read_workspace_layers(self) -> tuple[Dict[str, Any], Dict[str, Any]]:
+        """Return local config and the user's connector routes for local sources."""
+        data = self._read_toml_file(self.workspace_path)
+        routes = (
+            trusted_connector_routes(
+                data, self._read_toml_file(self.global_path), self.workspace_path
+            )
+            if "sources" in data
+            else {}
+        )
+        return data, routes
 
     def read_disk_only_for_mode(self, mode: StorageMode) -> Dict[str, Any]:
         """Read config.toml for a resolved storage mode, with NO env overlay.

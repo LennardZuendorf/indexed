@@ -20,7 +20,7 @@ from .path_utils import (
 )
 from .registry import ConfigRegistry
 from .store import TomlStore
-from .trust import REMOTE_SECTIONS, opts_in
+from .trust import CONNECTOR_ROUTES, REMOTE_SECTIONS, opts_in
 from .provider import Provider
 from .storage import StorageMode, StorageResolver
 from .workspace import WorkspaceManager
@@ -141,7 +141,7 @@ class ConfigService:
         """Retrieve the raw configuration for the effective storage mode.
 
         Resolves the storage mode (CLI override or WorkspaceManager) and reads
-        exactly one config.toml via read_for_mode().
+        config.toml via read_for_mode().
         """
         mode = self._resolve_persist_mode()
         raw = self._store.read_for_mode(mode, aliases=self._aliases)
@@ -154,13 +154,21 @@ class ConfigService:
     def value_layers(self) -> Dict[str, Dict[str, Any]]:
         """Return the layers of the resolved raw config, highest priority first."""
         mode = self._resolve_persist_mode()
-        return {
+        layers = {
             "Runtime override": apply_aliases(self._overlay, self._aliases),
             "Environment": apply_aliases(self._store._env_to_mapping(), self._aliases),
-            str(self._store.resolved_config_path(mode=mode)): apply_aliases(
-                self._disk_baseline(mode), self._aliases
-            ),
         }
+        if mode == "local":
+            local, routes = self._store.read_workspace_layers()
+            layers[str(self._store.global_path)] = routes
+            layers[str(self._store.workspace_path)] = apply_aliases(
+                local, self._aliases
+            )
+        else:
+            layers[str(self._store.global_path)] = apply_aliases(
+                self._disk_baseline(mode), self._aliases
+            )
+        return layers
 
     def save_raw(
         self, data: Dict[str, Any], mode: Optional[StorageMode] = None
@@ -264,10 +272,18 @@ class ConfigService:
     # ── Validation ───────────────────────────────────────────────────────
 
     def rejection(self, key: str, value: Any) -> Optional[str]:
-        """Why ``value`` must not be written at ``key`` of a remote backend section.
+        """Why ``value`` must not be written at a connector or backend key.
 
         Clashes between fields pass: settings are written one at a time.
         """
+        if key in CONNECTOR_ROUTES:
+            if self._resolve_persist_mode() == "local":
+                return (
+                    f"{key} controls a connector route. Set it in ~/.indexed/config.toml "
+                    "or in your shell environment."
+                )
+            return None
+
         data = self._disk_baseline()
         set_by_path(data, key, value)
         for section in REMOTE_SECTIONS:

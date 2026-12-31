@@ -9,7 +9,7 @@ from loguru import logger
 from indexed.config import get_config
 from indexed.cli import output
 from indexed.protocols.cli_output import ErrorCode
-from indexed.config.trust import REMOTE_SECTIONS
+from indexed.config.trust import CONNECTOR_ROUTES, REMOTE_SECTIONS
 from indexed.cli.utils.console import console, render_user_text
 from indexed.cli.utils.components import (
     get_secondary_style,
@@ -95,7 +95,7 @@ def set_config(
             "in the environment or ~/.indexed/.env.",
         )
 
-    if key in ("core", "core.v2") or key.startswith(REMOTE_SECTIONS):
+    if key in ("core", "core.v2", *CONNECTOR_ROUTES) or key.startswith(REMOTE_SECTIONS):
         # Before the preview too, so a rejected value is never echoed.
         reason = config.rejection(key, coerced)
         if reason:

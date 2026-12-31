@@ -1,12 +1,19 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## Keep connector routing in user-controlled settings (2026-12-31)
+
+The host approval in `indexed init` protects declared sources. Ordinary connector
+creation also reads `.indexed/config.toml`, so drop workspace routing and TLS keys
+before merging trusted settings. Verify the resolved endpoint and TLS policy at
+connector binding, alongside an ordinary workspace setting that must still apply.
 
 ## Keep evidence tied to its source during filtering (2026-12-30)
 

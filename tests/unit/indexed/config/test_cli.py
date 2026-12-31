@@ -730,6 +730,7 @@ class TestSetConfig:
         """
         mock_config = Mock()
         mock_config.load_raw.return_value = {}
+        mock_config.rejection.return_value = None
         mock_config.validate.return_value = [
             ("sources.jira.url", "URL format invalid: bad[value]"),
         ]
