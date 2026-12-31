@@ -284,7 +284,15 @@ def _create_one(
     staging.mkdir(parents=True, exist_ok=False)
     try:
         persist(storage_context, staging / "storage")
-        write_links(staging / "storage", None, documents, [], created=True)
+        write_links(
+            staging / "storage",
+            None,
+            documents,
+            [],
+            created=True,
+            reader=manifest.reader.model_dump(),
+            directory=base / cfg.name,
+        )
         (staging / "manifest.json").write_text(
             _json_dumps(manifest.to_disk()), encoding="utf-8"
         )
@@ -341,7 +349,7 @@ def _update_one(
     from indexed.core.v2.adapter import to_nodes
     from indexed.core.v2.config_models import CoreV2EmbeddingConfig
     from indexed.core.v2.embedding.local import build_embed_model, embed_content_only
-    from indexed.core.v2.links_store import links_changed, write_links
+    from indexed.core.v2.links_store import links_changed, roots_changed, write_links
     from indexed.core.v2.manifest import V2Manifest
     from indexed.core.v2.stores import load_storage_context, persist
 
@@ -406,7 +414,12 @@ def _update_one(
     # manifest bump. No index load, no embedding (v1 invariant carried over — an
     # empty update is a no-op, never a crash).
     # A snapshot run is never short-cut: an empty read means the source is empty.
-    if not documents and not deletions and not run.snapshot:
+    if (
+        not documents
+        and not deletions
+        and not run.snapshot
+        and not roots_changed(collection_dir / "storage", manifest.reader.model_dump())
+    ):
         if state is not None:
             state.save(collection_dir)
         manifest.updated_time = now
@@ -509,7 +522,9 @@ def _update_one(
 
     # Nothing changed (the Jira/Confluence overlap re-returns documents): write
     # the manifest only, never the storage files. Links change on their own.
-    if not content_changed and not links_changed(collection_dir / "storage", documents):
+    if not content_changed and not links_changed(
+        collection_dir / "storage", documents, reader=manifest.reader.model_dump()
+    ):
         if state is not None:
             state.save(collection_dir)
         _atomic_write(manifest_path, _json_dumps(manifest.to_disk()))
@@ -544,6 +559,8 @@ def _update_one(
             documents,
             deletions,
             created=False,
+            reader=manifest.reader.model_dump(),
+            directory=collection_dir,
         )
         (staging / "manifest.json").write_text(
             _json_dumps(manifest.to_disk()), encoding="utf-8"

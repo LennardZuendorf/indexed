@@ -7,6 +7,8 @@ from typing import Any, cast
 
 from loguru import logger
 
+from indexed.protocols.links import FileDeclaration
+from .file_declarations import extract
 from ._model_window import count_tokens, effective_max_tokens
 from .schema import ParsedChunk
 
@@ -181,13 +183,19 @@ class CodeChunker:
         # rough chars-per-token estimate for code
         self._max_chars = self._max_tokens * 4
 
-    def chunk_file(self, path: Path) -> list[ParsedChunk]:
+    def chunk_file(
+        self,
+        path: Path,
+        *,
+        declarations: list[FileDeclaration] | None = None,
+        chunk: bool = True,
+    ) -> list[ParsedChunk]:
         """Parse *path* and return chunks split at semantic boundaries."""
         ext = path.suffix.lower()
         lang_name = LANGUAGE_MAP.get(ext)
 
         if lang_name is None:
-            return self._line_fallback(path)
+            return self._line_fallback(path) if chunk else []
 
         try:
             import tree_sitter
@@ -198,6 +206,10 @@ class CodeChunker:
 
             source_bytes = path.read_bytes()
             tree = parser.parse(source_bytes)
+            if declarations is not None:
+                declarations.extend(extract(path, source_bytes, tree.root_node))
+            if not chunk:
+                return []
 
             semantic = SEMANTIC_NODES.get(lang_name, frozenset())
             raw = self._walk_nodes(
@@ -206,13 +218,13 @@ class CodeChunker:
 
             if raw:
                 return self._fold_separator_runs(raw, str(path), lang_name)
-            return self._line_fallback(path)
+            return self._line_fallback(path) if chunk else []
 
         except Exception:
             logger.opt(exception=True).debug(
                 "tree-sitter failed for {}; falling back to line-based chunking", path
             )
-            return self._line_fallback(path)
+            return self._line_fallback(path) if chunk else []
 
     # -- recursive walk ---------------------------------------------------
 

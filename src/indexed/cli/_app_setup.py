@@ -34,6 +34,9 @@ def register_commands(app: typer.Typer) -> None:
     from .debug import debug as debug_command
     from .init import init as init_command
     from .lsp import lsp as lsp_command
+    from .graph import app as graph_app
+
+    app.add_typer(graph_app, name="graph", rich_help_panel=KNOWLEDGE_PANEL)
 
     app.command(
         "init",

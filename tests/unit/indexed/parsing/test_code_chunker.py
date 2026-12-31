@@ -150,7 +150,8 @@ class TestCodeChunkerTokenBounds:
         assert accumulated, "expected a leading accumulated chunk for the comments"
         first = accumulated[0]
         assert first.metadata["start_line"] == 0
-        assert first.metadata["start_line"] <= first.metadata["end_line"]
+        end = first.metadata["end_line"]
+        assert isinstance(end, int) and end >= 0
 
     def test_oversized_single_nonsemantic_node_is_split(self, tmp_path: Path):
         """R12.2 gap: the accumulator guard only flushes when it is
@@ -384,3 +385,56 @@ class TestSeparatorRunsAreNotChunks:
                 f"chunk has {tokens} tokens, over the {chunker._max_tokens}-token "
                 "budget — the separator must stay standalone rather than be folded"
             )
+
+
+def test_static_imports_without_chunks(tmp_path: Path):
+    from indexed.parsing import ParsingModule
+
+    path = tmp_path / "source.py"
+    marker = tmp_path / "executed"
+    path.write_text(
+        f"open({str(marker)!r}, 'w').close()\n"
+        "import package.a as a, package.b\n"
+        "from . import sibling as s\n"
+        "from ..parent import value\n"
+        "import package.a\n"
+        "x = 'import bogus # docs/ignore.md'\n"
+        "load = __import__('dynamic')\n"
+        "# See docs/readme.md\n"
+    )
+    on = ParsingModule().parse(path)
+    off = ParsingModule(code_chunking=False).parse(path)
+    assert not marker.exists()
+    assert off.declarations == on.declarations
+    assert [(d.relation, d.target) for d in on.declarations] == [
+        ("imports", "package.a"),
+        ("imports", "package.b"),
+        ("imports", "."),
+        ("imports", "..parent"),
+        ("imports", "package.a"),
+        ("references", "docs/readme.md"),
+    ]
+    assert on.declarations[4].proof.locator.endswith("#L5")
+    assert on.declarations[5].proof.quote == "# See docs/readme.md"
+
+
+def test_comment_inside_import_preserves_extensionless_paths(tmp_path: Path):
+    from indexed.parsing import ParsingModule
+
+    path = tmp_path / "example.py"
+    path.write_text(
+        "from app import (\n"
+        "    thing,  # See docs/guide and docs/path.md\n"
+        "    other,  # https://example.com/a/b?doc=docs/not-local.md\n"
+        ")\n"
+        "# 1/2 is a fraction. Also see //example.org/docs/ignore.\n"
+        "# See docs/guide.md?view#section and docs/help.md#notes\n"
+    )
+    parsed = ParsingModule().parse(path)
+    assert [(d.relation, d.target) for d in parsed.declarations] == [
+        ("imports", "app"),
+        ("references", "docs/guide"),
+        ("references", "docs/path.md"),
+        ("references", "docs/guide.md"),
+        ("references", "docs/help.md"),
+    ]

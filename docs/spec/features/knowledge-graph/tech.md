@@ -3,7 +3,7 @@ type: feature-tech
 feature: knowledge-graph
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-24
+updated: 2026-12-30
 ---
 
 # Feature: Knowledge Graph — Tech
@@ -34,7 +34,7 @@ Reference(source: NodeKey, relation, target: NodeKey, proof: Proof)
 Proof(kind, field, locator, quote, truncated)   # kind: api | git | text
 ```
 
-`relation`: `closes`, `merged_as`, `contains_commit`, `changes_path`, `mentions`.
+`relation`: `closes`, `merged_as`, `contains_commit`, `changes_path`, `mentions`, `imports`, `links` and `references`.
 Each node also registers every key it answers to (**aliases**), so resolution is one join.
 
 | `kind` | `namespace` | `id` | Written in text as |
@@ -180,18 +180,18 @@ SQLite replaces the file without re-reading sources.
 ## Query and view
 
 - `limit` counts nodes, the start included; each level admits edges as `closes`, `merged_as`,
-  `mentions`, `contains_commit`, `changes_path`, so a long file list cannot hide the others.
+  `mentions`, `contains_commit`, `changes_path`, `imports`, `links`, `references`, so a long file list cannot hide the others.
 - `neighbourhood(node, depth=1, relations=None, limit=100)` returns
   `indexed.links/1` (design.md); depth 1 to 3. Natural
   language questions go through `search` first, then this.
-- The walk is breadth first over the adjacency maps of the collections in scope, in **both
-  directions**: every edge keeps its direction, so incoming ones answer "where is this
+- The walk is breadth first over the adjacency maps of the collections in scope, in both
+  directions by default. Callers may select only incoming or outgoing edges. In all modes, every edge keeps its direction, so incoming ones answer "where is this
   mentioned".
 - Every node in a `links` or `trail` payload carries an `id` that `links` accepts as input,
   from CLI and MCP. That serves the later step-by-step walk from a search result without a
   change to the graph; starting from a search reference is left to that stage.
 - View: one HTML file with a bundled MIT graph library (Cytoscape.js), data embedded as
-  escaped JSON, no remote URL, parallel edges kept, `mentions` dashed, unresolved greyed.
+  escaped JSON, no remote URL, parallel edges kept, unresolved nodes marked.
   `save_networkx_graph` is not used: CDN scripts, one edge per pair, no proof.
 
 ## LSP
@@ -254,3 +254,26 @@ and needs `developer.history` and a managed checkout collection. The history com
   rather than read as empty. A permission error on those fields is retried the same way:
   it only logs a warning and marks the pull request `truncated`; indexing does not fail.
 - `include_pull_requests` is off by default; without it hop 2 is always a gap.
+
+## Ticket resolution
+
+Index ticket spellings by key when opening the store. A bare key can resolve
+to documents on multiple trackers. Include referenced endpoints for walks
+but count only documents and aliases as claimants.
+
+## File declarations
+
+The parser records static Python imports, links in Markdown and HTML, and
+explicit file paths in comments and prose. The file converter carries these
+declarations independently of embedded chunks. Each staged graph rebuilds
+file edges from the complete inventory so unchanged sources can gain or
+lose targets. Keep each distinct line proof. A change to declarations alone
+must trigger an update. A relative import can reach an indexed package at
+the collection root. Record package-only imports against the initializer
+without inferring a submodule from an imported attribute. Resolve complete
+path tokens and locate multiline proofs at the destination.
+
+A pending local destination may resolve through the leased checkout of a
+sibling collection with the same repository, worktree, root and head.
+Keep that join in the request scope, searchable in both directions. Never
+execute indexed modules or load a link target during a query.

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="@csp@">
+<meta name="referrer" content="no-referrer">
+<title>Indexed · Knowledge graph</title>
+<style>@style@</style>
+<header><b class="brand">indexed</b><span class="slash">/</span><h1>Knowledge graph</h1>
+<button id="download"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>JSON</button></header>
+<dialog aria-labelledby="filterTitle">
+<div class="row"><h2 id="filterTitle">Filter graph</h2><button id="cancel" aria-label="Close filters">×</button></div>
+<p>Choose one or more paths. Exclusions take precedence.</p>
+<datalist id="folders"></datalist>
+<label for="include">Include folders or files</label>
+<div class="picker"><input id="include" list="folders" placeholder="All paths" autocomplete="off"><button data-add="include">Add</button></div>
+<div class="chips" id="included"></div>
+<label for="exclude">Exclude folders or files</label>
+<div class="picker"><input id="exclude" list="folders" placeholder="e.g. docs/spec/archive" autocomplete="off"><button data-add="exclude">Add</button></div>
+<div class="chips" id="excluded"></div>
+<label for="regex">Path regex</label>
+<input id="regex" placeholder="e.g. ^src/.*\.py$" spellcheck="false">
+<fieldset id="collectionNames"><legend>Collections</legend><div id="names"></div></fieldset>
+<fieldset id="collections"><legend>Collection types</legend><div id="types"></div>
+<small>Leave unchecked to include all sources. Select a type to show only nodes in those collections.</small></fieldset>
+<fieldset><legend>Node types</legend><div id="kinds"></div></fieldset>
+<div class="actionBar"><div role="alert" id="error"></div>
+<div class="row actions"><button id="clear">Clear all</button><button id="apply">Apply filters</button></div></div>
+</dialog>
+<div class="workspace">
+<section>
+<form><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><input type="search" autocomplete="off" placeholder="Find a node" aria-label="Find a node"><kbd>/</kbd><div id="results"></div></form>
+<details id="groups">
+<summary><span id="groupName">All groups</span></summary>
+<div id="groupMenu">
+<label class="row" id="grouping">Group by <select id="groupBy"><option value="group">Folder</option><option value="collection">Collection</option></select></label>
+<div class="row"><button id="selectAll">Select all</button><button id="selectNone">Deselect all</button></div>
+<div id="packages"></div>
+</div>
+</details>
+<button id="filters">Filters</button>
+<div id="summary"><span aria-live="polite" id="stats"></span>
+<label><input id="hideUnused" type="checkbox">Hide unused nodes</label></div>
+<div id="relations" aria-label="Filter connections">
+<button data-rel="">All</button>
+</div>
+
+<div id="notes" hidden></div></section>
+<main><div id="map"></div><div id="labels"></div><button hidden id="restore">No matching nodes · Reset view</button>
+<nav><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="reset" title="Fit graph" aria-label="Fit graph"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button></nav>
+<aside hidden><div class="row"><strong></strong><button id="close" aria-label="Clear selection">×</button></div><small id="path"></small><small id="nodeGaps" hidden></small><button id="toggle" aria-controls="list"></button><div hidden id="list"></div></aside></main>
+</div>
+<footer><span id="help">Select a node · Drag to pan · Pinch to zoom</span><span id="hint">LlamaIndex · Source references</span></footer>
+<script id="data" type="application/json">@data@</script>
+<script>@library@</script>
+<script>@app@</script>
+</html>

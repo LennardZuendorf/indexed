@@ -85,8 +85,8 @@ def test_update_rechunks_a_collection_built_by_an_older_chunker(
 
     real_chunk_file = CodeChunker.chunk_file
 
-    def old_chunk_file(self, path):
-        return list(real_chunk_file(self, path)) + [
+    def old_chunk_file(self, path, **kwargs):
+        return list(real_chunk_file(self, path, **kwargs)) + [
             ParsedChunk(text=SENTINEL, contextualized_text=SENTINEL)
         ]
 
@@ -137,9 +137,9 @@ def test_a_healed_collection_goes_back_to_incremental(
     parses: list[str] = []
     real_chunk_file = CodeChunker.chunk_file
 
-    def counting_chunk_file(self, path):
+    def counting_chunk_file(self, path, **kwargs):
         parses.append(str(path))
-        return real_chunk_file(self, path)
+        return real_chunk_file(self, path, **kwargs)
 
     monkeypatch.setattr(CodeChunker, "chunk_file", counting_chunk_file)
     second = _invoke("index", "update", COLLECTION)

@@ -6,9 +6,10 @@ import asyncio
 from typing import Any
 
 from indexed.core import engine
+from indexed.protocols.graph import GraphFilters
 
 from .collection_errors import enveloped
-from .scope import RequestScope, resolve_request_scope
+from .scope import RequestScope, require_in_scope, resolve_request_scope
 
 
 def walked_names(scope: RequestScope) -> tuple[str, ...]:
@@ -21,14 +22,23 @@ def walked_names(scope: RequestScope) -> tuple[str, ...]:
 async def run_links(
     ctx: Any,
     workspace: str | None,
-    node: str,
-    depth: int,
+    node: str | None,
+    depth: int | None,
     relations: list[str] | None,
+    *,
+    collection: str | None = None,
+    file: str | None = None,
+    overview: bool = False,
+    direction: str | None = None,
+    filters: GraphFilters | None = None,
+    limit: int | None = None,
 ) -> dict[str, Any]:
-    """Scope the request, then read the neighbourhood of ``node``."""
+    """Scope the request, then read a neighbourhood or overview."""
 
     async def body() -> dict[str, Any]:
         scope = await resolve_request_scope(ctx, workspace=workspace)
+        if collection is not None:
+            require_in_scope(scope, collection)
         names = await asyncio.to_thread(walked_names, scope)
         return await asyncio.to_thread(
             engine.query_links,
@@ -38,6 +48,12 @@ async def run_links(
             scope.workspace,
             depth=depth,
             relations=relations,
+            collection=collection,
+            file=file,
+            overview=overview,
+            direction=direction,
+            filters=filters,
+            limit=limit,
         )
 
     return await enveloped("Links", body())

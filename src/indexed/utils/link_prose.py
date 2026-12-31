@@ -20,6 +20,7 @@ _SCHEME = re.compile(r"\bhttps?$", re.I)
 _SLACK_LINK = re.compile(r"<(https?://[^<>|\s]+)\|[^<>]*>", re.I)
 _CLOSES_CODE = re.compile(r"</(?:pre|code)\s*>", re.I)
 _ANCHOR_TAG = re.compile(r"<(/?)a(?=[\s/>])", re.I)
+_QUOTED_OR_HREF = re.compile(r""""[^"]*"|'[^']*'|(\shref\s*=\s*['"]?\s*)""", re.I)
 # GitHub shows a footnote's text; CommonMark would take it for a link target.
 _FOOTNOTE = re.compile(r"(^|\r)([ \t>]{0,3})\[\^[^\[\]\s]+\]:([ \t]*(?=\r|$))?", re.M)
 # Content of these is code or is never shown.
@@ -112,6 +113,17 @@ def _positioned(
             for token in state.tokens[count:]:
                 # A nested rule has already set the closer position.
                 token.meta.setdefault("pos", start)
+                if (
+                    token.type == "link_open"
+                    and "label" not in token.meta
+                    and state.src[start] == "["
+                    and "\n" in state.src[start : state.pos]
+                ):
+                    # The destination may be below a multiline label.
+                    pos = state.md.helpers.parseLinkLabel(state, start, True) + 2
+                    while pos < state.pos and state.src[pos].isspace():
+                        pos += 1
+                    token.meta["pos"] = pos
         return matched
 
     return wrapped
@@ -123,7 +135,9 @@ def _parser() -> "MarkdownIt":
 
     # It logs every block rule of every line, which floods a verbose run.
     logging.getLogger("markdown_it").setLevel(logging.WARNING)
-    parser = MarkdownIt("commonmark", {"html": True}).enable("table")
+    parser = MarkdownIt("commonmark", {"html": True, "store_labels": True}).enable(
+        "table"
+    )
     # Escapes must stay apart from text, so that ``\#5`` is not read as ``#5``.
     parser.disable("text_join")
     parser.normalizeLink = lambda url: url
@@ -167,7 +181,14 @@ class _Html(HTMLParser):
             self.code += 1
         elif tag == "a" and (href := dict(attrs).get("href")) is not None:
             if not self.code:
-                self.found.append((href, True, self.getpos()[0] - 1))
+                line = self.getpos()[0] - 1
+                raw = self.get_starttag_text() or ""
+                if "\n" in raw:
+                    for match in _QUOTED_OR_HREF.finditer(raw):
+                        if match[1]:
+                            line += raw.count("\n", 0, match.end())
+                            break
+                self.found.append((href, True, line))
             self.anchor = True
 
     def handle_endtag(self, tag: str) -> None:
@@ -182,7 +203,11 @@ class _Html(HTMLParser):
 
 
 def _inline(
-    content: str, children: list["Token"], html: _Html
+    content: str,
+    children: list["Token"],
+    html: _Html,
+    first: int,
+    definitions: dict[str, int],
 ) -> Iterator[tuple[str, bool, int]]:
     """Yield the prose and targets of one paragraph, heading or table cell."""
     breaks = [match.start() for match in re.finditer("\n", content)]
@@ -207,6 +232,8 @@ def _inline(
         elif kind == "link_open":
             # Only the target counts: the text may name another repository.
             if not in_link and not html.hidden:
+                if label := child.meta.get("label"):
+                    line = definitions[label] - first
                 yield str(child.attrGet("href")), True, line
             in_link += 1
         elif in_link:
@@ -215,8 +242,8 @@ def _inline(
             if not html.hidden:
                 yield child.content, True, line
         elif kind == "html_inline":
-            for value, is_link, _ in html.read(child.content):
-                yield value, is_link, line
+            for value, is_link, offset in html.read(child.content):
+                yield value, is_link, line + offset
     if run:
         yield "".join(run), False, run_line
 
@@ -265,12 +292,22 @@ def prose(text: str, indented_code: bool = True) -> Iterator[Piece]:
     """
     blocks: list[tuple[Token, list[int]]] = []
     span = [0, 1]
-    for token in _parser().parse(_FOOTNOTE.sub(_as_list_item, text)):
+    env: dict = {}
+    for token in _parser().parse(_FOOTNOTE.sub(_as_list_item, text), env):
         span = token.map or span
         if token.type in ("inline", "html_block"):
             blocks.append((token, span))
         elif token.type == "code_block" and not indented_code:
             blocks.extend(_paragraphs(token))
+    definitions = {}
+    if "references" in env:
+        lines = re.split(r"\r\n?|\n", text)
+        for label, ref in env["references"].items():
+            first, last = ref["map"]
+            line = next((i for i in range(first, last) if "]:" in lines[i]), first)
+            if line + 1 < last and lines[line].rstrip().endswith("]:"):
+                line += 1
+            definitions[label] = line
     markups = [
         token.content
         if token.type == "html_block"
@@ -294,8 +331,10 @@ def prose(text: str, indented_code: bool = True) -> Iterator[Piece]:
         if token.type != "html_block":
             found = (
                 item
-                for item in _inline(content, token.children or [], html)
-                if item[2] > closed_at
+                for item in _inline(
+                    content, token.children or [], html, first, definitions
+                )
+                if closed_at < 0 or item[2] > closed_at
             )
         elif closed_at < 0:
             found = html.read(content)
@@ -305,7 +344,8 @@ def prose(text: str, indented_code: bool = True) -> Iterator[Piece]:
                 for value, is_link, offset in html.read(content[end + 3 :])
             )
         for value, is_link, offset in found:
-            yield Piece(value, is_link, first + offset, first, last)
+            line = first + offset
+            yield Piece(value, is_link, line, min(first, line), max(last, line + 1))
         # A tag that is never closed hides no further than its block.
         if not anchor_closes[index]:
             html.anchor = False

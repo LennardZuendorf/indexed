@@ -384,3 +384,269 @@ def test_lone_surrogate_does_not_fail_create_or_update(tmp_path: Path) -> None:
 
     storage = update(tmp_path, [], deletions=[odd["id"]])
     assert opened(storage).node(escaped) is None
+
+
+def file_doc(path: str, *facts: tuple[str, str], root: Path = Path("/corpus")) -> dict:
+    result = make_doc(path, ["unchanged embedded text"])
+    source = format_node_id("file", "local", str(root / path))
+    declarations = []
+    for line, (relation, target) in enumerate(facts, 1):
+        proof = ref(source, relation, target)["proof"]
+        proof["locator"] = f"#L{line}"
+        declarations.append({"relation": relation, "target": target, "proof": proof})
+    result["links"] = {
+        "node": {"id": source, "title": path},
+        "keys": [],
+        "refs": [ref(source, "mentions", url(1))],
+        "truncated": [],
+        "declarations": declarations,
+    }
+    return result
+
+
+def test_incremental_equals_rebuild(tmp_path: Path, monkeypatch) -> None:
+    caller = file_doc(
+        "src/pkg/a.py", ("imports", ".b"), ("links", "b.py#here"), ("links", "b.py")
+    )
+    target = file_doc("src/pkg/b.py")
+    renamed = file_doc("src/pkg/c.py")
+    edited = file_doc("src/pkg/a.py", ("references", "./c.py"))
+    source = caller["links"]["node"]["id"]
+    live = tmp_path / "live"
+    storage = create(live, [caller])
+    for step, (changes, deletions, all_docs, relations) in enumerate(
+        [
+            ([target], [], [caller, target], ["imports", "links", "mentions"]),
+            ([renamed], [target["id"]], [caller, renamed], ["mentions"]),
+            ([edited], [], [edited, renamed], ["mentions", "references"]),
+            ([], [renamed["id"]], [edited], ["mentions"]),
+        ]
+    ):
+        current = opened(update(live, changes, deletions))
+        rebuilt = opened(create(tmp_path / str(step), all_docs))
+        assert current.document_ids() == rebuilt.document_ids()
+        assert snapshot(current, *current.document_ids()) == snapshot(
+            rebuilt, *rebuilt.document_ids()
+        )
+        assert [e["relation"] for e in current.out(source)] == relations
+        if step == 0:
+            assert len(current.out(source, {"links"})[0]["proofs"]) == 2
+
+    before = opened(storage)
+    update(live, [edited])
+    assert opened(storage) is before
+
+    def fail(*args):
+        raise OSError("failed staging")
+
+    monkeypatch.setattr("indexed.core.v2.links_store._save", fail)
+    with pytest.raises(OSError, match="failed staging"):
+        update(live, [renamed])
+    assert opened(storage) is before
+
+
+@pytest.mark.parametrize("version", [None, 1])
+def test_legacy_coverage(tmp_path: Path, version: int | None) -> None:
+    source = file_doc("a.py")
+    storage = create(tmp_path, [source])
+    assert opened(storage).complete
+    meta = storage / "links_meta.json"
+    old = json.loads(meta.read_bytes())
+    old.pop("file_extractor", None)
+    if version is not None:
+        old["file_extractor"] = version
+    meta.write_text(json.dumps(old))
+    assert not opened(storage).complete
+    assert not opened(update(tmp_path, [file_doc("b.py")])).complete
+    assert opened(create(tmp_path / "new", [source])).complete
+    other = create(tmp_path / "other", [doc(1, [])])
+    assert opened(other).complete
+
+
+def test_package_paths_and_local_destinations(tmp_path: Path):
+    root = tmp_path / "source"
+    root.mkdir()
+    (root / "pyproject.toml").write_text('[tool.setuptools.package-dir]\n"" = "lib"')
+    (root / "escape").symlink_to(tmp_path)
+    owner = file_doc(
+        "docs/start.md",
+        ("imports", "pkg"),
+        ("imports", "pkg.entry"),
+        ("imports", "helper"),
+        ("imports", "module"),
+        ("imports", "src.pkg"),
+        ("imports", "duplicate"),
+        ("links", "../src/pkg/entry.py?foo#bar"),
+        ("links", "/src/pkg/entry.py"),
+        ("references", "src/pkg/entry.py"),
+        ("links", "../a%20file"),
+        ("links", "../a%2520file"),
+        ("links", "%2f%2fhost/file"),
+        ("links", "../escape/../src/pkg/entry.py"),
+        ("links", "%2e%2e/%2e%2e/source/a%20file"),
+        ("links", "https://example.org/a"),
+        ("links", "file:///etc/passwd"),
+        ("links", "%00"),
+        ("links", "\\\\server\\file"),
+        root=root,
+    )
+    paths = [
+        "src/pkg/__init__.py",
+        "src/pkg/entry.py",
+        "src/pkg/helper.py",
+        "a file",
+        "a%20file",
+        "pkg.entry.py",
+        "lib/module.py",
+        "lib/duplicate.py",
+        "duplicate.py",
+    ]
+    targets = [file_doc(p, root=root) for p in paths]
+    write_links(
+        tmp_path,
+        None,
+        [owner, *targets],
+        [],
+        created=True,
+        reader={"basePath": str(root)},
+    )
+    graph = opened(tmp_path)
+    source = owner["links"]["node"]["id"]
+    row = graph.node(source)
+    assert row and row["path"] == "docs/start.md"
+    assert {
+        (row["declarations"][f["index"]]["relation"], f["status"])
+        for f in row["pending"]
+    } == {
+        ("imports", "ambiguous"),
+        ("imports", "unresolved"),
+    }
+    assert len(row["pending"]) == 2
+    assert {
+        (e["relation"], Path(e["target"]).name, len(e["proofs"]))
+        for e in graph.out(source, {"imports", "links", "references"})
+    } == {
+        ("imports", "__init__.py", 2),
+        ("imports", "entry.py", 1),
+        ("imports", "module.py", 1),
+        ("links", "entry.py", 2),
+        ("references", "entry.py", 1),
+        ("links", "a%20file", 1),
+        ("links", "a%2520file", 1),
+    }
+
+
+def test_change_without_resolved_edges(tmp_path: Path):
+    from indexed.core.v2.links_store import links_changed
+
+    source = file_doc("docs/a.md", ("links", "missing"))
+    write_links(tmp_path, None, [source], [], created=True)
+    assert not links_changed(tmp_path, [source])
+    assert links_changed(tmp_path, [file_doc("docs/a.md", ("links", "still-missing"))])
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("pending", [{"index": 999, "status": "unresolved", "key": "a"}]),
+        ("declarations", [{"relation": "imports", "target": "pkg", "proof": {}}]),
+        ("path", "../escape"),
+        ("checkout_path", "/absolute"),
+    ],
+)
+def test_corrupt_file_facts_mark_coverage_incomplete(tmp_path, key, value):
+    write_links(tmp_path, None, [file_doc("a.py", ("imports", "b"))], [], created=True)
+    file = tmp_path / "property_graph_store.json"
+    graph = json.loads(file.read_bytes())
+    for node in graph["nodes"].values():
+        if "doc" in node["properties"]:
+            node["properties"][key] = value
+    file.write_text(json.dumps(graph))
+    assert not opened(tmp_path).complete
+
+
+def test_declared_root_changes_without_embedded_changes(tmp_path):
+    root = tmp_path / "source"
+    root.mkdir()
+    project = root / "pyproject.toml"
+    project.write_text('[tool.setuptools.package-dir]\n"" = "custom"')
+    cfg = SourceConfig(name="c", type="localFiles", base_url_or_path=str(root))
+    documents = [
+        file_doc("main.py", ("imports", "helper"), root=root),
+        file_doc("custom/helper.py", root=root),
+    ]
+    source = documents[0]["links"]["node"]["id"]
+    details = {"type": "localFiles", "basePath": str(root)}
+    with mock_embedding():
+        ingestion.create(
+            [cfg],
+            connector_factory=make_connector_factory(documents, details),
+            collections_path=str(tmp_path),
+        )
+    storage = tmp_path / "c" / "storage"
+    assert opened(storage).out(source, {"imports"})
+    project.write_text('[tool.setuptools.package-dir]\n"" = "../escape"')
+    update(tmp_path, [])
+    assert not opened(storage).out(source, {"imports"})
+    project.write_text('[tool.setuptools.package-dir]\n"" = "custom"')
+    update(tmp_path, [])
+    assert opened(storage).out(source, {"imports"})
+    project.rename(tmp_path / "outside")
+    project.symlink_to(tmp_path / "outside")
+    update(tmp_path, [])
+    assert not opened(storage).out(source, {"imports"})
+
+
+def test_repeated_facts_preserve_encoded_ids_and_locality(tmp_path):
+    name = 'src/a |"%.py'
+    owners = [
+        file_doc(
+            f"{folder}/main.py",
+            ("imports", "pkg"),
+            ("links", "./a%20%7C%22%25.py"),
+            ("links", "./a%20%7C%22%25.py"),
+        )
+        for folder in ("src", "other")
+    ]
+    target = file_doc(name)
+    write_links(tmp_path, None, [*owners, target, file_doc("pkg.py")], [], created=True)
+    store = opened(tmp_path)
+    (edge,) = store.into(target["links"]["node"]["id"])
+    assert edge["source"] == owners[0]["links"]["node"]["id"]
+    assert [p["locator"] for p in edge["proofs"]] == ["#L2", "#L3"]
+    assert store.out(owners[1]["links"]["node"]["id"], {"links"}) == []
+
+
+def test_windows_source_root_respects_path_case(monkeypatch):
+    from pathlib import PureWindowsPath
+
+    from indexed.core.v2 import file_resolution
+    from indexed.protocols.links import NodeKey
+
+    monkeypatch.setattr(file_resolution, "Path", PureWindowsPath)
+    key = NodeKey("file", "local", "C:/repo/Lib/module.py")
+    inventory = file_resolution.FileInventory(
+        PureWindowsPath("C:/repo"), {"Lib/module.py": key}, ("lib",)
+    )
+    assert inventory.modules["module"] == {key}
+
+
+def test_ticket_lookup_does_not_rescan_documents():
+    class CountedNodes(dict):
+        iterations = 0
+
+        def __iter__(self):
+            self.iterations += 1
+            return super().__iter__()
+
+    a, b = "ticket|a|PAY-1", "ticket|b|PAY-1"
+    bare = "ticket||PAY-1"
+    external = "ticket|other|PAY-1"
+    nodes = CountedNodes({a: {}, b: {"aliases": [bare]}, "ticket|a|PAY-10": {}})
+    store = LinksStore(nodes, {(a, "mentions", external): []}, complete=True)
+    before = nodes.iterations
+    for _ in range(3):
+        assert store.claimants(bare) == {a, b}
+        assert store.spellings("PAY-1") == {a, b, bare, external}
+        assert store.claimants("ticket||PAY-2") == set()
+    assert nodes.iterations == before

@@ -10,6 +10,8 @@ from typing import Literal
 
 import xxhash
 
+from indexed.protocols.links import FileDeclaration
+
 
 @dataclass(frozen=True)
 class ParsedChunk:
@@ -50,3 +52,4 @@ class ParsedDocument:
     file_path: str
     chunks: list[ParsedChunk] = field(default_factory=list)
     metadata: dict[str, object] = field(default_factory=dict)
+    declarations: tuple[FileDeclaration, ...] = ()

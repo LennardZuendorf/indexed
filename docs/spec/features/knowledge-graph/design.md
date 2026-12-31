@@ -2,7 +2,7 @@
 type: feature-design
 feature: knowledge-graph
 parent: ../../design.md
-updated: 2026-12-24
+updated: 2026-12-30
 ---
 
 # Feature: Knowledge Graph — Contracts
@@ -50,7 +50,7 @@ object id of that file at that commit.
 ```
 
 `state`: `open`, `closed`, `merged`, `unknown`. Stored relations: `closes`, `merged_as`,
-`contains_commit`, `changes_path`, `mentions`. `would_close` is derived, never stored: a
+`contains_commit`, `changes_path`, `mentions`, `imports`, `links`, `references`. `would_close` is derived, never stored: a
 `closes` whose source state is not `merged`.
 
 Reference rules the converter must keep:
@@ -69,13 +69,14 @@ Reference rules the converter must keep:
 Indexed nodes carry `doc`, `title`, `state`, `url`, `updated_at`, `aliases`, `truncated`
 (the document's `links.truncated`, returned by `.node()`; it does not change `complete`);
 targets that are not indexed carry nothing. Each proof also carries `doc`. `storage/links_meta.json`:
-`{"schema": 1, "extractor": 1, "complete": true}`.
+`{"schema": 1, "extractor": 1, "file_extractor": 2, "complete": true}`.
 
 ## Store API (`core/v2/links_store.py`)
 
 ```python
 write_links(storage: Path, previous: Path | None, documents: list[dict],
-            deletions: list[str], *, created: bool) -> None
+            deletions: list[str], *, created: bool, reader: dict | None = None,
+            directory: Path | None = None) -> None
 LinksStore.open(storage: Path) -> LinksStore | None        # None: no links_meta.json
 .complete -> bool
 .node(node_id: str) -> dict | None                         # by id or alias
@@ -196,3 +197,34 @@ A walk may start at an unresolved or ambiguous node but never expands through on
   `merged_as`; otherwise `repo=None` and `#12` stays unresolved. `contains_commit` is not
   enough: a fork's sync PR lists upstream commits.
   Never take `origin`: in a fork it would tie upstream's `#12` to the fork's.
+
+## Collection overview
+
+`indexed graph open` reads the same leased link stores as `links` and `trail`.
+Its offline `indexed.overview/1` snapshot uses the links node map and edge shape
+with a null center. Each node maps contributing collection names to reader types
+in `collections`. Include connected nodes first, then isolated documents, up to
+3,000 nodes and 12,000 edges. Report cuts in `truncated` and store problems in
+`gaps`. Hiding unused nodes runs after all node and relation filters.
+
+A walk accepts a node or a collection and relative file, with direction
+`in`, `out` or `both`, depth 1–3 and a budget of 1–100 nodes including
+the seed. MCP `links(overview=true)` takes no seed, direction or depth.
+It defaults to 100 nodes. CLI overviews default to 3,000.
+
+Each indexed node exposes its scoped `memberships` with collection, reader
+type, relative path and group. Apply positive membership conditions to one
+row, exclusions across all rows, and relation and kind filters before
+traversal or truncation. Preserve the seed. Local viewer filters only
+narrow the embedded selection. Retain only matching memberships, metadata
+and proof contributors. Where copies overlap, proofs may list their owning
+`collections` so offline filtering can remove evidence with its last owner.
+Report capped source lists as per-collection `truncated` gaps independently
+of the snapshot budget. Collection warnings carry the reader `type` when known
+so offline filters can omit unrelated rebuild instructions. Keep warnings for
+unreadable collections of unknown type unless excluded by name. File paths
+and proof quotes can be private.
+
+File nodes retain declarations with text proofs and one-based source
+locators. File collections missing the current file extractor version stay
+incomplete through partial updates. Rebuild them for full coverage.

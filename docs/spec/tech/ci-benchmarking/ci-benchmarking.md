@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-26
+updated: 2026-12-30
 applies: [.github/workflows/ci.yml, .github/workflows/weekly.yml, ".benchmarks/baselines/**", "tests/benchmarks/**"]
 ---
 
@@ -8,8 +8,10 @@ applies: [.github/workflows/ci.yml, .github/workflows/weekly.yml, ".benchmarks/b
 
 `pytest-bench-action` with `compare: base` measures two revisions back to back in
 one job, each in its own worktree and locked environment, both on Python 3.14. It
-compares the fastest round of `test_parse_markdown_docs`,
-`test_parse_large_markdown` and `test_e2e_v2_search`.
+compares fastest rounds for `test_parse_markdown_docs`, `test_parse_large_markdown`,
+`test_e2e_v2_search` and `test_graph_` cases. The latter build, update, open and
+query a fixed Python and Markdown graph. Cold opens exclude CLI startup.
+A separate 2,000-ticket chain measures a ten-node overview with bare Jira keys.
 
 | Run | Base | Head | Writes |
 | --- | --- | --- | --- |

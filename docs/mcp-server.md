@@ -13,12 +13,44 @@ Indexed exposes a Model Context Protocol server for AI agent integration. To reg
 | `search_history` | Find commits by message, author, path or diff; needs [`developer.history`](cli.md#git-history) |
 | `open_history` | Open the diff or lines behind a `search_history` handle |
 | `trail` | Explain a line: its commit, pull request and issue; see [Knowledge graph](knowledge-graph.md) |
-| `links` | What a node links to and from |
+| `links` | Discover a scoped graph or follow links from a node or file |
 
 The resources are `resource://collections`, `resource://collections/status` and
 `resource://collection/{name}`. The payloads are described in
 [Search result reference](reference/search-output.md) and
 [Expand a hit into context](reference/expand-output.md).
+
+## Follow recorded links
+
+Pass `overview=true` to discover files. Take a key from the returned `nodes`
+map to find importers, then use a repository-relative line to inspect history.
+For `trail`, enable `developer.history` before indexing a managed checkout.
+
+```text
+links(overview=true, filters={kinds:["file"]}, limit=20)
+links(node="<returned id>", direction="in", relations=["imports"])
+trail(collection="app", target="src/orders.py:42")
+```
+
+You can also seed a walk with `collection="app", file="src/orders.py"`, where
+the path is relative to that collection. A walk returns `indexed.links/1` for
+`depth` 1 to 3 and `direction` of `in`, `out` or `both` (default). Omit the
+seed, depth and direction for an `indexed.overview/1` snapshot. Both modes
+default to 100 nodes. The maximum is 100 for walks and 3,000 for overviews.
+
+Use `relations` for edge keys and `filters` for arrays of `collections`,
+`source_types`, `kinds`, `groups`, `include` and `exclude`. For example, these
+arguments match the [filtered CLI snapshot](knowledge-graph.md#browse-the-active-collections).
+
+```json
+{
+  "overview": true, "relations": ["imports"], "limit": 80,
+  "filters": {
+    "include": ["src"], "exclude": ["src/generated"], "path_regex": "\\.py$",
+    "source_types": ["files"], "hide_unused": true
+  }
+}
+```
 
 ## Repository scope (MCP roots, env, or flag)
 

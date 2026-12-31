@@ -98,6 +98,7 @@ RULES: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
         (
             "src/indexed/core/*",
             "src/indexed/parsing/*",
+            "src/indexed/connectors/files/files_document_converter.py",
         ),
         CODE | {"eval", "bench"},
     ),

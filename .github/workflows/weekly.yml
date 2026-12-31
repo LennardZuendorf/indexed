@@ -75,7 +75,7 @@ jobs:
         # from the names the two sides are matched by.
         benchmark-run-command: >-
           uv run --no-sync pytest --rootdir=. tests/benchmarks
-          -k "test_parse_markdown_docs or test_parse_large_markdown or test_e2e_v2_search"
+          -k "test_parse_markdown_docs or test_parse_large_markdown or test_e2e_v2_search or test_graph_"
           --benchmark-only --benchmark-json=benchmark-results.json
         data-path: tests/benchmarks/fixtures
         cross-branch-tolerance: 20
@@ -100,5 +100,5 @@ jobs:
         python -m uv sync --locked
     - name: Install the OpenCode host
       run: npm i -g @opencode/cli@2.3.2
-    - name: Wheel, installer and host smokes
+    - name: Wheel, graph, installer and host smokes
       run: uv run task e2e

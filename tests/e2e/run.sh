@@ -72,6 +72,7 @@ mkdir "$work/workspace"
 cd "$work/workspace"
 
 "$PYTHON" -I "$root/scripts/release_check_install.py" "$WHEEL" "$INDEXED"
+"$PYTHON" -I "$root/tests/e2e/smoke_graph.py"
 
 if [[ "$host" == all || "$host" == claude-code ]]; then
   "$root/tests/e2e/smoke_claude_code.sh"

@@ -1,4 +1,47 @@
-# Knowledge graph: why is this line here?
+# Knowledge graph
+
+## Explore the graph in your browser
+
+If you already [indexed your repository](../README.md#quick-start), run this
+from its root. File links and Python imports work without Git history.
+
+```bash
+indexed graph open
+```
+
+The command opens a self-contained snapshot of your active collections in
+your browser. If you have no `indexed.toml`, the snapshot can include all
+collections in your store. Use `--collection-name` to limit it to one.
+
+![The Indexed repository graph with files grouped by folder and unused nodes hidden](img/knowledge-graph.png)
+
+To reproduce the view above with your own files, run
+`indexed graph open --kind file --hide-unused`. Then try tracing a dependency.
+
+1. Select **Imports** to focus on Python dependencies. Search for a module
+   by filename in **Find a node** and select a result.
+2. Blue connections come from files that import the selected module. Orange
+   connections lead to its dependencies. Select a connection to read the
+   source line. Drag to pan or pinch to zoom on a phone.
+3. Switch to **Links** to find Markdown or HTML pages that point to the file,
+   or **References** for paths written in prose or comments. Choose **All**
+   to restore the other connections in the snapshot.
+4. Open **All groups** to toggle folders or change **Group by** to
+   **Collection**. Colors follow the grouping. In **Filters**, collection
+   names distinguish individual indexes such as `code` and `wiki`. Collection
+   types distinguish sources such as Files and GitHub. Two Files collections
+   can have different names and still share a type.
+
+**Hide unused nodes** hides nodes with no connections left in the current
+view. An unresolved target means Indexed found a reference but could not
+match it to a node. If the graph reaches its node limit, narrow the
+[command-line filters](#browse-the-active-collections) and open it again.
+
+To include recent edits, run `indexed index update` and then `indexed graph open`.
+For a script or agent, use `indexed graph export --json` or
+[follow a specific file](#find-importers-before-editing-a-file).
+
+## Why is this line here?
 
 Indexed can walk from a line of code to the commit that last changed it, the pull request
 that delivered that commit and the issue the pull request closes. Only recorded links are
@@ -51,3 +94,76 @@ indexed index links owner/name#12 --depth 2 --html graph.html
 
 A `mentions` link only says that a text writes that reference. It can mean a number of
 another repository, so read the quote.
+
+## Find importers before editing a file
+
+For a files collection named `app` rooted at the repository, start with a small
+overview, then follow incoming Python imports. For the last step, enable
+`developer.history` before indexing and use a checkout index as above.
+
+```bash
+indexed graph export --json --kind file --limit 20
+indexed index links --collection app --file src/orders.py --direction in --relation imports --json
+indexed index trail app src/orders.py:42 --json
+```
+
+The same sequence over MCP uses a key from the overview's `nodes` map.
+
+```text
+links(overview=true, filters={kinds:["file"]}, limit=20)
+links(node="<returned id>", direction="in", relations=["imports"])
+trail(collection="app", target="src/orders.py:42")
+```
+
+For `links`, use a node ID or a collection plus a collection-relative file.
+For `trail`, use a repository-relative path with a one-based line number.
+An incoming edge points from the importer to the imported file. Use `out`
+to find dependencies or `both` (the default) for both directions. Each walk
+covers one to three hops and includes the starting node in its 100-node cap.
+
+`imports` records static Python imports, `links` local Markdown and HTML
+destinations, and `references` explicit path references in text or comments.
+For `from . import name`, the graph records the package when its initializer
+is indexed. Python can bind `name` to an attribute, so this statement alone
+doesn't establish a dependency on `name.py`. Use the source proof to check
+the import. For multiline links the proof points to the destination.
+
+Check both `gaps` and `truncated` before concluding a file has no importers.
+A collection can have incomplete data even when the overview fits its budget.
+For example, a GitHub file list cut short during indexing appears as a
+`truncated` gap on the pull request. Rebuild older files collections for full
+coverage.
+
+## Browse the active collections
+
+Run `indexed graph open` to refresh and open `.indexed/graph.html`. Use
+`indexed graph open --no-open --html graph.html` to write a standalone page.
+It reads the recorded links from the same collections as `indexed index links`.
+Run an index update first if the underlying files changed.
+
+To export and open the same subset, give both commands the same filters.
+
+```bash
+indexed graph export --json --include src --exclude src/generated --path-regex '\.py$' --source-type files --relation imports --hide-unused --limit 80
+indexed graph open --include src --exclude src/generated --path-regex '\.py$' --source-type files --relation imports --hide-unused --limit 80
+```
+
+`graph export`, `graph open` and `index links` accept repeated `--collection-name`,
+`--source-type`, `--kind`, `--group`, `--relation`, `--include` and `--exclude`.
+A node must match every active filter, with any of the values for that filter.
+Path prefixes match whole segments relative to the collection. Exclusion wins.
+Use one `--path-regex` of up to 256 characters with literals, anchors, character
+classes and simple quantifiers. Write a literal hyphen as `-` outside a
+character class. Groups and backreferences are unsupported.
+Filtered neighbors cannot lead to further nodes. The starting node stays visible.
+CLI overviews default to 3,000 nodes, the maximum. Use a smaller positive
+`--limit` to reduce the snapshot.
+
+When collections overlap, a collection filter also limits which recorded
+quotes contribute to the graph. For example, `indexed graph open --collection-name code`
+omits quotes contributed only by `wiki`, even if both index the same file.
+Resetting browser filters restores only what the command included.
+
+**JSON** downloads the visible graph. The HTML contains the full snapshot,
+including source quotes and paths, even when browser filters hide them.
+Before sharing HTML, limit the snapshot with the CLI filters above.
