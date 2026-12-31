@@ -8,7 +8,7 @@
 [![ci](https://img.shields.io/github/actions/workflow/status/LennardZuendorf/indexed/ci.yml?branch=main&label=ci&labelColor=2A2A30)](https://github.com/LennardZuendorf/indexed/actions/workflows/ci.yml)
 [![license: Sustainable Use](https://img.shields.io/badge/license-Sustainable%20Use-5C5C66?labelColor=2A2A30)](https://github.com/LennardZuendorf/indexed/blob/main/LICENSE)
 
-[Install](#install) · [Quick start](#quick-start) · [Knowledge graph](#explore-the-knowledge-graph) · [What you can do](#what-you-can-do) · [Connect an agent](#connect-an-agent) · [Docs](https://indexed.sh/docs) · [Guides](https://indexed.sh/guides)
+[Install](#install) · [Quick start](#quick-start) · [What you can do](#what-you-can-do) · [Knowledge graph](#explore-the-knowledge-graph) · [Connect an agent](#connect-an-agent) · [Docs](https://indexed.sh/docs) · [Guides](https://indexed.sh/guides)
 
 </div>
 
@@ -114,35 +114,6 @@ indexed install claude-code
 
 For another agent, see [Connect an agent](#connect-an-agent).
 
-## Explore the knowledge graph
-
-Like [Graphify](https://github.com/Graphify-Labs/graphify), Indexed lets you explore
-a codebase as a graph. Indexed records connections as it builds the collections
-you search. You can go straight from a search result to the files that depend on it.
-
-**In the browser**, open the graph and find `retry.py` from the quick start.
-Choose **Imports** to see which files might need changes if you rename
-`call_with_backoff`. Switch to **Links** to find guides that link to the file.
-Select a connection to read the source line.
-
-```bash
-indexed graph open
-```
-
-![The Indexed repository graph showing clusters of files by folder and the connections between them](docs/img/knowledge-graph.png)
-
-**For agents**, the MCP `links` tool can follow incoming imports to `src/retry.py`
-and return the source lines to check. The agent can inspect those files without
-loading the whole graph. You can run the same query in the terminal.
-
-```bash
-indexed index links --collection acme-api --file src/retry.py --direction in --relation imports --json
-```
-
-[Filter the graph](https://github.com/LennardZuendorf/indexed/blob/main/docs/knowledge-graph.md#browse-the-active-collections) ·
-[See supported languages](https://github.com/LennardZuendorf/indexed/blob/main/docs/knowledge-graph.md#which-imports-appear) ·
-[How Indexed builds the graph](https://github.com/LennardZuendorf/indexed/blob/main/docs/knowledge-graph.md#how-indexed-builds-the-graph)
-
 ## What you can do
 
 ### Declare every source in one file
@@ -213,6 +184,48 @@ Details: [search results](https://github.com/LennardZuendorf/indexed/blob/main/d
 [expanding a result](https://github.com/LennardZuendorf/indexed/blob/main/docs/reference/expand-output.md) and
 [all commands](https://github.com/LennardZuendorf/indexed/blob/main/docs/cli.md).
 
+### Explore the knowledge graph
+
+Like [Graphify](https://github.com/Graphify-Labs/graphify), Indexed lets you explore
+a codebase as a graph. Indexed records connections as it builds the collections
+you search. You can go straight from a search result to the files that depend on it.
+
+**In the browser**, open the graph and find `retry.py` from the quick start.
+Choose **Imports** to see which files might need changes if you rename
+`call_with_backoff`. Switch to **Links** to find guides that link to the file.
+Select a connection to read the source line.
+
+```bash
+indexed graph open
+```
+
+![The Indexed repository graph showing clusters of files by folder and the connections between them](docs/img/knowledge-graph.png)
+
+**For agents**, the MCP `links` tool can follow incoming imports to `src/retry.py`
+and return the source lines to check. The agent can inspect those files without
+loading the whole graph. You can run the same query in the terminal.
+
+```bash
+indexed index links --collection acme-api --file src/retry.py --direction in --relation imports --json
+```
+
+[Filter the graph](https://github.com/LennardZuendorf/indexed/blob/main/docs/knowledge-graph.md#browse-the-active-collections) ·
+[See supported languages](https://github.com/LennardZuendorf/indexed/blob/main/docs/knowledge-graph.md#which-imports-appear) ·
+[How Indexed builds the graph](https://github.com/LennardZuendorf/indexed/blob/main/docs/knowledge-graph.md#how-indexed-builds-the-graph)
+
+### Search from your editor
+
+`indexed lsp` serves the same index as a language server: symbol search, hover, go to
+definition and references. It also marks files that are missing from the index or out of date.
+
+```lua
+-- Neovim 0.11+
+vim.lsp.start({ name = "indexed", cmd = { "indexed", "lsp" } })
+```
+
+VS Code, Zed and Helix run the same command. See
+[Editor setup](https://github.com/LennardZuendorf/indexed/blob/main/docs/editors.md).
+
 ### Use Git in a search
 
 Limit a search to recently changed files, or see who last touched a result. `--freshness`
@@ -273,19 +286,6 @@ indexed index watch acme-api   # update on every edit, until Ctrl-C
 
 The MCP server can watch by itself with `watch_enabled = true` under `[mcp]`. See
 [Keeping an MCP server fresh](https://github.com/LennardZuendorf/indexed/blob/main/docs/mcp-server.md#keeping-an-mcp-server-fresh).
-
-### Search from your editor
-
-`indexed lsp` serves the same index as a language server: symbol search, hover, go to
-definition and references. It also marks files that are missing from the index or out of date.
-
-```lua
--- Neovim 0.11+
-vim.lsp.start({ name = "indexed", cmd = { "indexed", "lsp" } })
-```
-
-VS Code, Zed and Helix run the same command. See
-[Editor setup](https://github.com/LennardZuendorf/indexed/blob/main/docs/editors.md).
 
 ## Connect an agent
 
