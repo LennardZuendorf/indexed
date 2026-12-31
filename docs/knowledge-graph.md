@@ -46,6 +46,40 @@ To include recent edits, run `indexed index update` and then `indexed graph open
 For a script or agent, use `indexed graph export --json` or
 [follow a specific file](#find-importers-before-editing-a-file).
 
+## How Indexed builds the graph
+
+Each collection update produces two ways to explore the same material.
+Search finds passages by keywords and meaning. The graph follows explicit
+connections, such as an import in a source file or a ticket number in a pull request.
+
+```mermaid
+flowchart TD
+    source["Collection connectors<br/>Files, issues and pages"] --> ingest["Index or update a collection"]
+    ingest -->|Text chunks| search[("Keyword and vector indexes")]
+    ingest -->|References and quotes| resolve["Resolve targets against<br/>the collection inventory"]
+    resolve --> store[("LlamaIndex property graph<br/>per collection")]
+    search --> results["Ranked search results"]
+    store --> scope["Join by node ID<br/>and apply filters"]
+    scope --> overview["Overview<br/>Browser, JSON or MCP"]
+    scope --> walk["Follow a node<br/>CLI or MCP links"]
+    classDef highlight fill:#2340ff,stroke:#6176ff,color:#fff
+    class store,scope highlight
+```
+
+For example, when a file imports `retry.py`, Indexed keeps the import line
+as evidence. If the import resolves to one indexed file, the graph connects
+the two files. An ambiguous package can remain a [module node](#which-imports-appear).
+Embedding similarity never creates an import edge.
+
+Indexed saves each collection’s graph in a LlamaIndex `SimplePropertyGraphStore`.
+At query time, `LinkScope` brings together matching node IDs across the active
+collections and keeps track of which collection supplied each quote.
+`indexed graph open` and `indexed graph export --json` take a snapshot of that
+view. An agent can request an overview with `links(overview=true)` or
+[follow a single file](#find-importers-before-editing-a-file) with `links`.
+Neither operation rescans the checkout. After editing files, update the
+collection and reopen the graph to see the new connections.
+
 ## Why is this line here?
 
 Indexed can walk from a line of code to the commit that last changed it, the pull request
