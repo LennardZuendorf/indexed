@@ -2,7 +2,7 @@
 type: feature-design
 feature: knowledge-graph
 parent: ../../design.md
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Feature: Knowledge Graph — Contracts
@@ -21,6 +21,7 @@ ticket keys and Slack channel ids keep their case.
 |---|---|
 | Local file, and the start of every trail | `file\|local\|<absolute path>` |
 | File in a PR's `changes_path` | `file\|host/owner/repo\|<path>` |
+| Named import without a unique indexed file | `module\|<language family>\|<specifier>` |
 | Confluence, Outline | `url\|\|<document url>` |
 | Notion | `url\|\|<page url>`; alias `url\|\|https://www.notion.so/<page id, no dashes>` |
 | GitHub draft | `url\|\|project:<id>` |
@@ -69,7 +70,7 @@ Reference rules the converter must keep:
 Indexed nodes carry `doc`, `title`, `state`, `url`, `updated_at`, `aliases`, `truncated`
 (the document's `links.truncated`, returned by `.node()`; it does not change `complete`);
 targets that are not indexed carry nothing. Each proof also carries `doc`. `storage/links_meta.json`:
-`{"schema": 1, "extractor": 1, "file_extractor": 2, "complete": true}`.
+`{"schema": 1, "extractor": 1, "file_extractor": 3, "complete": true}`.
 
 ## Store API (`core/v2/links_store.py`)
 

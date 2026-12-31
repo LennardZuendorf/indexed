@@ -584,17 +584,25 @@ def test_declared_root_changes_without_embedded_changes(tmp_path):
             collections_path=str(tmp_path),
         )
     storage = tmp_path / "c" / "storage"
-    assert opened(storage).out(source, {"imports"})
+    assert [e["target"] for e in opened(storage).out(source, {"imports"})] == [
+        documents[1]["links"]["node"]["id"]
+    ]
     project.write_text('[tool.setuptools.package-dir]\n"" = "../escape"')
     update(tmp_path, [])
-    assert not opened(storage).out(source, {"imports"})
+    assert [e["target"] for e in opened(storage).out(source, {"imports"})] == [
+        "module|python|helper"
+    ]
     project.write_text('[tool.setuptools.package-dir]\n"" = "custom"')
     update(tmp_path, [])
-    assert opened(storage).out(source, {"imports"})
+    assert [e["target"] for e in opened(storage).out(source, {"imports"})] == [
+        documents[1]["links"]["node"]["id"]
+    ]
     project.rename(tmp_path / "outside")
     project.symlink_to(tmp_path / "outside")
     update(tmp_path, [])
-    assert not opened(storage).out(source, {"imports"})
+    assert [e["target"] for e in opened(storage).out(source, {"imports"})] == [
+        "module|python|helper"
+    ]
 
 
 def test_repeated_facts_preserve_encoded_ids_and_locality(tmp_path):
@@ -650,3 +658,58 @@ def test_ticket_lookup_does_not_rescan_documents():
         assert store.spellings("PAY-1") == {a, b, bare, external}
         assert store.claimants("ticket||PAY-2") == set()
     assert nodes.iterations == before
+
+
+def test_module_endpoint_tracks_indexed_files(tmp_path):
+    from indexed.core.link_scope import LinkScope
+    from indexed.protocols.graph import GraphFilters
+
+    caller = file_doc("api.py", ("imports", "requests"), ("imports", ".missing"))
+    target = file_doc("requests.py")
+    source = caller["links"]["node"]["id"]
+    module = "module|python|requests"
+    initial = tmp_path / "initial"
+    write_links(initial, None, [caller], [], created=True)
+    graph = opened(initial)
+    assert [e["target"] for e in graph.out(source, {"imports"})] == [module]
+    scope = LinkScope({"app": graph}, {}, {})
+    result = scope.overview(
+        filters=GraphFilters(collections=["app"]), relations={"imports"}
+    )
+    assert set(scope.overview(filters=GraphFilters(kinds=["module"]))["nodes"]) == {
+        module
+    }
+    assert not scope.overview(filters=GraphFilters(kinds=["module"], hide_unused=True))[
+        "nodes"
+    ]
+    assert set(scope.overview(filters=GraphFilters(groups=["module"]))["nodes"]) == {
+        module
+    }
+    assert not scope.overview(filters=GraphFilters(exclude=["api.py"]))["nodes"]
+    assert result["nodes"][module]["status"] == "unresolved"
+    assert result["nodes"][module]["title"] == "requests"
+    assert result["nodes"][module]["collections"] == {"app": ""}
+    assert result["edges"][0]["proofs"][0]["locator"] == "#L1"
+    assert not scope.overview(filters=GraphFilters(collections=["other"]))["nodes"]
+    later = tmp_path / "later"
+    write_links(later, initial, [target], [], created=False)
+    assert not opened(later).into(module)
+    assert (
+        opened(later).out(source, {"imports"})[0]["target"]
+        == target["links"]["node"]["id"]
+    )
+
+
+def test_go_module_metadata(tmp_path):
+    from indexed.core.v2.file_resolution import declared_roots
+
+    mod = tmp_path / "go.mod"
+    mod.write_text("// example\nmodule example.org/team/project // comment\ngo 1.24\n")
+    assert declared_roots(tmp_path) == ("go:example.org/team/project",)
+    mod.write_text('module "example.org/team/project"')
+    assert declared_roots(tmp_path) == ("go:example.org/team/project",)
+    mod.write_text("module ../other")
+    assert not declared_roots(tmp_path)
+    mod.rename(tmp_path / "other")
+    mod.symlink_to(tmp_path / "other")
+    assert not declared_roots(tmp_path)

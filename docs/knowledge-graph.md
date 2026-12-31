@@ -2,12 +2,17 @@
 
 ## Explore the graph in your browser
 
-If you already [indexed your repository](../README.md#quick-start), run this
-from its root. File links and Python imports work without Git history.
+[Index your repository](../README.md#quick-start), then run this command
+from its root. If you indexed with an older release, rebuild the files
+collection once to pick up imports in unchanged files.
 
 ```bash
 indexed graph open
 ```
+
+Indexed reads imports, links and path references from file contents.
+Enable [Git history](#why-is-this-line-here) only if you also want to trace
+a line to the commit that changed it.
 
 The command opens a self-contained snapshot of your active collections in
 your browser. If you have no `indexed.toml`, the snapshot can include all
@@ -18,7 +23,7 @@ collections in your store. Use `--collection-name` to limit it to one.
 To reproduce the view above with your own files, run
 `indexed graph open --kind file --hide-unused`. Then try tracing a dependency.
 
-1. Select **Imports** to focus on Python dependencies. Search for a module
+1. Select **Imports** to focus on code dependencies. Search for a module
    by filename in **Find a node** and select a result.
 2. Blue connections come from files that import the selected module. Orange
    connections lead to its dependencies. Select a connection to read the
@@ -98,7 +103,7 @@ another repository, so read the quote.
 ## Find importers before editing a file
 
 For a files collection named `app` rooted at the repository, start with a small
-overview, then follow incoming Python imports. For the last step, enable
+overview, then follow incoming imports. For the last step, enable
 `developer.history` before indexing and use a checkout index as above.
 
 ```bash
@@ -121,8 +126,32 @@ An incoming edge points from the importer to the imported file. Use `out`
 to find dependencies or `both` (the default) for both directions. Each walk
 covers one to three hops and includes the starting node in its 100-node cap.
 
-`imports` records static Python imports, `links` local Markdown and HTML
-destinations, and `references` explicit path references in text or comments.
+## Which imports appear?
+
+| Language | What Indexed follows |
+| --- | --- |
+| Python | Static absolute and relative imports, including package initializers |
+| JavaScript and TypeScript, including JSX and TSX | Imports, re-exports, literal `require()` and `import()` calls, relative files and directory indexes |
+| Java | Qualified types and owners of static members under conventional source roots |
+| Go | Relative imports and package paths under the root `go.mod` module |
+| Rust | File modules, `use` paths and explicit external crates |
+| C and C++ | Literal includes in the source directory, collection root or `include/` |
+
+An **Imports** edge points to an indexed file when the target is unique.
+When a name such as `react` or `requests` has no matching file, the graph
+can show a **module** node. Its unresolved status means the graph knows the
+import name only. The package may be external, excluded or missing. A Go
+package with several source files keeps its package name and reports the
+ambiguity. Open the graph without `--kind file` to see module nodes too.
+
+Indexed does not run builds, consult installed dependencies or evaluate
+computed imports. Custom compiler search paths, TypeScript path aliases and
+other build-specific mappings can leave imports unresolved. Files parsed
+as plain text have no language-specific imports.
+
+**Links** follow local Markdown and HTML destinations. **References** follow
+explicit paths in text or comments.
+
 For `from . import name`, the graph records the package when its initializer
 is indexed. Python can bind `name` to an attribute, so this statement alone
 doesn't establish a dependency on `name.py`. Use the source proof to check

@@ -124,9 +124,14 @@ class GraphView:
         docs = {}
         rows = []
         excluded = False
-        if found.node:
+        if found.node or kind == "module":
             for name, store in self.scope.stores.items():
                 doc = store.node(found.id)
+                if kind == "module" and any(
+                    not self._excluded_importer(source)
+                    for source in store.importers(found.id)
+                ):
+                    doc = dict[str, Any](id=found.id, truncated=[])
                 if doc is None or doc["id"] != found.id:
                     continue
                 path = ""
@@ -151,7 +156,7 @@ class GraphView:
         matched = [r for r in rows if self._matches(r["group"], r["path"])]
         accepts = (
             bool(matched)
-            if found.node
+            if found.node or kind == "module"
             else (not f.collections and not self.types and self._matches(kind, ""))
         )
         self._accepted[found.id] = (
@@ -179,6 +184,18 @@ class GraphView:
         elif found.node:
             node = self.scope.entry(found, document={})
         return node
+
+    def _excluded_importer(self, source: str) -> bool:
+        if not self.exclude:
+            return False
+        return any(
+            _within(
+                (doc.get("path") or doc.get("title") or "").replace("\\", "/"),
+                self.exclude,
+            )
+            for store in self.scope.stores.values()
+            if (doc := store.node(source))
+        )
 
     def _matches(self, group: str, path: str) -> bool:
         return (

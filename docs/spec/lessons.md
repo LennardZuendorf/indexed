@@ -1,12 +1,19 @@
 ---
 type: lessons
 scope: project
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Lessons Learned
 
 Accumulated mistakes and earned defaults. Read at session start.
+
+## Test graph coverage against the grammar registry (2026-12-31)
+
+One language passing the graph smoke test can hide missing extraction for
+every other supported language. Cover each grammar in the installed wheel and
+compare the benchmark fixture suffixes with the parser registry. Check false
+matches where a package name resembles a local file.
 
 ## Keep evidence tied to its source during filtering (2026-12-30)
 

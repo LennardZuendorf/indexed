@@ -58,19 +58,32 @@ def _documents(text: str, suffix: str) -> Iterator[tuple[Relation, str, int]]:
 
 
 def _code(
-    source: bytes, root: Node, python: bool
+    source: bytes, root: Node, suffix: str
 ) -> Iterator[tuple[Relation, str, int]]:
     def value(node: Node) -> str:
         return source[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
 
+    from . import web_imports, native_imports, package_imports
+
+    if suffix in {".ts", ".tsx", ".js", ".jsx"}:
+        imports = web_imports.for_tree(root)
+    elif suffix in {".java", ".go"}:
+        imports = package_imports.imports
+    elif suffix in {".c", ".cpp", ".h", ".rs"}:
+        imports = native_imports.collector(root)
+    else:
+        imports = None
     pending = [root]
     while pending:
         node = pending.pop()
         pending.extend(reversed(node.named_children))
         if node.type in {"comment", "line_comment", "block_comment"}:
             yield from _paths(value(node), node.start_point.row)
+        elif imports is not None:
+            for target, row in imports(node):
+                yield "imports", target, row
         elif (
-            python
+            suffix == ".py"
             and node.type in {"import_statement", "import_from_statement"}
             and not node.has_error
         ):
@@ -100,9 +113,7 @@ def extract(
     except UnicodeDecodeError:
         return ()
     facts = (
-        _code(source, root, suffix == ".py")
-        if root is not None
-        else _documents(text, suffix)
+        _code(source, root, suffix) if root is not None else _documents(text, suffix)
     )
     lines = text.split("\n")
     uri = path.absolute().as_uri()

@@ -33,6 +33,25 @@ def smoke(home: Path) -> None:
     target.write_text("total = 1\n")
     (src / "api.py").write_text("import src.orders\n")
     (project / "guide.md").write_text("[Orders](src/orders.py)\n")
+    examples = {
+        "entry.ts": 'export { size } from "./lib";',
+        "lib.ts": 'import "react"; export const size = 1;',
+        "entry.js": 'require("./lib");',
+        "Client.java": "import demo.Order; class Client {}",
+        "demo/Order.java": "package demo; public class Order {}",
+        "go.mod": "module example.org/project",
+        "main.go": 'package main\nimport "example.org/project/demo"',
+        "demo/cart.go": "package demo",
+        "main.rs": "mod cart;",
+        "cart.rs": "pub struct Cart;",
+        "cart.h": "int count(void);",
+        "cart.c": '#include "cart.h"',
+        "test.cpp": '#include "cart.h"',
+    }
+    for path, content in examples.items():
+        file = project / path
+        file.parent.mkdir(exist_ok=True)
+        file.write_text(content + "\n")
     env = {
         "HOME": str(home),
         "PATH": os.environ["PATH"],
@@ -59,6 +78,26 @@ def smoke(home: Path) -> None:
     full = export()
     assert full["schema"] == "indexed.overview/1"
     assert {e["relation"] for e in full["edges"]} >= {"imports", "links"}, full
+
+    def pairs(graph):
+        return {
+            (graph["nodes"][e["from"]]["title"], graph["nodes"][e["to"]]["title"])
+            for e in graph["edges"]
+            if e["relation"] == "imports" and e["proofs"]
+        }
+
+    assert pairs(full) == {
+        ("src/api.py", "src/orders.py"),
+        ("entry.ts", "lib.ts"),
+        ("entry.js", "lib.ts"),
+        ("lib.ts", "react"),
+        ("Client.java", "demo/Order.java"),
+        ("main.go", "demo/cart.go"),
+        ("main.rs", "cart.rs"),
+        ("cart.c", "cart.h"),
+        ("test.cpp", "cart.h"),
+    }, pairs(full)
+    assert full["nodes"]["module|js|react"]["status"] == "unresolved"
     filters = ("--relation", "imports", "--include", "src", "--hide-unused")
     filtered = export(*filters)
     (edge,) = filtered["edges"]
@@ -82,7 +121,11 @@ def smoke(home: Path) -> None:
     target.unlink()
     cli("index", "update", "app")
     removed = export()
-    assert edge["to"] not in removed["nodes"] and not removed["edges"], removed
+    assert edge["to"] not in removed["nodes"]
+    assert pairs(removed) == pairs(full) - {("src/api.py", "src/orders.py")} | {
+        ("src/api.py", "src.orders")
+    }
+    assert not export(*filters)["edges"]
     target.write_text("total = 2\n")
     cli("index", "update", "app")
     restored = export()

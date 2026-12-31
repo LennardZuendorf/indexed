@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, Literal, get_args
 from urllib.parse import quote, unquote
 
-Kind = Literal["item", "commit", "file", "ticket", "slack_message", "url"]
+Kind = Literal["item", "commit", "file", "ticket", "slack_message", "url", "module"]
 Relation = Literal[
     "closes",
     "merged_as",

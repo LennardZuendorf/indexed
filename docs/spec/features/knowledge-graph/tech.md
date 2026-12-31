@@ -3,7 +3,7 @@ type: feature-tech
 feature: knowledge-graph
 sibling: product.md
 parent: ../../tech.md
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Feature: Knowledge Graph — Tech
@@ -263,7 +263,15 @@ but count only documents and aliases as claimants.
 
 ## File declarations
 
-The parser records static Python imports, links in Markdown and HTML, and
+The parser reads import syntax in all installed Tree-sitter grammars.
+Resolve Python package paths, JS and TS relative paths, Java source roots,
+Go package paths under a literal root go.mod, Rust modules and C/C++ includes.
+Record unresolved named imports as module endpoints in the referring collections.
+Use namespaces python, js, java, go, rust and include. Retain the source gap,
+including ambiguity for multi-file Go packages. A relative path alone never
+creates an external package. Recheck go.mod alongside setuptools source roots.
+
+The parser also records links in Markdown and HTML, and
 explicit file paths in comments and prose. The file converter carries these
 declarations independently of embedded chunks. Each staged graph rebuilds
 file edges from the complete inventory so unchanged sources can gain or

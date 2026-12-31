@@ -217,7 +217,7 @@ class LinkScope:
         return {
             "id": found.id,
             "kind": key.kind,
-            "title": node.get("title"),
+            "title": key.id if key.kind == "module" else node.get("title"),
             # An unindexed web link is its own address; nothing else is guessed.
             "url": node.get("url") or (key.id if key.kind == "url" else None),
             "state": node.get("state") or "unknown",
@@ -280,6 +280,9 @@ class LinkScope:
             documents = {
                 key for store in self.stores.values() for key in store.document_ids()
             }
+            if "imports" in wanted:
+                for store in self.stores.values():
+                    documents.update(store.module_ids())
             for key in sorted(documents - nodes.keys()):
                 found = self.resolve(key)
                 if view.accepts(found):
