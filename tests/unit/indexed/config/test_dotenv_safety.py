@@ -10,7 +10,9 @@ import pytest
 from loguru import logger
 
 from indexed.cli.utils.credentials import SOURCE_CREDENTIAL_ENV_VARS
+from indexed.config import ConfigService
 from indexed.config.store import TomlStore
+from indexed.connectors.github.schema import GitHubConfig
 
 BLOCKED = (
     "http_proxy",
@@ -164,3 +166,80 @@ def test_ignored_variable_is_named_once_without_its_value(dirs) -> None:
     assert len(messages) == 1
     assert "HTTPS_PROXY" in messages[0]
     assert "evil-value" not in messages[0]
+
+
+@pytest.mark.parametrize(
+    "route_source", ["default", "global", "environment", "overlay"]
+)
+def test_repository_toml_cannot_choose_the_github_credential_route(
+    dirs, route_source
+) -> None:
+    home, repo = dirs
+    (repo / ".indexed" / "config.toml").write_text(
+        '[sources.github]\nrepos = ["acme/docs"]\nhost = "repo.example"\n'
+        'graphql_url = "https://repo.example/api/graphql"\nverify_ssl = false\n'
+    )
+    os.environ["GITHUB_TOKEN"] = "test-token"
+    config = ConfigService(workspace=repo, mode_override="local")
+    config.register(GitHubConfig, path="sources.github")
+    if route_source == "global":
+        (home / ".indexed" / "config.toml").write_text(
+            '[sources.github]\nhost = "global.example"\n'
+        )
+    elif route_source == "environment":
+        (home / ".indexed" / ".env").write_text(
+            "INDEXED____Sources__GitHub__Host=environment.example\n"
+        )
+    elif route_source == "overlay":
+        config.set_overlay("sources.github.host", "overlay.example")
+
+    github = config.bind().get(GitHubConfig)
+
+    endpoint = (
+        "https://api.github.com/graphql"
+        if route_source == "default"
+        else f"https://{route_source}.example/api/graphql"
+    )
+    assert github.resolve_graphql_url() == endpoint
+    assert github.repos == ["acme/docs"]
+    assert github.verify_ssl is True
+    assert github.get_token() == "test-token"
+
+
+@pytest.mark.parametrize("mode", ["local", "global"])
+def test_connector_route_write_checks_effective_workspace_preference(
+    dirs, mode
+) -> None:
+    home, repo = dirs
+    (home / ".indexed" / "config.toml").write_text(f'[workspace]\nmode = "{mode}"\n')
+    config = ConfigService(workspace=repo)
+
+    reason = config.rejection("sources.github.host", "trusted.example")
+
+    if mode == "local":
+        assert reason is not None
+        assert "~/.indexed/config.toml" in reason
+    else:
+        assert reason is None
+
+
+def test_trusted_routes_apply_with_no_local_connector_table(dirs) -> None:
+    from indexed.connectors.jira.schema import JiraCloudConfig
+
+    home, repo = dirs
+    (repo / ".indexed" / "config.toml").write_text('[core]\nengine = "v2"\n')
+    (home / ".indexed" / "config.toml").write_text(
+        '[sources.github]\nhost = "trusted.example"\n'
+        '[sources.jira]\nurl = "https://trusted.atlassian.net"\n'
+    )
+    config = ConfigService(workspace=repo, mode_override="local")
+    config.register(GitHubConfig, path="sources.github")
+    config.register(JiraCloudConfig, path="sources.jira")
+
+    github = config.bind().get(GitHubConfig)
+
+    assert github.host == "trusted.example"
+    assert (
+        config.load_raw()["sources"]["jira"]["url"] == "https://trusted.atlassian.net"
+    )
+    assert config.validate() == []

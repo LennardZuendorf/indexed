@@ -1,4 +1,4 @@
-"""What a repository's own files may say about remote backends: nothing.
+"""Trust rules for repository config and dotenv files.
 
 Remote settings and credentials count only from ``~/.indexed`` and from the
 environment the user started with. A workspace dotenv therefore loads only the
@@ -16,11 +16,23 @@ from typing import Any, Mapping, Optional
 from dotenv import dotenv_values
 from loguru import logger
 
+from .path_utils import delete_by_path, get_by_path, set_by_path
 from .source_declarations import CREDENTIAL_ENV_VARS
 from .storage import get_env_path, get_global_root
 
 #: Config sections that name where content goes.
 REMOTE_SECTIONS = ("core.v2.embedding", "core.v2.storage")
+#: Connector fields that can choose where or how credentials travel.
+CONNECTOR_ROUTES = (
+    "sources.confluence.url",
+    "sources.github.graphql_url",
+    "sources.github.host",
+    "sources.github.verify_ssl",
+    "sources.jira.url",
+    "sources.outline.url",
+    "sources.outline.verify_ssl",
+    "sources.slack.url",
+)
 #: Embedding providers that run on this machine.
 LOCAL_PROVIDERS = frozenset({"local"})
 #: Their fields that do not decide the destination.
@@ -55,7 +67,7 @@ def is_protected(name: str) -> bool:
         # Split like the env layer does, which drops empty segments.
         parts = [p.lower() for p in upper[len("INDEXED__") :].split("__") if p]
         path = ".".join(parts)
-        return any(
+        return path in CONNECTOR_ROUTES or any(
             path.startswith(section) or section.startswith(path)
             for section in REMOTE_SECTIONS
         )
@@ -95,14 +107,35 @@ def load_env_file(path: Path, *, protected_only: bool = False) -> None:
     _report(path, ignored)
 
 
-def _report(path: Path, ignored: list[str]) -> None:
+def trusted_connector_routes(
+    data: dict[str, Any], global_config: Mapping[str, Any], path: Path
+) -> dict[str, Any]:
+    """Remove local connector routes and return the user's routes for those sources."""
+    routes: dict[str, Any] = {}
+    ignored: list[str] = []
+    for key in CONNECTOR_ROUTES:
+        local = get_by_path(data, key)
+        trusted = get_by_path(global_config, key)
+        if local is not None and local != trusted:
+            ignored.append(key)
+        delete_by_path(data, key)
+        if trusted is not None:
+            set_by_path(routes, key, trusted)
+    _report(path, ignored, "your shell or ~/.indexed/config.toml")
+    return routes
+
+
+def _report(
+    path: Path, ignored: list[str], remedy: str = "your shell or ~/.indexed/.env"
+) -> None:
     fresh = [n for n in ignored if (str(path), n) not in _warned]
     _warned.update((str(path), n) for n in fresh)
     if fresh:
         logger.warning(
-            "Ignored {} from {}: set it in your shell or ~/.indexed/.env instead.",
+            "Ignored {} from {}: set it in {} instead.",
             ", ".join(sorted(fresh)),
             path,
+            remedy,
         )
 
 

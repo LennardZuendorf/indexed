@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-27
+updated: 2026-12-31
 applies: "src/indexed/config/**"
 ---
 
@@ -48,6 +48,8 @@ or carry a remote backend's key (`config/trust.py`): `INDEXED__CORE__V2__EMBEDDI
 `SECRET`, and names with a remote SDK prefix (`OPENAI_`, `QDRANT_`, `PG*`, ...). Only
 `~/.indexed/.env` and the process environment supply remote settings and keys. In local
 mode, `~/.indexed/.env` contributes its protected names before `./.indexed/.env`.
+Protected names include `INDEXED__SOURCES__*` variables that choose a
+connector host, API URL or TLS verification.
 
 `INDEXED__*` variables, from a file or the real environment, are mapped into the TOML
 config dict separately.
