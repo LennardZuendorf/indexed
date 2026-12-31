@@ -8,6 +8,13 @@ updated: 2026-12-31
 
 Accumulated mistakes and earned defaults. Read at session start.
 
+## Keep model tests independent of runner connectivity (2026-12-31)
+
+The offline release profile skips optional export downloads. Tests that simulate
+a missing export must pair the fake Hub call with an explicit online decision.
+For cold search, populate the model cache first and measure a fresh offline
+process. Keep the same latency budget and check for real hits.
+
 ## Separate import support from search chunking (2026-12-31)
 
 Check every code extension the router accepts, including files with line-based

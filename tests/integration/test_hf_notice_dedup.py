@@ -185,6 +185,10 @@ class TestNoticeCount:
             / "deadbeef"
         )
         (snap / "onnx" / "model.onnx").unlink()
+        # Exercise the fake download even in the offline release profile.
+        monkeypatch.setattr(
+            "indexed.core.model_acquisition.offline_declared", lambda: False
+        )
         calls: list[str] = []
         _fake_hub_call(monkeypatch, _snapshot_with_weights(tmp_path), calls)
 

@@ -108,6 +108,10 @@ def test_cold_cli_search_does_not_import_torch(local_workspace, files_corpus: Pa
 
     env = dict(os.environ)
     env["TQDM_DISABLE"] = "1"
+    # Collection creation has populated the cache. Measure local search without
+    # a Hub request even when the parent test suite has network access.
+    env["HF_HUB_OFFLINE"] = "1"
+    env["TRANSFORMERS_OFFLINE"] = "1"
     # Import the source under test (the worktree's, not whatever the editable
     # install happens to point at).
     env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2] / "src")
