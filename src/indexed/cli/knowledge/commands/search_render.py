@@ -698,11 +698,16 @@ def format_search_results(
         command = expand_command(token, local_store=local_store)
     cut = bool(note) or len(selected) != count
     more = limit * 2 if cut and limit > 0 else None
+    # The wider search is a command, not a bare flag: when it cannot share the
+    # Next line with the expand command it has to stand in for it, because an
+    # orphan `-l 6` reads as an argument to the command above (and `expand`
+    # takes no -l).
+    flags = rerun if rerun is not None else [] if show_content else ["--compact"]
+    wider = rerun_command(query, flags, more, local_store=local_store) if more else None
     if more and not command:
-        flags = rerun if rerun is not None else [] if show_content else ["--compact"]
-        command = rerun_command(query, flags, more, local_store=local_store)
-        more = None
-    print_next(console, command, more, browse=offer_browse)
+        command = wider
+        wider, more = None, None
+    print_next(console, command, more, browse=offer_browse, wider=wider)
     return selected
 
 

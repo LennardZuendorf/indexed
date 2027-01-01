@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import shlex
 
 import pytest
 from rich.cells import cell_len
@@ -115,14 +116,32 @@ def test_plain_modes_keep_the_layout_without_escapes(monkeypatch, mode):
     assert "0.51 ####----" in styled
     assert "    demo - features/a.md" in styled
     assert "    | Credential relocation." in styled
-    assert "-l 10 for more" in styled
+    assert "-l 10" in styled
 
 
 def test_limit_hint_only_when_a_cap_applied(monkeypatch):
-    assert "for more" not in _render(_console(monkeypatch), capped=False)
+    assert "-l 6" not in _render(_console(monkeypatch), capped=False)
     output = _render(_console(monkeypatch), limit=3, capped=True)
-    assert "-l 6 for more" in output
+    # The wider search is offered as a command, never as a bare flag: the
+    # expand line above it takes no -l, so a naked `-l 6 for more` underneath
+    # reads as part of that command and fails when pasted.
+    assert "indexed index search -l 6 'where are secrets stored'" in output
+    assert "for more" not in output
     assert "top 3 per collection, more may match" in " ".join(output.split())
+
+
+def test_the_wider_limit_hint_is_a_runnable_command(monkeypatch):
+    """The wrapped Next line names `search`, so both lines are copyable."""
+    output = _render(_console(monkeypatch, width=80), limit=3, capped=True)
+    lines = output.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("Next  "))
+    continuation = lines[start + 1].strip()
+
+    assert continuation.startswith("or "), continuation
+    argv = shlex.split(continuation.removeprefix("or "))
+    assert argv == ["indexed", "index", "search", "-l", "6", QUERY]
+    # Nothing that only `search` takes may appear on the expand line itself.
+    assert lines[start].startswith("Next  indexed index expand ")
 
 
 def test_expand_command_keeps_local(monkeypatch):
