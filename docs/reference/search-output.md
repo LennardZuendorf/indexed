@@ -721,7 +721,12 @@ identity projection as the payload (`indexed.core.result_identity`):
 - **The list-only views** (`--compact`, `--no-content`) print one row per
   document, titled and placed the same way, without excerpts.
 - **The view ends with the next step**: in the passage view the `expand` command
-  for hit 1, plus `-i to browse` and `-l N for more` when they apply. A list-only
+  for hit 1, plus `-i to browse` and `-l N for more` when they apply. When the
+  expand command and those flags do not fit on one line — they rarely do, since a
+  reference is long — the wrapped line is the whole wider search
+  (`or indexed index search … -l N`), never a bare `-l N`: copied under the
+  expand command, a bare flag is read as one of its arguments and `expand` takes
+  no `-l`. A list-only
   view prints a next step only when results were cut: the same search with a
   wider limit.
 - **`--limit` counts different things in the two shapes.** The list-only views

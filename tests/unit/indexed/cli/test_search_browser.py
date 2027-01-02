@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import io
+import shlex
 import webbrowser
 from types import SimpleNamespace
 
@@ -392,6 +393,62 @@ def test_next_line_offers_browsing_only_when_asked(monkeypatch, capped):
         output = target.export_text()
         assert ("-l 10 secrets  -  -i to browse" in output) is (capped and offer)
         assert ("Next  " in output) is capped
+
+
+def test_the_wider_search_the_footer_offers_actually_runs(monkeypatch, capsys, person):
+    """The wrapped Next line is a command, not a flag: run exactly what it says."""
+    person("demo")
+    monkeypatch.setenv("COLUMNS", "80")
+    data = {
+        "demo": {
+            "scoreKind": "cosine",
+            "results": [
+                {
+                    "id": "a.md",
+                    "url": "https://example.test/a",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 1,
+                            "score": 0.9,
+                            "content": {"indexedData": "Secrets live in .env."},
+                        }
+                    ],
+                },
+                {
+                    "id": "b.md",
+                    "url": "https://example.test/b",
+                    "matchedChunks": [
+                        {
+                            "chunkNumber": 1,
+                            "score": 0.8,
+                            "content": {"indexedData": "Another secret."},
+                        }
+                    ],
+                },
+            ],
+        }
+    }
+    monkeypatch.setattr(
+        search_command, "svc_search", lambda *a, **kw: data, raising=False
+    )
+    # No picker, so the line is the command alone (no `-i to browse` hint).
+    monkeypatch.setattr(prompts, "can_prompt", lambda: False)
+
+    code, out, _ = _run(capsys, "index", "search", "secrets", "-l", "1")
+
+    assert code == 0
+    lines = out.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("Next  "))
+    continuation = lines[start + 1].strip()
+    assert continuation.startswith("or "), continuation
+    argv = shlex.split(continuation.removeprefix("or "))[1:]  # drop `indexed`
+    if argv and argv[0] == "--local":
+        argv = argv[1:]
+
+    code, _, err = _run(capsys, *argv)
+
+    assert code == 0, err
+    assert "No such option" not in err
 
 
 @pytest.mark.parametrize("route", [["index", "search"], ["search"]])

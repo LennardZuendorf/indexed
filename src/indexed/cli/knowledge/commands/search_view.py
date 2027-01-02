@@ -273,8 +273,17 @@ def print_next(
     more_limit: int | None,
     *,
     browse: bool = False,
+    wider: str | None = None,
 ) -> None:
-    """The next step: a copyable expand command, browsing and a wider limit."""
+    """The next step: a copyable expand command, browsing and a wider limit.
+
+    ``wider`` is the same search with the wider limit, ready to paste. It is
+    used only when the flags do not fit beside ``command``: a bare ``-l 6`` on
+    its own line reads as an argument to the command above it, and ``expand``
+    takes no ``-l`` — the two lines copied together fail with
+    ``No such option: -l``. A fallback line therefore names the command it
+    belongs to instead of quoting the flag alone.
+    """
     look = glyphs(target)
     between = f"  {look.dot}  "
     hints = ["-i to browse"] if browse else []
@@ -294,4 +303,24 @@ def print_next(
         line.append(joiner + hint, style=look.style("dim"))
     target.print(line, soft_wrap=True)
     if hint and not fits:
-        target.print(Text("      " + hint, style=look.style("dim")))
+        target.print(
+            _next_fallback(target, hint, between, wider, browse, look), soft_wrap=True
+        )
+
+
+def _next_fallback(
+    target: Console,
+    hint: str,
+    between: str,
+    wider: str | None,
+    browse: bool,
+    look: Glyphs,
+) -> Text:
+    """The wrapped half of the Next line, with a subject of its own."""
+    if not wider:
+        return Text("      " + hint, style=look.style("dim"))
+    fallback = Text("      or ", style=look.style("dim"))
+    fallback.append_text(render_user_text(wider, target=target))
+    if browse:
+        fallback.append(between + "-i to browse", style=look.style("dim"))
+    return fallback

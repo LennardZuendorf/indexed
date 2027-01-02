@@ -1,6 +1,6 @@
 ---
 type: concept
-updated: 2026-12-27
+updated: 2027-01-01
 ---
 
 # Output Formats
@@ -29,7 +29,10 @@ The human view is a heading, ranked hits and the next command:
   query words bold.
 - **Next:** `indexed index expand <ref>` for hit 1 (with `--local` for a local
   store), then `-i to browse` and `-l N for more` where they apply. Without an
-  expand command, a cut result prints the wider search instead.
+  expand command, a cut result prints the wider search instead. When the two do
+  not fit on one line the wrapped line is that wider search as a command
+  (`or indexed index search … -l N`), because a bare `-l N` under the expand
+  command reads as one of its arguments.
 
 Width stops at 100 columns; under 72 the score moves below the title. A pipe,
 `NO_COLOR` or a stream that cannot encode the glyphs gets the same layout with
