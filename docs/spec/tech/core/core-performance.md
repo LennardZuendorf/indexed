@@ -1,6 +1,6 @@
 ---
 type: tech
-updated: 2026-12-27
+updated: 2027-01-02
 applies: "src/indexed/core/**"
 ---
 
@@ -20,9 +20,17 @@ vectors and term statistics are read once and reused while `manifest.json`,
 `docstore.json` and `default__vector_store.json` keep their inode, mtime and
 size; an update or swap changes one of them, and a load that raced a rewrite is
 not cached. Retention is bounded to 50,000 chunks across collections, least
-recently searched out first; a single larger collection is read per query, as
-before. The query embedder is kept per process and the query is embedded once per
-search. Cached objects are shared between threads and must not be mutated.
+recently searched out first (one search scope may hold more, below); a single larger
+collection is read per query, as before. The query embedder is kept per process and the
+query is embedded once per search. Cached objects are shared between threads and must not
+be mutated.
+
+**The scope of the search is the working set, so eviction protects it first.** Strict LRU
+over a cyclic access pattern is worst case: a scope slightly larger than the bound misses
+on *every* lookup, so every query re-reads the corpus. On a real 51,679-chunk scope (3.4%
+over the bound) that was 10.2 s, 10.4 s, 9.1 s per hybrid search; protecting the scope the
+search walks gives 3.3 s, 0.34 s, 0.13 s in one process, no re-reads after the first. A
+scope may hold the cache to twice the bound; above that, its own oldest collections go.
 
 Vectors are read straight from the stored JSON (`stores.load_search_data`), not
 through `StorageContext`, which decodes them float by float. Cosine is one numpy
