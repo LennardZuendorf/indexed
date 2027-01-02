@@ -326,6 +326,12 @@ def search_resolved(
     base: Path, names: List[str], query: str, mode: str, options: _SearchOptions
 ) -> Dict[str, Any]:
     """Run an explicit scope with all policy resolved by the caller."""
+    from indexed.core.v2.loaded import retain
+
+    # The scope this call is about to walk is the cache's working set: protecting it
+    # before the first read is what keeps a scope that fits in memory from being
+    # evicted collection by collection, one full reload per query.
+    retain(options.generation_bases.get(name, base) / name for name in names)
     return _search_pool(base, names, query, mode, options)
 
 

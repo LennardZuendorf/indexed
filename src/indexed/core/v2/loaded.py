@@ -17,7 +17,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from indexed.utils.publish_lock import reading
 
@@ -32,6 +32,20 @@ if TYPE_CHECKING:
 #: Chunks kept across all cached collections, least-recently-searched out first.
 #: Bounded by chunks, not collections, because chunks are what cost memory.
 _MAX_CACHED_CHUNKS = 50_000
+
+#: How far a search scope may hold the cache past ``_MAX_CACHED_CHUNKS``. One search
+#: walks its whole scope, so that scope is the working set a repeat query needs; a
+#: bound that is a few chunks short of it does not degrade the cache, it empties it —
+#: strict LRU over a cyclic access pattern is worst-case: every lookup misses, and
+#: every query re-reads the corpus (~10 s for 51,679 chunks). Retention is therefore a
+#: working set up to twice the bound, and never an exemption above that.
+_RETAINED_CEILING_FACTOR = 2
+
+
+def _retained_ceiling() -> int:
+    """Chunks the scope of the current (or last) search may keep resident."""
+    return _RETAINED_CEILING_FACTOR * _MAX_CACHED_CHUNKS
+
 
 #: Embed models kept; a scope rarely mixes more than its old and new model.
 _MAX_CACHED_MODELS = 2
@@ -89,6 +103,39 @@ class LoadedCollection:
 _lock = threading.Lock()
 _collections: "OrderedDict[str, Tuple[_Stamp, LoadedCollection]]" = OrderedDict()
 _models: "OrderedDict[Tuple[Callable[..., Any], str], BaseEmbedding]" = OrderedDict()
+_retained: "frozenset[str]" = frozenset()
+
+
+def retain(collection_dirs: Iterable[Path]) -> None:
+    """Make ``collection_dirs`` the scope eviction protects.
+
+    Called by the search facade with the collections one query walks, before it walks
+    them: that scope is the working set the next query asks for, and evicting a
+    collection the query in flight has yet to read is what turns a bound the scope
+    misses by a few chunks into a full reload per query.
+    """
+    global _retained
+    retained = frozenset(str(Path(path).absolute()) for path in collection_dirs)
+    with _lock:
+        _retained = retained
+
+
+def _trim_locked() -> None:
+    """Evict least-recently-searched entries until the cache is within its bounds.
+
+    Everything outside the retained scope goes first, and only up to the plain bound.
+    Above that only a retained scope may hold the cache, and it is held to the
+    ceiling — the memory bound outranks a scope that cannot fit even so.
+    """
+    held = sum(len(entry.docs) for _, entry in _collections.values())
+    for key in [key for key in _collections if key not in _retained]:
+        if held <= _MAX_CACHED_CHUNKS:
+            return
+        held -= len(_collections.pop(key)[1].docs)
+    ceiling = _retained_ceiling()
+    while held > ceiling and _collections:
+        _, (_, evicted) = _collections.popitem(last=False)
+        held -= len(evicted.docs)
 
 
 def _stamp(collection_dir: Path) -> Optional[_Stamp]:
@@ -149,10 +196,7 @@ def _load_unswapped(collection_dir: Path) -> LoadedCollection:
             # Inserting one that can never fit would evict all the others first.
             if len(loaded.docs) <= _MAX_CACHED_CHUNKS:
                 _collections[key] = (stamp, loaded)
-            while sum(len(item.docs) for _, item in _collections.values()) > (
-                _MAX_CACHED_CHUNKS
-            ):
-                _collections.popitem(last=False)
+            _trim_locked()
     return loaded
 
 
